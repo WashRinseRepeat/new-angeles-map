@@ -368,13 +368,14 @@ export function fillCells() {
 }
 
 // Infill: open ground wider than 8 m becomes synthetic lots that build like real ones. Seeds go widest
-// first. Each grows a rectangle square to the nearest street, each side until it touches a lot, a street or
-// another site, then paints itself and a 1 m margin closed. Later passes seed the ground still open, down to 6 m,
-// so the gaps beside the first sites and the wedges along slanted streets fill too. A site carries its distance to the district edge, so
-// sites by the jungle can grow forest instead. Only styles with infill: true take sites; the rest keep the
-// scattered 10 m fill, which reads more organic.
+// first. Each grows a rectangle square to the nearest street, or to a park edge when that is nearer. Each side
+// grows until it touches a lot, a street or another site, then the site paints itself and a 1 m margin closed.
+// Later passes seed the ground still open, down to 4 m, so the gaps beside the first sites and the wedges along
+// slanted streets and plot edges fill too. A style's tinyKit builds the sites under 6 m wide. A site carries its
+// distance to the district edge, so sites by the jungle can grow forest instead. Only styles with infill: true
+// take sites; the rest keep the scattered 10 m fill, which reads more organic.
 
-const MIN_SIDE = [8, 8, 6, 6, 6], MAX_HALF = 60, GAP = 1;
+const MIN_SIDE = [8, 8, 6, 6, 6, 4, 4], MAX_HALF = 60, GAP = 1;
 
 // Distance to the coast or open water. The district edge there meets the sea, not the jungle.
 
@@ -388,9 +389,26 @@ function shore(x, z) {
   }
   return best;
 }
+// The nearest park edge: its distance and its direction, as nearestStreet gives it.
+
+const PARK_EDGES = (CITY.parks ?? []).flatMap(({ poly }) => poly.map((a, i) => [a, poly[(i + 1) % poly.length]]));
+function nearestParkEdge(x, z) {
+  let best = [Infinity, 0];
+  for (const [[ax, az], [bx, bz]] of PARK_EDGES) {
+    const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+    const d = Math.hypot(x - ax - t * dx, z - az - t * dz);
+    if (d < best[0]) best = [d, Math.atan2(dx, dz)];
+  }
+  return best;
+}
+
 function infillSites(open, edge, W, D, S, at, free) {
   const t0 = performance.now(), [ox, oz] = CITY.origin, out = [];
-  for (let pass = 0, n = -1; pass < MIN_SIDE.length && (n < out.length || MIN_SIDE[pass] < MIN_SIDE[pass - 1]); pass++) {
+  for (let pass = 0, n = -1; pass < MIN_SIDE.length; pass++) {
+
+    // A pass at the same size as one that found nothing would find nothing too.
+
+    if (n === out.length && MIN_SIDE[pass] === MIN_SIDE[pass - 1]) continue;
     n = out.length;
     const min = MIN_SIDE[pass];
     const dist = chamfer(open, W, D), seeds = [];
@@ -405,7 +423,8 @@ function infillSites(open, edge, W, D, S, at, free) {
       if (!open[k]) continue;
       const x = ox + (k % W + .5) * S, z = oz + (Math.floor(k / W) + .5) * S;
       if (!STYLES[styleAt(x, z, 0).id].infill) continue;
-      const a = nearestStreet(x, z)[2] - Math.PI / 2, c = Math.cos(a), s = Math.sin(a);
+      const [sx, sz, sa] = nearestStreet(x, z), [pd, pa] = nearestParkEdge(x, z);
+      const a = (pd < Math.hypot(sx - x, sz - z) ? pa : sa) - Math.PI / 2, c = Math.cos(a), s = Math.sin(a);
       const fits = (u0, u1, v0, v1) => {
         for (let u = u0; u <= u1; u += S) for (let v = v0; v <= v1; v += S) if (!free(x + u * c + v * s, z - u * s + v * c)) return false;
         return true;
@@ -1005,6 +1024,10 @@ export function generate(blend) {
       const r = rng(hash(Math.round(f.cx * 10), Math.round(f.cz * 10) + 3));
       S.FRAME = f;
       KITS[STYLES[st.id].edgeKit ?? 'grove'](f.cx, f.cz, Math.min(f.w, f.d), st, 1, r);
+      S.FRAME = null;
+    } else if (Math.min(f.w, f.d) < 6 && STYLES[st.id].tinyKit) {
+      S.FRAME = f;
+      KITS[STYLES[st.id].tinyKit](f.cx, f.cz, Math.min(f.w, f.d), st, 1, rng(hash(Math.round(f.cx * 10), Math.round(f.cz * 10) + 5)));
       S.FRAME = null;
     } else for (const p of lotPieces(f, STYLES[st.id])) clearOf(p, (g, k, bare, slab) => buildLot(p, g, blend, k, bare, slab), styleAt(p.cx, p.cz, blend));
     own(n0);

@@ -146,6 +146,13 @@ export function kits(H) {
       }
     },
 
+    // Sliver of an infill site, by a plot edge or a slanted street: one shack that fills it.
+
+    lc_shack(x, z, s, st, b, r) {
+      const f = H.frame();
+      blockhouse(x, z, f.w - 1, f.d - 1, 1 + Math.floor(r() * 3), st, r);
+    },
+
     // Lot backing onto a plot: block houses face away from the field, back gardens, a shack and a tank run
     // toward it.
 
