@@ -1,13 +1,14 @@
 // The big greens cut out of the street grid. Named parks grow forest with clearings and lamp-lit paths.
 // Agricultural plots become a patchwork of crop fields, greenhouses and lit fish ponds, with orchard trees
-// on the rim where no field fits and harvesters working the crop. fillGreens returns the harvesters' update.
+// on the rim where no field fits (a fenced plot runs smaller fields out to the fence) and harvesters working the crop. fillGreens returns the harvesters' update.
 
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CITY, rng, sdPoly, vnoise } from './core.js';
 import { WATER_MAT, flatGeo, smoothPoly, surface } from './render.js';
 import { DECOR, PROPS, glow, glows, pools, prop } from './instances.js';
-import { insidePoly } from './grammar.js';
+import { KITS, insidePoly } from './grammar.js';
+import { SETTING } from './setting.js';
 
 export function fillGreens(H) {
   const paint = (g, rgb) => {
@@ -26,7 +27,11 @@ export function fillGreens(H) {
   H.decor.add(forest);
   const ponds = [], crops = [];
 
+  // A pack's kits.greenEdge names a kit that dresses each green's outline, such as a fence or a park wall.
+
+  const edge = KITS[SETTING.kits?.greenEdge];
   for (const area of CITY.parks ?? []) {
+    edge?.(area);
     const P = smoothPoly(area.poly), r = rng(area.name.length * 977 + Math.round(P[0][0]));
     const xs = P.map(p => p[0]), zs = P.map(p => p[1]), in_ = (x, z) => insidePoly(x, z, P);
     if (/park/i.test(area.name)) {
@@ -54,6 +59,15 @@ export function fillGreens(H) {
     const R = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...zs) - Math.min(...zs));
     const CROPS = [[.1, .2, .06], [.16, .19, .06], [.18, .14, .07], [.08, .16, .09], [.14, .1, .06]];
     const used = new Set();
+
+    // One crop field, w by d, its rows along the plot's long edge. The slab runs 1.4 m deep, so the tiler keeps
+    // it in view at range like the ground.
+
+    const field = (x, z, w, d) => {
+      const crop = CROPS[Math.floor(r() * CROPS.length)];
+      prop('box', x, -.5, z, w, 1.4, d, crop.map(q => q * .8), -a);
+      for (let k = 1.5 - d / 2; k <= d / 2 - 1.5; k += 3) prop('box', x - k * s, .3, z + k * c, w - 2, .25, 1.2, crop, -a);
+    };
     for (let u = -R / 2; u < R / 2; u += 48) for (let v = -R / 2; v < R / 2; v += 32) {
       const x = cx + u * c - v * s, z = cz + u * s + v * c, ry = -a;
       if (![[-23, -15], [23, -15], [-23, 15], [23, 15]].every(([du, dv]) => in_(x + du * c - dv * s, z + du * s + dv * c))) continue;
@@ -67,23 +81,35 @@ export function fillGreens(H) {
         prop('box', x, 2.2, z, 40, 4.4, 24, [.1, .14, .12], ry);
         glow(x, 4.5, z, 40, .1, 24, [.025, .05, .02], ry);
       } else {
-        const crop = CROPS[Math.floor(r() * CROPS.length)];
-
-        // The field slab runs 1.4 m deep, so the tiler keeps it in view at range like the ground.
-
-        prop('box', x, -.5, z, 46, 1.4, 30, crop.map(q => q * .8), ry);
-        for (let k = -13.5; k <= 13.5; k += 3) prop('box', x - k * s, .3, z + k * c, 44, .25, 1.2, crop, ry);
+        field(x, z, 46, 30);
         crops.push([x, z, c, s]);
       }
     }
 
-    // Orchard trees fill the rim, where the oval leaves no room for a whole field, out to the plot's raw
-    // outline, which the street grid keeps clear.
+    // The rim runs on a 12 by 8 m grid, a quarter field per cell. A plot that the pack's edge kit fences runs
+    // its crop out to the fence, with half fields and then quarter fields. Orchard trees take what is left.
+
+    const U0 = -R / 2 - 24, V0 = -R / 2 - 16, cell = new Set(), key = (i, j) => `${i},${j}`;
+    for (const k of used) {
+      const [u, v] = k.split(',').map(Number), i = Math.round((u - U0) / 12) - 2, j = Math.round((v - V0) / 8) - 2;
+      for (let p = 0; p < 4; p++) for (let q = 0; q < 4; q++) cell.add(key(i + p, j + q));
+    }
+    if (edge) for (const n of [2, 1]) for (let i = -10; i < R / 12 + 10; i += n) for (let j = -10; j < R / 8 + 10; j += n) {
+      const ks = [];
+      for (let p = 0; p < n; p++) for (let q = 0; q < n; q++) ks.push(key(i + p, j + q));
+      if (ks.some(k => cell.has(k))) continue;
+      const u = U0 + (i + n / 2) * 12, v = V0 + (j + n / 2) * 8, hu = 6 * n - 1, hv = 4 * n - 1;
+      const at = (du, dv) => [cx + (u + du) * c - (v + dv) * s, cz + (u + du) * s + (v + dv) * c];
+      if (![[-hu, -hv], [hu, -hv], [-hu, hv], [hu, hv]].every(([du, dv]) => sdPoly(...at(du, dv), area.poly) >= 4)) continue;
+      ks.forEach(k => cell.add(k));
+      field(...at(0, 0), 12 * n - 2, 8 * n - 2);
+    }
+
+    // Orchard trees fill the rest of the rim out to the plot's raw outline, which the street grid keeps clear.
 
     for (let u = -R / 2 - 40; u < R / 2 + 40; u += 7) for (let v = -R / 2 - 40; v < R / 2 + 40; v += 7) {
       const x = cx + u * c - v * s, z = cz + u * s + v * c;
-      const fu = Math.round((u + R / 2) / 48) * 48 - R / 2, fv = Math.round((v + R / 2) / 32) * 32 - R / 2;
-      if (sdPoly(x, z, area.poly) < 4 || (used.has(`${fu},${fv}`) && Math.abs(u - fu) < 24 && Math.abs(v - fv) < 16)) continue;
+      if (sdPoly(x, z, area.poly) < 4 || cell.has(key(Math.floor((u - U0) / 12), Math.floor((v - V0) / 8)))) continue;
       const h = 5 + r() * 5;
       H.put(forest, x + (r() - .5) * 3, 0, z + (r() - .5) * 3, h, h * .9, h, r() * 6.3, 0, [.03 + r() * .02, .06 + r() * .03, .025]);
     }

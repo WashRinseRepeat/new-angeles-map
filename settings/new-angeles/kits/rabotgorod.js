@@ -298,12 +298,15 @@ export function kits(H) {
       prop('box', x, deck - .5, z, W - 2, 1, D - 2, [.18, .19, .17]);
       bld(x, z, W - 3, D - 3, deck - 1, { ...gs, lit: .3 }, r, { skin: SKINS.bands, roof: false });
       const n = L > 40 ? 2 : 1, tw = Math.min(S - 4, 18), tl = Math.min(L / n - 6, 22), tops = [];
-      for (let k = 0; k < n; k++) {
+
+      // A lot too narrow for a tower keeps only its deck. A zero-width tower lights as NaN.
+
+      if (tw > 0 && tl > 0) for (let k = 0; k < n; k++) {
         const u = (k + .5) * L / n - L / 2, px = along ? x + u : x, pz = along ? z : z + u, h = 40 + r() * 25;
         bld(px, pz, along ? tl : tw, along ? tw : tl, h, gs, r, { y0: deck, skin: SKINS.curtain });
         tops.push([px, deck, pz]);
       }
-      if (n === 2) {
+      if (tops.length === 2) {
         const [a, c] = tops, y = deck + 9 + r() * 10;
         beam([a[0], y, a[2]], [c[0], y, c[2]], 2.4, [.3, .32, .3]);
         beam([a[0], y - 1.35, a[2]], [c[0], y - 1.35, c[2]], .25, LIME.map(v => v * .7), 'glow');

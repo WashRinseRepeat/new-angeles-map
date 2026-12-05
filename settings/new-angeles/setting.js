@@ -100,13 +100,14 @@ export default {
   // families load in order, then the districts, then the finds. A district family's tiers replace the
   // district's placeholder tiers. Each find family has a card file at content/<family>.json. private families
   // hold campaign places, so the public copy leaves them out. smallLots go to lots under 16 m in a style that
-  // is the given object.
+  // is the given object. greenEdge names the kit that dresses each green's outline.
 
   kits: {
     families: ['industry', 'nature', 'heavy', 'chakana', 'favela', 'mercado', 'akeidito'],
     districts: ['esmeraldas', 'nihongai', 'manta', 'laguna-velasco', 'rabotgorod', 'la-costa', 'quinde', 'guayaquil'],
     finds: ['finds-broadcast', 'finds-downtown', 'finds-base', 'finds-spread', 'finds-east', 'finds-south', 'golden-spire', 'fusion', 'cruise', 'eggs', 'finds-story'],
     private: ['finds-story'],
+    greenEdge: 'lc_plotedge',
     smallLots: { style: BDC, kits: ['shacks', 'shacks', 'shophouse', 'shophouse', 'bodega', 'bodega', 'walkup', 'walkup', 'boxhomes', 'boxhomes', 'noodles', 'taller', 'chapel'] },
 
     // Land-use zones group a kit family into patches of smooth noise instead of scattering it.

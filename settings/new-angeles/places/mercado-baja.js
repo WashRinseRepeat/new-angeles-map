@@ -225,7 +225,7 @@ export function build(H, p, cx, cz) {
   for (const x of bridges) {
     prop('box', X(x), .5, Z(ZM), 3, .3, HZ1 - HZ0, [.13, .12, .11]);
     for (const sx of [-1, 1]) glow(X(x + sx * 1.45), .75, Z(ZM), .06, .06, HZ1 - HZ0, [1.6, .9, .3]);
-    for (let k = 0; k < (HZ1 - HZ0) / 6; k++) prop('cyl', X(x + (r() - .5) * 2), 1.5, Z(HZ0 + r() * (HZ1 - HZ0)), .55, 1.7, grey(r, .12));
+    for (let k = 0; k < (HZ1 - HZ0) / 6; k++) prop('cyl', X(x + (r() - .5) * 2), 1.5, Z(HZ0 + r() * (HZ1 - HZ0)), .55, 1.7, .55, grey(r, .12));
   }
   prop('box', X(M), .55, Z(ZM), PX1 - PX0, .4, .4, [.12, .11, .1]);
 
@@ -275,7 +275,7 @@ export function build(H, p, cx, cz) {
   for (let k = 0, area = (R - L) * (T - HZ1); k < area / 12; k++) {
     const x = L + 1 + r() * (R - L - 2), z = HZ1 + 1.5 + r() * (T - HZ1 - 2);
     if (nearStair(x, 1) && z < RZ) continue;
-    prop('cyl', X(x), .85, Z(z), .55, 1.7, grey(r, .12));
+    prop('cyl', X(x), .85, Z(z), .55, 1.7, .55, grey(r, .12));
   }
 
   // Market halls at the ends, tenements along the back.

@@ -727,23 +727,50 @@ export function landmarks(H) {
     anon: {
       at: [350, 902], reach: 400, minSide: 36, label: 'Anon', labelY: 70, face: [0, 1],
       build(x, z, w, d, st, r) {
-        const E = 38, P = pal(st), c1 = pick(r, P), c2 = pick(r, P);
-        const css = c => `rgb(${c.map(v => Math.min(255, v * 140) | 0).join(',')})`;
+        const E = 38, P = pal(st), c1 = pick(r, P), c2 = pick(r, P.length > 1 ? P.filter(c => c !== c1) : P);
         add(new THREE.BoxGeometry(E, E, E), new THREE.MeshStandardMaterial({ color: 0x050506, metalness: .8, roughness: .25 }), 0, E / 2, 0);
-        const style = Math.floor(r() * 3);
-        const tex = H.canvasTexture(256, 256, (g, W) => {
-          g.clearRect(0, 0, W, W); g.lineWidth = 3;
-          for (let i = 0; i < 12; i++) {
-            g.strokeStyle = css(i % 2 ? c1 : c2);
-            if (style === 0) { g.beginPath(); g.arc(W / 2, W / 2, 10 + i * 10, 0, 6.3); g.stroke(); }
-            else if (style === 1) { g.beginPath(); g.moveTo(0, i * 22); g.lineTo(W, i * 22 + 40); g.stroke(); }
-            else { g.strokeRect(i * 10, i * 10, W - i * 20, W - i * 20); }
-          }
+
+        // The holo-set is an op-art field worked out in 3D round the cube's centre, so it runs unbroken over every
+        // edge and the roof. Two spirals turn against each other, their interference throws moiré that crawls,
+        // and a pulse runs through the rings so the cube seems to breathe in. Each night picks the arm counts,
+        // the turn and the colours, scaled to one brightness so they keep their hue under bloom. The angle never
+        // meets atan(0, 0), whose NaN would bloom into a black box.
+
+        const arms = [3, 5, 7][Math.floor(r() * 3)], spin = r() < .5 ? -1 : 1;
+        const hue = c => new THREE.Color(...c.map(v => 1.6 * v / Math.max(...c, 1e-3)));
+        const proj = new THREE.ShaderMaterial({
+          uniforms: { uTime: H.U.uTime, uFogNear: H.U.uFogNear, uFogFar: H.U.uFogFar,
+            uC1: { value: hue(c1) }, uC2: { value: hue(c2) }, uArms: { value: arms }, uSpin: { value: spin } },
+          vertexShader: `
+            varying vec3 vP, vW;
+            void main() {
+              vP = position / ${E.toFixed(1)};
+              vec4 w = modelMatrix * vec4(position, 1.);
+              vW = w.xyz;
+              gl_Position = projectionMatrix * viewMatrix * w;
+            }`,
+          fragmentShader: `
+            uniform float uTime, uFogNear, uFogFar, uArms, uSpin; uniform vec3 uC1, uC2;
+            varying vec3 vP, vW;
+            // A neon line along each zero of sin(v), antialiased so the far cube fades to a soft haze, not to noise.
+            float line(float v, float k) { float w = fwidth(v) * .8 + 1e-4; return 1. - smoothstep(k - w, k + w, abs(sin(v))); }
+            void main() {
+              float t = uTime;
+              vec3 p = vP;
+              float a = atan(p.z, abs(p.x) < 1e-3 ? 1e-3 : p.x), d = length(p);
+              float s1 = 96. * d - uSpin * t * 2.6 + uArms * a + 14. * p.y * sin(t * .23);
+              vec3 q = p - vec3(.14 * sin(t * .31), .1 * cos(t * .17), .14 * cos(t * .27));
+              float s2 = 92. * length(q) + uSpin * t * 2.1 - (uArms + 2.) * atan(q.z, abs(q.x) < 1e-3 ? 1e-3 : q.x);
+              float l1 = line(s1, .42), l2 = line(s2, .42);
+              float pulse = pow(.5 + .5 * sin(d * 14. - t * 2.4), 12.);
+              float tw = .5 + .5 * sin(t * .4 + d * 5.);
+              vec3 col = mix(uC1, uC2, tw) * l1 + mix(uC2, uC1, tw) * l2 + vec3(1.1, 1., 1.2) * l1 * l2 * .3 + uC1 * pulse * (l1 + l2) * .6;
+              float fog = 1. - smoothstep(uFogNear, uFogFar * 1.4, distance(cameraPosition, vW));
+              gl_FragColor = vec4(clamp(col, 0., 4.) * .4 * fog, 1.);
+            }`,
+          transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
         });
-        tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-        const proj = new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: .45, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
-        const shell = add(new THREE.BoxGeometry(E + .4, E + .4, E + .4), proj, 0, E / 2, 0);
-        shell.onBeforeRender = () => { tex.offset.set(0, (now() * .05) % 1); };
+        add(new THREE.BoxGeometry(E + .4, E + .4, E + .4), proj, 0, E / 2, 0);
         for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
           prop('box', sx * (E / 2 + 10), .6, sz * (E / 2 + 10), 1.4, 1.2, 1.4, [.1, .1, .1]);
           beam([sx * (E / 2 + 10), 1.4, sz * (E / 2 + 10)], [sx * E * .2, E * .6, sz * E * .2], .25, dim(sx * sz > 0 ? c1 : c2, .9), 'glow');

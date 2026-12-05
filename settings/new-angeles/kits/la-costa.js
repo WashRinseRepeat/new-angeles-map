@@ -1,8 +1,10 @@
-// La Costa: the city's farm belt. Dark fields, orchards, wetlands and villages, broken by glowing agroplexes.
+// La Costa: the city's farm belt. Three farmland islands (the Agricultural Plots and Machalilla Park) ringed by
+// dense worker sprawl that presses right up to their fences.
 // Lot kits take (x, z, s, st, b, r) in the lot frame. Block kits and landmarks take (x, z, w, d, st, r).
 
 import { trees } from './nature.js';
-import { vnoise } from '../../../engine/core.js';
+import { sdPoly, vnoise } from '../../../engine/core.js';
+import { KITS } from '../../../engine/grammar.js';
 
 const MAG = [1.5, .3, 1.2], SEC = [.9, 1.2, 1.3], TEAL = [.2, 1.3, 1.1], WARM = [1, .7, .4];
 const SOIL = [.022, .017, .011], MARSH = [.012, .02, .015], DIRT = [.04, .032, .022], WATER = [.006, .014, .02];
@@ -11,40 +13,219 @@ const CROPS = [[.018, .04, .014], [.025, .05, .016], [.05, .042, .018], [.03, .0
 const LEAVES = { broad: [.03, .06, .025], shrub: [.03, .055, .022], fern: [.02, .06, .035], palm: [.03, .065, .03], cypress: [.015, .04, .02] };
 const PAINT = [[.3, .28, .24], [.26, .16, .1], [.2, .22, .2], [.3, .22, .14], [.16, .18, .22]];
 const TILE = [.16, .06, .04], PANEL = [.36, .37, .39], METAL = [.13, .13, .14], DARK = [.04, .04, .045];
+const CONC = [.24, .23, .21], REBAR = [.12, .06, .03], TANK = [.03, .03, .035];
 const dim = (rgb, f) => rgb.map(c => c * f);
 const pick = (r, a) => a[Math.floor(r() * a.length)];
+
+// Town lots pick from these lists by tier. Favela kits build the worker housing in La Costa's palette; warrens,
+// slabs and roof villages raise towers among the houses.
+
+const TOWN = [
+  ['shophouse', 'shophouse', 'shophouse', 'boxhomes', 'boxhomes', 'boxhomes', 'shacks', 'shacks', 'warren', 'warren', 'warren', 'warren',
+    'rooftop', 'rooftop', 'lc_village', 'lc_village', 'slab', 'slab', 'walkup', 'bodega', 'lc_agrimart', 'lc_frontier', 'lc_workhouse'],
+  ['warren', 'warren', 'warren', 'slab', 'slab', 'slab', 'rooftop', 'rooftop', 'shophouse', 'shophouse', 'boxhomes', 'boxhomes',
+    'lc_village', 'lc_workhouse', 'lc_agrimart', 'lc_frontier', 'lc_cannery', 'lc_agroplex', 'lc_cropstack', 'lc_silo', 'lc_greenhouse'],
+];
 
 export function kits(H) {
   const { GLOWS, SKINS, beacon, bld, glow, lerp, pool, prop, put, stringLights, textSign } = H;
   const K = shared(H);
-  const { dims, toWorld, coast, tree, lamp, combine, house, agroplex, greenhouse, field } = K;
+  const { dims, toWorld, toLocalDir, coast, tree, lamp, combine, house, agroplex, greenhouse, field, plotAt, toPlot, blockhouse, pickup, facing, xyz } = K;
+
+  // Near a plot a town lot is often the fringe or the growth front.
+
+  const town = t => (x, z, s, st, b, r) => {
+    const [wx, wz] = toWorld(x, z);
+    const d = plotAt(wx, wz).d;
+    if (d < 30 && r() < .3) return kits.lc_fringe(x, z, s, st, b, r);
+    if (d < 50 && r() < .2) return kits.lc_frontier(x, z, s, st, b, r);
+    KITS[pick(r, TOWN[t])](x, z, s, st, b, r);
+  };
+
+  // Town fill in 10 m cells along the street: block houses, sheds and walled gardens. Next to a plot the cell
+  // is a garden or a shack spilling toward the field.
+
+  const townFill = (x, z, s, st, r, wx, wz) => {
+    const n = vnoise(wx / 60 + 5, wz / 60 + 2);
+    if (plotAt(wx, wz).d < 14) {
+      H.soil(x, z, s, s, SOIL);
+      for (const o of [-2, 1.5]) prop('box', x + o, .35, z, 1.6, .4, s - 3, pick(r, FILL_CROPS));
+      if (r() < .55) prop('box', x + 3, 1.2, z - 2, 3, 2.4, 2.6, pick(r, [[.09, .06, .045], [.05, .06, .065], [.11, .05, .035]]));
+      else tree('palm', x + 3, .2, z - 2, 4 + r() * 3, 3, r);
+      if (r() < .3) glow(x + 1.4, 1.6, z - 2, .2, .2, .2, dim(WARM, .7));
+      return;
+    }
+    if (n < .7) blockhouse(x, z, 8.6 + r() * .8, 8.6 + r() * .8, 2 + Math.floor(r() * 4 * (.4 + n)), st, r);
+    else if (n < .85) {
+      bld(x, z, 8, 7, 3 + r(), { ...st, base: pick(r, [[.12, .12, .13], [.16, .1, .06]]) }, r, { lit: .15, roof: false, skin: SKINS.bands });
+      if (r() < .4) pickup(x + 2, z + 4.2, Math.PI / 2, r);
+    } else {
+      for (const [u, v, w, d] of [[0, -4.4, 9, .3], [0, 4.4, 9, .3], [-4.4, 0, .3, 9], [4.4, 0, .3, 9]]) prop('box', x + u, 1, z + v, w, 2, d, CONC);
+      for (let k = 0; k < 2; k++) tree(pick(r, ['broad', 'palm']), x + (r() - .5) * 5, .2, z + (r() - .5) * 5, 4 + r() * 4, 3 + r() * 2, r);
+    }
+  };
+
+  // A green's outline. Farm plots get a service track, a security fence with breaks and floodlight masts every
+  // 70 m aimed into the field. Machalilla gets a low park wall and promenade lamps, except along a farm plot and
+  // the coast. Everything sits on the inner side of the outline, which the street grid keeps clear.
+
+  EXTRA.lc_plotedge = area => {
+    const farm = /Agricultural Plots/.test(area.name);
+    if (!farm && !/Machalilla/.test(area.name)) return;
+    const Q = area.poly, r = H.rng(area.name.length * 131 + Math.round(Q[0][0])), FENCE = [.08, .09, .09];
+    let run = 0, mast = 35, lit = 15;
+    for (let i = 0; i < Q.length; i++) {
+      const [ax, az] = Q[i], [bx, bz] = Q[(i + 1) % Q.length], L = Math.hypot(bx - ax, bz - az), dx = (bx - ax) / L, dz = (bz - az) / L;
+      const inn = sdPoly((ax + bx) / 2 - dz * 3, (az + bz) / 2 + dx * 3, Q) > 0 ? 1 : -1, nx = -dz * inn, nz = dx * inn, ry = Math.atan2(-dz, dx);
+      const at = (t, o) => [ax + dx * t + nx * o, az + dz * t + nz * o];
+      for (let t = 0; t < L - 1; t += 20) {
+        const l = Math.min(20, L - t), m = t + l / 2, [cx, cz] = at(m, 0);
+        if (farm) {
+          H.soil(...at(m, 3), l, 2.4, DIRT, ry);
+          if (r() < .12) {
+            H.soil(...at(m, 1), 3, 6, DIRT, ry + Math.PI / 2);
+            prop('box', ...xyz(at(m + 2, 1.6), .08), 2.6, .12, .12, FENCE, ry + .5);
+          } else {
+            prop('box', ...xyz(at(m, 1.2), 1.2), l, 2, .06, FENCE, ry);
+            prop('box', ...xyz(at(m, 1.2), 2.45), l, .05, .05, FENCE, ry);
+            for (let k = 0; k < l; k += 4) prop('box', ...xyz(at(t + k, 1.2), 1.3), .12, 2.6, .12, DARK, ry);
+          }
+          for (; mast < run + t + l; mast += 70) {
+            const [px, pz] = at(mast - run, 1.6), [hx, hz] = at(mast - run, 2.4);
+            prop('box', px, 6, pz, .35, 12, .35, DARK);
+            glow(hx, 12.2, hz, 1.4, .4, .8, SEC, ry);
+            pool(...at(mast - run, 5), 12, [.07, .09, .1]);
+          }
+        } else {
+          if (coast(cx, cz).d < 25 || plotsOf(H).some(p => p !== area && Math.abs(sdPoly(cx, cz, p.poly)) < 8)) {
+            lit = Math.max(lit, run + t + l);
+            continue;
+          }
+          prop('box', ...xyz(at(m, .8), .65), l, 1.3, .4, CONC, ry);
+          H.soil(...at(m, 3), l, 3, [.06, .055, .05], ry);
+          for (; lit < run + t + l; lit += 30) lamp(...at(lit - run, 4.8), 4.5);
+        }
+      }
+      run += L;
+      mast = Math.max(mast, run);
+      lit = Math.max(lit, run);
+    }
+  };
 
   const kits = {
+    lc_town: town(0),
+    lc_town2: town(1),
+
+    // Bare lot: mostly a compound of block houses round a patio with a pickup; now and then a kitchen garden
+    // or a concrete court.
+
+    lc_yard(x, z, s, st, b, r) {
+      const [W, D] = dims(s), k = r();
+      if (k < .9) {
+        const { P, ry, U, V } = facing(x, z, W, D), hd = Math.min(V * .4, 8), sw = Math.min(U * .3, 6);
+        H.soil(x, z, W, D, [.05, .048, .045]);
+        blockhouse(...P(0, V / 2 - hd / 2), U - .6, hd, 2 + Math.floor(r() * 3), st, r, ry);
+        for (const su of [-1, 1]) if (r() < .8) blockhouse(...P(su * (U / 2 - sw / 2), -hd / 2), sw - .6, V - hd - .6, 2 + Math.floor(r() * 2), st, r, ry);
+        pickup(...P(0, -V / 2 + 2.5), ry + Math.PI / 2, r);
+      } else if (k < .95) {
+        H.soil(x, z, W, D, SOIL);
+        field(x, z, W - 2, D - 2, r, true);
+        prop('cyl', x - W / 2 + 2, 1.9, z - D / 2 + 2, 1.4, 1.8, 1.4, TANK);
+        for (let q = Math.min(5, Math.floor(W / 5)); q > 0; q--) tree(r() < .5 ? 'palm' : 'broad', x + (r() - .5) * W, .2, z + D / 2 - 1, 3 + r() * 3, 3, r);
+      } else {
+
+        // Concrete multi-court: lines, two goals, a floodlight pole.
+
+        const cw = Math.min(W - 2, 28), cd = Math.min(D - 2, 16);
+        prop('box', x, .1, z, cw + 1, .2, cd + 1, [.1, .1, .1]);
+        glow(x, .25, z, .08, .02, cd - 1, [.25, .25, .22]);
+        for (const sd of [-1, 1]) prop('box', x + sd * (cw / 2 - .6), 1.1, z, .15, 2, 3, [.4, .4, .4]);
+        prop('box', x + cw / 2 + .2, 5, z + cd / 2 + .2, .25, 10, .25, DARK);
+        glow(x + cw / 2, 10.2, z + cd / 2, 1, .3, .6, [1.2, 1.2, 1.1]);
+        pool(x, z, Math.max(cw, cd) * .8, [.07, .07, .06]);
+      }
+    },
+
+    // Lot backing onto a plot: block houses face away from the field, back gardens, a shack and a tank run
+    // toward it.
+
+    lc_fringe(x, z, s, st, b, r) {
+      const [W, D] = dims(s), [gx, gz] = toLocalDir(...toPlot(...toWorld(x, z)));
+      const { P, ry, U, V } = facing(x, z, W, D, { x: -gx, z: -gz }), n = Math.max(1, Math.floor(U / 8)), hd = Math.min(V * .65, 12);
+      for (let k = 0; k < n; k++) blockhouse(...P(-U / 2 + (k + .5) * U / n, V / 2 - hd / 2 - .5), U / n - .6, hd, 2 + Math.floor(r() * 3), st, r, ry);
+      const gd = V - hd - 2;
+      if (gd < 3) return;
+      H.soil(...P(0, -V / 2 + gd / 2 + .5), U - 1, gd, SOIL, ry);
+      for (let u = -U / 2 + 2; u < U / 2 - 2; u += 2.6) if (r() < .7) prop('box', ...xyz(P(u, -V / 2 + gd / 2 + .5), .3), 1.2, .4, gd - 2, pick(r, FILL_CROPS), ry);
+      if (gd > 6 && r() < .7) {
+        const q = P((r() - .5) * (U - 5), -V / 2 + 2.5);
+        prop('box', ...xyz(q, 1.2), 3, 2.4, 2.6, pick(r, [[.09, .06, .045], [.05, .06, .065], [.11, .05, .035]]), ry);
+        if (r() < .5) glow(...xyz(P((r() - .5) * 2, -V / 2 + 1), 1.3), .2, .2, .2, dim(WARM, .7));
+      }
+      if (r() < .5) tree(pick(r, ['palm', 'broad']), ...xyz(P(U / 2 - 2, -V / 2 + 2), .2), 4 + r() * 3, 3, r);
+    },
+
+    // Feed, seed and drone-repair shop: a low shed with roller doors, a sign, pallets and a pickup out front.
+
+    lc_agrimart(x, z, s, st, b, r) {
+      const [W, D] = dims(s), { P, ry, U, V } = facing(x, z, W, D);
+      const sw = U - 1, sd = Math.min(V - 5, 22), h = 5 + r() * 2.5, v0 = -1.5;
+      H.soil(x, z, W, D, [.05, .045, .04]);
+      bld(...P(0, v0), sw, sd, h, { ...st, base: pick(r, PAINT), win: [1, .8, .55] }, r, { lit: .25, roof: false, skin: SKINS.bands, ry });
+      for (let k = -1; k <= 1; k++) {
+        prop('box', ...xyz(P(k * sw / 3.2, v0 + sd / 2 + .12), 1.8), 3.6, 3.4, .1, [.09, .09, .1], ry);
+        if (r() < .5) glow(...xyz(P(k * sw / 3.2, v0 + sd / 2 + .25), .25), 3.4, .08, .1, dim(WARM, .6), ry);
+      }
+      textSign(pick(r, ['AGROSERVICIO', 'SEMILLAS', 'DRONES · REPARACIÓN', 'FERTILIZANTES', 'RIEGO Y BOMBAS', 'VETERINARIA']),
+        ...xyz(P(0, v0 + sd / 2 + .35), h - 1), Math.min(sw - 2, 12), 1.6, ry, pick(r, [dim(SEC, .8), [1.3, .9, .3], [.4, 1.3, .5]]));
+      pickup(...P(U * .2, V / 2 - 2.5), ry + Math.PI / 2, r);
+      for (let k = 0; k < 4; k++) prop('box', ...xyz(P(-U / 2 + 2 + k * 1.6, V / 2 - 1.6), .55), 1.2, 1.1, 1.2, pick(r, [[.2, .16, .08], [.1, .14, .06], [.22, .2, .17]]), ry);
+    },
+
+    // Growth front: an unfinished concrete frame over a lived-in ground floor. Columns sprout rebar, scaffolds
+    // climb the street face, a big lot raises a tower crane, and a board offers the flats. Away from the plots it
+    // is a walk-up.
+
+    lc_frontier(x, z, s, st, b, r) {
+      if (plotAt(...toWorld(x, z)).d > 60) return KITS.walkup(x, z, s, st, b, r);
+      const [W, D] = dims(s), { P, ry, U, V } = facing(x, z, W, D);
+      const w = Math.min(U - 1.5, 24), d = Math.min(V - 3, 18), fh = 3, floors = 3 + Math.floor(r() * 5), done = 1 + Math.floor(r() * Math.min(2, floors - 1));
+      H.soil(x, z, W, D, [.055, .045, .035]);
+      bld(x, z, w, d, done * fh, { ...st, base: pick(r, PAINT), win: [1, .74, .44] }, r, { lit: .45, roof: false, skin: SKINS.sparse, ry });
+      const nu = Math.max(2, Math.round(w / 5)), nv = Math.max(2, Math.round(d / 5));
+      for (let k = done; k < floors; k++) {
+        prop('box', x, (k + 1) * fh - .12, z, w, .24, d, CONC, ry);
+        for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) {
+          if (i && j && i < nu - 1 && j < nv - 1) continue;
+          prop('box', ...xyz(P(-w / 2 + .2 + i * (w - .4) / (nu - 1), -d / 2 + .2 + j * (d - .4) / (nv - 1)), k * fh + fh / 2 - .1), .35, fh - .2, .35, CONC, ry);
+        }
+      }
+      const top = floors * fh;
+      for (const [su, sv] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+        const q = P(su * (w / 2 - .2), sv * (d / 2 - .2));
+        prop('box', ...xyz(q, top + .7), .35, 1.4, .35, CONC, ry);
+        prop('box', ...xyz(q, top + 1.9), .08, 1, .08, REBAR, ry);
+      }
+      for (let y = fh; y < top; y += 2) prop('box', ...xyz(P(0, d / 2 + .7), y), w, .06, .06, [.2, .16, .05], ry);
+      for (const su of [-1, 1]) prop('box', ...xyz(P(su * w / 2, d / 2 + .7), top / 2), .08, top, .08, [.2, .16, .05], ry);
+      for (let k = 0; k < 4; k++) prop('box', ...xyz(P((r() - .5) * (U - 4), -V / 2 + 2 + (r() - .5) * 2), .35), 1.2 + r(), .7, 1.2, pick(r, [[.2, .19, .17], [.14, .08, .04]]), ry);
+      if (U > 11 && r() < .35) {
+        const [mx, mz] = P(-U / 2 + 3, -V / 2 + 2.5), mh = top + 14 + r() * 8, jy = r() * 6.3;
+        prop('box', mx, mh / 2, mz, 1.4, mh, 1.4, [.3, .22, .05]);
+        prop('box', mx + Math.sin(jy) * 9, mh + .6, mz + Math.cos(jy) * 9, .9, .9, 26, [.3, .22, .05], jy);
+        prop('box', mx - Math.sin(jy) * 5, mh - .45, mz - Math.cos(jy) * 5, 2, 1.6, 2.4, [.12, .12, .12], jy);
+        beacon(mx, mh + 1.4, mz, r);
+      }
+      for (const g of [-1.3, 1.3]) prop('box', ...xyz(P(U * .3 + g, V / 2 - .8), 1.4), .14, 2.8, .14, DARK);
+      textSign(pick(r, ['LOTE EN VENTA', 'SE VENDE', 'PRÓXIMAMENTE · DEPARTAMENTOS']), ...xyz(P(U * .3, V / 2 - .65), 2.4), 3.2, .9, ry, [1.2, 1.05, .7]);
+    },
+
     // Crop patchwork: strips of crop on dark soil, a farm track, an irrigation line, sometimes a combine at work.
 
     lc_fields(x, z, s, st, b, r) {
       const [W, D] = dims(s);
       field(x, z, W, D, r);
       if (r() < .35) lamp(x + W / 2 - 1, z + D / 2 - 1, 5);
-    },
-
-    // Tree grid in rows: guato and cacao, or trellised vines.
-
-    lc_orchard(x, z, s, st, b, r) {
-      const [W, D] = dims(s);
-      H.soil(x, z, W, D, SOIL);
-      const gap = 4 + r() * 1.5, vines = r() < .35;
-      const nx = Math.min(9, Math.floor(W / gap)), nz = Math.min(9, Math.floor(D / gap));
-      if (vines) for (let i = 0; i < nz; i++) {
-        const tz = z + (i - (nz - 1) / 2) * gap;
-        prop('box', x, .9, tz, W - 3, 1.4, .7, [.025, .045, .018]);
-        prop('box', x - W / 2 + 1.5, 1, tz, .15, 2, .15, DARK);
-        prop('box', x + W / 2 - 1.5, 1, tz, .15, 2, .15, DARK);
-      } else for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
-        const tx = x + (i - (nx - 1) / 2) * gap + (r() - .5) * .6, tz = z + (j - (nz - 1) / 2) * gap + (r() - .5) * .6;
-        tree(r() < .8 ? 'broad' : 'shrub', tx, .2, tz, 3 + r() * 2.5, 2.6 + r(), r);
-      }
-      if (r() < .3) lamp(x - W / 2 + 1, z - D / 2 + 1, 4);
     },
 
     // Glass-house rows with a soft pink or white glow, dark ribs and a service shed.
@@ -91,13 +272,13 @@ export function kits(H) {
     // Farmworker dormitory: a plain stucco slab of warm windows, tank on the roof, string lights in the yard.
 
     lc_workhouse(x, z, s, st, b, r) {
-      const [W, D] = dims(s), along = W >= D, L = Math.min(along ? W : D, 60) - 4, T = Math.min(along ? D : W, 16) - 2;
+      const [W, D] = dims(s), along = W >= D, L = Math.min(along ? W : D, 60) - 2, T = Math.min(along ? D : W, 18) - 1;
       const h = (22 + 18 * r()) * Math.min(1.2, b), w = along ? L : T, d = along ? T : L;
       H.soil(x, z, W, D, DIRT);
       bld(x, z, w, d, h, { ...st, base: pick(r, PAINT), win: [1, .74, .44] }, r, { lit: .45 + .2 * r(), roof: false, skin: SKINS.grid });
       prop('cyl', x + (along ? w * .3 : 0), h + 2.5, z + (along ? 0 : d * .3), 4, 5, 4, METAL);
       textSign(pick(r, ['DORMITORIO 4', 'BRACEROS 12', 'CASA OBRERA']), x, h - 2, z + d / 2 + .2, Math.min(w - 2, 12), 2.4, 0, dim(SEC, .7));
-      const yz = z + d / 2 + 5;
+      const yz = z + d / 2 + 1.5;
       stringLights([x - w / 3, 4, yz], [x + w / 3, 4, yz], 1, 8, dim(WARM, .7));
       lamp(x - w / 2 - 1, yz, 5);
     },
@@ -111,30 +292,10 @@ export function kits(H) {
       greenhouse(x, z + D / 2 - 6, W - 6, 8, 5, [.12, .028, .1], r);
     },
 
-    // Free ground round the lots and farm plots, in 10 m cells. A coarse noise picks crop rows, orchard or
-    // jungle scrub on its own ground, so neighbouring cells join into patches. A cell costs at most six instances.
+    // Free ground round the lots, in 10 m cells: block houses, sheds and walled gardens; gardens and shacks by a plot.
 
     lc_fill(x, z, s, st, b, r) {
-
-      // Filler cells sit on a square world grid, so ground and rows square to the world tile without seams.
-      // Rows run one way per patch, three to a cell, and carry on into the next cell.
-
-      const [wx, wz] = toWorld(x, z), n = vnoise(wx / 80 + 17, wz / 80 + 4), a = -(H.frame()?.a ?? 0);
-      const at = (dx, dz) => H.toLocal(wx + dx, wz + dz);
-      H.soil(x, z, s + .5, s + .5, n < .66 ? SOIL : [.016, .03, .016], a);
-      if (n < .5) {
-        const c = FILL_CROPS[Math.min(3, Math.floor(vnoise(wx / 50 + 3, wz / 50 + 8) * 4))], east = vnoise(wx / 240 + 5, wz / 240 + 9) < .5;
-        for (const o of [-s / 3, 0, s / 3]) {
-          const [px, pz] = east ? at(0, o) : at(o, 0);
-          prop('box', px, .5, pz, east ? s : 2.2, .7, east ? 2.2 : s, c, a);
-        }
-      } else if (n < .66) {
-        for (const [a, c] of [[-2.5, -2.5], [2.5, -2.5], [-2.5, 2.5], [2.5, 2.5]]) tree('broad', x + a, .2, z + c, 3 + r() * 2, 2.8 + r(), r);
-      } else {
-        tree(pick(r, ['broad', 'fern', 'palm']), x + (r() - .5) * 4, .2, z + (r() - .5) * 4, 7 + r() * 6, 5 + r() * 3, r);
-        tree('shrub', x + (r() - .5) * 6, .2, z + (r() - .5) * 6, 2 + r() * 2, 3, r);
-      }
-      if (r() < .03) lamp(x + s / 2 - 1, z + s / 2 - 1, 5);
+      return townFill(x, z, s, st, r, ...toWorld(x, z));
     },
 
     // Coastal fish ponds with buoy lights and a feed shed. Inland lots grow crops instead.
@@ -193,9 +354,9 @@ export function kits(H) {
       const n = Math.min(8, Math.max(2, Math.floor(W / 7.5)));
       for (let k = 0; k < n; k++) {
         const hx = x - W / 2 + (k % Math.ceil(n / 2) + .5) * W / Math.ceil(n / 2), sd = k < n / 2 ? -1 : 1;
-        const hw = 4 + r() * 3, hd = 4 + r() * 2.5;
+        const hw = Math.max(4, W / Math.ceil(n / 2) - 1 - r() * 1.5), hd = Math.max(3, D / 2 - 1.8 - r() * 1.5);
         house(hx, z + sd * (1.5 + hd / 2 + r() * Math.max(0, D / 2 - hd - 3)), hw, hd, 3 + r() * 2.5, st, r);
-        if (r() < .6) tree(r() < .5 ? 'broad' : 'palm', hx + (r() - .5) * 3, .2, z + sd * (D / 2 - 1.5), 4 + r() * 3, 3 + r() * 2, r);
+        if (r() < .25) tree(r() < .5 ? 'broad' : 'palm', hx + (r() - .5) * 3, .2, z + sd * (D / 2 - 1.5), 4 + r() * 3, 3 + r() * 2, r);
       }
       lamp(x, z, 4.5);
       if (r() < .5) {
@@ -255,18 +416,13 @@ export function kits(H) {
   return kits;
 }
 
-export const tiers = {
-  'la-costa': {
-    0: ['lc_fields', 'lc_fields', 'lc_fields', 'lc_orchard', 'lc_orchard', 'lc_wetland', 'lc_greenhouse', 'lc_village', 'lc_fishpen', 'lc_reclaim', 'lc_villa',
-      'lc_silo', 'lc_workhouse', 'lc_cropstack'],
-    1: ['lc_fields', 'lc_orchard', 'lc_greenhouse', 'lc_greenhouse', 'lc_agroplex', 'lc_agroplex', 'lc_village', 'lc_village', 'lc_cannery', 'lc_fishpen', 'lc_villa',
-      'lc_silo', 'lc_silo', 'lc_workhouse', 'lc_workhouse', 'lc_cropstack'],
-  },
-};
+// Both tiers dispatch through the town kits, which pick from TOWN.
+
+export const tiers = { 'la-costa': { 0: ['lc_town'], 1: ['lc_town2'] } };
 
 export function blocks(H) {
   const { SKINS, beacon, beam, bld, glow, pool, prop, puff, textSign } = H;
-  const { tree, lamp, combine, house, agroplex, greenhouse, field } = shared(H);
+  const { agroplex, greenhouse, field, plotAt, toWorld } = shared(H);
 
   // Security fence with floodlight posts round a site.
 
@@ -283,7 +439,7 @@ export function blocks(H) {
   };
 
   // Grain terminal: two rows of tall silos, a 60 to 75 m headhouse, a conveyor bridge, a rail spur with
-  // hopper cars and floodlit yards. It is listed twice, so more La Costa blocks pick it.
+  // hopper cars and floodlit yards. It is listed three times, so most La Costa blocks pick it.
 
   const granary = (x, z, w, d, st, r) => {
     prop('box', x, .1, z, w, .2, d, DIRT);
@@ -292,7 +448,10 @@ export function blocks(H) {
       prop('cyl', x0 + i * R, sh / 2, z - 6 + j * R, R - .4, sh, R - .4, CONC.map(c => c * (.9 + .2 * r())));
       prop('cone', x0 + i * R, sh + .8, z - 6 + j * R, R - .3, 1.6, R - .3, [.1, .1, .1]);
     }
-    prop('box', x0 + (n - 1) * R / 2, sh + 2.5, z - 6, n * R, 3, 4, [.12, .11, .1]);
+
+    // A site under 39 m wide has no silos, so it gets no gallery over them. A zero-width box lights as NaN.
+
+    if (n > 0) prop('box', x0 + (n - 1) * R / 2, sh + 2.5, z - 6, n * R, 3, 4, [.12, .11, .1]);
     const hx = x0 + n * R + 5, hh = 60 + 15 * r();
     bld(hx, z - 6, 11, 14, hh, { ...st, base: CONC, win: WARM }, r, { lit: .35, roof: false, skin: SKINS.sparse });
     beam([hx + 10, 1, z + d / 2 - 8], [hx, hh - 6, z - 6], 1.2, [.2, .16, .08]);
@@ -309,10 +468,7 @@ export function blocks(H) {
     }
   };
 
-  return {
-    // Agroplex campus: one or two towers on a podium, greenhouse rows, fields, a fenced and floodlit perimeter.
-
-    lc_agrocampus: { zone: 'la-costa', build(x, z, w, d, st, r) {
+  const agrocampus = (x, z, w, d, st, r) => {
       prop('box', x, .1, z, w, .2, d, SOIL);
       const two = w > 70 && r() < .6, cw = w * .45;
       const tx = x - w / 2 + cw / 2 + 2;
@@ -322,34 +478,21 @@ export function blocks(H) {
       for (let k = 0; k < n; k++) greenhouse(gx, z - d / 2 + (k + .5) * d / n, gw - 4, d / n - 3, 5 + r() * 2, [.12, .028, .1], r);
       fence(x, z, w - 1, d - 1, r);
       textSign(pick(r, ['AGINFUSION', 'POLYMORE', 'KERNEL BIOTECH', 'NUTRI-VISTA']), tx, 9, z + d / 2 - 1, 12, 3, 0, dim(MAG, .8));
-    } },
+  };
 
-    // Farm estate: parcels of crop and orchard over the block, a farmstead in one corner, lamps along the tracks.
+  return {
+    // Agroplex campus: one or two towers on a podium, greenhouse rows, fields, a fenced and floodlit perimeter.
 
-    lc_estate: { zone: 'la-costa', build(x, z, w, d, st, r) {
-      prop('box', x, .08, z, w, .16, d, SOIL);
-      const nx = 2 + Math.floor(r() * 2), nz = 2, pw = w / nx, pd = d / nz, home = Math.floor(r() * nx * nz);
-      for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
-        const px = x - w / 2 + (i + .5) * pw, pz = z - d / 2 + (j + .5) * pd, k = i * nz + j;
-        if (k === home) {
-          for (let q = 0; q < 4; q++) house(px + (q % 2 - .5) * 9, pz + (Math.floor(q / 2) - .5) * 9, 5 + r() * 3, 5 + r() * 2, 3 + r() * 3, st, r);
-          prop('cyl', px + pw * .3, 6, pz - pd * .3, 3, 12, 3, [.16, .15, .14]);
-          prop('cone', px + pw * .3, 13, pz - pd * .3, 3.1, 2, 3.1, [.12, .11, .1]);
-          pool(px, pz, 18, [.09, .06, .03]);
-          for (let q = 0; q < 5; q++) tree('broad', px + (r() - .5) * pw * .8, .2, pz + pd * .35, 5 + r() * 3, 4, r);
-        } else if (r() < .3) for (let a = 0; a < 5; a++) for (let c = 0; c < 4; c++) tree('broad', px + (a - 2) * pw / 5.5, .2, pz + (c - 1.5) * pd / 4.5, 3.5 + r() * 2, 3, r);
-        else field(px, pz, pw - 3, pd - 3, r, true);
-      }
-      for (let t = -w / 2 + 12; t < w / 2; t += 30) lamp(x + t, z, 5);
-      if (r() < .6) combine(x + (r() - .5) * w * .6, z + pd * .5 * (r() < .5 ? -1 : 1), r() * 3, r);
-    } },
+    lc_agrocampus: { zone: 'la-costa', build: agrocampus },
 
+    lc_estate: { zone: 'la-costa', build: granary },
     lc_granary: { zone: 'la-costa', build: granary },
     lc_granary2: { zone: 'la-costa', build: granary },
 
     // Weyland "Reclamation Project": farmland under clearance. Mud, bioroid rigs, floodlights, a rising agroplex frame.
 
     lc_clearing: { zone: 'la-costa', build(x, z, w, d, st, r) {
+      if (plotAt(...toWorld(x, z)).d > 120) return agrocampus(x, z, w, d, st, r);
       prop('box', x, .08, z, w, .16, d, [.05, .035, .022]);
       field(x - w * .3, z, w * .35, d - 4, r);
       const fx = x + w * .15, fw = Math.min(w * .35, d * .5), fh = 30 + 40 * r();
@@ -908,5 +1051,61 @@ function shared(H) {
     }
   };
 
-  return { dims, toWorld, toLocal, toLocalDir, mapWorld, coast, tree, lamp, combine, field, house, greenhouse, agroplex };
+  // Distance outside the nearest farmland plot (negative inside it), and that plot.
+
+  const plotAt = (wx, wz) => {
+    let best = { d: Infinity, plot: null };
+    for (const p of plotsOf(H)) { const d = -sdPoly(wx, wz, p.poly); if (d < best.d) best = { d, plot: p }; }
+    return best;
+  };
+
+  // World unit vector from (wx, wz) toward the nearest plot.
+
+  const toPlot = (wx, wz) => {
+    const d = (x, z) => plotAt(x, z).d, gx = d(wx - 1, wz) - d(wx + 1, wz), gz = d(wx, wz - 1) - d(wx, wz + 1), L = Math.hypot(gx, gz) || 1;
+    return [gx / L, gz / L];
+  };
+
+  // The lot seen from its street: P(u, v) maps u along the street and v toward it to the lot frame. U and V are
+  // the lot's extent along and across. ry turns a box to face the street.
+
+  const facing = (x, z, W, D, f = H.frame()?.front ?? { x: 0, z: 1 }) => {
+    const side = Math.abs(f.z) >= Math.abs(f.x);
+    return { P: (u, v) => [x + f.z * u + f.x * v, z - f.x * u + f.z * v], ry: Math.atan2(f.x, f.z), U: side ? W : D, V: side ? D : W };
+  };
+  const xyz = ([a, b], y) => [a, y, b];
+
+  // Pickup truck: cab, bed and two head lights, turned to ry.
+
+  const pickup = (x, z, ry, r) => {
+    const c = pick(r, [[.25, .04, .03], [.06, .08, .12], [.2, .2, .19], [.22, .18, .05], [.05, .05, .05]]), s = Math.sin(ry), k = Math.cos(ry);
+    prop('box', x, .75, z, 1.9, .8, 5.2, c, ry);
+    prop('box', x + s * .9, 1.55, z + k * .9, 1.8, .8, 2.2, dim(c, .8), ry);
+    for (const e of [-.6, .6]) glow(x + s * 2.62 + k * e, .85, z + k * 2.62 - s * e, .3, .18, .05, [1.2, 1.15, 1], ry);
+  };
+
+  // Self-built concrete-block house: paint or bare block, flat roof, a black water tank or an unfinished floor
+  // with columns and rebar waiting for the next storey.
+
+  const blockhouse = (x, z, w, d, floors, st, r, ry = 0) => {
+    const h = floors * 2.9, base = r() < .35 ? CONC : pick(r, PAINT);
+    bld(x, z, w, d, h, { ...st, base, win: [1, .74, .44] }, r, { lit: .3 + .35 * r(), roof: false, skin: SKINS.sparse, ry });
+    if (r() < .45) for (const [su, sv] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+      const s = Math.sin(ry), k = Math.cos(ry), u = su * (w / 2 - .2), v = sv * (d / 2 - .2), cx = x + k * u + s * v, cz = z - s * u + k * v;
+      prop('box', cx, h + .6, cz, .3, 1.2, .3, CONC, ry);
+      prop('box', cx, h + 1.65, cz, .07, .9, .07, REBAR, ry);
+    } else {
+      const s = Math.sin(ry), k = Math.cos(ry);
+      prop('cyl', x + k * w * .2 - s * d * .2, h + .85, z - s * w * .2 - k * d * .2, 1.3, 1.7, 1.3, TANK);
+    }
+  };
+
+  return { dims, toWorld, toLocal, toLocalDir, mapWorld, coast, tree, lamp, combine, field, house, greenhouse, agroplex,
+    plotAt, toPlot, facing, xyz, pickup, blockhouse };
 }
+
+// Farmland islands: the two Agricultural Plots and Machalilla Park. Everything else in La Costa is city.
+
+export const EXTRA = {};
+let PLOTS;
+const plotsOf = H => PLOTS ??= (H.CITY.parks ?? []).filter(p => /Agricultural Plots|Machalilla/.test(p.name));

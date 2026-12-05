@@ -189,11 +189,14 @@ el.addEventListener('pointercancel', release);
 // turns and tilts. Browsers send the slide as a wheel event and the pinch as a wheel event with ctrlKey.
 // Safari also sends pinch and twist as gesture events. A mouse wheel keeps MapControls' zoom.
 // A mouse wheel sends notches: line steps, whole steps of 40 px or more, or in Chrome on macOS multiples of
-// 4.000244140625 px. A trackpad slide starts with small pixel steps or a sideways part. Each burst of wheel
-// events keeps the device it started with, so a slow trackpad tail never turns into a zoom.
+// 4.000244140625 px. Under fractional display scaling Chrome's whole steps carry float noise, as -120.00000204 at
+// 140 %, so a step within .001 px of a whole number counts. A trackpad slide starts with small pixel steps or a
+// sideways part. Each burst of wheel events keeps the device it started with, so a slow trackpad tail never turns
+// into a zoom.
 
 const MAC_NOTCH = 4.000244140625;
-const notch = e => e.deltaMode !== 0 || e.deltaY !== 0 && (e.deltaY % MAC_NOTCH === 0 || Number.isInteger(e.deltaY) && Math.abs(e.deltaY) >= 40);
+const notch = e => e.deltaMode !== 0 || e.deltaY !== 0 && (e.deltaY % MAC_NOTCH === 0
+  || Math.abs(e.deltaY - Math.round(e.deltaY)) < .001 && Math.abs(e.deltaY) >= 40);
 export const padLike = e => e.ctrlKey || e.deltaX !== 0 || !notch(e);
 const zoomAbout = (p, k) => {
   const dist = camera.position.distanceTo(controls.target);

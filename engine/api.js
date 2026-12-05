@@ -15,7 +15,7 @@ import { packClouds } from './clouds.js';
 import { keep } from './edge.js';
 import { BUNDLES, FOOTPRINTS, STREETS, buildPylons, centre, clearOfTrains, corridorIn, inTrain, onFootprint, solid, traffic } from './transport.js';
 import { buildStations } from './ride.js';
-import { ALL_BLOCK_FRAMES, BLOCK_FRAMES, BLOCK_KITS, BLOCK_MAX, FAMILY_KITS, SC, FRAMES, HUSH, frontOf, LANDMARKS_KITS, OWN_TIERS, SHOWCASE, SMALL_LOTS, generate, inRect, own, showcase } from './generator.js';
+import { ALL_BLOCK_FRAMES, BLOCK_FRAMES, BLOCK_KITS, BLOCK_MAX, CLAIMS, FAMILY_KITS, SC, FRAMES, HUSH, frontOf, LANDMARKS_KITS, OWN_TIERS, SHOWCASE, SMALL_LOTS, generate, inRect, own, showcase } from './generator.js';
 
 // ---------- module API: what place and kit files may use ----------
 
@@ -454,6 +454,14 @@ for (const lm of LANDMARKS_KITS) {
   if (lm.hush) HUSH.push({ x: site.cx, z: site.cz, r: lm.hush });
   site.size = [Math.min(site.w, BLOCK_MAX), Math.min(site.d, BLOCK_MAX)];
   if (!lm.free || lm.claim) for (const f of FRAMES) if (inRect(site, f.cx, f.cz, 2, lm.free ? Infinity : BLOCK_MAX)) f.taken = true;
+
+  // A free landmark that claims its ground also takes every lot that reaches into it, by the same half-side pad
+  // the places use for blocks, and keeps the block kits off it.
+
+  if (lm.free && lm.claim) {
+    for (const f of FRAMES) if (inRect(site, f.cx, f.cz, Math.min(f.w, f.d) / 2, Infinity)) f.taken = true;
+    CLAIMS.push({ cx: site.cx, cz: site.cz, c: site.c, s: site.s, size: [site.w, site.d] });
+  }
   const g = new THREE.Group(), sy = lm.scaleY ?? 1, ly = (lm.labelY ?? SETTING.scale.labels.landmarkY) * sy;
   g.position.set(site.cx, groundAt(site.cx, site.cz), site.cz);
   g.rotation.y = site.a;

@@ -76,10 +76,12 @@ const within = (f, x, z, pad = 0) => {
 };
 
 // A style with lotMax cuts any lot wider than that into a grid of pieces, so kits sized for normal lots fill a
-// lot that covers a whole block. A piece builds only if all its corners sit inside the lot.
+// lot that covers a whole block. lotCut cuts any side longer than that, so long lots become house plots too.
+// A piece builds only if all its corners sit inside the lot.
 
-function lotPieces(f, max) {
-  if (!max || Math.min(f.w, f.d) <= max) return [f];
+const lotPieces = (f, { lotMax: max, lotCut: cut } = {}) => {
+  if (cut && Math.max(f.w, f.d) > cut) max = cut;
+  else if (!max || Math.min(f.w, f.d) <= max) return [f];
   const nu = Math.ceil(f.w / max), nv = Math.ceil(f.d / max), w = f.w / nu, d = f.d / nv, out = [];
   const at = (u, v) => [f.cx + u * f.c + v * f.s, f.cz - u * f.s + v * f.c];
   for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) {
@@ -90,7 +92,7 @@ function lotPieces(f, max) {
     out.push({ ...f, cx, cz, w, d, poly: [...poly, poly[0]] });
   }
   return out;
-}
+};
 
 // Blocks with no lot centre inside them. Lot centres sit in 50 m buckets, so each block checks only its neighbours.
 
@@ -204,12 +206,16 @@ export const BLOCK_ZONES = SETTING.kits.blockZones({ districts: CITY.districts, 
 export const BLOCK_KITS = Object.fromEntries(CITY.districts.map(d => [d.id, []]));
 for (const z of BLOCK_ZONES) BLOCK_KITS[z.zone] = [...BLOCK_KITS[z.zone] ?? [], ...z.builders ?? []];
 export let SITES = [];
+
+// Free landmarks that claim their ground (api.js) add their footprint here, so no block kit builds into them.
+
+export const CLAIMS = [];
 export function blockSites(blend, place = () => true) {
   const out = [];
 
   // Blocks under a place's footprint stay free, because large places reach past their own block.
 
-  const placed = ALL_BLOCK_FRAMES.filter(b => b.used && b.size);
+  const placed = [...ALL_BLOCK_FRAMES.filter(b => b.used && b.size), ...CLAIMS];
   const underPlace = b => placed.some(p => {
     const X = b.cx - p.cx, Z = b.cz - p.cz, pad = Math.min(b.w, b.d) / 2;
     return Math.abs(X * p.c - Z * p.s) < p.size[0] / 2 + pad && Math.abs(X * p.s + Z * p.c) < p.size[1] / 2 + pad;
@@ -300,10 +306,6 @@ export function fillCells() {
   for (const x of [...(CITY.water ?? []), ...(CITY.parks ?? [])]) { path(x.poly); g.fill(); }
   g.lineWidth = 3;
   for (const l of CITY.lots) { path(l); g.closePath(); g.fill(); g.stroke(); }
-  for (const [kind, lw] of [['main', 12], ['major', 9], ['minor', 7]]) {
-    g.lineWidth = lw;
-    for (const l of CITY.streets[kind]) { path(l); g.stroke(); }
-  }
   g.lineWidth = 26;
   for (const h of HIGHWAYS) { path(h.path.map(p => [p.x, p.z])); g.stroke(); }
   g.lineWidth = 18;
@@ -320,14 +322,24 @@ export function fillCells() {
     g.save(); g.translate(...mapToWorld(lm.at)); g.rotate(-a); g.fillRect(-w / 2 - 2, -d / 2 - 2, w + 4, d + 4); g.restore();
   }
   if (CENTRE_R) { g.beginPath(); g.arc(CENTRE.x, CENTRE.y, CENTRE_R + 10, 0, 7); g.fill(); }
-  const px = g.getImageData(0, 0, W, D).data, open = new Uint8Array(W * D), city = new Uint8Array(W * D);
-  for (let i = 0; i < W * D; i++) { open[i] = px[i * 4] > 128; city[i] = land[i * 4] > 128; }
+
+  // Infill sites keep off a 4 m street band and grow in 1 m steps, so their front sits 2–3 m from the centreline,
+  // as lots do. Fill cells keep off a wider band per street kind.
+
+  const streets = widths => { for (const [kind, lw] of widths) { g.lineWidth = lw; for (const l of CITY.streets[kind]) { path(l); g.stroke(); } } };
+  streets([['main', 4], ['major', 4], ['minor', 4]]);
+  const sitePx = g.getImageData(0, 0, W, D).data;
+  streets([['main', 12], ['major', 9], ['minor', 7]]);
+  const px = g.getImageData(0, 0, W, D).data, open = new Uint8Array(W * D), siteOpen = new Uint8Array(W * D), city = new Uint8Array(W * D);
+  for (let i = 0; i < W * D; i++) { open[i] = px[i * 4] > 128; siteOpen[i] = sitePx[i * 4] > 128; city[i] = land[i * 4] > 128; }
   const at = (x, z) => {
     const i = Math.floor((x - ox) / S), j = Math.floor((z - oz) / S);
     return i >= 0 && j >= 0 && i < W && j < D ? j * W + i : -1;
   };
   const free = (x, z) => { const k = at(x, z); return k >= 0 && open[k] === 1; };
-  INFILL = NO_INFILL || !Object.values(STYLES).some(st => st.infill) ? [] : infillSites(open, chamfer(city, W, D), W, D, S, at, free);
+  const siteFree = (x, z) => { const k = at(x, z); return k >= 0 && siteOpen[k] === 1; };
+  INFILL = NO_INFILL || !Object.values(STYLES).some(st => st.infill) ? [] : infillSites(siteOpen, chamfer(city, W, D), W, D, S, at, siteFree);
+  for (let i = 0; i < W * D; i++) open[i] &= siteOpen[i];
 
   // Band: open land up to 40 m outside the districts, where the ground is still flat, gets grove cells that
   // thicken outward, so the city fades into the jungle. Pixels painted for roads or water stay bare.
@@ -355,13 +367,14 @@ export function fillCells() {
   return cells;
 }
 
-// Infill: open ground wider than 12 m becomes synthetic lots that build like real ones. Seeds go widest
-// first. Each grows a rectangle square to the nearest street until it touches a lot, a street or another
-// site, then paints itself and a 3 m margin closed. A site carries its distance to the district edge, so
+// Infill: open ground wider than 8 m becomes synthetic lots that build like real ones. Seeds go widest
+// first. Each grows a rectangle square to the nearest street, each side until it touches a lot, a street or
+// another site, then paints itself and a 1 m margin closed. Later passes seed the ground still open, down to 6 m,
+// so the gaps beside the first sites and the wedges along slanted streets fill too. A site carries its distance to the district edge, so
 // sites by the jungle can grow forest instead. Only styles with infill: true take sites; the rest keep the
 // scattered 10 m fill, which reads more organic.
 
-const MIN_SIDE = 12, MAX_HALF = 60, GAP = 3;
+const MIN_SIDE = [8, 8, 6, 6, 6], MAX_HALF = 60, GAP = 1;
 
 // Distance to the coast or open water. The district edge there meets the sea, not the jungle.
 
@@ -376,38 +389,49 @@ function shore(x, z) {
   return best;
 }
 function infillSites(open, edge, W, D, S, at, free) {
-  const t0 = performance.now(), dist = chamfer(open, W, D), seeds = [];
-  for (let j = 1; j < D - 1; j++) for (let i = 1; i < W - 1; i++) {
-    const k = j * W + i, v = dist[k];
-    if (v * S / 3 < MIN_SIDE / 2) continue;
-    if (v < dist[k - 1] || v < dist[k + 1] || v < dist[k - W] || v < dist[k + W]) continue;
-    seeds.push(k);
-  }
-  seeds.sort((a, b) => dist[b] - dist[a]);
-  const [ox, oz] = CITY.origin, out = [];
-  for (const k of seeds) {
-    if (!open[k]) continue;
-    const x = ox + (k % W + .5) * S, z = oz + (Math.floor(k / W) + .5) * S;
-    if (!STYLES[styleAt(x, z, 0).id].infill) continue;
-    const a = nearestStreet(x, z)[2] - Math.PI / 2, c = Math.cos(a), s = Math.sin(a);
-    const fits = (hw, hd) => {
-      for (let u = -hw; u <= hw; u += S) for (let v = -hd; v <= hd; v += S) if (!free(x + u * c + v * s, z - u * s + v * c)) return false;
-      return true;
-    };
-    let hw = MIN_SIDE / 2, hd = MIN_SIDE / 2, gw = true, gd = true;
-    if (!fits(hw, hd)) continue;
-    while (gw || gd) {
-      if (gw && hw < MAX_HALF && fits(hw + S, hd)) hw += S; else gw = false;
-      if (gd && hd < MAX_HALF && fits(hw, hd + S)) hd += S; else gd = false;
+  const t0 = performance.now(), [ox, oz] = CITY.origin, out = [];
+  for (let pass = 0, n = -1; pass < MIN_SIDE.length && (n < out.length || MIN_SIDE[pass] < MIN_SIDE[pass - 1]); pass++) {
+    n = out.length;
+    const min = MIN_SIDE[pass];
+    const dist = chamfer(open, W, D), seeds = [];
+    for (let j = 1; j < D - 1; j++) for (let i = 1; i < W - 1; i++) {
+      const k = j * W + i, v = dist[k];
+      if (v * S / 3 < min / 2) continue;
+      if (v < dist[k - 1] || v < dist[k + 1] || v < dist[k - W] || v < dist[k + W]) continue;
+      seeds.push(k);
     }
-    for (let u = -hw - GAP; u <= hw + GAP; u += S / 2) for (let v = -hd - GAP; v <= hd + GAP; v += S / 2) {
-      const q = at(x + u * c + v * s, z - u * s + v * c);
-      if (q >= 0) open[q] = 0;
+    seeds.sort((a, b) => dist[b] - dist[a]);
+    for (const k of seeds) {
+      if (!open[k]) continue;
+      const x = ox + (k % W + .5) * S, z = oz + (Math.floor(k / W) + .5) * S;
+      if (!STYLES[styleAt(x, z, 0).id].infill) continue;
+      const a = nearestStreet(x, z)[2] - Math.PI / 2, c = Math.cos(a), s = Math.sin(a);
+      const fits = (u0, u1, v0, v1) => {
+        for (let u = u0; u <= u1; u += S) for (let v = v0; v <= v1; v += S) if (!free(x + u * c + v * s, z - u * s + v * c)) return false;
+        return true;
+      };
+
+      // Each side grows on its own until it touches, so a site runs up to the street on every side.
+
+      const e = [-min / 2, min / 2, -min / 2, min / 2], grow = [true, true, true, true];
+      if (!fits(...e)) continue;
+      while (grow.some(Boolean)) for (let i = 0; i < 4; i++) {
+        if (!grow[i]) continue;
+        const t = [...e], sgn = i % 2 ? 1 : -1;
+        t[i] += sgn * S / 2;
+        if (t[i | 1] - t[i & 2] <= 2 * MAX_HALF && fits(...t)) e[i] = t[i]; else grow[i] = false;
+      }
+      for (let u = e[0] - GAP; u <= e[1] + GAP; u += S / 2) for (let v = e[2] - GAP; v <= e[3] + GAP; v += S / 2) {
+        const q = at(x + u * c + v * s, z - u * s + v * c);
+        if (q >= 0) open[q] = 0;
+      }
+      const hw = (e[1] - e[0]) / 2, hd = (e[3] - e[2]) / 2, mu = (e[0] + e[1]) / 2, mv = (e[2] + e[3]) / 2;
+      const cx = x + mu * c + mv * s, cz = z - mu * s + mv * c;
+      const poly = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([p, q]) => [cx + p * hw * c + q * hd * s, cz - p * hw * s + q * hd * c]);
+      const f = { cx, cz, w: hw * 2, d: hd * 2, a, c, s, poly, area: hw * hd * 4, edge: shore(cx, cz) < 80 ? Infinity : edge[k] * S / 3 };
+      f.front = frontOf(f);
+      out.push(f);
     }
-    const poly = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([p, q]) => [x + p * hw * c + q * hd * s, z - p * hw * s + q * hd * c]);
-    const f = { cx: x, cz: z, w: hw * 2, d: hd * 2, a, c, s, poly, area: hw * hd * 4, edge: shore(x, z) < 80 ? Infinity : edge[k] * S / 3 };
-    f.front = frontOf(f);
-    out.push(f);
   }
   console.info(`infill: ${out.length} sites in ${Math.round(performance.now() - t0)} ms`);
   return out;
@@ -449,7 +473,11 @@ function buildLot(f, g, blend, k = 1, bare = false, slab = 0) {
     return;
   }
   const d = density(f.cx, f.cz) + (r() - .5) * .15;
-  const D = pickStyle(st, kitRoll);
+
+  // Kits interleave across a border by blend weight. A style with keepKits builds only its own kits where it leads,
+  // and its lots skip the land-use zones.
+
+  const D = STYLES[st.id].keepKits ? STYLES[st.id] : pickStyle(st, kitRoll);
   const kits = D.tiers[Math.min(D.tiers.length - 1, Math.floor(smooth(.1, 1.2, d) * D.tiers.length))];
   const boost = lerp(.6, 1.15, smooth(.15, 1.1, d)) * (1 + BOOST.k * Math.exp(-dS / BOOST.r)) * CITYTUNE.height * k;
 
@@ -462,7 +490,7 @@ function buildLot(f, g, blend, k = 1, bare = false, slab = 0) {
     S.FRAME = null;
     return;
   }
-  const zone = size >= SC.zoneLot && ZONES.find(zn => FAMILY_KITS[zn.fam]?.length && zn.test(f.cx, f.cz, st.w));
+  const zone = !STYLES[st.id].keepKits && size >= SC.zoneLot && ZONES.find(zn => FAMILY_KITS[zn.fam]?.length && zn.test(f.cx, f.cz, st.w));
   if (zone) {
     const ks = FAMILY_KITS[zone.fam];
     KITS[ks[Math.floor(kitPick * ks.length)]](g.cx, g.cz, size, st, boost, r);
@@ -959,7 +987,7 @@ export function generate(blend) {
     // Lots thin out toward the frayed edge, so the city ends in scattered buildings.
 
     if (edgeAt(f.cx, f.cz) < .08 + .3 * rng(hash(Math.round(f.cx), Math.round(f.cz) + 41))()) continue;
-    for (const p of lotPieces(f, STYLES[styleAt(f.cx, f.cz, blend).id].lotMax)) {
+    for (const p of lotPieces(f, STYLES[styleAt(f.cx, f.cz, blend).id])) {
       const n0 = SHAPES.box.count;
       clearOf(p, (g, k, bare, slab) => buildLot(p, g, blend, k, bare, slab), styleAt(p.cx, p.cz, blend));
       own(n0);
@@ -967,17 +995,18 @@ export function generate(blend) {
   }
   FILL ??= fillCells();
 
-  // Infill sites build as lots. Sites within 30 m of the district edge grow the style's edge kit, by default a grove.
+  // Infill sites build as lots, cut to the style's lotMax or lotCut like real lots. Sites within 30 m of the district edge
+  // grow the style's edge kit, by default a grove.
 
   for (const f of INFILL) {
     if (inSite(f.cx, f.cz, 2)) continue;
-    const n0 = SHAPES.box.count;
+    const n0 = SHAPES.box.count, st = styleAt(f.cx, f.cz, blend);
     if (f.edge < 30) {
-      const st = styleAt(f.cx, f.cz, blend), r = rng(hash(Math.round(f.cx * 10), Math.round(f.cz * 10) + 3));
+      const r = rng(hash(Math.round(f.cx * 10), Math.round(f.cz * 10) + 3));
       S.FRAME = f;
       KITS[STYLES[st.id].edgeKit ?? 'grove'](f.cx, f.cz, Math.min(f.w, f.d), st, 1, r);
       S.FRAME = null;
-    } else clearOf(f, (g, k, bare, slab) => buildLot(f, g, blend, k, bare, slab), styleAt(f.cx, f.cz, blend));
+    } else for (const p of lotPieces(f, STYLES[st.id])) clearOf(p, (g, k, bare, slab) => buildLot(p, g, blend, k, bare, slab), styleAt(p.cx, p.cz, blend));
     own(n0);
   }
   for (const c of BAND) {

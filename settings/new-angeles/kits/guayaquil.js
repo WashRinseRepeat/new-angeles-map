@@ -2,6 +2,7 @@
 // Nuevo is a brighter layered cluster with fat sky bridges round the Jack Weyland Arcology. The Waterways get
 // quays, raft slums and boat lamps. Kits read H.subareaAt and the distance to the JWA to pick a face.
 
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { kits as favelaKits } from './favela.js';
 import { sights as nuevoSights } from './gye-nuevo.js';
 import { sights as waterSights } from './gye-water.js';
@@ -622,6 +623,43 @@ export function landmarks(H) {
     H.decor.add(m);
     pool(x + dx / L * y * Math.tan(tilt), z + dz / L * y * Math.tan(tilt), 7, [.22, .22, .18]);
   };
+
+  // Sky beam: an open cone from a lamp at the origin up +y, len metres long and wide at the far end, that fades
+  // to nothing along its length like the Jack Weyland Arcology's lights. Brightest at the lamp, soft at the edges,
+  // with drifting haze. Materials are shared per colour, gain and length.
+
+  const SKY = {};
+  const skyBeam = (rgb, len, wide, gain = 1) => new THREE.Mesh(
+    SKY[`g${len}|${wide}`] ??= new THREE.CylinderGeometry(wide, 1.5, len, 32, 16, true).translate(0, len / 2, 0),
+    SKY[`${rgb}|${gain}|${len}`] ??= new THREE.ShaderMaterial({
+      uniforms: { uTime: H.U.uTime, uFogNear: H.U.uFogNear, uFogFar: H.U.uFogFar, uCol: { value: new THREE.Color(...rgb).multiplyScalar(gain) } },
+      vertexShader: `
+        varying vec3 vW, vN; varying float vT;
+        void main() {
+          vec4 w = modelMatrix * vec4(position, 1.);
+          vW = w.xyz; vN = normalize(mat3(modelMatrix) * normal); vT = position.y / ${len.toFixed(1)};
+          gl_Position = projectionMatrix * viewMatrix * w;
+        }`,
+      fragmentShader: `
+        uniform float uTime, uFogNear, uFogFar; uniform vec3 uCol;
+        varying vec3 vW, vN; varying float vT;
+        float h(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
+        float n3(vec3 p) {
+          vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+          return mix(mix(mix(h(i), h(i + vec3(1,0,0)), f.x), mix(h(i + vec3(0,1,0)), h(i + vec3(1,1,0)), f.x), f.y),
+                     mix(mix(h(i + vec3(0,0,1)), h(i + vec3(1,0,1)), f.x), mix(h(i + vec3(0,1,1)), h(i + vec3(1,1,1)), f.x), f.y), f.z);
+        }
+        void main() {
+          vec3 v = normalize(cameraPosition - vW);
+          float edge = pow(abs(dot(normalize(vN), v)), 2.2);
+          float fall = pow(max(1. - vT, 0.), 2.4) * (.35 + 2.2 * exp(-vT * 18.));
+          vec3 q = vW * .018 + vec3(uTime * .05, -uTime * .02, 0.);
+          float haze = .45 + .9 * n3(q) * n3(q * 2.7 + 3.1);
+          float fog = 1. - smoothstep(uFogNear, uFogFar * 1.4, distance(cameraPosition, vW));
+          gl_FragColor = vec4(uCol * edge * fall * haze * fog * .16, 1.);
+        }`,
+      transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+    }));
 
   const G = { H, T, facing, searchlight, W2, JWA_AT, dim, pick, inPoly, NOK,
     PAL: { ANT, NUE, ASIGNS, NSIGNS, FIRE, TUNG, SODIUM, LED, GOLD, SMOG, CONC, FOAM, WATER, WOOD, JUNK, TARP, HULL, PASTEL, WORDS_N, WORDS_A } };
@@ -1348,6 +1386,323 @@ export function landmarks(H) {
           const px = x + n[0] * half - n[1] * along, pz = z + n[1] * half + n[0] * along;
           prop('box', px, y, pz, .6, .4, .6, METAL);
           glow(px + n[0] * .32, y, pz + n[1] * .32, .15, .15, .15, RED14);
+        }
+        return { face: [fr.x, fr.z] };
+      },
+    },
+
+    // Quimera Tower: the HQ of Quimera Industrias Químicas, once the chemical giant of the Andes, now outsold by
+    // Weyland and Haas but still rich and still armed. It takes a whole 140 m square of its own and the blocks
+    // round it stand lower. A stack of windowed drums narrows to a lit lantern with a searchlight. Ribbed barrels
+    // flank the middle, domed turrets sit on the shoulders and pipes climb the upper tower. Jointed pipes leave
+    // both drums at odd angles like the arms of a kraken, arch and twist across the plaza and plug into sockets in
+    // the ground. Acid-green vents, steam stacks, fog and smoke rise round it, floodlights glare at its foot, and
+    // silos, a reactor dome and tank farms fill the corners. One silo has gone dark and the drum plaque flickers.
+
+    gye_quimera: {
+      at: [1200, 1250], free: [140, 140, 1.6427], claim: true, hush: 420, label: 'Quimera Tower', labelY: 235,
+      build(x, z, w, d, st, r) {
+        const F = facing(x, z), { at, yaw, fr } = F, DP = F.deep(w, d) - 6, SP = F.span(w, d) - 6, R0 = Math.min(DP, SP, 100) / 2;
+        const S = T.tone(st, .4, 1), STEEL = { ...S, base: [.08, .08, .07], grime: .7, win: [.8, .95, .85] };
+        const ACID = [.55, 1.6, .3], QRED = [1.8, .14, .06], LAMP = [1.6, 1.9, 1.4], DARK = [.04, .042, .04], GATE = [1, .92, .72];
+        const tx = -fr.z, tz = fr.x;
+        const P = (a, b, y) => { const [px, pz] = at(a, b); return new THREE.Vector3(px, y, pz); };
+        const dirAB = (a, b) => new THREE.Vector3(fr.x * a + tx * b, 0, fr.z * a + tz * b).normalize();
+        const drum = (a, b, y0, h, R, o = {}) => { const [px, pz] = at(a, b); bld(px, pz, R * 2, R * 2, h, { ...STEEL, ...o }, r, { y0, shape: 'cyl', roof: false, skin: o.skin ?? SKINS.bands, ry: NOK }); };
+        const halo = (a, b, y, R, rgb, t = 30) => { const [px, pz] = at(a, b); put(GLOWS.ring, px, y, pz, R * 2, t, R * 2, 0, 0, rgb); };
+        const lift = (a, b, y, s, len, rgb) => { const [px, pz] = at(a, b), m = skyBeam(rgb, Math.round(len), s, 2.2); m.position.set(px, y, pz); m.frustumCulled = false; H.decor.add(m); };
+
+        // All the curved metal goes into one merged mesh: domes, spheres, barrels, rings and pipes.
+
+        const GEO = [], UP = new THREE.Vector3(0, 1, 0), Q = new THREE.Quaternion();
+        const LIT = [], keep = (g, p, dir, into = GEO) => { if (dir) g.applyQuaternion(Q.setFromUnitVectors(UP, dir.clone().normalize())); g.translate(p.x, p.y, p.z); into.push(g); };
+        const dome = (p, R, dir) => keep(new THREE.SphereGeometry(R, 32, 10, 0, Math.PI * 2, 0, Math.PI / 2), p, dir);
+        const ball = (p, R) => keep(new THREE.SphereGeometry(R, 28, 16), p);
+        const rib = (p, R, t, dir) => keep(new THREE.TorusGeometry(R, t, 6, 40).rotateX(Math.PI / 2), p, dir);
+        const can = (p, R, h, dir, n = 32) => keep(new THREE.CylinderGeometry(R, R, h, n), p, dir);
+        const pipe = (pts, R, ribs = 0) => {
+          const c = new THREE.CatmullRomCurve3(pts);
+          keep(new THREE.TubeGeometry(c, 40, R, 14), new THREE.Vector3());
+          for (let k = 1; k <= ribs; k++) { const u = k / (ribs + 1); rib(c.getPointAt(u), R * 1.14, R * .1, c.getTangentAt(u)); }
+        };
+
+        // Keep-outs [a, b, r, h] on the plaza: a circle and a height. Everything standing on it registers one, and the
+        // kraken arms route round or over them.
+
+        const KEEP = [];
+
+        // Podium and the stack of drums. Green rings mark the seams.
+
+        const Y1 = 36, Y2 = 92, Y3 = 166, Y4 = 206, RB = R0 * .7, RM = R0 * .52;
+        can(P(0, 0, 2.5), R0, 5, null, 64);
+        rib(P(0, 0, 5), R0, .8);
+        drum(0, 0, 5, Y1 - 5, RB, { lit: .6 });
+        rib(P(0, 0, Y1 - .4), RB + .5, 1.4);
+        halo(0, 0, 5.4, RB + .6, dim(ACID, .8));
+        drum(0, 0, Y1, Y2 - Y1, RM, { lit: .45 });
+        rib(P(0, 0, Y2 - .5), RM + .5, 1.2);
+        rib(P(0, 0, (Y1 + Y2) / 2), RM + .3, .6);
+        halo(0, 0, Y1 + .4, RM + .6, dim(ACID, .7));
+        F.lit(RB + .1, 0, 11, .2, 8, RB * .45, [1, 1.1, 1]);
+        for (const s of [-1, 1]) F.lit(RB + .25, s * RB * .3, 20, .3, 26, .6, dim(QRED, .7));
+
+        // The drum plaque: a red panel with the name, flickering.
+
+        const PL = R0 * .32;
+        F.box(RM - .2, 0, 62, 2.4, PL, PL, DARK);
+        { const [px, pz] = at(RM + 1.05, 0); flickerGlow(px, 62, pz, ...(fr.x ? [.1, PL * .85, PL * .85] : [PL * .85, PL * .85, .1]), dim(QRED, .7), r); textSign('QUIMERA', px + fr.x * .1, 62, pz + fr.z * .1, PL * .75, PL * .17, yaw, [2, 1.4, .9]); }
+
+        // Ribbed barrels either side of the middle drum, capped with domes, and pipes from them into the drum.
+
+        const BR = R0 * .22, BL = Math.min(R0 * .75, SP / 2 - RM - BR - 3), BY = 72;
+        for (const s of [-1, 1]) {
+          const c = RM + BL / 2 - 1, dir = dirAB(0, s);
+          can(P(-R0 * .05, s * c, BY), BR, BL, dir);
+          for (const u of [-.38, -.13, .13, .38]) rib(P(-R0 * .05, s * (c + u * BL), BY), BR + .4, .6, dir);
+          dome(P(-R0 * .05, s * (c + BL / 2), BY), BR, dir);
+          halo(-R0 * .05, s * (c + BL / 2 + BR * .45), BY, BR * .78, dim(ACID, .55), 24);
+          for (const o of [-1, 1]) pipe([P(o * BR * .5, s * (c + BL * .25), BY - BR * .8), P(o * BR * .6, s * (c + BL * .15), BY - BR - 8), P(o * BR * .4, s * (RB + 2), Y1 + 2), P(o * BR * .3, s * (RM + 1), Y1 + .5)], 2.2, 2);
+        }
+
+        // Upper tower: an octagonal shaft with domed turrets on its shoulders and pipes climbing its flanks.
+
+        const UA = R0 * .5, UB = R0 * .62;
+        { const [px, pz] = at(0, 0), [ww, wd] = fr.x ? [UA, UB] : [UB, UA]; bld(px, pz, ww, wd, Y3 - Y2, { ...STEEL, lit: .3 }, r, { y0: Y2, shape: 'oct', roof: false, skin: SKINS.fins, ry: NOK }); }
+        // Four turrets stand on the drum roof at the diagonals, inside its rim and clear of the climbing pipes.
+
+        const TR = R0 * .09, TC = RM - TR - 1.2;
+        for (const t of [.62, -.62, Math.PI - .62, .62 - Math.PI]) {
+          const a = Math.cos(t) * TC, b = Math.sin(t) * TC;
+          drum(a, b, Y2, 14, TR, { lit: .5 });
+          dome(P(a, b, Y2 + 14), TR);
+          halo(a, b, Y2 + 14.2, TR, dim(LAMP, .45), 20);
+        }
+        for (const s of [-1, 1]) for (const o of [-1, 1]) pipe([P(o * UA * .25, s * (UB / 2 + 2.5), Y2), P(o * UA * .25, s * (UB / 2 + 3), Y2 + 40), P(o * UA * .25, s * (UB / 2 + 2), Y3 - 14), P(o * UA * .2, s * (UB / 2 - 1.5), Y3 - 6)], 2, 4);
+        halo(0, 0, (Y2 + Y3) / 2, R0 * .33, dim(ACID, .6), 20);
+        F.box(UA / 2 - .5, 0, (Y2 + Y3) / 2, 2.4, Y3 - Y2, UB * .18, DARK);
+        for (const o of [-1, 1]) F.lit(UA / 2 + .75, o * UB * .09, (Y2 + Y3) / 2, .12, Y3 - Y2, .35, dim(ACID, .7));
+        rib(P(0, 0, Y3), R0 * .36, 1.4);
+
+        // The lantern: a tall windowed drum, a crown ring, a cupola and a light that throws a beam into the clouds.
+
+        const RL = R0 * .3;
+        drum(0, 0, Y3, Y4 - Y3, RL, { lit: .75, win: [1, .95, .8] });
+        halo(0, 0, Y3 + .9, RL + .6, dim(ACID, .8));
+        can(P(0, 0, Y4 + 3), RL * 1.12, 6, null, 40);
+        rib(P(0, 0, Y4 + 6), RL * 1.12, .9);
+        can(P(0, 0, Y4 + 10), RL * .45, 8, null, 20);
+        dome(P(0, 0, Y4 + 14), RL * .45);
+        { const [px, pz] = at(0, 0); put(GLOWS.sphere, px, Y4 + 12, pz, 5, 5, 5, 0, 0, LAMP); beacon(px, Y4 + 20, pz, r); }
+        { const [px, pz] = at(0, 0), m = skyBeam([.75, 1, .8], 900, 50, 1.6); m.position.set(px, Y4 + 13, pz); m.rotation.set(.12, 0, .08); m.frustumCulled = false; H.decor.add(m); }
+        F.box(RL + .2, 0, Y3 + 22, 1.6, 7, RL * 1.4, DARK);
+        { const [px, pz] = at(RL + 1.1, 0); textSign('QUIMERA', px, Y3 + 22, pz, RL * 1.3, RL * 1.3 / 4.5, yaw, QRED); }
+
+        // Green vents rise round the base drum.
+
+        for (let k = 0; k < 6; k++) {
+          const t = (k + .25) / 6 * Math.PI * 2, a = Math.cos(t) * (RB + 3.5), b = Math.sin(t) * (RB + 3.5);
+          lift(a, b, 5, 7, 90 + 50 * r(), [.35, 1.2, .5]);
+          const [px, pz] = at(a, b);
+          put(GLOWS.sphere, px, 5.2, pz, 5, 1.2, 5, 0, 0, ACID);
+          KEEP.push([a, b, 3, 6]);
+        }
+
+        // The corners: silos at the back and a reactor dome at the front. The tank farm comes after the arms.
+
+        const CA = DP / 2 - R0 * .2, CB = SP / 2 - R0 * .2;
+        for (const s of [-1, 1]) {
+          const a = -CA, b = s * CB, Rs = R0 * .17;
+          for (const [o, h, lit] of [[0, s > 0 ? 82 : 70, s > 0 ? .55 : .04], [R0 * .32, 50, .4]]) {
+            const bb = b - s * o, aa = a + o * .4;
+            drum(aa, bb, 0, h, Rs, { lit });
+            KEEP.push([aa, bb, Rs, h + Rs]);
+            dome(P(aa, bb, h), Rs);
+            for (const y of [h * .33, h * .66]) rib(P(aa, bb, y), Rs + .3, .5);
+            halo(aa, bb, h + .2, Rs + .2, lit > .1 ? dim(ACID, .6) : [.05, .08, .05], 20);
+          }
+        }
+        { const a = CA - R0 * .05, b = CB - R0 * .05, R = R0 * .3;
+          can(P(a, b, 7), R, 14, null, 48);
+          KEEP.push([a, b, R, 14 + R]);
+          dome(P(a, b, 14), R);
+          for (const k of [0, 1, 2]) rib(P(a, b, 14), R + .2, .45, new THREE.Vector3(Math.cos(k * 1.05), 0, Math.sin(k * 1.05)).cross(UP));
+          rib(P(a, b, 14), R + .3, .6);
+          halo(a, b, 14.3, R + .4, dim(ACID, .7), 24);
+          lift(a, b, 14 + R * .9, 4, 60, [.4, 1.3, .55]);
+        }
+        // Floodlights glare from the foot of the base drum: two over the gate, one on each back flank.
+
+        for (const [t, s] of [[.16, 1], [-.16, 1], [2.3, .8], [-2.3, .8]]) {
+          const q = RB + 2.2, a = Math.cos(t) * q, b = Math.sin(t) * q, dir = dirAB(Math.cos(t), Math.sin(t)), Rf = R0 * .08 * s;
+          can(P(a, b, Rf + 1.5), Rf, 3, dir, 24);
+          rib(P(a + Math.cos(t) * 1.5, b + Math.sin(t) * 1.5, Rf + 1.5), Rf, .4, dir);
+          const [px, pz] = at(a + Math.cos(t) * 1.6, b + Math.sin(t) * 1.6);
+          put(GLOWS.sphere, px, Rf + 1.5, pz, Rf * 1.8, Rf * 1.8, .5, Math.atan2(dir.x, dir.z), 0, [1.6, 1.9, 1.6]);
+          KEEP.push([a, b, Rf + 1, 2 * Rf + 3]);
+        }
+
+        // Kraken arms: jointed pipes leave the drums at odd angles, arch up, twist and come down across the plaza into
+        // sockets in the ground. Each is planned in plaza space (a, y, b) and checked against the drums, the barrels,
+        // the gate and everything in KEEP. A plan that hits something tries again shorter or at another angle.
+
+        KEEP.push([R0 + 8, 0, R0 * .35 + 3, 22]);
+        const BAR = { a: BR + 2, b0: RM, b1: RM + BL + BR + 2, y0: Y1 - 2, y1: BY + BR + 2 };
+        const edge = t => Math.min(DP / 2 - 6, SP / 2 - 6) / Math.max(Math.abs(Math.cos(t)), Math.abs(Math.sin(t)));
+        const clear = (pts, R) => pts.every(({ x: a, y, z: b }, i) => {
+          const q = Math.hypot(a, b);
+          if (i > 10 && y < Y1 + R && q < RB + R + 1) return false;
+          if (i > 10 && y < Y2 + R && q < RM + R + 1) return false;
+          if (Math.abs(a) < BAR.a + R && Math.abs(b) > BAR.b0 && Math.abs(b) < BAR.b1 && y > BAR.y0 - R && y < BAR.y1) return false;
+          return KEEP.every(([ka, kb, kr, kh]) => y > kh + R + 1 || Math.hypot(a - ka, b - kb) > kr + R + 1.5);
+        });
+        const arm = (th, y0, q0, R, hi) => {
+          for (let tries = 0; tries < 14; tries++) {
+            const t1 = th + (r() - .5) * .9, t2 = t1 + (r() - .5) * 1.1;
+            let t3 = t2 + (r() - .5) * .8;
+            if (Math.abs(t3) < .5) t3 = Math.sign(t3 || 1) * .5;
+            const up = hi ? 8 + r() * 14 : 3 + r() * 5;
+            for (let qe = Math.min(edge(t3) - R * 1.8, R0 * 1.25); qe > q0 + 12; qe -= 4) {
+              const pol = (t, q, y) => new THREE.Vector3(Math.cos(t) * q, y, Math.sin(t) * q);
+              const q2 = Math.max(q0 + (qe - q0) * .35, RB + R + 4), q3 = Math.max(q0 + (qe - q0) * .68, q2 + 3);
+              const plan = [pol(th, q0 - 2, y0), pol(th, q0 + R * 1.6, y0 + up * .5), pol(t1, q2, y0 + up),
+                pol(t2, q3, Math.max(R + 3, y0 * .35 + 5 * r())), pol(t3, qe - R * 1.5, R + .4), pol(t3, qe, R + .4)];
+              const pts = new THREE.CatmullRomCurve3(plan).getPoints(48);
+              if (!clear(pts, R)) continue;
+              const world = plan.map(v => P(v.x, v.z, v.y)), c = new THREE.CatmullRomCurve3(world);
+              keep(new THREE.TubeGeometry(c, 64, R, 14), new THREE.Vector3());
+              const n = Math.max(3, Math.round(c.getLength() / 12));
+              for (let k = 1; k < n; k++) {
+                const u = k / n, p = c.getPointAt(u), d = c.getTangentAt(u);
+                rib(p, R * 1.16, R * .13, d);
+                if (k % 2) keep(new THREE.TorusGeometry(R * 1.05, R * .07, 6, 32).rotateX(Math.PI / 2), p.clone().addScaledVector(d, R * .35), d, LIT);
+              }
+              { const u = .3 + .3 * r(); can(c.getPointAt(u), R * 1.3, R * 1.6, c.getTangentAt(u), 16); }
+              const ea = Math.cos(t3) * qe, eb = Math.sin(t3) * qe;
+              can(P(ea, eb, (R + .4) * .65), R * 1.6, (R + .4) * 1.3, null, 24);
+              dome(P(ea, eb, (R + .4) * 1.3), R * 1.6);
+              halo(ea, eb, .6, R * 1.75, dim(ACID, .55), 24);
+              for (const p of pts.filter((_, i) => i > 10)) KEEP.push([p.x, p.z, R * .9, p.y + R]);
+              KEEP.push([ea, eb, R * 1.6, 3 * R]);
+              return true;
+            }
+            th += (r() - .5) * .3;
+          }
+          return false;
+        };
+        for (let k = 0; k < 11; k++) {
+          const th = (k + .5) / 11 * Math.PI * 2 - Math.PI + (r() - .5) * .25;
+          if (Math.abs(th) < .35) continue;
+          const side = Math.abs(Math.sin(th)) > .8;
+          arm(th, side ? 14 + r() * 4 : 14 + r() * 14, RB, R0 * (.07 + .05 * r()), !side);
+        }
+        for (const th of [.75, -.75, 2.45, -2.45]) arm(th + (r() - .5) * .2, Y1 + 12 + r() * 18, RM, R0 * .085, true);
+
+        // The tank farm in the front corner takes whatever ground the arms left.
+
+        { const a0 = CA - R0 * .05, b0 = -(CB - R0 * .05);
+          for (const [da, db, R, h] of [[0, 0, 7, 18], [-14, 4, 6, 15], [3, 15, 5, 12], [-12, 17, 4.5, 10], [-26, 6, 5, 13]]) {
+            const a = a0 + da, b = b0 + db;
+            if (Math.hypot(a, b) - R < R0 + 2 || KEEP.some(([ka, kb, kr]) => Math.hypot(a - ka, b - kb) < kr + R + 1)) continue;
+            can(P(a, b, h / 2), R, h);
+            KEEP.push([a, b, R, h + R]);
+            dome(P(a, b, h), R);
+            rib(P(a, b, h * .5), R + .15, .3);
+            halo(a, b, h * .75, R + .1, dim(ACID, .35), 16);
+          }
+          for (const [da, db] of [[10, -2], [-4, -10]]) {
+            const a = a0 + da, b = b0 + db, R = 5.5;
+            if (Math.hypot(a, b) - R < R0 + 2 || KEEP.some(([ka, kb, kr]) => Math.hypot(a - ka, b - kb) < kr + R + 1)) continue;
+            ball(P(a, b, R + 3.5), R);
+            KEEP.push([a, b, R, 2 * R + 3.5]);
+            for (const [ox, oz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) { const [px, pz] = at(a + ox * R * .55, b + oz * R * .55); prop('cyl', px, 2.5, pz, .7, 5, .7, [.15, .15, .13]); }
+            rib(P(a, b, R + 3.5), R + .1, .3);
+          }
+        }
+
+        // Steam stacks round the edge of the plaza: domed vents breathing green steam, as on a reactor floor.
+
+        for (const t of [1.2, -1.2, 1.95, -1.95, 2.75, -2.75]) {
+          const q = Math.min(DP / 2 - 9, SP / 2 - 9) / Math.max(Math.abs(Math.cos(t)), Math.abs(Math.sin(t))), a = Math.cos(t) * q, b = Math.sin(t) * q, R = R0 * .1;
+          if (KEEP.some(([ka, kb, kr]) => Math.hypot(a - ka, b - kb) < kr + R + 2)) continue;
+          can(P(a, b, 4), R, 8, null, 24);
+          dome(P(a, b, 8), R * .92);
+          for (const y of [2.5, 5.5]) rib(P(a, b, y), R + .2, .35);
+          halo(a, b, 8.6, R * .5, ACID, 20);
+          lift(a, b, 9, 4, 50, [.35, 1.2, .5]);
+          const [px, pz] = at(a, b);
+          puff(px, 14, pz, 5, [.08, .24, .12]);
+          puff(px, 22, pz, 7, [.07, .2, .1]);
+          KEEP.push([a, b, R, 12]);
+        }
+
+
+        // The forecourt: two gate pylons whose searchlights sweep the sky over the street, and a lit pool on the plaza.
+
+        for (const s of [-1, 1]) {
+          const [px, pz] = at(R0 + 6, s * R0 * .35), out = Math.atan2(fr.x - tx * s * .5, fr.z - tz * s * .5), ph = s * 1.9;
+          prop('box', px, 9, pz, 3, 18, 3, DARK);
+          glow(px, 18.3, pz, 3.2, .5, 3.2, QRED);
+          put(GLOWS.sphere, px, 19, pz, 2.4, 2.4, 2.4, 0, 0, [2.4, 2.2, 1.7]);
+          const pivot = new THREE.Group(), m = skyBeam(GATE, 700, 45);
+          pivot.position.set(px, 19, pz);
+          m.rotation.x = .5; m.frustumCulled = false;
+          m.onBeforeRender = () => { pivot.rotation.y = out + Math.sin(H.U.uTime.value * .13 + ph) * .7; };
+          pivot.add(m); H.decor.add(pivot);
+        }
+        { const [px, pz] = at(R0 + 8, 0); pool(px, pz, 16, [.08, .2, .1]); }
+
+        // The steel takes a green underglow from the vents, strongest near the ground and on faces that look down.
+
+        const mat = new THREE.MeshStandardMaterial({ color: new THREE.Color(.17, .16, .13), roughness: .4, metalness: .7 });
+        mat.onBeforeCompile = sh => {
+          sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vUpY; varying float vDown;')
+            .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvUpY = (modelMatrix * vec4(transformed, 1.)).y; vDown = -normalize(mat3(modelMatrix) * objectNormal).y;');
+          sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vUpY; varying float vDown;')
+            .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(.03, .12, .055) * (exp(-max(vUpY, 0.) / 55.) * (.45 + .55 * clamp(vDown, 0., 1.)) + .05);');
+        };
+        H.decor.add(new THREE.Mesh(mergeGeometries(GEO), mat));
+        if (LIT.length) H.decor.add(new THREE.Mesh(mergeGeometries(LIT), new THREE.MeshBasicMaterial({ color: new THREE.Color(...dim(ACID, .75)) })));
+
+        // Green fog: slow haze shells round the base that thin with height, and smoke drifting off the vents.
+
+        const fog = new THREE.ShaderMaterial({
+          uniforms: { uTime: H.U.uTime, uFogNear: H.U.uFogNear, uFogFar: H.U.uFogFar },
+          vertexShader: `
+            varying vec3 vW, vN; varying float vT;
+            void main() {
+              vec4 w = modelMatrix * vec4(position, 1.);
+              vW = w.xyz; vN = normalize(mat3(modelMatrix) * normal); vT = uv.y;
+              gl_Position = projectionMatrix * viewMatrix * w;
+            }`,
+          fragmentShader: `
+            uniform float uTime, uFogNear, uFogFar;
+            varying vec3 vW, vN; varying float vT;
+            float h(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
+            float n3(vec3 p) {
+              vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+              return mix(mix(mix(h(i), h(i + vec3(1,0,0)), f.x), mix(h(i + vec3(0,1,0)), h(i + vec3(1,1,0)), f.x), f.y),
+                         mix(mix(h(i + vec3(0,0,1)), h(i + vec3(1,0,1)), f.x), mix(h(i + vec3(0,1,1)), h(i + vec3(1,1,1)), f.x), f.y), f.z);
+            }
+            void main() {
+              vec3 v = normalize(cameraPosition - vW);
+              float edge = pow(clamp(abs(dot(normalize(vN), v)), 0., 1.), 1.5);
+              vec3 q = vW * .03 + vec3(uTime * .04, -uTime * .07, uTime * .03);
+              float haze = n3(q) * n3(q * 2.3 + 4.7) * 2.2;
+              float fall = pow(clamp(1. - vT, 0., 1.), 2.2);
+              float fog = 1. - smoothstep(uFogNear, uFogFar * 1.4, distance(cameraPosition, vW));
+              gl_FragColor = vec4(vec3(.25, 1., .45) * edge * fall * haze * fog * .06, 1.);
+            }`,
+          transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+        });
+        // The fog stays inside the square: its widest shell keeps 15 m off the edge, so none of it washes a neighbour.
+
+        for (const [R, Hh] of [[R0 * 1.1, 40], [R0 * .9, 70], [R0 * 1.05, 20]]) {
+          const [px, pz] = at(0, 0), m = new THREE.Mesh(new THREE.CylinderGeometry(R * .8, R, Hh, 48, 1, true).translate(0, Hh / 2, 0), fog);
+          m.position.set(px, 0, pz); H.decor.add(m);
+        }
+        for (let k = 0; k < 22; k++) {
+          const t = r() * 6.3, rr = R0 * (.7 + .35 * r()), [px, pz] = at(Math.cos(t) * rr, Math.sin(t) * rr);
+          puff(px, 6 + r() * 40, pz, 5 + r() * 7, [.07, .2 + .08 * r(), .1]);
         }
         return { face: [fr.x, fr.z] };
       },

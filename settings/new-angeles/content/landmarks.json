@@ -103,6 +103,14 @@
       "Rewired cameras watch every room and the whole block outside. The triad uses the bank as a hideout more than a headquarters. It stores supplies here, and it keeps and questions prisoners down in the old vault. Searchlights shine on the wire all night, and nobody crosses the street without being seen."
     ]
   },
+  "Quimera Tower": {
+    "kicker": "The fortress of a fading chemical giant",
+    "category": "corp",
+    "text": [
+      "Quimera Industrias Químicas once made half the plastics, fertiliser and fuel additives sold in the Andes. Weyland and Haas-Bioroid have taken most of that trade, but Quimera still owns refineries, patents and a private army. Its headquarters fills a whole block of Parque Industrial: a stack of windowed drums rising to a lit lantern, ribbed tanks on its flanks and pipes climbing its sides, with the red QUIMERA mark over the street.",
+      "The company still runs process plant on its own ground. Jointed pipes leave the drums at odd angles like the arms of a kraken and coil across the plaza into the ground, between tank farms, silos and a reactor dome. Vents round the base breathe green fog that hangs over the plaza at night. One silo has gone dark and the plaque on the drum flickers, but the guards at the gate are as sharp as ever. Quimera wants its old power back, and it pays well for help getting it."
+    ]
+  },
   "Vitru-Val Agroplex · Cascada El Armadillo": {
     "kicker": "A tower farm beside a rebuilt waterfall",
     "category": "corp",

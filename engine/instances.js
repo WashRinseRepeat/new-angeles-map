@@ -317,7 +317,7 @@ export const billboards = new THREE.InstancedMesh(bbGeo, new THREE.ShaderMateria
 }), 800);
 
 export const GLOWS = {
-  sphere: new THREE.InstancedMesh(new THREE.SphereGeometry(.5, 10, 7), glows.material, 5000),
+  sphere: new THREE.InstancedMesh(new THREE.SphereGeometry(.5, 10, 7), glows.material, 8000),
   ring: new THREE.InstancedMesh(new THREE.TorusGeometry(.5, .018, 3, 28).rotateX(Math.PI / 2), glows.material, 5000),
 };
 // Light pools on the ground under street lights. They show the ground the city stands on.
