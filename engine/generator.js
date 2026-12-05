@@ -9,7 +9,7 @@ import { chamfer, edgeAt } from './edge.js';
 import { camera, controls, label } from './render.js';
 import { DECOR, INSTANCED, PROPS, SHAPES, SKINS, beacon, bld, glow, glows, holo, neon, pool, pools, prop, puffs, put, roof, sign, signs, tileAll } from './instances.js';
 import { KITS, M, buildTall, flushMerged, pick, prism, resetMerged, scalePoly, yard } from './grammar.js';
-import { CORRIDORS, HIGHWAYS, STREETS, corridorIn, traffic } from './transport.js';
+import { CORRIDORS, HIGHWAYS, PILLARS, STREETS, corridorIn, traffic } from './transport.js';
 
 // ---------- preview modes: ?showcase=<family> lays out one kit family, ?focus=<slug> flies to a place ----------
 
@@ -308,8 +308,6 @@ export function fillCells() {
   for (const l of CITY.lots) { path(l); g.closePath(); g.fill(); g.stroke(); }
   g.lineWidth = 26;
   for (const h of HIGHWAYS) { path(h.path.map(p => [p.x, p.z])); g.stroke(); }
-  g.lineWidth = 18;
-  for (const L of CORRIDORS) if (L.kind === 'maglev') { path(L.p.map(p => [p.x, p.z])); g.stroke(); }
   for (const b of ALL_BLOCK_FRAMES) if (b.used) {
     const [w, d] = b.size ?? [BLOCK, BLOCK];
     g.save(); g.translate(b.cx, b.cz); g.rotate(-b.a); g.fillRect(-w / 2 - 4, -d / 2 - 4, w + 8, d + 8); g.restore();
@@ -328,6 +326,13 @@ export function fillCells() {
 
   const streets = widths => { for (const [kind, lw] of widths) { g.lineWidth = lw; for (const l of CITY.streets[kind]) { path(l); g.stroke(); } } };
   streets([['main', 4], ['major', 4], ['minor', 4]]);
+
+  // The maglev band keeps lots and fill off. Infill sites may stand under the deck later, clear of each pylon.
+
+  for (const p of PILLARS) if (p.kind === 'pylon') { g.beginPath(); g.arc(p.x, p.z, 4, 0, 7); g.fill(); }
+  const underPx = g.getImageData(0, 0, W, D).data;
+  g.lineWidth = 18;
+  for (const L of CORRIDORS) if (L.kind === 'maglev') { path(L.p.map(p => [p.x, p.z])); g.stroke(); }
   const sitePx = g.getImageData(0, 0, W, D).data;
   streets([['main', 12], ['major', 9], ['minor', 7]]);
   const px = g.getImageData(0, 0, W, D).data, open = new Uint8Array(W * D), siteOpen = new Uint8Array(W * D), city = new Uint8Array(W * D);
@@ -338,7 +343,16 @@ export function fillCells() {
   };
   const free = (x, z) => { const k = at(x, z); return k >= 0 && open[k] === 1; };
   const siteFree = (x, z) => { const k = at(x, z); return k >= 0 && siteOpen[k] === 1; };
-  INFILL = NO_INFILL || !Object.values(STYLES).some(st => st.infill) ? [] : infillSites(siteOpen, chamfer(city, W, D), W, D, S, at, siteFree);
+  INFILL = [];
+  if (!NO_INFILL && Object.values(STYLES).some(st => st.infill)) {
+    const edge = chamfer(city, W, D);
+    INFILL = infillSites(siteOpen, edge, W, D, S, at, siteFree);
+
+    // Then the ground under the maglev deck opens, and sites there build low enough to clear it.
+
+    for (let i = 0; i < W * D; i++) if (underPx[i * 4] > 128 && sitePx[i * 4] <= 128) siteOpen[i] = 1;
+    INFILL.push(...infillSites(siteOpen, edge, W, D, S, at, siteFree, [4]));
+  }
   for (let i = 0; i < W * D; i++) open[i] &= siteOpen[i];
 
   // Band: open land up to 40 m outside the districts, where the ground is still flat, gets grove cells that
@@ -375,7 +389,7 @@ export function fillCells() {
 // distance to the district edge, so sites by the jungle can grow forest instead. Only styles with infill: true
 // take sites; the rest keep the scattered 10 m fill, which reads more organic.
 
-const MIN_SIDE = [8, 8, 6, 6, 6, 4, 4], MAX_HALF = 60, GAP = 1;
+const SIDES = [8, 8, 6, 6, 6, 4, 4], MAX_HALF = 60, GAP = 1;
 
 // Distance to the coast or open water. The district edge there meets the sea, not the jungle.
 
@@ -402,15 +416,15 @@ function nearestParkEdge(x, z) {
   return best;
 }
 
-function infillSites(open, edge, W, D, S, at, free) {
+function infillSites(open, edge, W, D, S, at, free, sides = SIDES) {
   const t0 = performance.now(), [ox, oz] = CITY.origin, out = [];
-  for (let pass = 0, n = -1; pass < MIN_SIDE.length; pass++) {
+  for (let pass = 0, n = -1; pass < sides.length; pass++) {
 
     // A pass at the same size as one that found nothing would find nothing too.
 
-    if (n === out.length && MIN_SIDE[pass] === MIN_SIDE[pass - 1]) continue;
+    if (n === out.length && sides[pass] === sides[pass - 1]) continue;
     n = out.length;
-    const min = MIN_SIDE[pass];
+    const min = sides[pass];
     const dist = chamfer(open, W, D), seeds = [];
     for (let j = 1; j < D - 1; j++) for (let i = 1; i < W - 1; i++) {
       const k = j * W + i, v = dist[k];
