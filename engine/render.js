@@ -939,7 +939,22 @@ export const outerGround = surface(new THREE.Mesh(new THREE.PlaneGeometry(DX + 4
   new THREE.MeshStandardMaterial({ color: GROUND_RGB.outer, roughness: 1, polygonOffset: true, polygonOffsetFactor: 4, polygonOffsetUnits: 4 })));
 // A pack with look.groundMap draws the street and lot ground as one detailed surface (groundmap.js) instead.
 
-if (!LOOK.groundMap) surface(new THREE.Mesh(flatGeo(CITY.districts.map(d => d.poly), .03), new THREE.ShaderMaterial({
+// Outskirts have no paved streets: their ground mixes worn dirt, scrub and gravel by value noise, at the street
+// ground's brightness.
+
+const DIRT_GLSL = `
+  float h21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float vn(vec2 p) {
+    vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+    return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + 1.), f.x), f.y);
+  }
+  vec3 dirt(vec3 col, vec2 p) {
+    col = mix(col, vec3(.062, .05, .036), smoothstep(.3, .7, vn(p / 14.)));
+    col = mix(col, vec3(.038, .052, .03), smoothstep(.55, .8, vn(p / 23. + 7.)) * .8);
+    col = mix(col, vec3(.056, .055, .054), smoothstep(.6, .9, vn(p / 6. + 3.)) * .6);
+    return col * (.85 + .3 * vn(p / 2.5));
+  }`;
+const plate = (polys, dirt) => surface(new THREE.Mesh(flatGeo(polys, .03), new THREE.ShaderMaterial({
   uniforms: U, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2,
   vertexShader: `varying vec3 vW; void main(){ vec4 w = modelMatrix*vec4(position,1.); vW = w.xyz; gl_Position = projectionMatrix*viewMatrix*w; }`,
   fragmentShader: `
@@ -948,9 +963,11 @@ if (!LOOK.groundMap) surface(new THREE.Mesh(flatGeo(CITY.districts.map(d => d.po
     ${EDGE_GLSL}
     ${SHADOW_GLSL}
     ${CLOCK ? 'uniform float uGroundLight;' : ''}
+    ${dirt ? DIRT_GLSL : ''}
     void main(){
       if (frayed(vW.xz)) discard;
       vec3 col = ${vec3(GROUND_RGB.streets)};
+      ${dirt ? 'col = dirt(col, vW.xz);' : ''}
       float ds = distance(vW.xz, uCentre);
       if (ds < uCentreR) {
         col = ${vec3(GROUND_RGB.plaza)};
@@ -964,6 +981,10 @@ if (!LOOK.groundMap) surface(new THREE.Mesh(flatGeo(CITY.districts.map(d => d.po
       gl_FragColor = vec4(fogged(col, vW), 1.);
     }`,
 })));
+if (!LOOK.groundMap) {
+  plate(CITY.districts.map(d => d.poly), false);
+  if (CITY.outskirts?.length) plate(CITY.outskirts.map(d => d.poly), true);
+}
 if (!LOOK.groundMap) frayed(surface(new THREE.Mesh(flatGeo(CITY.blocks, .08), new THREE.MeshStandardMaterial({ color: GROUND_RGB.blocks[0], emissive: GROUND_RGB.blocks[1], roughness: .95, side: THREE.DoubleSide }))).material);
 
 // Inland water (the reservoir, the Waterways) and the big parks cut out of the street grid.

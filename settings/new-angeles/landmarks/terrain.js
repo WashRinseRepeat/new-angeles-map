@@ -6,6 +6,7 @@ import { CLOUD_SCENE } from '../../../engine/render.js';
 import { cloudLayer } from '../../../engine/clouds.js';
 import { edgeAt } from '../../../engine/edge.js';
 import { MAP } from '../map.js';
+import { FOREST } from '../outskirts.js';
 import { sea } from './sea.js';
 import { eggs } from './eggs.js';
 
@@ -16,13 +17,25 @@ const FLAT = 40, BLEND = 450;   // flat margin round the city, then the ramp up 
 const FRAME = [-2448, -1404, 2131, 4356];
 const px = (x, y) => [(x - MAP.cx) * MAP.scale, (y - MAP.cy) * MAP.scale];
 
+// The Andes behind the suburbs stand steeper: height scales up by 1 + k near at, fading over r. The ground mesh
+// keeps its 18 m grid out to x 3700 there, so the forest on those slopes sits on fine ground.
+
+const STEEP = { at: px(1050, 900), r: 2200, k: .6 };
+const MESH = [FRAME[0], FRAME[1], 3700, FRAME[3]];
+const steep = (x, z) => 1 + STEEP.k * Math.exp(-((x - STEEP.at[0]) ** 2 + (z - STEEP.at[1]) ** 2) / STEEP.r ** 2);
+
+// The forest is full below TREELINE[0] real metres and gone above TREELINE[1]. It reaches CLIMB metres past
+// its traced belt, thinning with distance.
+
+const TREELINE = [3000, 3700], CLIMB = 2500;
+
 export function build(H, group) {
   let ships = null, hidden = null;
   load(H, new URL('./terrain.png', import.meta.url)).then(hm => {
     const land = landField(H, hm);
     ships = sea(H, land, SEA);
     hidden = eggs(H, land, SEA);
-    group.add(terrainMesh(H, land), seaMesh(H, hm), ...edgeLights(H, land, ships), ...jungle(H, land), ...ships.meshes, ...hidden.meshes);
+    group.add(terrainMesh(H, land), seaMesh(H, hm), ...edgeLights(H, land, ships), ...jungle(H, land), ...forest(H, land), ...ships.meshes, ...hidden.meshes);
     for (const m of cloudDecks(H, hm, land)) { CLOUD_SCENE.add(m); m.updateMatrixWorld(); }
     performance.mark('na:ground');
   });
@@ -64,7 +77,7 @@ const elevUniforms = (H, hm) => ({
 // Height field: real elevation, flat over the districts and along the highways.
 
 function landField(H, { n, e }) {
-  const polys = H.CITY.districts.map(d => {
+  const polys = [...H.CITY.districts, ...(H.CITY.outskirts ?? [])].map(d => {
     const p = d.poly, xs = p.map(q => q[0]), zs = p.map(q => q[1]);
     return { p, box: [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)] };
   });
@@ -101,7 +114,7 @@ function landField(H, { n, e }) {
     const r = real(x, z);
     if (r < 0) return d === 0 ? -.5 : SEA - .5 + r * V * .3;
     const t = H.smooth(FLAT, reach, d);
-    return d <= FLAT ? -.5 : r * V * t - .5 * (1 - t);
+    return d <= FLAT ? -.5 : r * V * t * steep(x, z) - .5 * (1 - t);
   };
   return { real, height, cityDist };
 }
@@ -130,7 +143,7 @@ function axis(lo, hi, min, max) {
 
 function terrainMesh(H, land) {
   const { THREE } = H;
-  const xs = axis(FRAME[0], FRAME[2], CX - EXT, CX + EXT), zs = axis(FRAME[1], FRAME[3], CZ - EXT, CZ + EXT);
+  const xs = axis(MESH[0], MESH[2], CX - EXT, CX + EXT), zs = axis(MESH[1], MESH[3], CZ - EXT, CZ + EXT);
   const W = xs.length, D = zs.length;
   const pos = new Float32Array(W * D * 3), elev = new Float32Array(W * D);
   for (let j = 0; j < D; j++) for (let i = 0; i < W; i++) {
@@ -353,6 +366,36 @@ function jungle(H, land) {
   return [...chunked(H, crowns, 500), huts, lamps];
 }
 
+// The Andes forest past the suburbs: a closed canopy over the traced belt, one crown per jittered 8 m cell. Past
+// the belt it climbs the slopes and thins with distance. Toward the treeline the crowns thin, shrink and darken,
+// and the line itself wanders by up to 250 m of elevation.
+
+function forest(H, land) {
+  const { THREE } = H, r = H.rng(H.hash(7177, 233)), { smooth } = H;
+  const xs = FOREST.map(p => p[0]), zs = FOREST.map(p => p[1]), at = [];
+  const edges = FOREST.map((q, i) => [q, FOREST[(i + 1) % FOREST.length]]);
+  const outside = (x, z) => Math.min(...edges.map(([a, b]) => segDist(x, z, a, b)));
+  for (let z = Math.min(...zs) - CLIMB; z < Math.max(...zs) + CLIMB; z += 8) for (let x = Math.min(...xs) - CLIMB; x < Math.max(...xs) + CLIMB; x += 8) {
+    const tx = x + (r() - .5) * 6, tz = z + (r() - .5) * 6, roll = r(), e = land.real(tx, tz);
+    if (e < 2) continue;
+    const line = 1 - smooth(TREELINE[0], TREELINE[1], e + 250 * (Math.sin(tx * .0041 + tz * .0017) * .6 + Math.sin(tz * .0063 - tx * .0029) * .4));
+    if (roll > line) continue;
+    const near = inside(tx, tz, FOREST) ? 1 : Math.exp(-outside(tx, tz) / 900);
+    if (roll > line * near || land.cityDist(tx, tz) <= 4) continue;
+    at.push([tx, tz, line]);
+  }
+  const crowns = new THREE.InstancedMesh(new THREE.OctahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true }), at.length);
+  const o = new THREE.Object3D(), c = new THREE.Color();
+  at.forEach(([x, z, line], i) => {
+    const s = (4.5 + r() * 4) * (.45 + .55 * line), k = .7 + .3 * line;
+    o.position.set(x, land.height(x, z) + s * .6, z); o.rotation.set(0, r() * 6, 0);
+    o.scale.set(s * (.8 + r() * .5), s * (.55 + r() * .4), s * (.8 + r() * .5));
+    o.updateMatrix(); crowns.setMatrixAt(i, o.matrix);
+    crowns.setColorAt(i, c.setRGB((.02 + r() * .02) * k, (.04 + r() * .04) * k, (.022 + r() * .015) * k));
+  });
+  return chunked(H, crowns, 500);
+}
+
 // The canopy rings the whole city, so one mesh would never leave the view. Grid chunks let each one be culled.
 
 function chunked(H, src, size) {
@@ -400,11 +443,14 @@ function edgeLights(H, land, sea) {
     }
   }
 
-  // Suburb carpets: east of Rabotgorod and the slum ring beyond Guayaquil.
+  // Suburb carpets: east of Rabotgorod and the slum ring beyond Guayaquil. They light the outskirts' lanes too,
+  // but not the forest.
+  const lane = (x, z) => (H.CITY.outskirts ?? []).some(o => inside(x, z, o.poly));
   for (const [cx, cz, sx, sz, n] of [[...px(945, 1072), 700, 900, 1500], [...px(1340, 1350), 900, 1100, 1300], [...px(1100, 860), 500, 600, 900]]) {
     for (let i = 0; i < n; i++) {
       const x = cx + gauss() * sx, z = cz + gauss() * sz;
-      if (open(x, z) && land.real(x, z) > 0) add(small, x, z, r() < .85 ? SODIUM : COOL, .2 + r() * .35);
+      const l = lane(x, z);
+      if ((l || open(x, z)) && !inside(x, z, FOREST) && land.real(x, z) > 0) add(small, x, z, r() < .85 ? SODIUM : COOL, (l ? .5 : .2) + r() * .35, l ? 6 : 3);
     }
   }
 

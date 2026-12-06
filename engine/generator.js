@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { SOIL, buildSoil } from './soil.js';
 import { S, H } from './state.js';
-import { AXIS_LO, BLOCK, CENTRE, CENTRE_R, CITY, STYLES, density, hash, lerp, mapToWorld, mixStyle, pickStyle, quarterAt, rng, sdPoly, smooth, styleAt, vnoise } from './core.js';
+import { AREAS, AXIS_LO, BLOCK, CENTRE, CENTRE_R, CITY, STYLES, density, hash, lerp, mapToWorld, mixStyle, pickStyle, quarterAt, rng, sdPoly, smooth, styleAt, vnoise } from './core.js';
 import { SETTING, inPack } from './setting.js';
 import { chamfer, edgeAt } from './edge.js';
 import { camera, controls, label } from './render.js';
@@ -300,7 +300,7 @@ export function fillCells() {
   g.setTransform(1 / S, 0, 0, 1 / S, -ox / S, -oz / S);
   const path = poly => { g.beginPath(); poly.forEach(([x, z], i) => i ? g.lineTo(x, z) : g.moveTo(x, z)); };
   g.fillStyle = '#f00';
-  for (const d of CITY.districts) { path(d.poly); g.fill(); }
+  for (const d of AREAS) { path(d.poly); g.fill(); }
   const land = g.getImageData(0, 0, W, D).data;
   g.fillStyle = g.strokeStyle = '#000';
   for (const x of [...(CITY.water ?? []), ...(CITY.parks ?? [])]) { path(x.poly); g.fill(); }
@@ -346,7 +346,18 @@ export function fillCells() {
   INFILL = [];
   if (!NO_INFILL && Object.values(STYLES).some(st => st.infill)) {
     const edge = chamfer(city, W, D);
-    INFILL = infillSites(siteOpen, edge, W, D, S, at, siteFree);
+
+    // Outskirts take lane plots, and infill sites keep out of them.
+
+    for (const o of CITY.outskirts ?? []) {
+      INFILL.push(...lanePlots(o, siteOpen, at, k => edge[k] * S / 3));
+      const [x0, z0, x1, z1] = o.poly.reduce((b, [x, z]) => [Math.min(b[0], x), Math.min(b[1], z), Math.max(b[2], x), Math.max(b[3], z)], [Infinity, Infinity, -Infinity, -Infinity]);
+      for (let z = z0; z <= z1; z += S) for (let x = x0; x <= x1; x += S) {
+        const k = at(x, z);
+        if (k >= 0 && sdPoly(x, z, o.poly, .01) > 0) siteOpen[k] = 0;
+      }
+    }
+    INFILL.push(...infillSites(siteOpen, edge, W, D, S, at, siteFree));
 
     // Then the ground under the maglev deck opens, and sites there build low enough to clear it.
 
@@ -469,6 +480,61 @@ function infillSites(open, edge, W, D, S, at, free, sides = SIDES) {
   console.info(`infill: ${out.length} sites in ${Math.round(performance.now() - t0)} ms`);
   return out;
 }
+// Outskirts build in strips along their angle a: a lane of 2.5–4 m, then two rows of plots back to back. Cross
+// lanes cut each strip into blocks of 20–60 m. Each block shifts and turns a little, so lanes kink and narrow.
+// Plots take 4.5–9 m of frontage, face their lane (front) and tilt a little more. Some stay empty, and some
+// blocks hold an old walk-up (kit ec_flats) over the strip's full depth. Near the outskirt's posh district
+// (posh 1 at its edge, 0 at reach) plots widen and walk-ups grow more common. A plot builds only where all its
+// ground is open. Each block then closes its ground and a 0.5 m margin, so later blocks keep off it.
+
+function lanePlots(o, open, at, edgeOf) {
+  const r = rng(hash(Math.round(o.poly[0][0]), Math.round(o.poly[0][1]) + 1301)), c0 = Math.cos(o.a), s0 = Math.sin(o.a);
+  const [x0, z0] = o.poly[0], local = ([x, z]) => [(x - x0) * c0 - (z - z0) * s0, (x - x0) * s0 + (z - z0) * c0];
+  const us = o.poly.map(p => local(p)[0]), vs = o.poly.map(p => local(p)[1]), out = [];
+  const free = (x, z) => { const k = at(x, z); return k >= 0 && open[k] === 1; };
+  const rich = o.posh && CITY.districts.find(d => d.id === o.posh.id)?.poly;
+  const poshAt = (x, z) => rich ? 1 - smooth(0, o.posh.reach, -sdPoly(x, z, rich, o.posh.reach)) : 0;
+
+  // A rectangle of half sides hw, hd round (cx, cz) at angle a: test or close its cells on a 1 m grid.
+
+  const cells = (cx, cz, hw, hd, a, fn) => {
+    const c = Math.cos(a), s = Math.sin(a);
+    for (let u = -hw; u <= hw; u += 1) for (let v = -hd; v <= hd; v += 1) if (fn(cx + u * c + v * s, cz - u * s + v * c) === false) return false;
+    return true;
+  };
+  const place = (cx, cz, w, d, a, front, posh, kit) => {
+    if (!cells(cx, cz, w / 2 - .5, d / 2 - .5, a, free)) return;
+    const c = Math.cos(a), s = Math.sin(a), hw = w / 2, hd = d / 2;
+    const poly = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([p, q]) => [cx + p * hw * c + q * hd * s, cz - p * hw * s + q * hd * c]);
+    out.push({ cx, cz, w, d, a, c, s, poly, area: w * d, edge: edgeOf(at(cx, cz)), front: { x: 0, z: front }, posh, kit });
+  };
+  for (let v = Math.min(...vs); v < Math.max(...vs); ) {
+    const deep = 9 + r() * 4, v0 = v + 2.5 + r() * 1.5, v1 = v0 + 2 * deep;
+    for (let u = Math.min(...us) - r() * 60; u < Math.max(...us); ) {
+      const len = 20 + r() * 40, bu = u + len / 2, bv = (v0 + v1) / 2 + (r() - .5) * 3, ba = o.a + (r() - .5) * .1;
+      const c = Math.cos(ba), s = Math.sin(ba), bx = x0 + bu * c0 + bv * s0, bz = z0 - bu * s0 + bv * c0;
+      const at2 = (p, q) => [bx + p * c + q * s, bz - p * s + q * c], posh = poshAt(bx, bz);
+      let flats = null;
+      if (len > 26 && r() < .1 + .3 * posh) {
+        const L = 18 + r() * 8, p0 = -len / 2 + r() * (len - L);
+        flats = [p0, p0 + L];
+        place(...at2(p0 + L / 2, 0), L, 2 * deep, ba, -1, posh, 'ec_flats');
+      }
+      for (const [q0, front] of [[-deep, -1], [0, 1]]) for (let p = -len / 2; p < len / 2 - 4; ) {
+        const q = len / 2 - p < 12 + 4 * posh ? len / 2 : p + 4.5 + r() * 4.5 + 4 * posh;
+        if (flats && q > flats[0] && p < flats[1]) { p = Math.max(q, flats[1]); continue; }
+        const back = r() * 1.2, d = deep - back, mq = front < 0 ? q0 + d / 2 : q0 + back + d / 2;
+        if (r() > .03) place(...at2((p + q) / 2, mq), q - p, d, ba + (r() - .5) * .06, front, posh);
+        p = q;
+      }
+      cells(bx, bz, len / 2 + .5, deep + .5, ba, (x, z) => { const k = at(x, z); if (k >= 0) open[k] = 0; });
+      u += len + 2.5 + r() * 1.5;
+    }
+    v = v1;
+  }
+  return out;
+}
+
 export let INFILL = null, BAND = null;
 const NO_INFILL = new URLSearchParams(location.search).get('infill') === '0';
 export let FILL = null;
@@ -1029,7 +1095,7 @@ export function generate(blend) {
   FILL ??= fillCells();
 
   // Infill sites build as lots, cut to the style's lotMax or lotCut like real lots. Sites within 30 m of the district edge
-  // grow the style's edge kit, by default a grove.
+  // grow the style's edge kit, by default a grove. A style's plotKit builds each of its sites whole.
 
   for (const f of INFILL) {
     if (inSite(f.cx, f.cz, 2)) continue;
@@ -1038,6 +1104,10 @@ export function generate(blend) {
       const r = rng(hash(Math.round(f.cx * 10), Math.round(f.cz * 10) + 3));
       S.FRAME = f;
       KITS[STYLES[st.id].edgeKit ?? 'grove'](f.cx, f.cz, Math.min(f.w, f.d), st, 1, r);
+      S.FRAME = null;
+    } else if (STYLES[st.id].plotKit) {
+      S.FRAME = f;
+      KITS[f.kit ?? STYLES[st.id].plotKit](f.cx, f.cz, Math.min(f.w, f.d), st, 1, rng(hash(Math.round(f.cx * 10), Math.round(f.cz * 10) + 7)));
       S.FRAME = null;
     } else if (Math.min(f.w, f.d) < 6 && STYLES[st.id].tinyKit) {
       S.FRAME = f;

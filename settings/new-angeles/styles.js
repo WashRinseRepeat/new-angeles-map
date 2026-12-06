@@ -56,6 +56,12 @@ export const STYLES = {
   'la-costa': STYLE({ w: .3, h0: 8, h1: 36, density: .85, lotCut: 16, neon: .15, lit: .3, grime: .35, base: [.13, .11, .09], win: [1, .76, .46],
     signs: [[1.5, .3, 1.2], [.9, 1.2, 1.3], [.2, 1.3, 1.1]], street: [1, .7, .4],
     tiers: [['park', 'park', 'warehouse'], ['park', 'warehouse', 'block']], yardKit: 'lc_yard', fillKit: 'lc_fill', tinyKit: 'lc_shack', infill: true, keepKits: true }),
+
+  // The Ecuadorian suburbs past La Costa are outskirts. Their plots build one ec_house each. The tiers serve
+  // La Costa lots that blend toward them.
+
+  'ec-suburbs': STYLE({ w: .3, h0: 6, h1: 12, density: .9, neon: .1, lit: .3, grime: .4, base: [.13, .11, .09], win: [1, .74, .44],
+    signs: [[1.5, .3, 1.2], [.2, 1.3, 1.1]], street: [1, .7, .4], tiers: [['park', 'warehouse', 'block']], plotKit: 'ec_house', infill: true }),
   quinde: STYLE({ w: .25, h0: 7, h1: 30, density: .82, neon: .25, lit: .35, grime: .9, base: [.12, .1, .08], win: [1, .78, .45],
     signs: [[1.6, 1.1, .1], [1.5, .45, .08], [1.4, 1.4, 1.5], [.4, 1.4, .3]], street: [1, .55, .15], zones: ['industry'],
     tiers: [['warehouse', 'cargo', 'tenement'], ['warehouse', 'tenement', 'block'], ['block', 'tower', 'tenement']] }),

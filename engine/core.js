@@ -43,6 +43,11 @@ performance.mark('na:city-parsed');
 if (innerWidth < 600) document.getElementById('hud').open = false;
 export const [DX, DZ] = CITY.dims;
 
+// Outskirts (CITY.outskirts) are land past the districts that builds as city: it takes a style, ground and fill,
+// but no station, label or nav entry. AREAS holds both.
+
+export const AREAS = [...CITY.districts, ...(CITY.outskirts ?? [])];
+
 // The centre is the pack's central landmark. city.json gives its point, and the pack the radius of the plaza round it.
 
 export const CENTRE = new THREE.Vector2(...(CITY.root ?? [0, 0]));
@@ -148,7 +153,7 @@ const boxOf = poly => {
 export function styleAt(x, z, blend) {
   const mix = [], far = blend + 1e-6;
   let tot = 0;
-  for (const d of CITY.districts) {
+  for (const d of AREAS) {
     const b = boxOf(d.poly);
     if (b[0] - x > far || x - b[2] > far || b[1] - z > far || z - b[3] > far) continue;
     const k = smooth(-blend, blend, sdPoly(x, z, d.poly, far));
@@ -156,7 +161,7 @@ export function styleAt(x, z, blend) {
   }
   if (!tot) {
     let best = -Infinity, near = null;
-    for (const d of CITY.districts) { const sd = sdPoly(x, z, d.poly); if (sd > best) { best = sd; near = d.id; } }
+    for (const d of AREAS) { const sd = sdPoly(x, z, d.poly); if (sd > best) { best = sd; near = d.id; } }
     mix.push([near, 1]); tot = 1;
   }
   mix.sort((a, b) => b[1] - a[1]);

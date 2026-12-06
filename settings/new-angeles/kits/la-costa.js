@@ -14,6 +14,9 @@ const LEAVES = { broad: [.03, .06, .025], shrub: [.03, .055, .022], fern: [.02, 
 const PAINT = [[.3, .28, .24], [.26, .16, .1], [.2, .22, .2], [.3, .22, .14], [.16, .18, .22]];
 const TILE = [.16, .06, .04], PANEL = [.36, .37, .39], METAL = [.13, .13, .14], DARK = [.04, .04, .045];
 const CONC = [.24, .23, .21], REBAR = [.12, .06, .03], TANK = [.03, .03, .035];
+const PLASTER = [[.42, .4, .36], [.38, .35, .3], [.34, .37, .39], [.4, .35, .31]];
+const HEDGE = [.02, .045, .018], BLOCKWALL = [.2, .19, .17];
+const CRATES = [[.2, .13, .06], [.1, .14, .2], [.25, .22, .18], [.18, .05, .04]];
 const dim = (rgb, f) => rgb.map(c => c * f);
 const pick = (r, a) => a[Math.floor(r() * a.length)];
 
@@ -151,6 +154,47 @@ export function kits(H) {
     lc_shack(x, z, s, st, b, r) {
       const f = H.frame();
       blockhouse(x, z, f.w - 1, f.d - 1, 1 + Math.floor(r() * 3), st, r);
+    },
+
+    // Suburb plot on a lane: a block house of 1–3 floors at the lane and a yard behind, often walled, with a back
+    // shed, a tree or crates, now and then a pickup in the lane. Toward a posh district (f.posh) more plots build
+    // a finished house instead: pale plaster, 2–3 floors, a roof slab, lit windows, a hedge and a garden tree.
+
+    ec_house(x, z, s, st, b, r) {
+      const f = H.frame(), deep = f.d * (.55 + r() * .4), front = f.front.z, zc = z + front * (f.d - deep) / 2;
+      const yd = f.d - deep, yz = z - front * (f.d - yd) / 2, posh = r() < f.posh;
+      if (posh) {
+        const h = (2 + Math.floor(r() * 2)) * 3;
+        bld(x, zc, f.w - 1.2, deep - 1.2, h, { ...st, base: pick(r, PLASTER), win: [1, .8, .55] }, r, { lit: .45 + .2 * r(), roof: false, skin: SKINS.sparse });
+        prop('box', x, h + .15, zc, f.w - .8, .3, deep - .8, dim(pick(r, PLASTER), .55));
+        if (yd > 3) {
+          prop('box', x, .5, z - front * (f.d / 2 - .3), f.w - .4, 1, .6, HEDGE);
+          if (r() < .6) tree(r() < .5 ? 'palm' : 'broad', x + (r() - .5) * (f.w - 2), .2, yz, 3 + r() * 3, 3, r);
+        }
+        return;
+      }
+      blockhouse(x, zc, f.w - .8, deep - .8, 1 + Math.floor(r() * 2.6), st, r);
+      if (yd > 3 && r() < .6) {
+        prop('box', x, .8, z - front * (f.d / 2 - .1), f.w - .2, 1.6, .2, BLOCKWALL);
+        for (const su of [-1, 1]) prop('box', x + su * (f.w / 2 - .1), .8, yz, .2, 1.6, yd - .4, BLOCKWALL);
+      }
+      if (yd > 4 && r() < .4) blockhouse(x, z - front * (f.d - 2.6) / 2, Math.min(f.w - .8, 3 + r() * 2), 2.4, 1, st, r);
+      else if (yd > 3 && r() < .45) tree(r() < .4 ? 'palm' : 'broad', x + (r() - .5) * (f.w - 2), .2, yz, 2.5 + r() * 2.5, 2.5, r);
+      if (yd > 2.5 && r() < .35) prop('box', x + (r() - .5) * (f.w - 2), .45, yz + (r() - .5) * (yd - 2), .9, .9, .9, pick(r, CRATES), r());
+      if (r() < .05) pickup(x + (r() - .5) * (f.w - 5), z + front * (f.d / 2 + 1.5), Math.PI / 2, r);
+    },
+
+    // Old suburb walk-up of 4–6 floors on a strip's full depth: balcony slabs on the lane side, a stair head and
+    // tanks on the roof. Toward a posh district it rises to 8 floors in pale plaster.
+
+    ec_flats(x, z, s, st, b, r) {
+      const f = H.frame(), w = f.w - 2, d = Math.min(f.d - 3, 11 + r() * 4), n = 4 + Math.floor(r() * 3 + 2.5 * f.posh), h = n * 2.9;
+      const zc = z + f.front.z * (f.d - d) / 2, fz = zc + f.front.z * (d / 2 + .5);
+      const base = r() < f.posh ? pick(r, PLASTER) : pick(r, [CONC, CONC, ...PAINT]);
+      bld(x, zc, w, d, h, { ...st, base, win: [1, .76, .48] }, r, { lit: .4 + .2 * r(), roof: false, skin: SKINS.grid });
+      for (let k = 1; k < n; k++) prop('box', x, k * 2.9, fz, w - 2, .2, 1, CONC);
+      prop('box', x + (r() - .5) * w * .5, h + 1.4, zc, 3, 2.8, 4, CONC);
+      for (let i = 2 + Math.floor(r() * 3); i > 0; i--) prop('cyl', x + (r() - .5) * (w - 3), h + .85, zc + (r() - .5) * (d - 3), 1.3, 1.7, 1.3, TANK);
     },
 
     // Lot backing onto a plot: block houses face away from the field, back gardens, a shack and a tank run

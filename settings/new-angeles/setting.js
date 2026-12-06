@@ -7,6 +7,7 @@ import { BDC, CORES, QUARTER_STYLES, RUT, STYLES } from './styles.js';
 import { stationKits } from './stations.js';
 import { LABELS, moves } from './moves.js';
 import { joinIsle } from './isle.js';
+import { addOutskirts } from './outskirts.js';
 
 export default {
   id: 'new-angeles',
@@ -17,9 +18,9 @@ export default {
   storage: 'na',
   data: { city: 'city.json', streets: 'blend', seats: 'places.json', summaries: 'districts.json' },
 
-  // A Nihongai main street runs on into the tunnel under Jinteki's island.
+  // A Nihongai main street runs on into the tunnel under Jinteki's island. The suburbs past La Costa join as outskirts.
 
-  editCity: joinIsle,
+  editCity: city => { joinIsle(city); addOutskirts(city); },
 
   // The settings panel's music picker offers these loops from the ride audio folder.
 

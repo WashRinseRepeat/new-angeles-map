@@ -4,7 +4,7 @@
 // streets and the pack's forest all cut at the same line.
 
 import * as THREE from 'three';
-import { CITY, smooth, vnoise } from './core.js';
+import { AREAS, CITY, smooth, vnoise } from './core.js';
 import { SETTING } from './setting.js';
 
 export const EDGE = SETTING.look.edge ?? 0;
@@ -53,7 +53,7 @@ if (EDGE) {
   g.setTransform(1 / S, 0, 0, 1 / S, -OX / S, -OZ / S);
   const path = poly => { g.beginPath(); poly.forEach(([x, z], i) => i ? g.lineTo(x, z) : g.moveTo(x, z)); };
   g.fillStyle = g.strokeStyle = '#fff';
-  for (const d of CITY.districts) { path(d.poly); g.fill(); }
+  for (const d of AREAS) { path(d.poly); g.fill(); }
   g.lineWidth = EDGE * 2.4; g.lineCap = g.lineJoin = 'round';
   for (const L of CITY.coast ?? []) { path(L); g.stroke(); }
   const px = g.getImageData(0, 0, W, D).data, inside = new Uint8Array(W * D);
