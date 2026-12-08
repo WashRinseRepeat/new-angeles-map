@@ -289,6 +289,62 @@ export const footOn = (P, p) => {
   return best;
 };
 
+// footGrid() gives a footOn that finds the same foot through a grid of 32 m cells per track, built the first time it
+// meets the track. It searches out from the point's cell to the first cell with a segment, whose nearer end bounds
+// the foot's distance as the nearest vertex does in footOn. Then it checks each segment whose box lies within that
+// bound, in index order, so ties go to the same segment. A grid holds only while its track keeps its ground plan,
+// so each stretch of code that moves no track takes its own.
+
+const footGrid = () => {
+  const C = 32, grids = new Map();
+  const build = P => {
+    const n = P.length, m = P.closed ? n : n - 1;
+    let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+    for (const p of P) { x0 = Math.min(x0, p.x); z0 = Math.min(z0, p.z); x1 = Math.max(x1, p.x); z1 = Math.max(z1, p.z); }
+    const gx0 = Math.floor(x0 / C), gz0 = Math.floor(z0 / C), W = Math.floor(x1 / C) - gx0 + 1, H = Math.floor(z1 / C) - gz0 + 1;
+    const cells = new Array(W * H);
+    for (let i = 0; i < m; i++) {
+      const a = P[i], b = P[(i + 1) % n];
+      for (let gx = Math.floor(Math.min(a.x, b.x) / C) - gx0; gx <= Math.floor(Math.max(a.x, b.x) / C) - gx0; gx++)
+        for (let gz = Math.floor(Math.min(a.z, b.z) / C) - gz0; gz <= Math.floor(Math.max(a.z, b.z) / C) - gz0; gz++) (cells[gx * H + gz] ??= []).push(i);
+    }
+    return { n, closed: P.closed, m, gx0, gz0, W, H, cells, seen: new Int32Array(m), stamp: 0 };
+  };
+  return (P, p) => {
+    let g = grids.get(P);
+    if (!g || g.n !== P.length || g.closed !== P.closed) grids.set(P, g = build(P));
+    const { n, m, gx0, gz0, W, H, cells, seen } = g;
+    if (m < 1) return footOn(P, p);
+    const clamp = (v, hi) => Math.max(0, Math.min(hi, v)), cx = clamp(Math.floor(p.x / C) - gx0, W - 1), cz = clamp(Math.floor(p.z / C) - gz0, H - 1);
+    let u2 = Infinity;
+    const bound = (gx, gz) => {
+      if (gx < 0 || gz < 0 || gx >= W || gz >= H) return;
+      for (const i of cells[gx * H + gz] ?? []) for (const q of [P[i], P[(i + 1) % n]]) {
+        const dx = q.x - p.x, dz = q.z - p.z;
+        u2 = Math.min(u2, dx * dx + dz * dz);
+      }
+    };
+    for (let k = 0; u2 === Infinity; k++) {
+      if (!k) { bound(cx, cz); continue; }
+      for (let d = -k; d <= k; d++) { bound(cx + d, cz - k); bound(cx + d, cz + k); }
+      for (let d = 1 - k; d < k; d++) { bound(cx - k, cz + d); bound(cx + k, cz + d); }
+    }
+    const U = Math.sqrt(u2) + 1e-6, stamp = ++g.stamp, near = [];
+    for (let gx = clamp(Math.floor((p.x - U) / C) - gx0, W - 1); gx <= clamp(Math.floor((p.x + U) / C) - gx0, W - 1); gx++)
+      for (let gz = clamp(Math.floor((p.z - U) / C) - gz0, H - 1); gz <= clamp(Math.floor((p.z + U) / C) - gz0, H - 1); gz++)
+        for (const i of cells[gx * H + gz] ?? []) {
+          if (seen[i] === stamp) continue;
+          seen[i] = stamp;
+          const a = P[i], b = P[(i + 1) % n];
+          if (Math.min(a.x, b.x) - p.x > U || p.x - Math.max(a.x, b.x) > U || Math.min(a.z, b.z) - p.z > U || p.z - Math.max(a.z, b.z) > U) continue;
+          near.push(i);
+        }
+    let best = { d: Infinity };
+    for (const i of near.sort((a, b) => a - b)) best = footAt(P, i, p, best);
+    return best;
+  };
+};
+
 // footNear(P, p) finds the same foot as footOn when it lies within r metres, and else gives d: Infinity. A grid
 // of 32 m cells lists each segment under every cell within r of it. The grid holds only while the tracks stay put.
 
@@ -373,6 +429,7 @@ const unbend = (path, loose, H) => {
   return moved;
 };
 const loopTrack = l => {
+  const footLoop = footGrid();
   const flatC = new THREE.CatmullRomCurve3(l.pts.map(([x, z]) => new THREE.Vector3(x, 0, z)), true, 'centripetal');
   const n = Math.round(flatC.getLength() / 4), raw = flatC.getSpacedPoints(n).slice(0, -1), ds = flatC.getLength() / n;
   const at = i => (i % n + n) % n;
@@ -398,7 +455,7 @@ const loopTrack = l => {
   // Beside a lollipop's single-track stem, runs less than 150 m apart join into one, so the loop holds beside the
   // stem instead of weaving across it.
 
-  const onStem = (P, k) => P.stem && footOn(P, raw[at(k)]).i < P.stem.m;
+  const onStem = (P, k) => P.stem && footLoop(P, raw[at(k)]).i < P.stem.m;
   for (let r = runs.length - 1; r > 0; r--) {
     const A = runs[r - 1], B = runs[r];
     if (A.P === B.P && (B.a - A.b) * ds < 150 && onStem(A.P, A.b) && onStem(B.P, B.a)) { A.b = B.b; runs.splice(r, 1); }
@@ -411,7 +468,7 @@ const loopTrack = l => {
   // either way gives the same side.
 
   const normal = (f, i) => { const o = Math.sign(f.tx * head[i].x + f.tz * head[i].z) || 1; return [-f.tz * o, f.tx * o]; };
-  const offset = (P, k) => { const p = raw[at(k)], f = footOn(P, p), [nx, nz] = normal(f, at(k)); return { d: f.d, s: (p.x - f.x) * nx + (p.z - f.z) * nz }; };
+  const offset = (P, k) => { const p = raw[at(k)], f = footLoop(P, p), [nx, nz] = normal(f, at(k)); return { d: f.d, s: (p.x - f.x) * nx + (p.z - f.z) * nz }; };
   const exitOf = (P, e, dir) => {
     let k = e;
     while (offset(P, k).d < 6.8 && Math.abs(k - e) * ds < 300) k += dir;
@@ -444,14 +501,14 @@ const loopTrack = l => {
   // bends the loop by at most BEND radians per metre, but an ease ends before the next hold. Where eases overlap,
   // the loop moves to their weighted mean.
 
-  const target = (P, side, i) => { const f = footOn(P, raw[i]), [nx, nz] = normal(f, i); return { x: f.x + nx * side * 6.8, y: f.y, z: f.z + nz * side * 6.8 }; };
+  const target = (P, side, i) => { const f = footLoop(P, raw[i]), [nx, nz] = normal(f, i); return { x: f.x + nx * side * 6.8, y: f.y, z: f.z + nz * side * 6.8 }; };
   const beside = (P, side, f, o, d) => {
     const g = walk(P, f, d * o);
     return { x: g.x - g.tz * o * side * 6.8, y: g.y, z: g.z + g.tx * o * side * 6.8 };
   };
   const ease = raw.map(() => []);
   for (const { P, side, r, dir, L: L0 } of ends) {
-    const f = footOn(P, raw[at(r)]), o = Math.sign(f.tx * head[at(r)].x + f.tz * head[at(r)].z) || 1, run = [];
+    const f = footLoop(P, raw[at(r)]), o = Math.sign(f.tx * head[at(r)].x + f.tz * head[at(r)].z) || 1, run = [];
     for (let k = 1; k * ds < 300 && !hold[at(r + dir * k)]; k++) run.push(beside(P, side, f, o, dir * k * ds));
     let L = L0;
     for (let pass = 0; pass < 4; pass++) {
@@ -509,7 +566,7 @@ const loopTrack = l => {
   path.forEach((p, i) => { p.steep = ramp[i] < MAGLEV.height[1]; });
   const down = i => ramp[i] < path[i].y;
   const hw = overHighway(path).map(y => y || -Infinity), lo = [...hw], hi = path.map(() => Infinity);
-  path.forEach((p, i) => { if (p.pin) lo[i] = hi[i] = footOn(p.beside, p).y; });
+  path.forEach((p, i) => { if (p.pin) lo[i] = hi[i] = footLoop(p.beside, p).y; });
   path.forEach((p, i) => { if (p.pin && path[at(i + 1)].pin && Math.abs(lo[i] - lo[at(i + 1)]) > slope(i, at(i + 1)) * span(i, at(i + 1))) { p.pin = false; hi[i] = Infinity; } });
   const least = grade([...lo], 1), want = [], near16 = footIndex(laid, 16);
   path.forEach((p, i) => {
@@ -836,6 +893,10 @@ function tightest(R, s, E) {
   for (let i = 3; i < P.length - 3; i++) { m = Math.min(m, radius(P[i - 3], P[i], P[i + 3])); n = Math.min(n, radius(Q[i - 3], Q[i], Q[i + 3])); }
   return { pulled: m, was: n };
 }
+
+// The tracks keep their ground plan while the stations settle and the pulls are worked out, until the moves apply.
+
+const footStill = footGrid();
 for (const st of STATIONS) {
   if (st.of || st.rides) continue;
   const R = st.route, edge = s => R.closed ? Infinity : Math.min(s, R.len - s), end = edge(st.s) < 120;
@@ -844,7 +905,7 @@ for (const st of STATIONS) {
 
   let twins = STATIONS.filter(o => o.of === st), paired = s => [-HALF, 0, HALF].every(d => {
     const p = atS(R, s + d);
-    return twins.every(o => { const f = footOn(o.route.path, p); return f.d < 12 && Math.abs(f.y - p.y) < .5; });
+    return twins.every(o => { const f = footStill(o.route.path, p); return f.d < 12 && Math.abs(f.y - p.y) < .5; });
   });
 
   // A stop that lands on a merge ramp moves along the line until it is clear.
@@ -872,12 +933,12 @@ for (const st of STATIONS) {
     const ok = s => edge(s) >= HALF + EASES[0] && clearOf(R, s) >= 30;
     const across = s => twins.some(o => {
       const side = Array.from({ length: STATION_LEN / 4 + 1 }, (_, k) => {
-        const p = atS(R, s - STATION_LEN / 2 + 4 * k), q = atS(R, s - STATION_LEN / 2 + 4 * k + 1), f = footOn(o.route.path, p);
+        const p = atS(R, s - STATION_LEN / 2 + 4 * k), q = atS(R, s - STATION_LEN / 2 + 4 * k + 1), f = footStill(o.route.path, p);
         return f.d < 12 ? ((q.x - p.x) * (f.z - p.z) - (q.z - p.z) * (f.x - p.x)) / flat2(p, q) : 0;
       });
       return Math.max(...side) > 3.4 && Math.min(...side) < -3.4;
     });
-    const by = s => ok(s) && !across(s) && twins.every(o => [-HALF, 0, HALF].every(d => footOn(o.route.path, atS(R, s + d)).d < 12));
+    const by = s => ok(s) && !across(s) && twins.every(o => [-HALF, 0, HALF].every(d => footStill(o.route.path, atS(R, s + d)).d < 12));
     let at, apart;
     for (let d = 0; d <= 100 && at === undefined; d += 4) at = [st.s + d, st.s - d].find(by);
     if (at === undefined && across(st.s)) for (let d = 4; d <= 100 && apart === undefined; d += 4) apart = [st.s + d, st.s - d].find(s => ok(s) && !across(s));
@@ -960,7 +1021,7 @@ for (const [R, { own, D }] of PULL) {
   for (const Q of ROUTES) if (Q !== R) {
     const foot = Q.path.map((q, j) => {
       if (!mid.some(({ c, E }) => flat2(c, q) < HALF + E + 30)) return null;
-      const f = footOn(P, q), h = headOf(Q.path, j);
+      const f = footStill(P, q), h = headOf(Q.path, j);
       return f.d < 12 && Math.abs(h[0] * f.tx + h[1] * f.tz) > COS30 ? f : null;
     });
     if (!foot.some(Boolean)) continue;
@@ -969,7 +1030,7 @@ for (const [R, { own, D }] of PULL) {
     // bends the track by at most FADE_BEND radians per metre.
 
     const near = alongTo(Q.path, foot.map(Boolean), 150, Q.closed), mine = PULL.get(Q)?.W;
-    const full = Q.path.map((q, j) => near[j] && move(q, foot[j] ?? footOn(P, q))), most = new Map();
+    const full = Q.path.map((q, j) => near[j] && move(q, foot[j] ?? footStill(P, q))), most = new Map();
     near.forEach((o, j) => { if (o) most.set(o.i, Math.max(most.get(o.i) ?? 0, Math.hypot(...full[j]))); });
     Q.path.forEach((q, j) => {
       if (!near[j]) return;
@@ -1005,8 +1066,8 @@ for (const R of ROUTES) if (R.balloon) { R.path.at(-1).copy(R.path[R.balloon.m])
 // lollipop's balloon. The bend eases again before the pins re-project. Pinned samples, the samples a pin stands
 // beside, samples within 8 m of a platform's end and a lollipop's stem stay put.
 
-const partner = new Map(ROUTES.map(R => [R.path, new Set()]));
-for (const R of ROUTES) for (const p of R.path) if (p.pin) { const f = footOn(p.beside, p), n = p.beside.length; partner.get(p.beside)?.add(f.i).add((f.i + 1) % n); }
+const partner = new Map(ROUTES.map(R => [R.path, new Set()])), footPulled = footGrid();
+for (const R of ROUTES) for (const p of R.path) if (p.pin) { const f = footPulled(p.beside, p), n = p.beside.length; partner.get(p.beside)?.add(f.i).add((f.i + 1) % n); }
 for (const R of ROUTES.filter(R => R.lap || R.balloon)) {
   const P = R.path, n = P.length, cum = [0], B = R.balloon;
   for (let i = 1; i < n; i++) cum.push(cum[i - 1] + flat2(P[i - 1], P[i]));
@@ -1019,8 +1080,9 @@ for (const R of ROUTES.filter(R => R.lap || R.balloon)) {
 // A pinned sample keeps 6.8 m beside its partner, whose samples may lie too far apart to follow a station's ease.
 
 for (const R of ROUTES) if (R.path.some(p => p.pin)) {
+  const footR = footGrid();
   for (const p of R.path) if (p.pin) {
-    const f = footOn(p.beside, p), k = 6.8 / (f.d || 1);
+    const f = footR(p.beside, p), k = 6.8 / (f.d || 1);
     p.x = f.x + (p.x - f.x) * k;
     p.z = f.z + (p.z - f.z) * k;
   }
@@ -1028,6 +1090,10 @@ for (const R of ROUTES) if (R.path.some(p => p.pin)) {
   R.len = R.curve.getLength();
 }
 
+// From here the tracks keep their ground plan, and only their heights move, until a lollipop's last sample snaps
+// back onto its stem.
+
+const footSettled = footGrid();
 for (const [st, [x, z]] of moveAt) {
   const { R, u } = nearestU(st.route, x, z);
   let best = { k: Infinity };
@@ -1073,7 +1139,7 @@ function settle(routes, need) {
     const free = P.map(p => !p.hall && !p.pin && p.y > groundAt(p.x, p.z) + 6);
     return { R, P, n, at, L, free, dist: (i, j) => Math.min(Math.abs(at[i] - at[j]), L - Math.abs(at[i] - at[j])) };
   });
-  const feet = new Map(ROUTES.flatMap(R => R.path.filter(p => p.pin).map(p => [p, footOn(p.beside, p)]))), over = new Map();
+  const feet = new Map(ROUTES.flatMap(R => R.path.filter(p => p.pin).map(p => [p, footSettled(p.beside, p)]))), over = new Map();
   for (const P of [...ROUTES.map(R => R.path), ...HIGHWAYS.map(h => h.path)]) for (const p of P) for (const l of p.lows ?? []) (over.get(l) ?? over.set(l, []).get(l)).push(p);
   const SPARE = CLEAR + .2, ceil = p => Math.min(...(over.get(p) ?? []).map(u => u.y - Math.min(SPARE, u.y - p.y)));
 
@@ -1088,7 +1154,7 @@ function settle(routes, need) {
       if (k && y <= T.P[j].y) break;
       const to = capped ? Math.min(y, ceil(T.P[j])) : y, B = T.P[j].pin && all.find(B => B.P === T.P[j].beside);
       if (B && to > T.P[j].y + .005) {
-        const f = feet.get(T.P[j]) ?? footOn(B.P, T.P[j]);
+        const f = feet.get(T.P[j]) ?? footSettled(B.P, T.P[j]);
         for (const m of [f.i, (f.i + 1) % B.n]) moved = Math.max(moved, lift(B, m, to, capped));
       }
       else if (T.free[j] && to > T.P[j].y + .005) { moved = Math.max(moved, to - T.P[j].y); T.P[j].y = to; }
@@ -1190,7 +1256,7 @@ if (RELIEF) {
     });
     P.forEach((p, i) => { p.y += lift[i]; });
   }
-  for (const [R] of routes) for (const p of R.path) if (p.pin) p.y = footOn(p.beside, p).y;
+  for (const [R] of routes) for (const p of R.path) if (p.pin) p.y = footSettled(p.beside, p).y;
   settle(routes, need);
 }
 gradePass();
@@ -1199,7 +1265,7 @@ for (const st of STATIONS) st.u = st.s / st.route.len;
 // A pinned sample that the grade pass lowered off its partner's deck by more than 0.5 m lets go of that deck. It
 // keeps its place beside the partner, and letGo marks it for the network check.
 
-for (const R of ROUTES) for (const p of R.path) if (p.pin && Math.abs(p.y - footOn(p.beside, p).y) > .5) Object.assign(p, { pin: false, letGo: true });
+for (const R of ROUTES) for (const p of R.path) if (p.pin && Math.abs(p.y - footSettled(p.beside, p).y) > .5) Object.assign(p, { pin: false, letGo: true });
 
 // R.balloon gives the stem's length to the switch, switchS. The balloon runs from loopFrom to loopTo, the route's
 // end, back at the switch. switchS, loopFrom and land name the same point, where a train runs on from the end

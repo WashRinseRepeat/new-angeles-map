@@ -116,23 +116,20 @@ function landField(H, { n, e }) {
     return (e[k] * (1 - fu) + e[k + 1] * fu) * (1 - fv) + (e[k + n] * (1 - fu) + e[k + n + 1] * fu) * fv;
   };
 
-  // A segment whose box lies farther off than the nearest one so far is skipped.
+  // The distance to the city: 0 inside a district, else the nearest edge of a district whose box lies within reach,
+  // or the nearest highway plus FLAT / 2, whichever is less.
 
-  const gap = (x, z, a, b) => Math.max(Math.min(a[0], b[0]) - x, x - Math.max(a[0], b[0]), Math.min(a[1], b[1]) - z, z - Math.max(a[1], b[1]));
+  const near = nearest([
+    ...polys.flatMap(({ p }, k) => p.map((a, i) => [a, p[(i + 1) % p.length], 0, k])),
+    ...roads.flatMap(l => l.slice(1).map((b, i) => [l[i], b, FLAT * .5])),
+  ], ([, , , k], [x0, z0, x1, z1]) => k === undefined || polys[k].box[0] - reach <= x0 && x1 <= polys[k].box[2] + reach && polys[k].box[1] - reach <= z0 && z1 <= polys[k].box[3] + reach);
+  const on = polys.map(() => false), live = s => s[3] === undefined || on[s[3]];
   const cityDist = (x, z) => {
-    let d = Infinity;
-    for (const { p, box } of polys) {
-      if (x < box[0] - reach || x > box[2] + reach || z < box[1] - reach || z > box[3] + reach) continue;
-      if (inside(x, z, p)) return 0;
-      for (let i = 0; i < p.length; i++) {
-        const a = p[i], b = p[(i + 1) % p.length];
-        if (gap(x, z, a, b) <= d + 1e-6) d = Math.min(d, segDist(x, z, a, b));
-      }
+    for (const [k, { p, box }] of polys.entries()) {
+      on[k] = !(x < box[0] - reach || x > box[2] + reach || z < box[1] - reach || z > box[3] + reach);
+      if (on[k] && inside(x, z, p)) return 0;
     }
-    for (const l of roads) for (let i = 1; i < l.length; i++) {
-      if (gap(x, z, l[i - 1], l[i]) + FLAT * .5 <= d + 1e-6) d = Math.min(d, segDist(x, z, l[i - 1], l[i]) + FLAT * .5);
-    }
-    return d;
+    return near(x, z, live);
   };
 
   // Sea floor stays down, so the shore meets the city edge without a strip of raised ground. On a relief the city
@@ -153,6 +150,39 @@ function inside(x, z, p) {
   for (let i = 0, j = p.length - 1; i < p.length; j = i++)
     if ((p[i][1] > z) !== (p[j][1] > z) && x < (p[j][0] - p[i][0]) * (z - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) c = !c;
   return c;
+}
+
+// nearest(segs, sure) gives (x, z, live) => the least segDist(x, z, a, b) + add over the segments [a, b, add] that
+// live passes, the same value a full scan gives. Lazy grids of 512 m and then 64 m cells keep, per cell, only the
+// segments that can be nearest somewhere in it. A segment that sure(s, box) counts at every point of the cell
+// bounds the answer there by its farthest corner, and a segment whose box lies past that bound is dropped.
+
+function nearest(segs, sure) {
+  const keep = (from, x0, z0, S) => {
+    const x1 = x0 + S, z1 = z0 + S, box = [x0, z0, x1, z1];
+    let U = Infinity;
+    for (const s of from) if (sure(s, box)) {
+      const [a, b, add] = s;
+      U = Math.min(U, add + Math.max(segDist(x0, z0, a, b), segDist(x1, z0, a, b), segDist(x0, z1, a, b), segDist(x1, z1, a, b)));
+    }
+    U += 1e-3;
+    return from.filter(([a, b, add]) => add + Math.max(0, Math.min(a[0], b[0]) - x1, x0 - Math.max(a[0], b[0]), Math.min(a[1], b[1]) - z1, z0 - Math.max(a[1], b[1])) <= U);
+  };
+  const grid = (S, from) => {
+    const cells = new Map();
+    return (x, z) => {
+      const gx = Math.floor(x / S), gz = Math.floor(z / S), k = gx * 65536 + gz;
+      let l = cells.get(k);
+      if (!l) cells.set(k, l = keep(from(x, z), gx * S, gz * S, S));
+      return l;
+    };
+  };
+  const fine = grid(64, grid(512, () => segs));
+  return (x, z, live) => {
+    let d = Infinity;
+    for (const s of fine(x, z)) if (live(s)) d = Math.min(d, segDist(x, z, s[0], s[1]) + s[2]);
+    return d;
+  };
 }
 function segDist(x, z, a, b) {
   const dx = b[0] - a[0], dz = b[1] - a[1];
@@ -413,7 +443,7 @@ function* forest(H, land) {
   const { THREE } = H, r = H.rng(H.hash(7177, 233)), { smooth } = H;
   const xs = FOREST.map(p => p[0]), zs = FOREST.map(p => p[1]), at = [];
   const edges = FOREST.map((q, i) => [q, FOREST[(i + 1) % FOREST.length]]);
-  const outside = (x, z) => Math.min(...edges.map(([a, b]) => segDist(x, z, a, b)));
+  const outside = (x, z) => { let d = Infinity; for (const [a, b] of edges) d = Math.min(d, segDist(x, z, a, b)); return d; };
   for (let z = Math.min(...zs) - CLIMB; z < Math.max(...zs) + CLIMB; z += 8, yield) for (let x = Math.min(...xs) - CLIMB; x < Math.max(...xs) + CLIMB; x += 8) {
     const tx = x + (r() - .5) * 6, tz = z + (r() - .5) * 6, roll = r(), e = land.real(tx, tz);
     if (e < 2) continue;
