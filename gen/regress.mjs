@@ -20,7 +20,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative, resolve, sep } from 'node:path';
-import { MAP, INIT, LAUNCH, playwright, routeThree, serve } from './harness.mjs';
+import { MAP, INIT, LAUNCH, READY, playwright, routeThree, serve } from './harness.mjs';
 
 // The map folder is the parent of gen/. It sits at spikes/map in the archive and at the root of the public copy.
 
@@ -64,7 +64,7 @@ async function capture(root, dir) {
   try {
     for (const query of [...new Set(VIEWS.map(v => v.query))]) {
       const page = await browser.newPage({ viewport: { width: 640, height: 400 }, deviceScaleFactor: 1 });
-      page.setDefaultTimeout(0);
+      page.setDefaultTimeout(600000);
       const errors = [], host = t => t.replace(/(\d+\.\d+\.\d+\.\d+|localhost):\d+/g, 'HOST');
       page.on('console', m => { if (m.type() === 'error') errors.push(host(m.text())); });
       page.on('pageerror', e => errors.push(host(`pageerror: ${e.message}`)));
@@ -73,6 +73,7 @@ async function capture(root, dir) {
       await page.addInitScript(INIT);
       await page.goto(`${url}${MAP_PATH ? `${MAP_PATH}/` : ''}${PAGE === 'index.html' ? '' : PAGE}${query}`);
       await page.waitForFunction(() => window.spike && document.getElementById('loading')?.classList.contains('done') !== false, null, { polling: 250 });
+      await page.waitForFunction(READY, null, { polling: 250 });
 
       // The terrain heightmap and a first layer build finish after load. Network idle and a short wait cover both.
 

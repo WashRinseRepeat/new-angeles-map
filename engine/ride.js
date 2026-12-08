@@ -180,19 +180,24 @@ function interchange(lo, up, K) {
   unit.band = band(unit.own, [lo, up]);
   if (best) {
     unit.tower = [best.x - 2.5, best.x + 2.5, -y0, dh + 5, best.z - 2.5, best.z + 2.5];
+
+    // A station without a platform takes no walk.
+
     const near = (st, y) => {
       const [wx, wz] = toWorld(lo.f, best.x, best.z), [lx, lz] = toLocal(st.f, wx, wz), s = SIDES.find((s, k) => st.sides[k] && Math.sign(lx) === s) ?? SIDES.find((s, k) => st.sides[k]);
+      if (!s) return null;
       const [x0, x1, , , z0, z1] = strip(s), [px, pz] = toWorld(st.f, Math.min(x1, Math.max(x0, lx)), Math.min(z1, Math.max(z0, lz)));
       return [...toLocal(lo.f, px, pz), y];
     };
-    K.build(rng(hash(Math.round(lo.f.tx), 79)), { x: best.x, z: best.z, low: -y0, high: dh, walks: [near(lo, 0), near(up, dh)] });
+    K.build(rng(hash(Math.round(lo.f.tx), 79)), { x: best.x, z: best.z, low: -y0, high: dh, walks: [near(lo, 0), near(up, dh)].filter(Boolean) });
   }
   end();
 }
 
 // A stilt stands from the ground to the platform underside. Where another deck passes under the platform within
-// 3.5 m in plan, the stilt ends on that deck's underside (deck - 1.2) and drops above it. A stilt on a landmark
-// moves 4 or 8 m along the platform to clear it, else drops. A landmark never gives way to a stilt.
+// 3.5 m in plan, the stilt moves 4 or 8 m along the platform to reach the platform, else ends on that deck's
+// underside (deck - 1.2). A stilt on a landmark moves the same way to clear it, else drops. A landmark never gives
+// way to a stilt.
 // PLATFORMS lists each platform side that takes stilts, with the landmark that took a stilt from it, if any.
 
 export const PLATFORMS = [];
@@ -207,10 +212,12 @@ function stilts(st, side) {
   along(16, z => {
     const s = stiltAt(x, z);
     if (!s.ok) return;
-    if (!s.foot) return kept.push(s);
+    if (!s.foot && s.y1 === s.top) return kept.push(s);
     const moved = [4, -4, 8, -8].map(d => z + d).filter(z => Math.abs(z) <= HALF - 2 && !kept.some(k => Math.abs(k.z - z) < 4))
-      .map(z => stiltAt(x, z)).find(s => s.ok && !s.foot);
-    if (moved) kept.push(moved); else row.foot = FOOTPRINTS.find(f => onFootprint(s.wx, s.wz, [f]))?.name;
+      .map(z => stiltAt(x, z)).find(m => m.ok && !m.foot && m.y1 === m.top);
+    if (moved) kept.push(moved);
+    else if (!s.foot) kept.push(s);
+    else row.foot = FOOTPRINTS.find(f => onFootprint(s.wx, s.wz, [f]))?.name;
   });
   for (const s of kept) {
     prop('cyl', x, (s.g + s.y1) / 2, s.z, 1.4, s.y1 - s.g, 1.4, [.06, .065, .075]);
@@ -222,6 +229,7 @@ function stilts(st, side) {
 
 const deepAt = f => !!HALL && f.y0 < groundAt(f.tx, f.tz) - 6;
 export function buildStations() {
+  S.ABS = true;
   for (const st of STATIONS) {
     st.f = frameOf(st);
     begin('station', st.name, [st.route], st.f, [st]);
@@ -249,15 +257,18 @@ export function buildStations() {
     end();
   }
   for (const st of STATIONS) if (st.cross && st.f.y0 < st.cross.f.y0 && KITS.interchange) interchange(st, st.cross, KITS.interchange);
+  S.ABS = false;
 }
 
 // ---------- timetable: every maglev train runs one ----------
-// A loop carries a train per 800 m. They run one way round, time-shifted copies of one timetable, so they never meet.
+// A loop carries a train per 800 m. They run one way round, time-shifted copies of one timetable, so they never meet
+// between stations. At a stop the next train arrives only after the last one has dwelt and pulled a train length and
+// GAP clear, so a loop's headway holds its longest dwell plus two such runs, and long dwells thin the fleet.
 // Each line is single track and carries one shuttle that runs end to end and back. A lollipop's shuttle runs out
 // the stem, round the balloon the same way every trip, back down the stem and reverses at the root.
 // Every train stops at each station with its centre on the platform's centre.
 
-const CAR = 11.8, CARS = 5, TL = CAR * CARS, VMAX = 41.6, ACC = 2.8, DWELL = 3, END_DWELL = 12, SPEEDS = [.5, 1, 3, 8];
+const CAR = 11.8, CARS = 5, TL = CAR * CARS, VMAX = 41.6, ACC = 2.8, DWELL = 3, END_DWELL = 12, GAP = 20, SPEEDS = [.5, 1, 3, 8];
 const DA = VMAX * VMAX / (2 * ACC), TA = VMAX / ACC;
 
 // A pack stop's dwell, in seconds, replaces DWELL at its stations.
@@ -328,7 +339,8 @@ const RUNS = ROUTES.filter(R => R.stops.length);
 RUNS.forEach((R, i) => {
   timetable(R);
   R.t = i * 37;
-  R.trains = Array.from({ length: R.closed ? Math.round(R.len / 800) : 1 }, () => Array.from({ length: CARS }, (_, j) => carriage(!j ? 1 : j === CARS - 1 ? -1 : 0)));
+  const headway = Math.max(...R.segs.filter(g => g.D == null).map(g => g.T)) + 2 * Math.sqrt(2 * (TL + GAP) / ACC);
+  R.trains = Array.from({ length: R.closed ? Math.max(1, Math.min(Math.round(R.len / 800), Math.floor(R.P / headway))) : 1 }, () => Array.from({ length: CARS }, (_, j) => carriage(!j ? 1 : j === CARS - 1 ? -1 : 0)));
 });
 
 const _a = V(0, 0, 0), _b = V(0, 0, 0), _f = V(0, 0, 0), _e = V(0, 0, 0), _T = V(0, 0, 0);
@@ -711,12 +723,12 @@ export function changeLine(st) {
   music(R);
 }
 
-// Times the chosen train to reach the platform in about 8 s, but before the train ahead could still stand there.
+// Times the chosen train to reach the platform in about 6 s, but before the train ahead could still stand there.
 // The rider stands on the platform side nearest the camera and looks back down the track at the train coming in.
 
 function waitFor() {
   const { R } = ride, w = ride.wait, o = w.opts[w.i], st = w.st, p = R.curve.getPointAt(st.u), g = R.segs.find(g => g.st === st && g.D == null);
-  const lead = Math.max(0, Math.min(8 * TRAFFIC.speed / .3 * ride.mul, R.P / R.trains.length - g.T - 2));
+  const lead = Math.max(0, Math.min(6 * TRAFFIC.speed / .3 * ride.mul, R.P / R.trains.length - g.T - 2));
   R.sign = o.sign;
   R.t = o.t - o.sign * lead;
   w.h.copy(w.t).multiplyScalar(o.way);

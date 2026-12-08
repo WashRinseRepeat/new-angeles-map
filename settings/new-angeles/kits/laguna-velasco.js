@@ -6,12 +6,14 @@
 
 import { trees } from './nature.js';
 import { sights as lakeside } from './lv-lakeside.js';
+import { MAP } from '../map.js';
+import { RELIEF, lakeLevel } from '../../../engine/relief.js';
 
 let LIB = null;
 
 function lib(H) {
   if (LIB) return LIB;
-  const { GLOWS, SKINS, bld, glow, prop, put, pool, beam, textSign, stringLights, helipad, beacon, grammarTowerBody, flickerGlow } = H;
+  const { GLOWS, PROPS, SKINS, bld, glow, prop, put, pool, beam, textSign, stringLights, helipad, beacon, grammarTowerBody, flickerGlow } = H;
 
   const pick = (r, a) => a[Math.floor(r() * a.length)];
   const dim = (c, k) => c.map(v => v * k);
@@ -46,7 +48,7 @@ function lib(H) {
   const area = (x, z) => {
     const a = H.subareaAt(x, z);
     if (a) return a;
-    const u = x / 3.6 + 680, v = z / 3.6 + 390;
+    const u = x / MAP.scale + 680, v = z / MAP.scale + 390;
     return u < 545 ? 'Levy University' : v > 895 && u < 702 ? 'Downtown' : 'Lakeside';
   };
 
@@ -1139,12 +1141,13 @@ function lib(H) {
 
   const ribbonAt = (x, z, W, D, st, r, fv) => {
     const { A, L, S, fw, fd, v0, n, FH, gs, ws, ac } = luxeBase(x, z, W, D, st, r, fv);
-    const lu = Math.min(fw, L - 6), lv = Math.min(fd, S * .5), amp = Math.max(0, Math.min(3, (L - lu * 1.12 - 1.6) / 2 - .5)), ph = r() * 6.3, oval = { ...SOLID, shape: 'cyl' };
+    const lu = Math.min(fw, L - 6), lv = Math.min(fd, S * .5), amp = Math.max(0, Math.min(3, (L - lu * 1.12 - 1.6) / 2 - .5)), ph = r() * 6.3;
+    const oval = { ...SOLID, shape: r() < .35 ? 'oct' : 'cyl' }, every = pick(r, [1, 1, 2, 3]);
     const at = k => { const t = k / n, sc = 1 + .12 * Math.sin(ph + t * 4.4); return [...A.at(amp * Math.sin(ph + t * 3.1), v0), ...A.sz(lu * sc, lv * sc)]; };
     for (let k = 0; k <= n; k++) {
       const [px, pz, w, d] = at(k), y = k * FH;
       bld(px, pz, w + 1.6, d + 1.6, .5, { ...ws, lit: 0 }, r, { ...oval, y0: y, skin: SKINS.plaster });
-      put(GLOWS.ring, px, y + .02, pz, w + 1.7, 1, d + 1.7, 0, 0, dim(ac, .55));
+      if (k % every === 0 || k === n) put(GLOWS.ring, px, y + .02, pz, w + 1.7, 1, d + 1.7, 0, 0, dim(ac, .55));
       if (k < n) bld(px, pz, w, d, FH - .5, gs, r, { ...oval, y0: y + .5, skin: SKINS.curtain, glow: .35 });
     }
     const [px, pz, w, d] = at(n), y = n * FH + .5;
@@ -1221,6 +1224,275 @@ function lib(H) {
     tree(...p3(A, lu * .38, H0 + .6, dv - dl * .3), 2 + r(), r, 'shrub');
   };
 
+  // ---------- luxury arcologies: hanging gardens, linked towers, vertical village ----------
+  // Self-contained towers for the rich, 100-240 m. Each stands on a garden lot behind a lit gate, breaks its height
+  // with lit sky lobbies under accent lines, and ends in a lit crown or a hopper pad, so it reads from 2 km at night.
+
+  const arcBase = (x, z, W, D, st, r, fv, b) => {
+    const A = axesOf(x, z, W, D, fv), { L, S } = A, box = boxIn(A);
+    lawn(x, z, W, D, 0, ESTLAWN);
+    for (const sd of [-1, 1]) {
+      box('box', sd * (L / 4 + 2), S / 2 - .6, Math.max(1, L / 2 - 4), 1, 0, 1, HEDGE);
+      lamp(...A.at(sd * 3, S / 2 - 1.2), 3.5);
+      if (L > 15) tree(...p3(A, sd * (L / 2 - 1.8), .3, S / 2 - 2.6), 8 + r() * 3, r, 'palm');
+    }
+    const gs = { ...st, base: dim(pick(r, [[.05, .06, .075], [.07, .075, .08], [.04, .055, .06]]), .9 + .3 * r()), win: r() < .7 ? WARM : [.8, .74, .62], lit: .42, grime: 0, neon: 0 };
+    return { A, L, S, box, gl: glowIn(A), gs, bright: { ...gs, lit: 1 },
+      ws: { ...homeOf(st, r, .7), base: dim(pick(r, [WHITE, IVORY, RENDER, BLUSH, MINT]), 1.05 + .25 * r()) },
+      ac: pick(r, [GOLD, GOLD, TEAL, TEAL, ROSE, COLD]), slab: dim(WHITE, 1.5),
+      h: Math.min(240, Math.max(100, st.h1 * (1.7 + 1.2 * r()) * Math.min(b, 1.5))) };
+  };
+
+  // A lit pool in the forecourt between the tower front at v and the gate.
+
+  const forecourt = (A, v, lu, r) => {
+    const room = A.S / 2 - 1.5 - v;
+    if (room < 6) return;
+    const [px, pz] = A.at((r() - .5) * lu * .2, v + room / 2), [pw, pd] = A.sz(Math.min(lu * .7, 22), Math.min(room * .45, 6));
+    swim(px, 0, pz, pw, pd);
+  };
+
+  // Hanging gardens: a slab of three-floor tiers. Every two or three tiers the street face, or both ends, steps back,
+  // and each step is a planted terrace with trees and warm light under its lip. A lit sky lobby breaks the slab every
+  // five or six tiers. The top holds a hopper pad, a glass lantern under a floating roof, or a mast.
+
+  const hangingAt = (x, z, W, D, st, r, fv, b = 1) => {
+    const { A, L, S, box, gl, gs, bright, ws, ac, slab, h } = arcBase(x, z, W, D, st, r, fv, b);
+    const fw = Math.min(L - 4, 34), fd = Math.min(S * .66, 30), vb = -S / 2 + 2, T = 10.8;
+    const n = Math.max(6, Math.round(Math.min(h, Math.max(fw, fd) * 9) / T)), g = 2 + Math.floor(r() * 2), nG = Math.ceil(n / g);
+    const ends = fw > 18 && r() < .4, p = .5 + .9 * r(), keep = .24 + .14 * r(), every = 5 + Math.floor(r() * 2);
+    const white = r() < .45, body = white ? ws : gs, skin = white ? SKINS.bands : SKINS.curtain, warm = dim(WARM, 1.1);
+    const tier = k => {
+      const q = 1 - (1 - keep) * (Math.floor(k / g) / (nG - 1)) ** p;
+      return ends ? [fw * q, fd] : [fw, fd * q];
+    };
+    const kinds = ['broad', 'broad', 'shrub', 'palm'];
+    let y = 0;
+    for (let k = 0; k < n; k++) {
+      const [lu, lv] = tier(k), v = vb + lv / 2;
+      if (k && k % every === 0) {
+        homeBld(A, 0, v, lu * .72, lv * .72, y, 4.6, bright, r, SKINS.curtain, .55);
+        box('box', 0, v, lu, lv, y, .5, PLANT);
+        rim(gl, 0, v, lu + .5, lv + .5, y - .25, dim(ac, 1.5));
+        tree(...p3(A, lu * .3, y + .5, v + lv * .28), 3 + r() * 2, r, 'broad');
+        y += 4.6;
+      }
+      homeBld(A, 0, v, lu, lv, y, T - .4, body, r, skin, .12);
+      box('box', 0, v, lu + .3, lv + .3, y + T - .4, .4, slab);
+      y += T;
+      if (k === n - 1) break;
+      const [nu, nv] = tier(k + 1);
+      if (nu === lu && nv === lv) continue;
+
+      // Terrace on the step: a planter set back from the lip, warm light under the lip, trees on a deep step.
+
+      if (ends) for (const sd of [-1, 1]) {
+        const e = sd * (lu / 2 + .15), dep = (lu - nu) / 2, c = Math.max(1, Math.floor(lv / 9));
+        box('box', e - sd * .9, v, 1.4, lv, y, .7, PLANT);
+        gl(e + sd * .1, v, .15, lv * .96, y - .75, .25, warm);
+        if (dep > 2.4) for (let t = 0; t < c; t++) tree(...p3(A, e - sd * dep / 2, y, v + ((t + .5) / c - .5) * lv * .8), 3.5 + r() * 3, r, pick(r, kinds));
+      } else {
+        const e = vb + lv + .15, dep = lv - nv, c = Math.max(1, Math.floor(lu / 9));
+        box('box', 0, e - .9, lu, 1.4, y, .7, PLANT);
+        gl(0, e + .1, lu * .96, .15, y - .75, .25, warm);
+        if (dep > 2.4) for (let t = 0; t < c; t++) tree(...p3(A, ((t + .5) / c - .5) * lu * .8, y, e - dep / 2), 3.5 + r() * 3, r, pick(r, kinds));
+      }
+    }
+
+    // Accent lines up the back corners, the face that never steps.
+
+    if (!ends) for (const sd of [-1, 1]) gl(sd * (fw / 2 + .3), vb - .3, .14, .14, 2, y - 2, dim(ac, .6));
+
+    // Crown on the top tier.
+
+    const [lu, lv] = tier(n - 1), v = vb + lv / 2, [cx, cz] = A.at(0, v), crown = pick(r, ['pad', 'lantern', 'lantern', 'mast']);
+    if (crown === 'pad' && Math.min(lu, lv) >= 12) {
+      helipad(cx, cz, Math.min(lu, lv) * .75, y, r);
+      rim(gl, 0, v, lu + .5, lv + .5, y - .25, dim(ac, 1.1));
+    } else {
+      box('box', 0, v, lu * .92, lv * .92, y, .4, PLANT);
+      homeBld(A, 0, v, lu * .55, lv * .6, y, 6, bright, r, SKINS.curtain, .9);
+      box('box', 0, v, lu * .8, lv * .85, y + 6.3, .4, slab);
+      rim(gl, 0, v, lu * .8 + .2, lv * .85 + .2, y + 6.1, dim(ac, 1.6));
+      for (const sd of [-1, 1]) tree(...p3(A, sd * lu * .36, y + .4, v), 2.5 + r() * 1.5, r, 'shrub');
+      if (crown === 'mast') { prop('cyl', cx, y + 18, cz, .35, 24, .35, [.2, .2, .22]); beacon(cx, y + 30.4, cz, r); }
+    }
+    forecourt(A, vb + fd, fw, r);
+  };
+
+  // Linked towers: two or three slim towers on a shared podium with a planted roof, joined by glazed skybridges.
+  // The top bridge may be a pool that glows teal from below. Each tower rises in segments split by lit sky lobbies
+  // with a halo line. The tallest holds a hopper pad or a mast, the others glass lanterns. Narrow lots stand the
+  // towers one behind the other.
+
+  const twinAt = (x, z, W, D, st, r, fv, b = 1) => {
+    const { A, L, S, box, gl, gs, bright, ws, ac, slab, h } = arcBase(x, z, W, D, st, r, fv, b);
+    const along = L >= S * .9, M = along ? L - 4 : S - 8, N = along ? S - 8 : L - 4;
+    const c = M >= 44 && r() < .5 ? 3 : 2, gap = 5 + 3 * r(), tw = Math.min((M - gap * (c - 1)) / c, 18), td = Math.min(N * .6, 18);
+    if (tw < 7 || td < 7) { hangingAt(x, z, W, D, st, r, fv, b); return; }
+    const P = (a, q) => along ? [a, -S * .08 + q] : [q, -S * .06 + a], Z = (la, lq) => along ? [la, lq] : [lq, la];
+    const shape = pick(r, ['box', 'box', 'oct', 'cyl']), white = r() < .4, body = white ? ws : gs, skin = white ? pick(r, [SKINS.bands, SKINS.fins]) : SKINS.curtain;
+    const seg = 30 + 10 * r(), H1 = Math.min(h, Math.max(tw, td) * 13), sh = () => H1 * (.74 + .1 * r());
+    const hs = c === 3 ? [sh(), H1, sh()] : r() < .5 ? [H1, sh()] : [sh(), H1];
+    const halo = (a, y, w, d, rgb) => {
+      if (shape === 'box') { rim(gl, ...P(a, 0), ...Z(w, d), y, rgb); return; }
+      const [px, pz] = A.at(...P(a, 0)), [sw, sdd] = A.sz(...Z(w, d));
+      put(GLOWS.ring, px, y, pz, sw, 1, sdd, 0, 0, rgb);
+    };
+    const span = c * tw + gap * (c - 1), at = i => (i - (c - 1) / 2) * (tw + gap);
+
+    // Podium: a lit lobby floor, a planted roof with trees between and beside the towers, an accent canopy line.
+
+    const [pu, pv] = P(0, 0), [pl, pd] = Z(Math.min(M, span + 6), Math.min(N, td + 6));
+    homeBld(A, pu, pv, pl, pd, 0, 8, { ...bright, lit: .85 }, r, SKINS.curtain, .4);
+    box('box', pu, pv, pl - .6, pd - .6, 8, .4, PLANT);
+    gl(pu, pv + pd / 2 + .1, pl * .7, .15, 3.6, .25, dim(ac, .7));
+    for (let i = 0; i <= c; i++) {
+      const [u, v] = P(i === c ? -span / 2 - 1.6 : i ? (at(i - 1) + at(i)) / 2 : span / 2 + 1.6, (r() - .5) * td * .5);
+      tree(...p3(A, u, 8.4, v), 3 + r() * 2, r, 'broad');
+    }
+
+    // Towers in segments with recessed lit lobbies between.
+
+    const tops = hs.map((hi, i) => {
+      const a = at(i);
+      let y = 0;
+      for (;;) {
+        const s = Math.min(seg, hi - y);
+        homeBld(A, ...P(a, 0), ...Z(tw, td), y, s, body, r, skin, .12, shape);
+        y += s;
+        if (y > hi - 10) break;
+        homeBld(A, ...P(a, 0), ...Z(tw * .8, td * .8), y, 3.4, bright, r, SKINS.curtain, .55, shape);
+        halo(a, y + 1.6, tw + .4, td + .4, dim(ac, 1.5));
+        y += 3.4;
+      }
+      return y;
+    });
+
+    // Skybridges, offset from the lobby lines. The top one may be a glass-bottomed pool.
+
+    const fr = pick(r, [[.45], [.36, .7], [.3, .55, .8]]), skyPool = r() < .65;
+    for (let i = 0; i < c - 1; i++) {
+      const am = (at(i) + at(i + 1)) / 2, low = Math.min(tops[i], tops[i + 1]);
+      fr.forEach((f, j) => {
+        const yb = Math.round(low * f) + .7, [bu, bv] = P(am, 0);
+        if (skyPool && j === fr.length - 1) {
+          box('box', bu, bv, ...Z(gap + tw * .5, td * .45), yb, 1.4, [.05, .2, .24]);
+          const [px, pz] = A.at(bu, bv), [pw, pdd] = A.sz(...Z(gap + tw * .4, td * .35));
+          swim(px, yb + 1.4, pz, pw, pdd);
+          gl(bu, bv, ...Z(gap - .4, td * .4), yb - .35, .25, dim(POOLW, 2));
+        } else {
+          homeBld(A, bu, bv, ...Z(gap + tw * .5, td * .42), yb, 5, bright, r, SKINS.curtain, .7);
+          gl(bu, bv, ...Z(gap - .4, td * .38), yb - .35, .25, dim(ac, .8));
+        }
+      });
+    }
+
+    // Crowns.
+
+    const iT = hs.indexOf(H1), crown = pick(r, ['pad', 'mast', 'lantern']);
+    tops.forEach((y, i) => {
+      const a = at(i), [cx, cz] = A.at(...P(a, 0));
+      if (i === iT && crown === 'pad' && Math.min(tw, td) >= 12) {
+        helipad(cx, cz, Math.min(tw, td) * .8, y, r);
+        halo(a, y - .3, tw + .5, td + .5, dim(ac, 1.1));
+        return;
+      }
+      homeBld(A, ...P(a, 0), ...Z(tw * .7, td * .7), y, 5, bright, r, SKINS.curtain, .9, shape);
+      halo(a, y + .3, tw + .4, td + .4, dim(ac, 1.6));
+      halo(a, y + 5.4, tw * .8, td * .8, dim(ac, 1.2));
+      if (i === iT && crown !== 'lantern') { prop('cyl', cx, y + 17, cz, .35, 24, .35, [.2, .2, .22]); beacon(cx, y + 29.4, cz, r); }
+    });
+    forecourt(A, pv + pd / 2, pl, r);
+  };
+
+  // Vertical village: a white mega-frame of corner piers and deep transfer decks, each deck edged with an accent
+  // line. Between the decks stand two or three glass or white villa blocks of their own sizes, with sky gardens and
+  // trees in the gaps and warm light under every deck. Some frames carry zigzag bracing on the street and back faces.
+  // One bay throws a pool deck out of the frame. The top deck holds a hopper pad or a roof garden with a lantern.
+
+  const villageAt = (x, z, W, D, st, r, fv, b = 1) => {
+    const { A, L, S, box, gl, gs, bright, ws, ac, h } = arcBase(x, z, W, D, st, r, fv, b);
+    const fw = Math.min(L - 5, 32), fd = Math.min(S * .62, 28), v0 = -S * .12;
+    if (Math.min(fw, fd) < 15) { hangingAt(x, z, W, D, st, r, fv, b); return; }
+    const H0 = Math.min(h, Math.max(fw, fd) * 9), bays = Math.max(3, Math.round(H0 / (28 + 10 * r()))), bh = H0 / bays;
+    const white = dim(WHITE, 1.7), brace = r() < .55, soffit = dim(WARM, .35), cant = 1 + Math.floor(r() * (bays - 2)), cs = r() < .5 ? -1 : 1;
+    const Q = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+
+    // Corner piers that stand 1.2 m over the top deck, with an accent line on the outer edge.
+
+    for (const [su, sv] of Q) {
+      box('box', su * fw / 2, v0 + sv * fd / 2, 1.8, 1.8, 0, H0 + 1.2, white);
+      gl(su * (fw / 2 + 1), v0 + sv * (fd / 2 + 1), .14, .14, 1, H0 - 1, dim(ac, .5));
+    }
+
+    // Ground bay: a lit atrium lobby and two trees.
+
+    homeBld(A, 0, v0, fw * .55, fd * .55, 0, Math.min(bh - 3, 9), bright, r, SKINS.curtain, .8);
+    for (const sd of [-1, 1]) tree(...p3(A, sd * fw * .36, .3, v0 + sd * fd * .3), 5 + r() * 3, r, 'broad');
+
+    for (let k = 1; k <= bays; k++) {
+      const y = k * bh;
+
+      // Deck: a white slab, an accent line round its edge, warm light on its underside.
+
+      box('box', 0, v0, fw + .6, fd + .6, y - 1.2, 1.2, white);
+      rim(gl, 0, v0, fw + .8, fd + .8, y - .65, dim(ac, 1.3));
+      gl(0, v0, fw - 1, fd - 1, y - 1.36, .12, soffit);
+      if (k === bays) break;
+
+      // Bay: villa blocks in three or two of the four quarters, a sky garden in the rest.
+
+      const q0 = Math.floor(r() * 4), two = r() < .35, ceil = bh - 1.2;
+      Q.forEach(([su, sv], qi) => {
+        const u = su * (fw / 4 - .3), v = v0 + sv * (fd / 4 - .3), j = (qi - q0 + 4) % 4;
+        if (j === 0 || (two && j === 2)) {
+          box('box', u, v, fw / 2 - 2.4, fd / 2 - 2.4, y, .45, PLANT);
+          tree(...p3(A, u, y + .45, v), 3 + r() * 3, r, pick(r, ['broad', 'broad', 'palm']));
+          return;
+        }
+        const bu = fw / 2 - 1.6 - 3 * r(), bv = fd / 2 - 1.6 - 3 * r(), hb = ceil * (.45 + .4 * r()), odd = (k + qi) % 2;
+        homeBld(A, u, v, bu, bv, y, hb, odd ? ws : gs, r, odd ? SKINS.bands : SKINS.curtain, .15);
+        box('box', u, v, bu * .7, bv * .7, y + hb, .35, PLANT);
+      });
+
+      // Pool deck thrown out of the frame, glowing teal underneath.
+
+      if (k === cant) {
+        homeBld(A, cs * (fw / 2 + 2.5), v0, 9, fd * .45, y, 3.2, ws, r, SKINS.bands, .3);
+        const [px, pz] = A.at(cs * (fw / 2 + 3.2), v0), [pw, pd] = A.sz(6, fd * .32);
+        swim(px, y + 3.2, pz, pw, pd);
+        gl(cs * (fw / 2 + 3.5), v0, 6, fd * .3, y - .35, .2, dim(POOLW, 1.6));
+      }
+    }
+
+    // Zigzag bracing on the street and back faces, a white member with an accent line outside it.
+
+    if (brace) for (let k = 0; k < bays; k++) for (const sv of [-1, 1]) {
+      const d = k % 2 ? 1 : -1, y0 = k ? k * bh - .6 : 0, y1 = (k + 1) * bh - .6, vF = v0 + sv * (fd / 2 + 1.3);
+      beam(p3(A, -d * fw / 2, y0, vF), p3(A, d * fw / 2, y1, vF), .7, white);
+      beam(p3(A, -d * fw / 2, y0, vF + sv * .5), p3(A, d * fw / 2, y1, vF + sv * .5), .16, dim(ac, .6), 'glow');
+    }
+
+    // Top deck: a hopper pad beside a glass pavilion, or a roof garden with a lantern under a floating roof.
+
+    if (r() < .5) {
+      const [hx, hz] = A.at(fw * .18, v0);
+      helipad(hx, hz, Math.min(fw * .55, fd * .8), H0, r);
+      homeBld(A, -fw * .3, v0, fw * .28, fd * .4, H0, 4, bright, r, SKINS.curtain, .9);
+    } else {
+      box('box', 0, v0, fw * .9, fd * .9, H0, .4, PLANT);
+      homeBld(A, 0, v0, fw * .35, fd * .35, H0, 5, bright, r, SKINS.curtain, .9);
+      box('box', 0, v0, fw * .5, fd * .5, H0 + 5.4, .35, white);
+      rim(gl, 0, v0, fw * .5 + .2, fd * .5 + .2, H0 + 5.2, dim(ac, 1.6));
+      for (const [su, sv] of Q) tree(...p3(A, su * fw * .33, H0 + .4, v0 + sv * fd * .3), 3 + r() * 2, r, 'broad');
+    }
+    const [mx, mz] = A.at(fw / 2, v0 + fd / 2);
+    prop('cyl', mx, H0 + 9.2, mz, .3, 16, .3, [.2, .2, .22]);
+    beacon(mx, H0 + 17.6, mz, r);
+    forecourt(A, v0 + fd / 2 + 1, fw, r);
+  };
+
   // A house kit on any lot. A lot narrower than the house needs (minL along the street, minS deep) gets a modern villa.
   // Past 40 m a lot becomes grounds: the house takes a plot at the back, a lamp-lit gravel drive runs to it
   // between stone gate piers, and woods fill the rest.
@@ -1237,6 +1509,454 @@ function lib(H) {
     for (let v = pv + ps / 2 + 6, k = 0; v < S / 2 - 3; v += 12, k++) lamp(...A.at(pu + (k % 2 ? 2.6 : -2.6), v), 3);
     for (const sd of [-1, 1]) { box('box', pu + sd * 3, S / 2 - 1, 1.2, 1.2, 0, 2.4, dim(IVORY, .8)); glow(...p3(A, pu + sd * 3, 2.6, S / 2 - 1), .5, .3, .5, ORANGE); }
     scatter(A, Math.min(30, Math.round(L * S / 160)), 0, 0, L - 4, S - 4, [[pu, pv, pl / 2 + 2, ps / 2 + 2], [pu, dv, 4, dl / 2 + 1]], r, ['broad', 'broad', 'palm', 'cypress'], 8, 7);
+  };
+
+  // ---------- civic builders: rib spire, pinnacle, ministry slabs, Corazón arcade, culture hall, petition bureau ----------
+  // Cues: the ribbed white shells and needle towers of the SotB district art, Brasília's ministry slabs and Congress
+  // bowl, the arcaded streets of a romanticised Spanish city, Calatrava and Niemeyer culture halls.
+
+  const ACCENTS = [TEAL, TEAL, COLD, ROSE, GOLD];
+
+  // A horizontal cylinder centred at (u, v, y), its axis along u or along v.
+
+  const hcyl = (A, u, v, y, len, dia, rgb, alongV = false) => {
+    const [px, pz] = A.at(u, v);
+    prop('cyl', px, y, pz, dia, len, dia, rgb, A.ry + (alongV ? 0 : Math.PI / 2), Math.PI / 2);
+  };
+
+  // Rib spire: a tapering glass drum inside a cage of white ribs. The ribs splay out at the foot, climb the drum and
+  // either close over the top round a lit lantern (cage) or open out like petals (tulip). Some ribs twist.
+  // A thin accent line runs up the outer edge of every rib, so the cage reads at night.
+
+  const ribspireAt = (x, z, W, D, st, r, fv, b = 1) => {
+    const A = axesOf(x, z, W, D, fv), { L, S } = A, m = Math.min(L, S);
+    const R = Math.min(m * .28, 13), v0 = -S * .04, [cx, cz] = A.at(0, v0);
+    const h = Math.max(80, st.h1 * (1.5 + 1.1 * r()) * Math.min(b, 1.5)), sp = h * (.2 + .1 * r()), top = h + sp;
+    const gs = glassOf(st, r, .5), shape = r() < .6 ? 'cyl' : 'oct', ac = pick(r, ACCENTS), rib = dim(WHITE, 1.6 + .3 * r());
+    const n = pick(r, [6, 8, 8, 10, 12]), twist = r() < .4 ? (r() < .5 ? -1 : 1) * (.5 + .6 * r()) : 0, cage = r() < .6;
+    const splay = Math.max(0, Math.min(.4 + .9 * r(), (m / 2 - 3 - R) / R)), seg = 10;
+    lawn(x, z, W, D, 0, ESTLAWN);
+
+    // The drum: six courses that taper by a third, an accent seam at every joint.
+
+    const core = y => R * (1 - .32 * Math.min(y, h) / h);
+    for (let k = 0; k < 6; k++) {
+      const y0 = k * h / 6, rr = core(y0 + h / 12);
+      bld(cx, cz, rr * 2, rr * 2, h / 6, gs, r, { ...SOLID, y0, shape, skin: SKINS.curtain, glow: .3 });
+      if (k) put(GLOWS.ring, cx, y0 + .2, cz, rr * 2 + .5, 1, rr * 2 + .5, 0, 0, dim(ac, .6));
+    }
+    prop('cyl', cx, h + .3, cz, core(h) * 2 + .6, .6, core(h) * 2 + .6, rib);
+
+    // Ribs, each a chain of beams. Above the drum they close to the apex or flare open.
+
+    const rho = y => {
+      if (y <= h) return core(y) + 1.4 + splay * R * (1 - y / h) ** 2;
+      const t = (y - h) / sp, base = core(h) + 1.4;
+      return cage ? base * (1 - t) : base * (1 + .9 * t);
+    };
+    const yEnd = cage ? top : h + sp * .55;
+    for (let i = 0; i < n; i++) {
+      const a0 = i / n * Math.PI * 2;
+      let prev = null, prevG = null;
+      for (let k = 0; k <= seg; k++) {
+        const y = k / seg * yEnd, a = a0 + twist * y / top, q = rho(y);
+        const p = p3(A, q * Math.cos(a), y, v0 + q * Math.sin(a)), g = p3(A, (q + .7) * Math.cos(a), y, v0 + (q + .7) * Math.sin(a));
+        if (prev) { beam(prev, p, 1.1, rib); beam(prevG, g, .22, dim(ac, .5), 'glow'); }
+        else box3(p, 2.4, 1.2, rib);
+        prev = p; prevG = g;
+      }
+    }
+
+    // Crown: a lantern in the cage under a mast, or a ring over the open petals.
+
+    if (cage) {
+      put(GLOWS.sphere, cx, h + sp * .35, cz, core(h) * 1.3, sp * .55, core(h) * 1.3, 0, 0, dim(ac, .45));
+      prop('cyl', cx, top + h * .06, cz, .5, h * .12, .5, rib);
+      beacon(cx, top + h * .12 + .4, cz, r);
+    } else {
+      const q = rho(yEnd) + .7;
+      put(GLOWS.ring, cx, yEnd + .3, cz, q * 2, 1, q * 2, 0, 0, dim(ac, 1.1));
+      put(GLOWS.sphere, cx, h + 3, cz, core(h) * 1.6, 5, core(h) * 1.6, 0, 0, dim(ac, .35));
+      beacon(cx, h + 1.2, cz, r);
+    }
+
+    // A reflecting pool and lamps on the street side when the foot of the cage leaves room.
+
+    const foot = v0 + rho(0) + 2;
+    if (S / 2 - foot > 7) reflect(A, 0, (foot + S / 2) / 2, Math.min(L * .6, 30), Math.min(5, (S / 2 - foot) * .4));
+    for (const sd of [-1, 1]) lamp(...A.at(sd * (L / 2 - 2), S / 2 - 2));
+  };
+
+  // A small plinth box centred on a point at ground level.
+
+  const box3 = (p, w, h, rgb) => prop('box', p[0], h / 2, p[2], w, h, w, rgb);
+
+  // Pinnacle: a slim fin-faced shaft with white corner piers, two to four setbacks with accent ledge lines, and a
+  // pointed crown: a cone ringed with light, a pyramid with lit hips, or a glass lantern. A podium with a roof garden.
+
+  const pinnacleAt = (x, z, W, D, st, r, fv, b = 1) => {
+    const A = axesOf(x, z, W, D, fv), { L, S } = A, box = boxIn(A), gl = glowIn(A), m = Math.min(L, S);
+    const w = Math.min(m * .5, 20), v0 = -S * .06, [cx, cz] = A.at(0, v0);
+    const h = Math.max(85, st.h1 * (1.8 + 1.3 * r()) * Math.min(b, 1.5)), y1 = h * (.6 + .1 * r());
+    const wall = pick(r, [WHITE, SILVER, BLUSH, IVORY, MINT]), ts = { ...glassOf(st, r, .5), base: dim(wall, .8 + .2 * r()) };
+    const ac = pick(r, [ROSE, ROSE, GOLD, TEAL, COLD]), steps = 2 + Math.floor(r() * 3), crown = pick(r, ['cone', 'cone', 'pyr', 'lantern']), oct = r() < .3;
+    const pier = dim(WHITE, 1.8);
+    lawn(x, z, W, D, 0, ESTLAWN);
+
+    // Podium: two floors, a lit lobby band and a planted roof.
+
+    const pw = Math.min(L - 3, w + 8), pd = Math.min(S - 4, w + 6);
+    homeBld(A, 0, v0, pw, pd, 0, 7, { ...ts, lit: .9 }, r, SKINS.curtain, .35);
+    box('box', 0, v0, pw * .9, pd * .9, 7, .4, PLANT);
+    gl(0, v0 + pd / 2 + .08, pw * .8, .12, 3.6, .2, dim(ac, .6));
+
+    // Shaft and corner piers. The piers stand 2 m over the shaft so no top is shared.
+
+    bld(cx, cz, w, w, y1 - 7, ts, r, { ...SOLID, y0: 7, ry: A.ry, shape: oct ? 'oct' : 'box', skin: SKINS.fins, glow: .2 });
+    const strip = r() < .5;
+    if (!oct) for (const su of [-1, 1]) for (const sv of [-1, 1]) {
+      box('box', su * w / 2, v0 + sv * w / 2, 1.4, 1.4, 7.4, y1 - 5.4, pier);
+      if (strip) gl(su * (w / 2 + .75), v0 + sv * (w / 2 + .75), .14, .14, 9, y1 - 9, dim(ac, .7));
+    }
+
+    // Setbacks with accent lines on each ledge.
+
+    let y = y1, ww = w;
+    const sh = (h - y1) / steps;
+    for (let k = 0; k < steps; k++) {
+      const nw = ww * (.8 - .04 * k);
+      rim(gl, 0, v0, ww - .4, ww - .4, y + .15, dim(ac, .85));
+      bld(cx, cz, nw, nw, sh, ts, r, { ...SOLID, y0: y, ry: A.ry, shape: oct ? 'oct' : 'box', skin: SKINS.fins, glow: .25 });
+      y += sh; ww = nw;
+    }
+
+    // Crown.
+
+    const ch = h * (.16 + .1 * r());
+    if (crown === 'cone') {
+      prop('cone', cx, y + ch / 2, cz, ww * 1.05, ch, ww * 1.05, dim(wall, 1.3));
+      for (let q = 1; q <= 5; q++) { const t = q / 6; put(GLOWS.ring, cx, y + ch * t, cz, ww * 1.05 * (1 - t) + .6, 1, ww * 1.05 * (1 - t) + .6, 0, 0, dim(ac, 1.2 - t * .4)); }
+    } else if (crown === 'pyr') {
+      bld(cx, cz, ww, ww, ch, { ...ts, base: dim(wall, 1.2), lit: 0 }, r, { ...SOLID, y0: y, ry: A.ry, shape: 'pyr' });
+      for (const su of [-1, 1]) for (const sv of [-1, 1]) beam(p3(A, su * (ww / 2 + .3), y + .2, v0 + sv * (ww / 2 + .3)), p3(A, 0, y + ch + .3, v0), .3, dim(ac, 1.1), 'glow');
+    } else {
+      bld(cx, cz, ww * .7, ww * .7, ch * .45, { ...ts, base: [.05, .06, .07], win: WARM, lit: 1 }, r, { ...SOLID, y0: y, ry: A.ry, skin: SKINS.curtain, glow: .9 });
+      for (const k of [0, 1]) put(GLOWS.ring, cx, y + .3 + k * (ch * .45 - .2), cz, ww * .95, 1, ww * .95, 0, 0, dim(ac, 1));
+      prop('box', cx, y + ch * .45 + .3, cz, ww * .9, .6, ww * .9, pier, A.ry);
+    }
+    const mt = crown === 'lantern' ? y + ch * .45 + .6 : y + ch;
+    prop('cyl', cx, mt + h * .05, cz, .35, h * .1, .35, pier);
+    beacon(cx, mt + h * .1 + .4, cz, r);
+    for (const sd of [-1, 1]) { lamp(...A.at(sd * (L / 2 - 2), S / 2 - 2)); if (L > 20) tree(...p3(A, sd * (L / 2 - 4), .3, S / 2 - 5), 8 + r() * 3, r, 'palm'); }
+  };
+
+  // Ministry: one or two thin slabs behind a low white palace on V-shaped piloti, like Brasília's Esplanade.
+  // The twin slabs join by lit skybridges. On the palace roof sit a bowl, a dome, both, or nothing. A row of flags,
+  // floodlit slab ends and a reflecting pool before the palace.
+
+  const ministryAt = (x, z, W, D, st, r, fv, b = 1) => {
+    const A = axesOf(x, z, W, D, fv), { L, S } = A, box = boxIn(A), gl = glowIn(A);
+    if (Math.min(L, S) < 22) { pinnacleAt(x, z, W, D, st, r, fv, b); return; }
+    const twin = r() < .65, sd = Math.min(S * .16, 10), sl = Math.min(L * .7, 46), gap = 4 + 3 * r();
+    const h = Math.max(50, st.h1 * (1.1 + 1.0 * r()) * Math.min(b, 1.5));
+    const dark = r() < .5, cs = { ...st, base: dark ? dim([.06, .075, .09], 1 + .3 * r()) : dim(pick(r, [WHITE, CONC, IVORY]), 1.05 + .3 * r()), win: [.78, .9, 1], lit: .55, grime: .03, neon: 0 };
+    const skin = pick(r, [SKINS.fins, SKINS.fins, SKINS.grid, SKINS.bands]), white = dim(WHITE, 1.8), ac = pick(r, [GOLD, GOLD, COLD, TEAL]);
+    const vB = -S / 2 + 3 + (twin ? sd + gap / 2 : sd / 2);
+    lawn(x, z, W, D, 0, ESTLAWN);
+
+    // Slabs: the back one stands taller. Floodlit ends, a lit crown line, and bridges across the gap.
+
+    const slabs = twin ? [[vB - gap / 2 - sd / 2, h], [vB + gap / 2 + sd / 2, h * (.85 + .1 * r())]] : [[vB, h]];
+    for (const [v, sh] of slabs) {
+      homeBld(A, 0, v, sl, sd, 0, sh, cs, r, dark ? SKINS.curtain : skin, .2);
+      box('box', 0, v, sl + .8, sd + .8, sh, .8, white);
+      for (const s of [-1, 1]) {
+        box('box', s * (sl / 2 + .3), v, 1.2, sd + .6, 0, sh + .5, white);
+        gl(s * (sl / 2 + 1.02), v, .12, sd * .4, 2, sh - 4, dim(ac, .45));
+      }
+      rim(gl, 0, v, sl + .9, sd + .9, sh + .9, dim(COLD, .5));
+      for (const s of [-1, 1]) { const [bx, bz] = A.at(s * sl * .4, v); prop('cyl', bx, sh + 4.8, bz, .3, 8, .3, [.2, .2, .22]); beacon(bx, sh + 9.2, bz, r); }
+    }
+    if (twin) for (let y = h * .3; y < h * .8; y += h * .25) {
+      box('box', 0, vB, sl * .22, gap + .4, y, 4, dim(cs.base, .95));
+      gl(0, vB, sl * .2, gap + .5, y - .2, .1, dim(WARM, .8));
+    }
+
+    // Palace: a glass hall under a deep white roof slab, held by V piloti along the street face.
+
+    const pl = Math.min(L * .82, 64), pd = Math.min(S * .22, 18), pv = vB + (twin ? gap / 2 + sd : sd / 2) + 2.5 + pd / 2, ph = 7;
+    if (pv + pd / 2 < S / 2 - 1.5) {
+      homeBld(A, 0, pv - 1, pl - 4, pd - 3, 0, ph - .4, { ...cs, base: [.06, .07, .08], win: WARM, lit: .9 }, r, SKINS.curtain, .5);
+      box('box', 0, pv, pl, pd, ph - .4, 1.2, white);
+      const nc = Math.max(3, Math.round(pl / 7));
+      for (let k = 0; k <= nc; k++) {
+        const u = -pl / 2 + 1 + k * (pl - 2) / nc, f = p3(A, u, .3, pv + pd / 2 - .6);
+        for (const s of [-1, 1]) beam(f, p3(A, u + s * Math.min(1.6, pl / nc * .3), ph - .4, pv + pd / 2 - .6), .45, white);
+      }
+      gl(0, pv + pd / 2 - 1.5, pl * .9, .1, ph - .6, .12, dim(ac, .7));
+
+      // Roof: a bowl, a dome, both, or bare.
+
+      const roofKind = pick(r, ['bowl', 'dome', 'both', 'both', 'none']), bd = Math.min(pd, 18), [rx, rz] = A.at(0, pv);
+      const bowlAt = (u, sgn) => {
+        const [qx, qz] = A.at(u, pv);
+        if (sgn > 0) { prop('cyl', qx, ph + 1.8, qz, bd * .25, 2.4, bd * .25, white); put(PROPS.dish, qx, ph + 2.9, qz, bd * 1.1, bd * .9, bd * 1.1, 0, 0, white); }
+        else put(PROPS.dish, qx, ph + .8 + bd * .2, qz, bd, bd * 1.1, bd, 0, Math.PI, white);
+      };
+      if (roofKind === 'bowl') bowlAt(0, 1);
+      else if (roofKind === 'dome') bowlAt(0, -1);
+      else if (roofKind === 'both') { bowlAt(-pl * .22, 1); bowlAt(pl * .22, -1); }
+      else put(GLOWS.ring, rx, ph + 1, rz, bd, 1, bd, 0, 0, dim(ac, .6));
+    }
+
+    // Flags along the street, a reflecting pool before the palace.
+
+    const fvv = S / 2 - 2.5, nf = Math.max(3, Math.min(9, Math.floor(L / 7)));
+    for (let k = 0; k < nf; k++) {
+      const u = (k - (nf - 1) / 2) * Math.min(6, (L - 6) / nf), [fx, fz] = A.at(u, fvv);
+      prop('cyl', fx, 5, fz, .16, 10, .16, [.3, .3, .32]);
+      box('box', u + .9, fvv, 1.8, .06, 8.6, 1.2, pick(r, [[.3, .27, .2], [.05, .2, .25], [.28, .08, .12], [.3, .3, .3]]));
+      pool(fx, fz, 2.4, [.08, .08, .1]);
+    }
+    if (S / 2 - (pv + pd / 2) > 10) reflect(A, 0, (pv + pd / 2 + fvv) / 2, pl * .7, Math.min(6, (fvv - pv - pd / 2) * .35));
+  };
+
+  // Corazón y Alma arcade house: shops behind a street arcade, three to six colour-washed floors over it with iron
+  // balconies or glazed miradores, a tile roof, a roof terrace or a belfry. Café tables and string lights under the arcade.
+
+  const SHOPS = ['CAFE', 'LIBROS', 'VINOS', 'PANADERIA', 'FARMACIA', 'BAR', 'FLORES', 'HELADOS'];
+  const corazonAt = (x, z, W, D, st, r, fv) => {
+    const A = axesOf(x, z, W, D, fv), { L, S } = A, box = boxIn(A), gl = glowIn(A);
+    const wash = pick(r, [OCHRE, BLUSH, CREAM, IVORY, MINT, WASH, OCHRE]), cs = { ...homeOf(st, r, .72), base: dim(wash, .95 + .2 * r()) };
+    const n = 3 + Math.floor(r() * 4), FH = 3.3, G = 4.6, lu = L - 1.6, lv = Math.min(S * .72, 20), ad = 3, ff = S / 2 - 1, vm = ff - lv / 2, top = G + n * FH;
+    const nb = Math.max(2, Math.round(lu / 3.8)), bw = lu / nb, trim = dim(wash, .7), iron = [.03, .03, .035];
+    lawn(x, z, W, D, 0, GARDEN);
+
+    // Shops, then the floors over the arcade.
+
+    homeBld(A, 0, vm - ad / 2, lu, lv - ad, 0, G, { ...cs, base: dim(cs.base, .8), lit: .9 }, r, SKINS.plaster, .3);
+    homeBld(A, 0, vm, lu, lv, G, n * FH, cs, r, SKINS.plaster, .15);
+    box('box', 0, ff + .15, lu + .2, .3, G - .8, .8, trim);
+    gl(0, ff - ad / 2, lu * .96, ad - .4, G - .3, .1, dim(WARM, .3));
+    for (let k = 0; k <= nb; k++) { const [px, pz] = A.at(-lu / 2 + .4 + k * (lu - .8) / nb, ff - .45); prop('cyl', px, G / 2, pz, .6, G, .6, trim); }
+
+    // Shopfronts glow in each bay. One or two shops hang a sign under the lintel.
+
+    const tint = [WARM, WARM, GOLD, dim(ROSE, .8), dim(TEAL, .7)];
+    for (let k = 0; k < nb; k++) gl(-lu / 2 + (k + .5) * bw, ff - ad + .1, bw * .6, .1, .5, 2.4, dim(pick(r, tint), .3 + .2 * r()));
+    for (let k = 1 + Math.floor(r() * 2); k > 0; k--) {
+      const u = -lu / 2 + (Math.floor(r() * nb) + .5) * bw;
+      textSign(pick(r, SHOPS), ...p3(A, u, G - .4, ff + .42), Math.min(bw * .8, 3.4), .55, fvRy(fv), dim(pick(r, [GOLD, WARM, TEAL]), 1.1));
+    }
+    for (let k = 0; k < Math.min(4, nb); k++) {
+      const [tx, tz] = A.at(-lu / 2 + (k + .5) * lu / Math.min(4, nb), ff - 1.6);
+      prop('cyl', tx, .4, tz, .9, .8, .9, [.05, .05, .05]);
+    }
+    stringLights(p3(A, -lu / 2 + .5, G - 1.1, ff - .5), p3(A, lu / 2 - .5, G - 1.1, ff - .5), .25, Math.max(4, nb * 2), dim(WARM, 1));
+
+    // Upper facade: balconies per bay or one long iron gallery per floor, and glazed miradores at one or both ends.
+
+    const gallery = r() < .35, mir = pick(r, [0, 1, 1, 2]), mirAt = mir === 2 ? [0, nb - 1] : mir ? [r() < .5 ? 0 : nb - 1] : [];
+    for (let f = 0; f < n; f++) {
+      const y = G + f * FH;
+      if (f) box('box', 0, ff + .12, lu + .1, .24, y - .12, .24, trim);
+      if (gallery && f < n - 1) {
+        box('box', 0, ff + .55, lu - .4, 1.1, y + .1, .2, trim);
+        box('box', 0, ff + 1.05, lu - .4, .08, y + .3, .9, iron);
+      }
+      for (let k = 0; k < nb; k++) {
+        if (mirAt.includes(k)) continue;
+        const u = -lu / 2 + (k + .5) * bw;
+        if (!gallery && r() < .6) {
+          box('box', u, ff + .45, bw * .6, .9, y + .1, .2, trim);
+          box('box', u, ff + .86, bw * .6, .08, y + .3, .85, iron);
+          if (r() < .4) box('box', u, ff + .7, bw * .5, .3, y + 1.15, .35, r() < .6 ? BLOOM : PLANT);
+        }
+        if (r() < .5) gl(u, ff + .08, Math.min(1.2, bw * .35), .1, y + .4, 2.1, dim(WARM, .45 + .35 * r()));
+      }
+    }
+    for (const k of mirAt) {
+      const u = -lu / 2 + (k + .5) * bw;
+      homeBld(A, u, ff + .55, bw * .8, 1.1, G + .3, n * FH - 1, { ...cs, base: dim(WHITE, 1.3), lit: .85 }, r, SKINS.curtain, .5);
+      box('box', u, ff + .55, bw * .8 + .3, 1.4, G + n * FH - .7, .3, trim);
+    }
+    box('box', 0, vm, lu + .5, lv + .5, top - .3, .55, trim);
+
+    // Roof.
+
+    const roofKind = pick(r, ['tile', 'tile', 'terrace', 'belfry']);
+    if (roofKind === 'terrace') {
+      box('box', 0, vm, lu * .8, lv * .6, top, .35, PLANT);
+      for (const s of [-1, 1]) box('cyl', s * lu * .3, vm + lv * .25, .2, .2, top, 2.6, DARKWOOD);
+      box('box', 0, vm + lv * .1, lu * .66, lv * .5, top + 2.6, .2, WOOD);
+      stringLights(p3(A, -lu * .3, top + 2.3, vm + lv * .25), p3(A, lu * .3, top + 2.3, vm - lv * .1), .3, 7, dim(WARM, 1.1));
+      tree(...p3(A, lu * .2, top + .35, vm - lv * .15), 2.5 + r(), r, 'shrub');
+    } else {
+      hip(...A.at(0, vm), ...A.sz(lu, lv), top, st, r);
+      if (roofKind === 'belfry') {
+        const tu = (r() < .5 ? -1 : 1) * (lu / 2 - 2.2), tv = ff - 2.2, bh = 5 + 2 * r();
+        homeBld(A, tu, tv, 4, 4, top, bh, cs, r, SKINS.plaster, .2);
+        gl(tu, tv + 2.08, 1.4, .12, top + bh - 2.8, 1.8, dim(GOLD, .8));
+        hip(...A.at(tu, tv), 4, 4, top + bh, st, r);
+      }
+    }
+    const back = vm - lv / 2 + S / 2;
+    if (back > 6) tree(...p3(A, (r() - .5) * L * .5, .3, -S / 2 + back / 2), 6 + r() * 4, r, 'broad');
+  };
+
+  // Culture hall: a museum, gallery or concert hall on a paved forecourt. Three forms: a glass hall under a fan of
+  // white ribs and a raked mast (fan), a row of white barrel vaults (vault), a saucer on a stem over a pool with a red
+  // ramp (disc). Banners, a sculpture, a name sign over the entrance.
+
+  const VENUES = ['MUSEO', 'GALERIA', 'TEATRO', 'SALA SINFONICA', 'MUSEO DE ARTE', 'CONSERVATORIO', 'FILARMONICA'];
+  const cultureAt = (x, z, W, D, st, r, fv) => {
+    const A = axesOf(x, z, W, D, fv), { L, S } = A, box = boxIn(A), gl = glowIn(A);
+    if (Math.min(L, S) < 16) { corazonAt(x, z, W, D, st, r, fv); return; }
+    const form = pick(r, ['fan', 'fan', 'vault', 'vault', 'disc']), ac = pick(r, [TEAL, ROSE, GOLD]), white = dim(WHITE, 1.8);
+    const lu = Math.min(L * .8, 48), lv = Math.min(S * .42, 24), v0 = -S * .12, hs = { ...st, base: [.06, .07, .08], win: WARM, lit: .95, grime: 0, neon: 0 };
+    const fr = v0 + lv / 2;
+    lawn(x, z, W, D, 0, ESTLAWN);
+    if (form !== 'disc') box('box', 0, (fr + S / 2 - 1) / 2, lu * .85, S / 2 - 1 - fr, 0, .42, dim(IVORY, .75));
+    let signY = 5.2;
+    if (form === 'fan') {
+      homeBld(A, 0, v0, lu, lv, 0, 7, hs, r, SKINS.curtain, .6);
+      box('box', 0, v0, lu + 1, lv + 1, 7, .5, white);
+      box('box', 0, v0, lu * .9, 1.4, 7.5, 1, white);
+      const nr = Math.max(6, Math.round(lu / 2)), rise = 3 + 4 * r();
+      for (let k = 0; k < nr; k++) {
+        const u = -lu * .45 + k * lu * .9 / (nr - 1), sw = Math.cos(Math.PI * u / lu * .9);
+        for (const s of [-1, 1]) {
+          const a = p3(A, u, 8.2, v0), c = p3(A, u, 8.2 + rise * sw, v0 + s * lv * (.35 + .25 * sw));
+          beam(a, c, .35, white);
+          beam([a[0], a[1] + .35, a[2]], [c[0], c[1] + .35, c[2]], .12, dim(ac, .55), 'glow');
+        }
+      }
+      const side = r() < .5 ? -1 : 1, mh = 22 + 16 * r(), foot = p3(A, side * lu * .55, .4, v0), tip = p3(A, side * lu * .25, mh, v0);
+      beam(foot, tip, 1.2, white);
+      for (let k = 1; k <= 4; k++) beam(tip, p3(A, side * lu * (.25 - k * .1), 8.4, v0), .1, dim(ac, .6), 'glow');
+    } else if (form === 'vault') {
+      const nv = Math.max(3, Math.min(6, Math.round(lu / 9))), vw = lu / nv;
+      homeBld(A, 0, v0, lu, lv, 0, 5.6, hs, r, SKINS.curtain, .6);
+      for (let k = 0; k < nv; k++) {
+        const u = -lu / 2 + (k + .5) * vw;
+        hcyl(A, u, v0, 5.6, lv - .6, vw - .3, white, true);
+        gl(u, fr - .18, vw * .55, .12, 5.8, vw * .3, dim(WARM, .7));
+      }
+      for (let k = 0; k <= nv; k++) box('box', -lu / 2 + k * vw, fr + .35, .5, .5, 0, 5.6, white);
+      signY = 4.6;
+    } else {
+      const dd = Math.min(lu, lv * 1.6, 34), [cx, cz] = A.at(0, v0);
+      reflect(A, 0, v0, Math.min(L - 4, dd + 8), Math.min(S * .6, dd + 4));
+      prop('cyl', cx, 3.3, cz, dd * .28, 6, dd * .28, white);
+      bld(cx, cz, dd, dd, 4.6, { ...hs, base: dim(WHITE, 1.4), lit: .9 }, r, { ...SOLID, y0: 6.2, shape: 'cyl', skin: SKINS.bands, glow: .5 });
+      put(GLOWS.ring, cx, 8.5, cz, dd + .4, 1, dd + .4, 0, 0, dim(ac, .9));
+      prop('cyl', cx, 11, cz, dd * .9, .4, dd * .9, white);
+      const red = [.32, .05, .05], mid = p3(A, -dd * .55, 3.4, v0 + dd * .5 + 4);
+      beam(p3(A, -dd * .2, .5, S / 2 - 3), mid, 2.2, red);
+      beam(mid, p3(A, -dd * .3, 6.4, v0 + dd * .38), 2.2, red);
+      signY = 0;
+    }
+
+    // Name: over the entrance, or on a low wall in the forecourt for the disc.
+
+    const name = pick(r, VENUES);
+    if (signY) textSign(name, ...p3(A, 0, signY, fr + .45), Math.min(lu * .4, name.length * 1.1), 1, fvRy(fv), dim(ac, 1.1));
+    else { box('box', lu * .25, S / 2 - 3, 8, .6, .4, 1.4, dim(IVORY, .9)); textSign(name, ...p3(A, lu * .25, 1.1, S / 2 - 2.65), 7, .7, fvRy(fv), dim(ac, 1.1)); }
+
+    // Banners on poles, a sculpture, lamps.
+
+    for (const s of [-1, 1]) {
+      const u = s * Math.min(lu * .42, L / 2 - 3), v = S / 2 - 3;
+      for (const o of [-1.4, 1.4]) {
+        const [bx, bz] = A.at(u + o, v);
+        prop('cyl', bx, 4.5, bz, .14, 9, .14, [.2, .2, .22]);
+      }
+      gl(u, v, 2.4, .1, 3, 5.4, dim(pick(r, [ac, ac, GOLD, ROSE]), .5));
+      lamp(...A.at(s * (L / 2 - 2), S / 2 - 1.5), 4);
+    }
+    const sk = p3(A, -lu * .25 * (r() < .5 ? 1 : -1), 0, (fr + S / 2) / 2);
+    prop('box', sk[0], .9, sk[2], 2, 1, 2, dim(GRANITE, 1.5));
+    prop(pick(r, ['cone', 'cyl', 'box']), sk[0], 2.8, sk[2], 1.2, 2.8, 1.2, pick(r, [[.25, .16, .07], [.3, .3, .32], white]), r() * 3);
+    pool(sk[0], sk[2], 3, [.08, .07, .05]);
+  };
+
+  // Petition bureau: a civic office on piloti over a glass lobby. Deep sunshades or fins on the street face, a council
+  // drum under a dome on some, and a crown: a floating eyebrow roof, a mast farm, or a roof garden. In front, a lit queue
+  // canopy, autokiosks, flags and blue-white security posts.
+
+  const BUREAUS = ['REGISTRO CIVIL', 'PETICIONES', 'MINISTERIO', 'OFICINA MUNICIPAL', 'TRIBUNAL', 'CATASTRO', 'ARCHIVO'];
+  const bureauAt = (x, z, W, D, st, r, fv) => {
+    const A = axesOf(x, z, W, D, fv), { L, S } = A, box = boxIn(A), gl = glowIn(A);
+    const lu = Math.min(L * .84, 54), lv = Math.min(S * .46, 22), v0 = -S * .12, n = 5 + Math.floor(r() * 8), FH = 3.6, G = 5, H0 = G + n * FH;
+    const cs = { ...st, base: dim(pick(r, [CONC, WHITE, IVORY, STONE]), 1.05 + .25 * r()), win: [.8, .9, 1], lit: .5 + .25 * r(), grime: .05, neon: 0 };
+    const skin = pick(r, [SKINS.fins, SKINS.grid, SKINS.sparse, SKINS.bands]), shade = pick(r, ['louvre', 'fins', 'none']), ff = v0 + lv / 2;
+    lawn(x, z, W, D, 0, ESTLAWN);
+    box('box', 0, (ff + S / 2) / 2, lu, S / 2 - ff, 0, .42, dim(GRAVEL, .9));
+
+    // Lobby on piloti, the office floors over it, a cool soffit light under the overhang.
+
+    homeBld(A, 0, v0 - 1, lu * .62, lv - 4, 0, G - .3, { ...cs, base: [.05, .06, .07], win: [.85, .95, 1], lit: 1 }, r, SKINS.curtain, .5);
+    for (let u = -lu / 2 + 1.5; u <= lu / 2 - 1.4; u += Math.max(5, lu / 8)) for (const s of [-1, 1]) box('cyl', u, v0 + s * (lv / 2 - 1.5), 1, 1, 0, G, dim(cs.base, .9));
+    homeBld(A, 0, v0, lu, lv, G, n * FH, cs, r, skin, .15);
+    gl(0, v0 + lv * .2, lu - 2, lv * .5, G - .25, .1, dim(COLD, .3));
+    if (shade === 'louvre') for (let f = 1; f <= n; f++) box('box', 0, ff + .7, lu + .4, 1.4, G + f * FH - .5, .22, dim(cs.base, 1.15));
+    else if (shade === 'fins') for (let u = -lu / 2 + 1; u <= lu / 2 - .9; u += 2.6) box('box', u, ff + .6, .25, 1.2, G + .2, n * FH - .4, dim(cs.base, 1.15));
+
+    // Council drum at one end on half the bureaus.
+
+    const side = r() < .5 ? -1 : 1;
+    if (r() < .5 && L - lu > 2 || r() < .3) {
+      const dd = Math.min(lv * .8, 16), [dx, dz] = A.at(side * (lu / 2 - dd * .3), ff + dd * .2), dh = G + FH * 2;
+      bld(dx, dz, dd, dd, dh, { ...cs, base: [.06, .06, .07], win: GOLD.map(c => c * .7), lit: .9 }, r, { ...SOLID, shape: 'cyl', skin: SKINS.curtain, glow: .45 });
+      put(PROPS.dish, dx, dh - .2 + dd * .16, dz, dd * 1.2, dd * .8, dd * 1.2, 0, Math.PI, dim(SILVER, 1.4));
+    }
+
+    // Crown.
+
+    const crown = pick(r, ['eyebrow', 'eyebrow', 'masts', 'garden']);
+    box('box', 0, v0, lu + .6, lv + .6, H0, .6, dim(cs.base, .85));
+    if (crown === 'eyebrow') {
+      for (const su of [-1, 1]) for (const sv of [-1, 1]) box('box', su * (lu / 2 - 2), v0 + sv * (lv / 2 - 2), .5, .5, H0 + .6, 3.4, dim(cs.base, .9));
+      box('box', 0, v0 + 1, lu + 3, lv + 4, H0 + 4, .5, dim(WHITE, 1.6));
+      rim(gl, 0, v0 + 1, lu + 3.1, lv + 4.1, H0 + 3.8, dim(GOLD, .7));
+    } else if (crown === 'masts') {
+      for (let k = 0; k < 3; k++) {
+        const [mx, mz] = A.at((k - 1) * lu * .3, v0 - lv * .2), mh = 10 + 10 * r();
+        prop('lattice', mx, H0 + .6 + mh / 2, mz, 2, mh, 2);
+        beacon(mx, H0 + .6 + mh + .4, mz, r);
+      }
+      const [qx, qz] = A.at(lu * .35, v0 + lv * .2);
+      prop('dish', qx, H0 + .7, qz, 5, 3, 5, dim(SILVER, 1.3));
+    } else {
+      box('box', 0, v0, lu * .8, lv * .7, H0 + .6, .35, PLANT);
+      for (let k = 0; k < 3; k++) tree(...p3(A, (k - 1) * lu * .28, H0 + .95, v0), 3 + r() * 2, r, 'broad');
+    }
+
+    // Forecourt: queue canopy with a name, autokiosks, flags, security posts.
+
+    const cv = ff + 3.2, cl = Math.min(lu * .6, 26);
+    if (S / 2 - cv > 3) {
+      for (const s of [-1, 1]) box('cyl', s * cl / 2, cv, .3, .3, 0, 3, [.2, .2, .22]);
+      box('box', 0, cv, cl + 1, 2.4, 3, .25, dim(WHITE, 1.4));
+      gl(0, cv, cl, 2.1, 2.84, .08, dim(ORANGE, .5));
+      textSign(pick(r, BUREAUS), ...p3(A, 0, 3.6, cv + 1.25), Math.min(cl * .7, 10), .7, fvRy(fv), dim(GOLD, 1));
+      for (let k = 0, nk = 2 + Math.floor(r() * 3); k < nk; k++) {
+        const u = (k - (nk - 1) / 2) * 2.4;
+        box('box', u, cv - 2.4, .9, .6, 0, 1.9, [.06, .06, .07]);
+        gl(u, cv - 2.04, .7, .1, .9, .8, dim(TEAL, .9));
+      }
+    }
+    for (const s of [-1, 1]) {
+      const [px, pz] = A.at(s * (L / 2 - 1.6), S / 2 - 1.6);
+      prop('cyl', px, 2, pz, .25, 4, .25, [.1, .1, .12]);
+      glow(px, 4.2, pz, .5, .3, .5, dim(COLD, 1));
+      pool(px, pz, 4, [.05, .07, .1]);
+      for (let k = 0; k < 2 && cl / 2 + 4 + k * 2.4 < L / 2 - 1; k++) {
+        const [fx, fz] = A.at(s * (cl / 2 + 3 + k * 2.4), S / 2 - 2.6);
+        prop('cyl', fx, 4.5, fz, .14, 9, .14, [.3, .3, .32]);
+        box('box', s * (cl / 2 + 3 + k * 2.4) + .8, S / 2 - 2.6, 1.6, .06, 7.6, 1.1, pick(r, [[.3, .27, .2], [.05, .2, .25], [.28, .08, .12]]));
+      }
+    }
   };
 
   // ---------- lot kits ----------
@@ -1521,6 +2241,36 @@ function lib(H) {
       const [W, D] = dims(s);
       (Math.min(W, D) < 22 ? hallAt : campusAt)(x, z, W, D, st, r, front(), r() < .3 * b);
     },
+
+    // White rib cage round a tapering glass drum, closed over a lantern or opened like petals.
+
+    lv_ribspire(x, z, s, st, b, r) { const [W, D] = dims(s); ribspireAt(x, z, W, D, st, r, front(), b); },
+
+    // Fin-faced needle with corner piers, lit setbacks and a cone, pyramid or lantern crown.
+
+    lv_pinnacle(x, z, s, st, b, r) { const [W, D] = dims(s); pinnacleAt(x, z, W, D, st, r, front(), b); },
+
+    // One or two ministry slabs behind a white palace on V piloti, a bowl and a dome on its roof.
+
+    lv_ministry(x, z, s, st, b, r) { const [W, D] = dims(s); ministryAt(x, z, W, D, st, r, front(), b); },
+
+    // Corazón y Alma: colour-washed flats over a shop arcade, balconies, miradores, a tile roof or a terrace.
+
+    lv_corazon(x, z, s, st, b, r) { const [W, D] = dims(s); corazonAt(x, z, W, D, st, r, front()); },
+
+    // Museum, gallery or concert hall: a rib fan, barrel vaults or a saucer, on a forecourt with banners.
+
+    lv_culture(x, z, s, st, b, r) { const [W, D] = dims(s); cultureAt(x, z, W, D, st, r, front()); },
+
+    // Petition bureau on piloti with sunshades, a council drum, a queue canopy and autokiosks.
+
+    lv_bureau(x, z, s, st, b, r) { const [W, D] = dims(s); bureauAt(x, z, W, D, st, r, front()); },
+
+    // Luxury arcologies: hanging-garden terraces, linked towers with skybridges, a mega-frame vertical village.
+
+    lv_hanging(x, z, s, st, b, r) { const [W, D] = dims(s); hangingAt(x, z, W, D, st, r, front(), b); },
+    lv_twinarc(x, z, s, st, b, r) { const [W, D] = dims(s); twinAt(x, z, W, D, st, r, front(), b); },
+    lv_village(x, z, s, st, b, r) { const [W, D] = dims(s); villageAt(x, z, W, D, st, r, front(), b); },
   };
 
   // Text facing the front vector.
@@ -1532,21 +2282,22 @@ function lib(H) {
 
   const SIZE = s => s < 16 ? 0 : s < 30 ? 1 : 2;
   const LUXE = ['lv_stackbox', 'lv_twist', 'lv_ribbon', 'lv_prism', 'lv_skygarden', 'lv_infinity'];
+  const ARCO = ['lv_hanging', 'lv_twinarc', 'lv_village'];
   const ALLOW = {
     Downtown: [
-      ['lv_terrace', 'lv_terrace', 'lv_villa', 'lv_towerhouse', 'lv_deco', 'lv_colonial', 'lv_garden', 'lv_skyres'],
-      [...LUXE, 'lv_skyres', 'lv_apartments', 'lv_terrace', 'lv_garden'],
-      [...LUXE, 'lv_govarc', 'lv_sailtower', 'lv_gardenring', 'lv_ziggurat', 'lv_skyres'],
+      ['lv_terrace', 'lv_terrace', 'lv_villa', 'lv_towerhouse', 'lv_deco', 'lv_colonial', 'lv_garden', 'lv_skyres', 'lv_corazon'],
+      [...LUXE, 'lv_skyres', 'lv_apartments', 'lv_terrace', 'lv_garden', 'lv_corazon', 'lv_bureau', 'lv_pinnacle', 'lv_hanging', 'lv_twinarc'],
+      [...LUXE, 'lv_govarc', 'lv_sailtower', 'lv_gardenring', 'lv_ziggurat', 'lv_skyres', 'lv_ribspire', 'lv_pinnacle', 'lv_ministry', 'lv_culture', ...ARCO],
     ],
     Lakeside: [
       ['lv_villa', 'lv_villa', 'lv_colonial', 'lv_colonial', 'lv_deco', 'lv_cascade', 'lv_towerhouse', 'lv_pavilion', 'lv_terrace'],
-      ['lv_villa', 'lv_colonial', 'lv_deco', 'lv_pavilion', 'lv_brutal', 'lv_cascade', 'lv_towerhouse', 'lv_lodge', 'lv_terrace'],
-      ['lv_estate', 'lv_estate', 'lv_mansion', 'lv_mansion', 'lv_lodge', 'lv_marina', 'lv_colonial', 'lv_pavilion', 'lv_brutal'],
+      ['lv_villa', 'lv_colonial', 'lv_deco', 'lv_pavilion', 'lv_brutal', 'lv_cascade', 'lv_towerhouse', 'lv_lodge', 'lv_terrace', 'lv_hanging'],
+      ['lv_estate', 'lv_estate', 'lv_mansion', 'lv_mansion', 'lv_lodge', 'lv_marina', 'lv_colonial', 'lv_pavilion', 'lv_brutal', 'lv_culture', ...ARCO],
     ],
     'Levy University': [
-      [...LUXE, 'lv_villa', 'lv_towerhouse', 'lv_campus', 'lv_campus'],
-      [...LUXE, 'lv_terrace', 'lv_skyres', 'lv_campus', 'lv_campus'],
-      [...LUXE, 'lv_lawnplaza', 'lv_skyres', 'lv_campus', 'lv_campus'],
+      [...LUXE, 'lv_villa', 'lv_towerhouse', 'lv_campus', 'lv_campus', 'lv_corazon'],
+      [...LUXE, 'lv_terrace', 'lv_skyres', 'lv_campus', 'lv_campus', 'lv_culture', 'lv_corazon'],
+      [...LUXE, 'lv_lawnplaza', 'lv_skyres', 'lv_campus', 'lv_campus', 'lv_culture', 'lv_ribspire'],
     ],
   };
   const route = (name, x, z, s, r) => {
@@ -1559,7 +2310,8 @@ function lib(H) {
   for (const name of Object.keys(K)) kits[name] = (x, z, s, st, b, r) => route(name, x, z, s, r)(x, z, s, st, b, r);
 
   LIB = { kits, area, axesOf, boxIn, glowIn, p3, lawn, lamp, tree, boat, reflect, glassOf, mansionAt, villaAt, campusAt, roofKit, front, pick, dim, fvRy,
-    colonialAt, decoAt, towerAt, cascadeAt, luxe: [stackAt, twistAt, ribbonAt, prismAt, skygardenAt, infinityAt],
+    colonialAt, decoAt, towerAt, cascadeAt, luxe: [stackAt, twistAt, ribbonAt, prismAt, skygardenAt, infinityAt], civic: [corazonAt, corazonAt, bureauAt, cultureAt],
+    corazonAt, cultureAt,
     terraceAt, skyresAt, gardenAt, estateAt, apartmentsAt, iconAt, fitRect, fringe, shore,
     C: { GARDEN, LAWN, HEDGE, WATER, DECK, STONE, WOOD, TILE, CREAM, BRICK, GRANITE, SILVER, WHITE, WARM, ORANGE, TEAL, GOLD, ROSE, COLD, POLICE } };
   return LIB;
@@ -1569,10 +2321,10 @@ export function kits(H) { return lib(H).kits; }
 
 export const tiers = {
   'laguna-velasco': {
-    0: ['lv_villa', 'lv_villa', 'lv_terrace', 'lv_skyres', 'lv_campus'],
-    1: ['lv_mansion', 'lv_villa', 'lv_terrace', 'lv_skyres', 'lv_marina', 'lv_ziggurat', 'lv_lawnplaza', 'lv_campus', 'lv_gardenring'],
-    2: ['lv_govarc', 'lv_sailtower', 'lv_gardenring', 'lv_ziggurat', 'lv_lawnplaza', 'lv_campus', 'lv_mansion'],
-    3: ['lv_govarc', 'lv_govarc', 'lv_sailtower', 'lv_sailtower', 'lv_gardenring'],
+    0: ['lv_villa', 'lv_villa', 'lv_terrace', 'lv_skyres', 'lv_campus', 'lv_corazon', 'lv_corazon', 'lv_pinnacle'],
+    1: ['lv_mansion', 'lv_villa', 'lv_terrace', 'lv_skyres', 'lv_marina', 'lv_ziggurat', 'lv_lawnplaza', 'lv_campus', 'lv_gardenring', 'lv_corazon', 'lv_culture', 'lv_bureau'],
+    2: ['lv_govarc', 'lv_sailtower', 'lv_gardenring', 'lv_ziggurat', 'lv_lawnplaza', 'lv_campus', 'lv_mansion', 'lv_ribspire', 'lv_ministry', 'lv_culture', 'lv_bureau'],
+    3: ['lv_govarc', 'lv_govarc', 'lv_sailtower', 'lv_sailtower', 'lv_gardenring', 'lv_ribspire', 'lv_ribspire', 'lv_pinnacle', 'lv_ministry'],
   },
 };
 
@@ -1581,7 +2333,7 @@ export const tiers = {
 export function blocks(H) {
   const { SKINS, bld, glow, prop, pool, beam, grammarTowerBody } = H;
   const L = lib(H), { C, axesOf, boxIn, glowIn, p3, lawn, lamp, tree, boat, reflect, glassOf, mansionAt, villaAt, campusAt, terraceAt, skyresAt, gardenAt, estateAt, apartmentsAt, iconAt, fitRect, fringe, shore, front, dim, pick,
-    colonialAt, decoAt, towerAt, cascadeAt, luxe } = L;
+    colonialAt, decoAt, towerAt, cascadeAt, luxe, civic, corazonAt, cultureAt } = L;
 
   const B = {
     // Civic arcology campus: twin white towers joined by skybridges, a long reflecting pool, allées and a raised jogging loop.
@@ -1700,13 +2452,17 @@ export function blocks(H) {
     },
 
     // Luxury row: the block splits into one to three parcels along the street, and deep blocks into a front and a back row.
-    // Each parcel takes a luxury mid-rise. Back parcels face the far street.
+    // Each parcel takes a luxury mid-rise or a kit of its sub-area: civic kits Downtown, villas and a culture hall in Lakeside,
+    // arcade flats and a culture hall at Levy. Back parcels face the far street.
 
     lv_luxe(x, z, w, d, st, r) {
       const fv = front(), A = axesOf(x, z, w, d, fv), { L: Lu, S } = A, nu = Math.max(1, Math.min(3, Math.floor(Lu / 20))), nv = S > 44 ? 2 : 1;
+      const sub = H.frame() && L.area(x, z), mix = sub === 'Downtown' ? [...luxe, ...civic]
+        : sub === 'Lakeside' ? [...luxe, colonialAt, decoAt, towerAt, cultureAt]
+        : sub ? [...luxe, corazonAt, cultureAt] : luxe;
       for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) {
         const sv = nv > 1 && !j ? -1 : 1, [px, pz] = A.at((i + .5) * Lu / nu - Lu / 2, (j + .5) * S / nv - S / 2), [pw, pd] = A.sz(Lu / nu - .5, S / nv - .5);
-        pick(r, luxe)(px, pz, pw, pd, st, r, [fv[0] * sv, fv[1] * sv]);
+        pick(r, mix)(px, pz, pw, pd, st, r, [fv[0] * sv, fv[1] * sv]);
       }
     },
 
@@ -1738,15 +2494,19 @@ export function blocks(H) {
     'Levy University': ['lv_quad', 'lv_luxe', 'lv_luxe', 'lv_apartments', 'lv_estate', 'lv_park'],
   };
 
-  // ponytail: icon picks live in this closure and assume blocks build in a stable order; a regenerate reuses them by position.
+  // Icon picks keep to the build order of the blocks, so each city build starts them afresh.
+  // ponytail: the picks depend on build order. Streamed tiles need them chosen in the city-wide plan.
 
-  const ICONS = [], FORMS = ['twist', 'sail', 'cantilever', 'stack'];
+  // Count, spacing and shore reach are 1× values scaled with the map, so icons stay as dense as at 1×.
+
+  const ICONS = [], FORMS = ['twist', 'sail', 'cantilever', 'stack'], KM = MAP.scale / 3.6;
+  let built = null;
   const icon = (x, z, w, d, r) => {
-    const [wx, wz] = H.worldOf(x, z), seen = ICONS.find(p => Math.hypot(p[0] - wx, p[1] - wz) < 1);
-    if (seen) return seen[2];
-    const prime = L.area(x, z) === 'Downtown' || shore(x, z, Math.max(w, d) / 2 + 110);
-    const ok = ICONS.length < 7 && Math.min(w, d) >= 34 && L.area(x, z) !== 'Levy University'
-      && ICONS.every(p => Math.hypot(p[0] - wx, p[1] - wz) > 320) && r() < (prime ? .7 : .1);
+    if (built !== H.build()) { built = H.build(); ICONS.length = 0; }
+    const [wx, wz] = H.worldOf(x, z);
+    const prime = L.area(x, z) === 'Downtown' || shore(x, z, Math.max(w, d) / 2 + 110 * KM);
+    const ok = ICONS.length < 7 * KM * KM && Math.min(w, d) >= 34 && L.area(x, z) !== 'Levy University'
+      && ICONS.every(p => Math.hypot(p[0] - wx, p[1] - wz) > 320 * KM) && r() < (prime ? .7 : .1);
     if (!ok) return null;
     const form = FORMS[ICONS.length % FORMS.length];
     ICONS.push([wx, wz, form]);
@@ -1783,7 +2543,7 @@ export function landmarks(H) {
   // A block point toward a map-px target, in the landmark's local frame.
 
   const localOf = ([mu, mv]) => {
-    const f = H.frame(), X = (mu - 680) * 3.6 - f.tx, Z = (mv - 390) * 3.6 - f.tz;
+    const f = H.frame(), X = (mu - 680) * MAP.scale - f.tx, Z = (mv - 390) * MAP.scale - f.tz;
     return [X * f.c - Z * f.s, X * f.s + Z * f.c];
   };
 
@@ -1841,12 +2601,12 @@ export function landmarks(H) {
     } },
 
     // NAPD headquarters: a granite monolith on a pier out in the reservoir, hopper launch tubes at mid height.
-    // The pier runs straight out along the block axis that points most toward the lake.
+    // The pier runs straight out along the block axis that points most toward the lake, 100 m at 1× and scaled with the map.
 
     lv_napd: { at: [699, 953], label: 'NAPD Headquarters', minSide: 46, labelY: 240, build(x, z, w, d, st, r) {
       const [lx, lz] = localOf([719, 953]), ax = Math.abs(lx) > Math.abs(lz);
       const ux = ax ? Math.sign(lx) : 0, uz = ax ? 0 : Math.sign(lz), edge = (ax ? w : d) / 2;
-      const MW = 40, MD = 40, P = 64, H1 = 70, H2 = 34, H3 = 78, want = edge + 100 + P / 2;
+      const MW = 40, MD = 40, P = 64, H1 = 70, H2 = 34, H3 = 78, want = edge + 100 * MAP.scale / 3.6 + P / 2;
       const mx = ux * want, mz = uz * want, top = 4 + H1 + H2 + H3;
       const gran = { ...st, base: C.GRANITE, win: [.7, .82, 1], lit: .12, grime: .3 }, deck = { ...st, base: dim(C.GRANITE, .8), win: dim(C.POLICE, .7), lit: .7 };
 
@@ -1891,8 +2651,9 @@ export function landmarks(H) {
       }
 
       // Hoppers get their own meshes in the landmark group, because shared instances are frozen into tiles after the build.
+      // On a relief the group stands at the shore block's ground, and the meshes move to the lake's level under the pier.
 
-      const n = HOPPERS.length, T = H.THREE;
+      const n = HOPPERS.length, T = H.THREE, wet = RELIEF ? lakeLevel(...H.worldOf(mx, mz)) - .12 - H.decor.position.y : 0;
       HOP.body = new T.InstancedMesh(PROPS.box.geometry, PROPS.box.material, n);
       HOP.light = new T.InstancedMesh(GLOWS.sphere.geometry, GLOWS.sphere.material, n * 2);
       for (let i = 0; i < n; i++) {
@@ -1900,7 +2661,7 @@ export function landmarks(H) {
         HOP.light.setColorAt(i * 2, HOP_C.setRGB(...dim(C.POLICE, 1.4)));
         HOP.light.setColorAt(i * 2 + 1, HOP_C.setRGB(1.8, .15, .15));
       }
-      for (const m of [HOP.body, HOP.light]) { m.userData.noTile = true; m.frustumCulled = false; H.decor.add(m); }
+      for (const m of [HOP.body, HOP.light]) { m.userData.noTile = true; m.frustumCulled = false; m.position.y = wet; H.decor.add(m); }
 
       // Causeway from the shore annex to the pier, square to both, with lit rails and pylons.
 

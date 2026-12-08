@@ -1,0 +1,18 @@
+{
+  "Citadel of the Starlight Crusade": {
+    "kicker": "A glass cathedral that lights the sky",
+    "category": "civic",
+    "text": [
+      "The Citadel is the Starlight Crusade's largest house in New Angeles and the newest big church in the city. It borrows the shape of an old Gothic cathedral and builds it in dark glass and pale steel: a steep glass roof, a portal of nested pointed arches, and windows of coloured transplas. A glass tower with tall lit windows rises behind the hall. Eight slim spires ring the site, and soft beams rise from the tallest of them into the clouds.",
+      "There is no hopper pad and no tube stop at the door, so every visitor crosses the forecourt on foot and looks up first. Inside, rows of meditation chairs face screens linked to Starlight halls around the world, and private booths line the wings. The full service needs a neural implant. Members have one. Visitors can buy one on site."
+    ]
+  },
+  "Harmonia": {
+    "kicker": "A shopping complex that grew into a district",
+    "category": "shop",
+    "text": [
+      "Harmonia started as one big shopping arcology and kept spreading until it filled several blocks of Rutherford. About a dozen towers stand close together, each in its own dress: one steps back in sky gardens, one twists as it climbs, one wears halo rings, one ends in a lit pyramid. Thin lit slidewalks run between them at every level, so from a hopper the cluster looks caught in a web of glowing thread. Gaming parlours, sensie booths, hologolf ranges and specialist markets fill the floors, and most visitors never touch the street.",
+      "The Carnation Casino crowns the tallest tower, more than 400 metres up. Its gaming hall sits under a glass dome, and rings of glowing petals open round it like a carnation, so the casino shows across the city at night. A botanical garden of g-modded flowers circles the hall, with a few high-stakes tables set right among the blooms. The house bans cybernetics and g-mods that could tilt a game, and big winners go through a body scan before they collect. The undercity below Harmonia has its own, rougher fun."
+    ]
+  }
+}

@@ -16,6 +16,7 @@ import { SETTING } from './setting.js';
 import { scene } from './render.js';
 import { yawAt } from './instances.js';
 import { CLAIMED, RIVERS, reachPaths } from './rivers.js';
+import { lakeLevel } from './relief.js';
 
 const B = SETTING.boats && {
   n: 4, speed: [.8, 1.6],
@@ -23,7 +24,6 @@ const B = SETTING.boats && {
     [.05, 2.8, 2.2, 0, 3, 1.6, [.72, .66, .55]]],
   ...SETTING.boats,
 };
-const WATER_Y = .12;
 
 // A river's middle line, resampled every 4 m.
 
@@ -31,7 +31,7 @@ function middle(P) {
   const half = Math.floor(P.length / 2), pts = [];
   for (let i = 0; i < half; i++) {
     const a = P[i], b = P[P.length - 1 - i];
-    pts.push(new THREE.Vector3((a[0] + b[0]) / 2, WATER_Y, (a[1] + b[1]) / 2));
+    pts.push(new THREE.Vector3((a[0] + b[0]) / 2, lakeLevel((a[0] + b[0]) / 2, (a[1] + b[1]) / 2), (a[1] + b[1]) / 2));
   }
   const out = [pts[0]];
   for (let i = 1; i < pts.length; i++) {

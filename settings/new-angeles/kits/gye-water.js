@@ -1,5 +1,10 @@
 // Guayaquil sights in the Waterways. guayaquil.js spreads these into its landmarks and passes its shared tools as G.
 // Each sight claims a shore block and puts its showpiece out on the water by world position.
+// Anchors are 1× world metres times K. Offsets inside a sight stay in metres.
+
+import { MAP } from '../map.js';
+import { K } from '../ground.js';
+import { RELIEF, lakeLevel } from '../../../engine/relief.js';
 
 export function sights(G) {
   const { H, T, facing, searchlight, dim, pick, PAL } = G;
@@ -23,6 +28,11 @@ export function sights(G) {
   const Bm = (a, b, t, rgb, kind) => beam(L3(...a), L3(...b), t, rgb, kind);
   const Txt = (text, X, y, Z, w, h, yaw, rgb) => { const [x, z] = toLocal(X, Z); textSign(text, x, y, z, w, h, yaw - yawOf(), rgb); };
   const Str = (a, b, sag, n, rgb) => stringLights(L3(...a), L3(...b), sag, n, rgb);
+
+  // On a relief the landmark group stands at its block's ground. wet(X, Z) lifts a mesh on the water back to the
+  // water's level: the lake's, or the sea's, which stays put. Flat, it is 0.
+
+  const wet = (X, Z) => RELIEF ? lakeLevel(X, Z) - .12 - H.decor.position.y : 0;
 
   // shore() smooths the traced Waterways outline the way render.js does, so it matches the drawn water.
   // banks(Z) gives the west and east shore X on that row, or null.
@@ -73,9 +83,9 @@ export function sights(G) {
         prop('box', x, .12, z, w, .24, d, [.03, .028, .022]);
         for (let k = 0; k < 8; k++) prop('box', x + (r() - .5) * w * .8, .5, z + (r() - .5) * d * .8, 1 + r() * 3, .4 + r() * .8, 1 + r() * 3, pick(r, JUNK), r() * 3);
         if (!shore()) return;
-        const ZC = 3990, bc = banks(ZC);
+        const ZC = 3990 * K, bc = banks(ZC);
         if (!bc) return;
-        const [fx, fz] = toLocal(bc[1] - 77, ZC), sy = Math.atan2(fx - x, fz - z);
+        const [fx, fz] = toLocal(bc[1] - 77 * K, ZC), sy = Math.atan2(fx - x, fz - z);
         for (const s of [-2.2, 2.2]) prop('cyl', x + Math.cos(sy) * s, 1.6, z - Math.sin(sy) * s, .2, 3.2, .2, WOOD);
         prop('box', x, 3, z, 5, 1.6, .15, [.1, .08, .03], sy);
         textSign('PELIGRO', x + Math.sin(sy) * .1, 3, z + Math.cos(sy) * .1, 4.4, 1.1, sy, [1.4, .55, .1]);
@@ -83,11 +93,11 @@ export function sights(G) {
         // A soft-edged grid covers the lobe. Its shader draws the brown soup, a slow green-yellow pulse and
         // taffy strands from world-space noise.
 
-        const Z0 = 3885, Z1 = 4100, ROWS = 30, COLS = 12, rows = [];
+        const Z0 = 3885 * K, Z1 = 4100 * K, ROWS = 30, COLS = 12, rows = [];
         for (let i = 0; i <= ROWS; i++) {
           const v = i / ROWS, Z = lerp(Z0, Z1, v), b = banks(Z);
           if (!b) return;
-          const xe = b[1] - 7, xi = Math.max(b[0] + 60, xe - 45 - 105 * Math.sin(Math.PI * v) ** .7 + Math.sin(i * 1.7) * 7);
+          const xe = b[1] - 7, xi = Math.max(b[0] + 60 * K, xe - (45 + 105 * Math.sin(Math.PI * v) ** .7) * K + Math.sin(i * 1.7) * 7);
           rows.push([Z, xi, xe, v]);
         }
         const pos = [], fade = [], idx = [];
@@ -137,6 +147,7 @@ export function sights(G) {
 
         sheen.renderOrder = 1;
         sheen.frustumCulled = false;
+        sheen.position.y = wet(bc[1] - 77 * K, ZC);
         H.decor.add(sheen);
 
         // Goop blobs and faint gas glows float on the soup.
@@ -149,7 +160,7 @@ export function sights(G) {
 
         // The punishment boat lists, stuck fast, with strands over its sides and one weak lamp.
 
-        const Zp = 3952, Xp = banks(Zp)[1] - 62;
+        const Zp = 3952 * K, Xp = banks(Zp)[1] - 62 * K;
         P('box', Xp, .55, Zp, 3.6, 1.2, 11, [.06, .045, .03], .6, .1);
         P('box', Xp + .4, 1.9, Zp - .6, 2.4, 1.6, 3.2, pick(r, TARP), .6, .06);
         for (let k = 0; k < 9; k++) {
@@ -166,7 +177,7 @@ export function sights(G) {
         // The Mad Mudlark is Natalia Almeida's houseboat lab. It has a pale hull, a cabin in cold lab light, sample
         // racks, a davit with a bucket in the goop, a floodlight, solar panels and a mast.
 
-        const Zm = 4040, Xm = banks(Zm)[1] - 70;
+        const Zm = 4040 * K, Xm = banks(Zm)[1] - 70 * K;
         P('box', Xm, .8, Zm, 6.4, 1.6, 18, [.11, .12, .12]);
         P('box', Xm, 1.7, Zm, 6.8, .2, 18.4, [.07, .07, .07]);
         P('box', Xm, 3.2, Zm + 1, 5.4, 2.8, 10, [.13, .14, .15]);
@@ -197,7 +208,7 @@ export function sights(G) {
           const [lx, lz] = toLocal(Xm - 2.6, Zm - 3), [dx, dz] = dirL(-.96, -.28);
           Sp(Xm - 2.6, 7.1, Zm - 3, .5, [1.3, 1.25, 1.1]);
           P('cyl', Xm - 2.6, 4.5, Zm - 3, .15, 5, .15, [.2, .2, .2]);
-          searchlight(lx, 7, lz, dx, dz, .95);
+          searchlight(lx, 7, lz, dx, dz, .95).position.y += wet(Xm - 2.6, Zm - 3);
         }
         return { focus: [fx, fz], span: 280, face: dirL(-.96, .28) };
       },
@@ -225,10 +236,10 @@ export function sights(G) {
         for (const s of [-1, 1]) F.box(0, s * sp * .4, 3, .5, 6, .5, [.15, .15, .16], 'cyl');
         if (!shore()) return;
 
-        // The highway's straight span over the estuary, in world metres: z, the two banks and the deck top.
-        // gen/gen.ts lays the highway on the same line.
+        // The highway's straight span over the estuary: z and the two banks from map px, and the deck top.
+        // gen/se-strip.py lays the highway on the same line.
 
-        const ZB = 4400, X0 = 1130, X1 = 1600, XM = (X0 + X1) / 2, TOP = 26.3, EDGE = 8;
+        const ZB = (1612.22 - MAP.cy) * MAP.scale, X0 = (993.89 - MAP.cx) * MAP.scale, X1 = (1124.44 - MAP.cx) * MAP.scale, XM = (X0 + X1) / 2, TOP = 26.3, EDGE = 8;
         const PIER = [.1, .1, .105], STAY = [.22, .26, .34], PT = 92;
         for (const s of [-1, 1]) Gl(XM, TOP + .3, ZB + s * (EDGE - .2), X1 - X0, .14, .14, dim(LED, .35));
 
@@ -257,9 +268,9 @@ export function sights(G) {
 
         // A row of chained hulls with deck shacks lies off the Daule bank. The middle one burns.
 
-        const SX = 1672, ships = [];
+        const SX = 1672 * K, SZ = 3700 * K, ships = [];
         for (let k = 0; k < 6; k++) {
-          const Z = 3700 + k * 10, bb = banks(Z), hl = 15 + r() * 6;
+          const Z = SZ + k * 10, bb = banks(Z), hl = 15 + r() * 6;
           if (bb && SX + hl / 2 + 4 < bb[1]) ships.push([SX + (r() - .5) * 3, Z, hl, k === 3]);
         }
         const decks = [];
@@ -298,7 +309,7 @@ export function sights(G) {
 
           // A river workers' tug stands off with its searchlight on the fire.
 
-          const Xt = 1692, Zt = 3792, [lx, lz] = toLocal(Xt, Zt - 1.5), dX = X - Xt, dZ = Z - Zt + 1.5, dist = Math.hypot(dX, dZ);
+          const Xt = SX + 20, Zt = SZ + 92, [lx, lz] = toLocal(Xt, Zt - 1.5), dX = X - Xt, dZ = Z - Zt + 1.5, dist = Math.hypot(dX, dZ);
           P('box', Xt, .8, Zt, 4.2, 1.6, 11, [.12, .05, .03]);
           P('box', Xt, 2.8, Zt + 2, 3.2, 2.4, 3.6, [.14, .14, .13]);
           Gl(Xt, 3.1, Zt + .18, 2.6, .8, .1, [1.1, 1, .8]);
@@ -306,7 +317,7 @@ export function sights(G) {
           Sp(Xt + 1.7, 4.4, Zt + 2, .25, [.1, 1.5, .4]);
           Sp(Xt, 4.7, Zt - 1.5, .5, [1.3, 1.25, 1.1]);
           const [ux, uz] = dirL(dX / dist, dZ / dist);
-          searchlight(lx, 4.6, lz, ux, uz, Math.min(1.5, Math.atan(dist / 4.6)));
+          searchlight(lx, 4.6, lz, ux, uz, Math.min(1.5, Math.atan(dist / 4.6))).position.y += wet(Xt, Zt - 1.5);
         }
         return { focus: toLocal(XM, ZB), span: 340, face: dirL(0, 1) };
       },
@@ -333,7 +344,7 @@ export function sights(G) {
         fire(x, .8, z, r, 1);
         if (!shore()) return;
         let focus = null;
-        for (const [Zc, kind] of [[3676, 0], [3716, 1]]) {
+        for (const [Zc, kind] of [[3676 * K, 0], [3676 * K + 40, 1]]) {
           const b = banks(Zc);
           if (!b) continue;
           const XB = b[0], DEP = 28, HW = 12;
@@ -461,10 +472,10 @@ export function sights(G) {
         // The quay frame runs along the bank. a points out over the water from the freighter's centre line,
         // b runs along the quay. All the waterside pieces are placed in it.
 
-        const b1 = banks(4112), b2 = banks(4196);
+        const ZQ = 4112 * K, b1 = banks(ZQ), b2 = banks(ZQ + 84);
         if (!b1 || !b2) return face;
-        const psi = Math.atan2(b2[0] - b1[0], 4196 - 4112), cs = Math.cos(psi), sn = Math.sin(psi);
-        const QX = (b1[0] + b2[0]) / 2, Xf = QX + 16 * cs, Zf = 4154 - 16 * sn;
+        const psi = Math.atan2(b2[0] - b1[0], 84), cs = Math.cos(psi), sn = Math.sin(psi);
+        const QX = (b1[0] + b2[0]) / 2, Xf = QX + 16 * cs, Zf = ZQ + 42 - 16 * sn;
         const Q = (a, b) => [Xf + a * cs + b * sn, Zf - a * sn + b * cs];
         const QP = (kind, a, y, b, sx, sy, sz, rgb, dy = 0, rx = 0) => { const [X, Z] = Q(a, b); P(kind, X, y, Z, sx, sy, sz, rgb, psi + dy, rx); };
         const QG = (a, y, b, sx, sy, sz, rgb) => { const [X, Z] = Q(a, b); Gl(X, y, Z, sx, sy, sz, rgb, psi); };

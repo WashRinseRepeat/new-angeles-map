@@ -1,0 +1,18 @@
+{
+  "Central de Abastos": {
+    "kicker": "Where the farm belt's food meets the city",
+    "category": "corp",
+    "text": [
+      "The Ecuadorian agriplexes fill the coast north of Esmeraldas with glass houses, crop strips and vertical farms. Most glass houses run their grow lights by day and go dark at night, so after dusk the band is a dim grid of roofs and a few lit sheds. Crawler-bots and drones do almost all the work, and few people live here.",
+      "Central de Abastos is the ring at the heart of the band. Twenty glass houses circle a grey sorting hub, and conveyor spokes carry crates in from every side. The produce goes out by freight to the markets of Esmeraldas, Base de Cayambe and the Root. Floodlight masts ring the site, because a lost day of food for a city this size is worth stealing or sabotaging."
+    ]
+  },
+  "Nutri-Vista Agroplex": {
+    "kicker": "A farm tower behind gun towers",
+    "category": "corp",
+    "text": [
+      "Nutri-Vista's agroplex is a grey tower of stacked grow floors, banded in faint grow light from base to roof. A walled yard surrounds it, and gun towers with searchlights stand at each corner. Inside, the crops never see the sun and the lights never go off.",
+      "Nutri-Vista, AgInfusion, PolyMore and Kernel BioTech fight for control of the city's food. They use lawsuits, sabotage and, now and then, murder. That is why every agroplex keeps armed security. A crew comes here to steal a seed line, to plant a blight for a rival, or to guard a shipment that someone wants to vanish."
+    ]
+  }
+}

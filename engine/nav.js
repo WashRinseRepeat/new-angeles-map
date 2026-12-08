@@ -5,6 +5,7 @@ import { CENTRE_PLACE, CITY, PLACES, SITE, centroidOf } from './core.js';
 import { SETTING, atRoot, inPack } from './setting.js';
 import { camera, controls, scene } from './render.js';
 import { insidePoly } from './grammar.js';
+import { groundAt } from './relief.js';
 import { FIND_FAMILIES, LANDMARK_SITES } from './api.js';
 import { DISTRICT_LABELS, LOCAL, card, flyTo, hideCard, loadLayer, pins, select, viewPlace } from './ui.js';
 import { fireworks } from './fireworks.js';
@@ -42,7 +43,8 @@ const districtAt = (x, z) => DISTRICTS.find(d => insidePoly(x, z, d.poly));
 
 export const nameOf = d => d.name.replace(/\s+District$/i, '');
 
-// Offshore builds sit outside every outline. They belong to the district with the closest outline point.
+// Offshore builds sit outside every outline. They belong to the district with the closest outline point, unless
+// the landmark names its own area.
 
 const districtNear = (x, z) => districtAt(x, z) ?? DISTRICTS.reduce((a, d) => {
   const g = Math.min(...d.poly.map(([px, pz]) => Math.hypot(px - x, pz - z)));
@@ -71,8 +73,8 @@ const districtCard = d => {
     link: page && `${site()}locations/${page.slug}/`, view: () => showDistrict(d) };
 };
 const markCard = l => {
-  const lore = LORE.landmarks[l.name], base = l.place ?? { title: l.name, top: V(l.x, l.z, l.y), frame: l.frame };
-  return Object.assign(base, { district: districtNear(l.x, l.z) ? nameOf(districtNear(l.x, l.z)) : '', type: lore?.kicker ?? base.type, summary: loreText(lore) ?? base.summary ?? '' });
+  const lore = LORE.landmarks[l.name], base = l.place ?? { title: l.name, top: V(l.x, l.z, l.y), ground: groundAt(l.x, l.z), frame: l.frame };
+  return Object.assign(base, { district: l.area ?? (districtNear(l.x, l.z) ? nameOf(districtNear(l.x, l.z)) : ''), type: lore?.kicker ?? base.type, summary: loreText(lore) ?? base.summary ?? '' });
 };
 const openMark = l => select(markCard(l));
 
@@ -402,7 +404,7 @@ if (SCH) rail.querySelector('[data-tab=ride]').onclick = () => {
 
 initAudioTour({
   find: name => { const l = LANDMARK_SITES.find(x => x.name === name); return l ? markCard(l) : CARDS.find(p => p.title === name) ?? null; },
-  district: name => { const d = DISTRICTS.find(d => nameOf(d) === name || d.name === name); return d && { target: V(d.cx, d.cz), dist: Math.min(2600, d.size * .9) }; },
+  district: name => { const d = DISTRICTS.find(d => nameOf(d) === name || d.name === name); return d && { target: V(d.cx, d.cz, groundAt(d.cx, d.cz)), dist: Math.min(2600, d.size * .9) }; },
   onStart: () => { stopRide(); endTour(); hideCard(); tab(''); focus(true); },
   onStop: () => { listenButtons(); focus(false); },
 });

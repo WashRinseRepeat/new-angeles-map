@@ -12,7 +12,7 @@ The engine (`engine/`) is generic. Everything that belongs to New Angeles lives 
 - One layer: `?layer=all|undercity`. Layers are a horizontal slice. Built-in materials clip through `renderer.clippingPlanes`, and custom shaders should discard above `uClipTop`.
 - `window.spike` exposes `camera`, `controls`, `PLACES` and more for screenshots.
 - Page check: `node spikes/map/gen/check-pages.mjs` lists any element id or tab the engine reads that a setting's page lacks. Run it after changing the page markup, because every page is a copy.
-- Screenshots: `node spikes/map/gen/shot.mjs --page=<file> --out=<dir> --view=name:x,y,z,tx,ty,tz [--hour=22] [--layer=name]` renders fixed views in its own headless browser and prints draw calls, triangles and console errors. Run it in the foreground. Pass each `--view` as its own argument.
+- Screenshots: `node spikes/map/gen/shot.mjs --page=<file> --out=<dir> --view=name:x,y,z,tx,ty,tz [--hour=22] [--layer=name] [--clear]` renders fixed views in its own headless browser and prints draw calls, triangles and console errors. `--clear` opens the page with `?clear=1`: fog 50 times further out, no clouds, no street mist. Use it for test renders, not for draw-call budgets, because tiles past the fog keep drawing. Run it in the foreground. Pass each `--view` as its own argument.
 - Top-down: `node spikes/map/gen/topdown.mjs --page=<file> --rect=x0,z0,x1,z1 --mpp=<m> --out=<file>` renders a straight top-down image of a world rectangle. Render the rectangle a source map covers to overlay the two, as `settings/gareth/compare.html` does.
 - Regression check: `node spikes/map/gen/regress.mjs [ref]` captures fixed views of the working tree and of a git ref (default `main`) and compares draw calls, pixels, labels, build stats, ride tours and console errors. Run it before merging an engine change. It needs `npm install` in `gen/` (for three.js) and Playwright with Chromium. `--views=default,ride` limits the views, `--page=<file>` checks another setting's page, `--gpu` skips SwiftShader.
 
@@ -187,9 +187,14 @@ The Maglev tab opens a full-screen SVG map of the lines, drawn by `engine/trainm
 
 `?edit=1` on localhost or 127.0.0.1 loads `engine/edit.js`. The live site never loads it.
 
-- The camera goes top-down. The Top-down button toggles it.
+- Start: `node spikes/map/gen/serve.mjs 8769` from the repo root (or the `map-edit` launch config), then open `http://localhost:8769/spikes/map/?edit=1`. Port 8766, the default, is taken by `map-spike`.
+- The camera goes top-down over the ground. The Top-down button toggles it.
 - Move / size: click a footprint to select it. Drag it to move, drag a corner to resize about the centre, drag the amber knob to rotate (Shift snaps to 15°). The green dotted outline is the block the place snaps to. The side panel has number fields and the snap checkbox. Turning snap off keeps the place where it stands.
-- Landmarks show violet footprints. Drag one onto another block to move it. It takes that block's size and turn, and its seat lands in `places.json` as `"lm:<name>": {"at": [x, z]}`.
+- Landmarks show violet footprints. Drag a block landmark onto another block: it takes that block's size and turn, and its seat lands in `places.json` as `"lm:<name>": {"at": [x, z]}`, the block's centre. A free landmark (kit `free: [w, d, a]`) keeps its footprint: drag it to move it, drag the amber knob or type degrees to turn it. Its seat is `{"at": [x, z], "rot": radians}`.
+- While a landmark moves, its footprint turns green where the spot is clear and red where it breaks a rule, and the panel names each reason: outside its home district, a block under its `minSide`, a block already taken, on or by a maglev line, highway or station, over a tunnel hood or at a portal, on a pylon, stilt or pier, over another landmark or a place, or, for a free landmark without `claim`, on lots or block buildings. A rule that already held where it was built shows as a grey note and does not block. Save and Apply refuse while a moved landmark is red.
+- Revert to kit spot removes the landmark's `places.json` entry on the next save. ↺ in the change list undoes this session's change.
+- After Apply, a note names any other landmark the rebuild moved (a freed block can draw one in).
+- Check (dev server only): select a landmark with no unsaved change and press Check. The server runs `protect.mjs`, the landmark subset of `network-check.mjs` and `tour-check.mjs` for the episodes whose cues name the landmark, one run at a time, in 3–5 minutes. PASS and FAIL lines stream into the panel and survive a reload. `GET /api/check` returns the last run.
 - Changes list old → new per place, with revert and Undo. Buildings move only on Apply, because places build into shared instanced meshes.
 - Apply · rebuild saves `places.json` and reloads the page with the same view.
 - Change request: click 3 or more ground points, close on the first point or Enter, type the request, save. The file lands in `requests/<yyyy-mm-dd>-<slug>.json` with a PNG. Open requests draw as numbered amber outlines; click one in the list to fly to its camera.

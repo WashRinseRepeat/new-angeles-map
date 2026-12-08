@@ -4,11 +4,12 @@
 
 import { trees } from './nature.js';
 import { ISLE } from '../isle.js';
+import { MAP } from '../map.js';
 
 // Dials for the showcase, which passes a plain mixStyle without a district palette.
 
 const NIH = {
-  id: 'nihongai', w: .85, h0: 12, h1: 55, density: .68, neon: .35, lit: .17, grime: .08,
+  id: 'nihongai', w: .85, h0: 18, h1: 75, density: .9, neon: .35, lit: .17, grime: .08,
   base: [.08, .085, .08], win: [1, .74, .44], street: [.95, .86, .72],
   signs: [[1.8, .18, .22], [1.6, .4, 1], [.3, 1.5, .8], [1.7, 1.2, .4]],
 };
@@ -21,29 +22,39 @@ const AREAS = [
   ['Tourist Quarter', [436, 676], 1],
   ['New Akiba Quarter', [312, 715], 1],
   ['Residential Quarter', [411, 752], 1],
-].map(([name, [u, v], k]) => ({ name, x: (u - 680) * 3.6, z: (v - 390) * 3.6, k }));
+].map(([name, [u, v], k]) => ({ name, x: (u - 680) * MAP.scale, z: (v - 390) * MAP.scale, k }));
 
 // Lot kits trade places by sub-area. Arrays pick one at random; the kit's own name keeps it.
 
 const SWAP = {
   'New Akiba Quarter': {
-    nih_pavilion: ['nih_stalls', 'nih_akibaStack', 'nih_pavilion'], nih_ngSlab: ['nih_akibaStack', 'nih_capsule', 'nih_ngSlab'],
-    nih_tileTower: ['nih_akibaStack', 'nih_tileTower'], nih_garden: ['nih_stalls', 'nih_garden'], nih_onsen: 'nih_stalls',
-    nih_campusHall: 'nih_akibaStack', nih_greenArc: ['nih_akibaStack', 'nih_greenArc'],
+    nih_pavilion: ['nih_stalls', 'nih_akibaStack', 'nih_zakkyo', 'nih_pavilion'], nih_ngSlab: ['nih_akibaStack', 'nih_capsule', 'nih_metabolist', 'nih_zakkyo', 'nih_ngSlab'],
+    nih_tileTower: ['nih_akibaStack', 'nih_metabolist', 'nih_tileTower'], nih_garden: ['nih_stalls', 'nih_garden'], nih_onsen: 'nih_stalls',
+    nih_campusHall: ['nih_akibaStack', 'nih_skyGate'], nih_greenArc: ['nih_akibaStack', 'nih_greenArc', 'nih_skyGate'],
+    nih_machiya: ['nih_zakkyo', 'nih_stalls', 'nih_machiya'], nih_tenshu: ['nih_akibaStack', 'nih_metabolist', 'nih_tenshu'],
+    nih_pencil: ['nih_zakkyo', 'nih_zakkyo', 'nih_pencil'], nih_kasane: ['nih_akibaStack', 'nih_akibaStack', 'nih_kasane'], nih_yokocho: ['nih_stalls', 'nih_yokocho'],
   },
   'Jinteki Biotech': {
-    nih_pavilion: ['nih_garden', 'nih_garden', 'nih_pavilion'], nih_ngSlab: ['nih_campusHall', 'nih_garden'], nih_tileTower: 'nih_campusHall',
+    nih_pavilion: ['nih_garden', 'nih_garden', 'nih_pavilion'], nih_ngSlab: ['nih_campusHall', 'nih_garden'], nih_tileTower: ['nih_campusHall', 'nih_tenshu'],
     nih_akibaStack: 'nih_campusHall', nih_capsule: 'nih_campusHall', nih_stalls: 'nih_garden', nih_onsen: 'nih_garden',
-    nih_greenArc: ['nih_campusHall', 'nih_greenArc'],
+    nih_greenArc: ['nih_campusHall', 'nih_greenArc', 'nih_skyGate'], nih_metabolist: ['nih_campusHall', 'nih_skyGate'],
+    nih_machiya: ['nih_garden', 'nih_pavilion'], nih_zakkyo: ['nih_garden', 'nih_ngSlab'],
+    nih_pencil: ['nih_garden', 'nih_ngSlab', 'nih_pavilion'], nih_kasane: ['nih_campusHall', 'nih_greenArc'], nih_yokocho: ['nih_garden', 'nih_pavilion'],
   },
-  'Mache-Chindul Park': Object.fromEntries(['pavilion', 'tileTower', 'ngSlab', 'greenArc', 'campusHall', 'akibaStack', 'capsule', 'stalls', 'onsen'].map(k => ['nih_' + k, 'nih_garden'])),
+  'Mache-Chindul Park': Object.fromEntries(['pavilion', 'tileTower', 'ngSlab', 'greenArc', 'campusHall', 'akibaStack', 'capsule', 'stalls', 'onsen',
+    'tenshu', 'metabolist', 'skyGate', 'machiya', 'zakkyo', 'pencil', 'kasane', 'yokocho'].map(k => ['nih_' + k, 'nih_garden'])),
   'Residential Quarter': {
-    nih_pavilion: ['nih_pavilion', 'nih_ngSlab', 'nih_garden'], nih_tileTower: ['nih_ngSlab', 'nih_tileTower'],
-    nih_akibaStack: ['nih_ngSlab', 'nih_greenArc'], nih_stalls: ['nih_garden', 'nih_pavilion'], nih_capsule: ['nih_ngSlab', 'nih_capsule'],
+    nih_pavilion: ['nih_pavilion', 'nih_ngSlab', 'nih_machiya', 'nih_garden'], nih_tileTower: ['nih_ngSlab', 'nih_metabolist', 'nih_tileTower'],
+    nih_akibaStack: ['nih_ngSlab', 'nih_greenArc', 'nih_skyGate'], nih_stalls: ['nih_garden', 'nih_machiya'], nih_capsule: ['nih_ngSlab', 'nih_metabolist', 'nih_capsule'],
+    nih_zakkyo: ['nih_machiya', 'nih_ngSlab', 'nih_zakkyo'], nih_tenshu: ['nih_ngSlab', 'nih_tenshu'],
+    nih_ngSlab: ['nih_ngSlab', 'nih_ngSlab', 'nih_metabolist', 'nih_machiya'],
+    nih_campusHall: ['nih_campusHall', 'nih_skyGate', 'nih_metabolist', 'nih_ngSlab'],
+    nih_yokocho: ['nih_yokocho', 'nih_machiya'],
   },
   'Tourist Quarter': {
-    nih_ngSlab: ['nih_tileTower', 'nih_pavilion', 'nih_ngSlab'], nih_akibaStack: ['nih_tileTower', 'nih_greenArc'],
-    nih_capsule: ['nih_capsule', 'nih_tileTower'], nih_stalls: 'nih_pavilion',
+    nih_ngSlab: ['nih_tileTower', 'nih_machiya', 'nih_zakkyo', 'nih_ngSlab'], nih_akibaStack: ['nih_tileTower', 'nih_tenshu', 'nih_greenArc'],
+    nih_capsule: ['nih_capsule', 'nih_tenshu'], nih_stalls: ['nih_pavilion', 'nih_machiya'], nih_metabolist: ['nih_tenshu', 'nih_metabolist'],
+    nih_campusHall: ['nih_tenshu', 'nih_tileTower', 'nih_skyGate'], nih_greenArc: ['nih_greenArc', 'nih_tenshu'], nih_tileTower: ['nih_tileTower', 'nih_tenshu'],
   },
 };
 
@@ -65,6 +76,9 @@ const AKIBA_RGB = [[.2, 1.4, 1.8], [1.8, .2, 1.2], [1.6, 1.4, .3], [.4, 1.6, .5]
 const WORDS = ['居酒屋', '寿司', 'ラーメン', '茶屋', '旅館', '酒場', '焼鳥', 'カラオケ'];
 const BOARDS = ['IZAKAYA', 'SUSHI', 'RAMEN', 'SAKE', 'KARAOKE', 'PACHINKO', '日本街'];
 const AKIBA = ['ジャンク', '電脳', 'CHIPS', 'MODS', 'ANIME', 'ROBOT', 'GAMES', '中古', 'HOLO', 'RIGS'];
+const ZAKKYO = ['KARAOKE', 'PACHINKO', 'MAHJONG', 'BAR', 'YAKINIKU', 'MANGA', 'HOTEL', 'SNACK', 'CLINIC'];
+const BLADES = ['カラオケ', 'パチンコ', '居酒屋', '漫画', '麻雀', '焼肉', 'スナック', '寿司', '酒場'];
+const AKIBA_BLADES = ['電脳', 'ジャンク', '中古', 'ゲーム', 'パーツ', 'ロボ', 'アニメ'];
 
 const pick = (r, a) => a[Math.floor(r() * a.length)];
 const dim = (rgb, k) => rgb.map(c => c * k);
@@ -72,6 +86,10 @@ const dim = (rgb, k) => rgb.map(c => c * k);
 // Sub-lot override: block kits and landmarks run lot kits on a rectangle of their own.
 
 let OVR = null, PADS = null;
+
+// The fill kit lives outside the lot kits, so the showcase and the sub-area swaps leave it alone.
+
+export const EXTRA = {};
 
 export function kits(H) {
   const { GLOWS, SKINS, THREE, beacon, bld, glow, helipad, holo, lerp, prop, put, sign, stringLights, textSign } = H;
@@ -177,6 +195,17 @@ export function kits(H) {
     for (const s of [-1, 1]) glow(bx + t[0] * s * c * .66, y0 + hh / 2, bz + t[1] * s * c * .66, .12, hh, .12, dim(rgb, .35));
     const [gx, gz] = fp(x, z, w, d, n, along, .72);
     chars.forEach((ch, i) => textSign(ch, gx, y0 + hh - .3 - (i + .5) * c * 1.15, gz, c * 4, c, ryOf(n), rgb));
+  };
+
+  // Tsukidashi blade: a kanji sign standing out from the face at (px, pz), readable from up and down the street.
+
+  const blade = (text, px, pz, n, y0, c, rgb) => {
+    const chars = [...text], hh = chars.length * c * 1.15 + .6, t = [-n[1], n[0]], ext = c * 1.4;
+    const bx = px + n[0] * (ext / 2 + .2), bz = pz + n[1] * (ext / 2 + .2);
+    prop('box', bx, y0 + hh / 2, bz, n[0] ? ext : .3, hh, n[0] ? .3 : ext, [.05, .015, .015]);
+    glow(bx + n[0] * (ext / 2 + .08), y0 + hh / 2, bz + n[1] * (ext / 2 + .08), .14, hh, .14, dim(rgb, .5));
+    for (const s of [-1, 1]) chars.forEach((ch, i) =>
+      textSign(ch, bx + t[0] * s * .26, y0 + hh - .3 - (i + .5) * c * 1.15, bz + t[1] * s * .26, c * 4, c, ryOf([t[0] * s, t[1] * s]), rgb));
   };
 
   // Horizontal board with a dark backing.
@@ -310,18 +339,41 @@ export function kits(H) {
     nih_ngSlab(x, z, s, st, b, r) {
       st = nst(st, x, z);
       const [W, D] = dims(s), along = W >= D, n = frontN();
-      const w = along ? W - 2 : Math.min(W - 2, 13 + r() * 6), d = along ? Math.min(D - 2, 13 + r() * 6) : D - 2;
-      const h = (38 + r() * 70) * Math.min(b, 1.3), ls = { ...st, base: [.11, .115, .11], lit: .1 + .12 * r() };
-      bld(x, z, w, d, h, ls, r, { roof: false, skin: SKINS.bands });
+      let w = along ? W - 2 : Math.min(W - 2, 13 + r() * 6), d = along ? Math.min(D - 2, 13 + r() * 6) : D - 2;
+      let h = (38 + r() * 70) * Math.min(b, 1.3);
+      const ls = { ...st, base: pick(r, [[.11, .115, .11], [.14, .135, .125], [.08, .09, .095]]), lit: .1 + .12 * r() };
+      const look = r(), ty = h * (.6 + .15 * r());
+      bld(x, z, w, d, look < .75 ? h : ty, ls, r, { roof: false, skin: SKINS.bands });
 
-      // Planter columns on the long faces read as green-wall strips.
+      // Long faces: planter columns as green-wall strips, NeoTokyo balcony rails every few floors, or a stepped top.
 
-      for (const side of [-1, 1]) {
+      if (look < .4) for (const side of [-1, 1]) {
         if (r() < .35) continue;
         const nn = along ? [0, side] : [side, 0], u = (r() - .5) * span(w, d, nn) * .6;
         const [px, pz] = fp(x, z, w, d, nn, u, .4);
         slabOn(px, h * .45, pz, nn, 2.5, h * .85, .8, [.02, .05, .028]);
         lightOn(...fp(x, z, w, d, nn, u, .85).flatMap((v, i) => i ? [h * .45, v] : [v]), nn, 1, h * .85, .1, dim(JADE, .6));
+      } else if (look < .75) {
+        const step = 3.2 * (1 + Math.floor(r() * 2)), rail = pick(r, [PAPER, [1, .6, .3], COOL]);
+        for (const side of [-1, 1]) {
+          const nn = along ? [0, side] : [side, 0], sw = span(w, d, nn) - 1;
+          for (let y = 6; y < h - 3; y += step) {
+            slabOn(...fp(x, z, w, d, nn, 0, .6).flatMap((v, i) => i ? [y, v] : [v]), nn, sw, .25, 1.2, [.13, .135, .13]);
+            if (r() < .35) lightOn(...fp(x, z, w, d, nn, (r() - .5) * sw * .6, 1.25).flatMap((v, i) => i ? [y + .5, v] : [v]), nn, 3 + r() * 5, .12, .08, dim(rail, .5));
+          }
+        }
+      } else {
+        const tw2 = along ? w * .7 : w * .75, td2 = along ? d * .75 : d * .7;
+        prop('box', x, ty + .3, z, w - .4, .6, d - .4, MOSS);
+        for (let k = 0; k < 4; k++) {
+          const sd = k % 2 ? 1 : -1, a = (r() - .5) * .8;
+          niwaki(x + (along ? a * w : sd * w * .44), z + (along ? sd * d * .44 : a * d), 2.5 + r() * 2, r, ty + .6);
+        }
+        glow(x, ty + .75, z + d / 2 - .3, w - 1, .15, .15, dim(JADE, .8));
+        glow(x, ty + .75, z - d / 2 + .3, w - 1, .15, .15, dim(JADE, .8));
+        bld(x, z, tw2, td2, h - ty + 6, { ...ls, lit: ls.lit + .1 }, r, { y0: ty + .6, roof: false, skin: SKINS.curtain });
+        h += 6.6;
+        w = tw2; d = td2;
       }
 
       // Roof garden: hedge, niwaki, a lit pergola.
@@ -386,7 +438,9 @@ export function kits(H) {
     nih_campusHall(x, z, s, st, b, r) {
       st = nst(st, x, z);
       const [W, D] = dims(s), along = W >= D, L = Math.min((along ? W : D) - 2, 46), T = Math.min((along ? D : W) - 2, 18 + r() * 6);
-      const h = (130 + r() * 50) * Math.min(b, 1.1), cs = { ...st, base: [.07, .08, .078], win: [1, .82, .58], lit: .06 + .05 * r() };
+      const h = (115 + r() * 75) * Math.min(b, 1.1), pale = r() < .35;
+      const cs = { ...st, base: pale ? [.15, .16, .15] : [.07, .08, .078], win: [1, .82, .58], lit: .06 + .05 * r() };
+      const band = pick(r, [GOLD, GOLD, JADE, PAPER]), crown = pick(r, ['pavilion', 'pavilion', 'grove', 'pagoda']), walls = r();
       const core = Math.max(2, L - T), w = along ? core : T, d = along ? T : core;
       const ends = [-1, 1].map(s2 => [x + (along ? s2 * core / 2 : 0), z + (along ? 0 : s2 * core / 2)]);
       const stadium = (y0, hh, k, style, skin) => {
@@ -408,28 +462,48 @@ export function kits(H) {
 
       // The shaft wears a louvre skin and a tile plate every few dozen metres, so the eave rhythm runs all the way up.
 
-      stadium(0, h, 1, cs, SKINS.fins);
-      const bands = 2 + Math.floor(h / 55);
-      for (let k = 1; k <= bands; k++) plate(h * k / (bands + 1), 1, .9, GOLD, .7);
+      stadium(0, h, 1, cs, pale ? SKINS.bands : SKINS.fins);
+      const bands = 1 + Math.floor(h / (40 + r() * 30));
+      for (let k = 1; k <= bands; k++) plate(h * k / (bands + 1), 1, .9, band, .7);
 
-      // Hanging-garden walls climb both long faces, lit jade from within.
+      // Hanging-garden walls: two narrow strips per long face, one wide wall, or none.
 
-      for (const s2 of [-1, 1]) for (const u of [-.3, .3]) {
+      const strips = walls < .5 ? [[-.3, 3], [.3, 3]] : walls < .8 ? [[0, core * .4]] : [];
+      for (const s2 of [-1, 1]) for (const [u, gw] of strips) {
         const nn = along ? [0, s2] : [s2, 0], [gx, gz] = fp(x, z, w, d, nn, u * core, .5);
-        slabOn(gx, h * .45, gz, nn, 3, h * .86, .8, [.02, .05, .03]);
-        lightOn(...fp(x, z, w, d, nn, u * core, .95).flatMap((v, i) => i ? [h * .45, v] : [v]), nn, 1, h * .86, .1, dim(JADE, .75));
+        slabOn(gx, h * .45, gz, nn, gw, h * .86, .8, [.02, .05, .03]);
+        lightOn(...fp(x, z, w, d, nn, u * core, .95).flatMap((v, i) => i ? [h * .45, v] : [v]), nn, gw > 3 ? gw * .8 : 1, gw > 3 ? .3 : h * .86, .1, dim(JADE, .75));
+        if (gw > 3) for (let y = h * .1; y < h * .86; y += 6) lightOn(...fp(x, z, w, d, nn, u * core, .95).flatMap((v, i) => i ? [y, v] : [v]), nn, gw * .8, .3, .1, dim(JADE, .9));
       }
 
-      // Lit sky lobby, then a stepped crown: a wide plate, a short setback tier, a second plate and a low roof.
+      // Lit sky lobby on most halls.
 
-      const yb = h * (.55 + .1 * r());
-      stadium(yb, 3.6, 1.03, { ...cs, lit: .55 }, SKINS.bands);
-      plate(h + .2, 1, 2.4, RED, 1.1);
-      stadium(h + .4, 6, .78, { ...cs, lit: .35 }, SKINS.bands);
-      plate(h + 6.6, .78, 1.8, GOLD, .45);
-      prop('box', x, h + 7.6, z, along ? core : T * .6, 1.6, along ? T * .6 : core, [.05, .055, .06]);
-      for (const [ex, ez] of ends) prop('cyl', ex, h + 7.6, ez, T * .6, 1.6, T * .6, [.05, .055, .06]);
-      helipad(ends[0][0], ends[0][1], Math.min(T * .5, 10), h + 8.4, r);
+      if (r() < .7) stadium(h * (.5 + .15 * r()), 3.6, 1.03, { ...cs, lit: .55 }, SKINS.bands);
+      plate(h + .2, 1, 2.4, crown === 'grove' ? JADE : RED, 1.1);
+      if (crown === 'pavilion') {
+
+        // A short setback tier, a second plate and a low roof with the pad.
+
+        stadium(h + .4, 6, .78, { ...cs, lit: .35 }, SKINS.bands);
+        plate(h + 6.6, .78, 1.8, band, .45);
+        prop('box', x, h + 7.6, z, along ? core : T * .6, 1.6, along ? T * .6 : core, [.05, .055, .06]);
+        for (const [ex, ez] of ends) prop('cyl', ex, h + 7.6, ez, T * .6, 1.6, T * .6, [.05, .055, .06]);
+        helipad(ends[0][0], ends[0][1], Math.min(T * .5, 10), h + 8.4, r);
+      } else if (crown === 'grove') {
+
+        // Roof garden: moss deck, sakura and pines, a jade ring over each rounded end.
+
+        prop('box', x, h + .75, z, along ? core + T * .6 : T * .8, .5, along ? T * .8 : core + T * .6, MOSS);
+        for (let k = 3 + Math.floor(r() * 3); k > 0; k--) (r() < .4 ? sakura : niwaki)(x + (r() - .5) * w * .7, z + (r() - .5) * d * .7, 4 + r() * 3, r, h + 1);
+        for (const [ex, ez] of ends) put(GLOWS.ring, ex, h + 6, ez, T * .9, 1, T * .9, 0, 0, dim(JADE, 1));
+      } else {
+
+        // A temple crown: a pagoda over the core with a pad on one rounded end.
+
+        const pw = Math.max(core, T) * .7;
+        pagoda(x, h + .6, z, along ? pw : T * .6, along ? T * .6 : pw, 2 + Math.floor(r() * 2), cs, r, band === JADE ? GOLD : band);
+        helipad(ends[0][0], ends[0][1], Math.min(T * .5, 10), h + .8, r);
+      }
 
       // Garden at the foot.
 
@@ -523,9 +597,9 @@ export function kits(H) {
       H.beam([x + ox - pw * .2, 1.2, z + oz], [x + ox + pw * .05, .3, z + oz], .5, red, 'glow');
       const [tx, tz] = fp(x, z, W - 3, D - 3, n, 0, -1.5);
 
-      // Torii stay rare, so each one marks a shrine garden rather than every lawn.
+      // Gardens are few among the towers, so many of them are shrine precincts with a torii at the street.
 
-      if (r() < .12 && areaOf(x, z) !== 'Jinteki Biotech') torii(tx, tz, n, 3.5, 5);
+      if (r() < .4 && areaOf(x, z) !== 'Jinteki Biotech') torii(tx, tz, n, 3.5, 5);
       for (let k = 2 + Math.floor(r() * 3); k > 0; k--) toro(x + (r() < .5 ? -1 : 1) * W * (.3 + .15 * r()), z + (r() - .5) * D * .8);
       for (let k = 3 + Math.floor(r() * 4); k > 0; k--) {
         const a = r() * 6.3, px = x + Math.cos(a) * W * .38, pz = z + Math.sin(a) * D * .38;
@@ -592,6 +666,464 @@ export function kits(H) {
       }
       niwaki(px - n[0] * deep * .2, pz - n[1] * deep * .2, 3.5, r);
     },
+
+    // Tenshu tower: a dark shaft on a battered ishigaki base, crowned by a castle keep of three to five plaster
+    // storeys under stepped tile eaves, chidori gables and gold shachihoko. Some keeps are black, like Matsumoto.
+    // Half the shafts step in at a setback with a corner yagura turret.
+
+    nih_tenshu(x, z, s, st, b, r) {
+      st = nst(st, x, z);
+      const [W, D] = dims(s), n = frontN();
+      const tw = Math.min(W - 6, 16 + r() * 10), td = Math.min(D - 6, 16 + r() * 10);
+      const h = (70 + r() * 90) * Math.min(b, 1.3), black = r() < .3;
+      const wall = black ? [.035, .033, .035] : [.46, .45, .42], ks = { ...st, grime: 0 };
+      const gold = black || r() < .65 ? GOLD : RED;
+      const keep = (kx, kz, kw, kd, y0, kh, lit = .3) =>
+        bld(kx, kz, kw, kd, kh, ks, r, { y0, roof: false, skin: SKINS.plaster, base: wall, lit, glow: .5, kibble: false });
+
+      // Ishigaki: three stone courses, each a little narrower, with pruned pines on the terrace.
+
+      const ph = 6 + r() * 5, bw = Math.min(W - 1, tw + 9), bd = Math.min(D - 1, td + 9);
+      for (let k = 0; k < 3; k++) bld(x, z, bw * (1 - k * .05), bd * (1 - k * .05), ph / 3, ks, r,
+        { y0: k * ph / 3, roof: false, skin: SKINS.blindAshlar, base: [.15, .145, .13], kibble: false });
+      for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) if (r() < .7)
+        niwaki(x + sx * (bw * .45 + tw / 2) / 2, z + sz * (bd * .45 + td / 2) / 2, 3 + r() * 2, r, ph);
+
+      // Shaft, with an optional setback and yagura turret.
+
+      const skin = r() < .5 ? SKINS.fins : SKINS.bands, split = r() < .5;
+      const hm = split ? ph + (h - ph) * (.45 + .15 * r()) : h;
+      bld(x, z, tw, td, hm - ph, st, r, { y0: ph, roof: false, skin });
+      let cw = tw, cd = td;
+      if (split) {
+        eave(x, hm + .2, z, tw, td, 1.2 + tw * .04, .8, gold);
+        cw = tw * .74; cd = td * .74;
+        const yx = x + Math.sign(r() - .5) * (tw - 6.5) / 2, yz = z + Math.sign(r() - .5) * (td - 6.5) / 2;
+        keep(yx, yz, 6, 6, hm + .4, 5);
+        eave(yx, hm + 5.6, yz, 6, 6, 1.1, .7, gold);
+        hip(yx, hm + 5.8, yz, 7, 7, 2.4, st, r);
+        bld(x, z, cw, cd, h - hm - .4, st, r, { y0: hm + .4, roof: false, skin });
+      }
+
+      // The keep: storeys shrink by a fifth, each closed by a lit eave. Chidori gables alternate front and side.
+
+      eave(x, h + .2, z, cw, cd, 1.6 + cw * .06, .9, gold);
+      let y = h + .4;
+      const nt = 3 + Math.floor(r() * 3), side = [n[1], n[0]];
+      for (let k = 0; k < nt; k++) {
+        if (k) { cw *= .8; cd *= .8; }
+        const sh = k ? 4 + r() * .8 : 6 + r() * 2;
+        keep(x, z, cw, cd, y, sh);
+        y += sh;
+        const o = 1.3 + cw * .07;
+        eave(x, y + .2, z, cw, cd, o, .9, gold);
+        if (k === nt - 1) break;
+        for (const nn of k % 2 ? [side, [-side[0], -side[1]]] : [n, [-n[0], -n[1]]]) {
+          const gw = span(cw, cd, nn) * .42, gl = o + 3, [gx, gz] = fp(x, z, cw, cd, nn, 0, o + .3 - gl / 2);
+          bld(gx, gz, gl, gw, 2.4, ks, r, { y0: y + .4, shape: 'gable', ry: nn[0] ? 0 : Math.PI / 2, base: TILE, skin: SKINS.tiles, lit: 0 });
+          const [wx, wz] = fp(x, z, cw, cd, nn, 0, o + .45);
+          lightOn(wx, y + 1.1, wz, nn, gw * .28, .5, .08, dim(PAPER, .6));
+        }
+      }
+
+      // Hip roof, a pair of shachihoko and a finial.
+
+      const rh = Math.min(cw, cd) * .45;
+      hip(x, y + .4, z, cw * 1.15, cd * 1.15, rh, st, r);
+      const sa = [n[1], n[0]];
+      for (const s2 of [-1, 1]) glow(x + sa[0] * s2 * .9, y + .4 + rh * .8, z + sa[1] * s2 * .9, .45, 1.3, .45, dim(GOLD, 1.3));
+      glow(x, y + rh + 1.4, z, .4, 1.2, .4, dim(gold, 1));
+
+      // Street face: red kanji down the shaft, a board and lanterns on the stone base.
+
+      vsign(pick(r, WORDS), x, z, tw, td, n, (r() < .5 ? -1 : 1) * span(tw, td, n) * .3, ph + 3 + r() * 8, 2 + r() * 1.2, r() < .7 ? RED : GOLD);
+      board(pick(r, BOARDS), x, z, bw, bd, n, 0, ph - 2.2, Math.min(9, span(bw, bd, n) * .45), dim(pick(r, [GOLD, PAPER]), .8));
+      lanterns(x, z, bw, bd, n, ph - .8, 4, r() < .5 ? LANTERN : PAPER);
+      pool(...fp(x, z, bw, bd, n, 0, 3), 8, [.12, .07, .04]);
+    },
+
+    // Metabolist capsule tower, after Nakagin: one or two concrete cores with pod capsules bolted on at turned
+    // angles, each with a round window. The lumpy profile reads from far; lit pods dot it at night.
+
+    nih_metabolist(x, z, s, st, b, r) {
+      st = nst(st, x, z);
+      const [W, D] = dims(s), n = frontN(), along = W >= D, L = along ? W : D;
+      const twin = L > 34 && r() < .6, cap = pick(r, [[.11, .11, .105], [.085, .09, .085], [.06, .06, .058], [.1, .08, .06], [.05, .065, .08]]);
+      const wcol = pick(r, [PAPER, PAPER, COOL, [1.3, .8, .5]]), cs = { ...st, base: cap, grime: .05 }, hc0 = (50 + r() * 60) * Math.min(b, 1.3);
+      const core = (cx, cz, hc, cr) => {
+        bld(cx, cz, cr, cr, hc + 4, { ...st, base: [.15, .15, .14], lit: .08 }, r, { shape: 'cyl', roof: false, skin: SKINS.sparse });
+        const slots = 5 + Math.floor(r() * 2);
+        for (let y = 5, lv = 0; y < hc - 2.5; y += 2.75, lv++) for (let k = 0; k < slots; k++) {
+          if (r() < .18) continue;
+          const a = (k + (lv % 2) * .5) / slots * Math.PI * 2 + (r() - .5) * .35, dx = Math.sin(a), dz = Math.cos(a);
+          const pl = 4 + r() * .8, rad = cr / 2 + pl / 2 - .6, px = cx + dx * rad, pz = cz + dz * rad;
+          bld(px, pz, 2.4, pl, 2.4, cs, r, { y0: y, ry: a, roof: false, kibble: false, skin: SKINS.sparse, lit: 0 });
+          glow(px + dx * (pl / 2 + .12), y + 1.2, pz + dz * (pl / 2 + .12), 1.3, 1.3, .1, r() < .55 ? dim(wcol, .3 + .4 * r()) : [.02, .02, .025], a);
+        }
+
+        // Machine-room pods on top, a red ring and a beacon.
+
+        for (let k = 1 + Math.floor(r() * 3); k > 0; k--) {
+          const a = r() * 6.3;
+          bld(cx + Math.sin(a) * cr * .2, cz + Math.cos(a) * cr * .2, 2.6, 4, 2.6, cs, r, { y0: hc + 4 + (k - 1) * 2.7, ry: a, roof: false, kibble: false, skin: SKINS.sparse, lit: .4 });
+        }
+        put(GLOWS.ring, cx, hc + 3, cz, cr + 1.5, 1, cr + 1.5, 0, 0, dim(r() < .6 ? RED : wcol, .9));
+        beacon(cx, hc + 13, cz, r);
+        put(GLOWS.ring, cx, 3, cz, cr + 3, 1, cr + 3, 0, 0, dim(PAPER, .7));
+      };
+      const t = along ? [1, 0] : [0, 1], cr = 6.5 + r() * 2;
+      if (twin) {
+        const o = L * .2, h2 = hc0 * (.72 + .18 * r());
+        core(x - t[0] * o, z - t[1] * o, hc0, cr);
+        core(x + t[0] * o, z + t[1] * o, h2, cr * .9);
+        for (let k = 1 + Math.floor(r() * 2); k > 0; k--) {
+          const yb = 8 + r() * (h2 - 16);
+          bld(x, z, t[0] ? o * 2 - cr : 3, t[0] ? 3 : o * 2 - cr, 3, cs, r, { y0: yb, roof: false, kibble: false, skin: SKINS.bands, lit: .5 });
+        }
+      } else core(x + (r() - .5) * 4, z + (r() - .5) * 4, hc0, cr);
+
+      // Street plaza: a board and pines.
+
+      board(pick(r, ['CAPSULE', 'カプセル', 'NAKAGIN', 'POD HOTEL']), x, z, W - 8, D - 8, n, 0, 3.2, 8, dim(pick(r, [COOL, PAPER, SAKURA]), .7));
+      for (const u of [-.35, .35]) niwaki(...fp(x, z, W - 6, D - 6, n, u * span(W, D, n), -1.5), 3 + r() * 2, r);
+      pool(...fp(x, z, W - 8, D - 8, n, 0, 2), 9, [.08, .08, .1]);
+    },
+
+    // Sky gate, after Umeda Sky: twin slabs joined at the top by a floating garden deck. A lit ring frames the
+    // void between the towers and escalator tubes cross it. Some pairs join with sky bridges and stepped crowns instead.
+
+    nih_skyGate(x, z, s, st, b, r) {
+      st = nst(st, x, z);
+      const [W, D] = dims(s), along = W >= D, n = frontN();
+      const L = Math.min((along ? W : D) - 2, 56), T = Math.min((along ? D : W) - 2, 16 + r() * 8);
+      const tw = Math.max(7, Math.min(L * (.3 + .06 * r()), (L - 12) / 2)), gap = L - 2 * tw, h = (120 + r() * 100) * Math.min(b, 1.25);
+      const gs = { ...st, base: pick(r, [[.06, .075, .085], [.1, .1, .1], [.05, .06, .055], [.13, .12, .1]]), win: [.95, .9, .75], lit: .12 + .1 * r() };
+      const skin = r() < .5 ? SKINS.curtain : SKINS.fins, deck = r() < .6, gc = pick(r, [JADE, GOLD, COOL, SAKURA]);
+      const at = u => along ? [x + u, z] : [x, z + u], wd = (a, c) => along ? [a, c] : [c, a];
+      const tower = (u, hh) => { const [px, pz] = at(u); bld(px, pz, ...wd(tw, T), hh, gs, r, { roof: false, skin }); };
+      const fr = along ? [0, 1] : [1, 0];
+      if (deck) {
+        tower(-(gap + tw) / 2, h);
+        tower((gap + tw) / 2, h);
+        const dh = 10 + gap * .25;
+        bld(x, z, ...wd(L + 3, T + 3), dh, { ...gs, lit: .6 }, r, { y0: h + .2, roof: false, skin: SKINS.bands, glow: .6 });
+        eave(x, h + .2 + dh + .3, z, ...wd(L + 3, T + 3), .4, 1, gc);
+        prop('box', x, h + dh + .9, z, ...wd(L * .8, T * .7).flatMap((v, i) => i ? [.6, v] : [v]), MOSS);
+        for (let k = 0; k < 4; k++) niwaki(x + (r() - .5) * (along ? L : T) * .6, z + (r() - .5) * (along ? T : L) * .6, 3 + r() * 2, r, h + dh + 1.2);
+
+        // The circle: a lit ring on both faces of the deck round a dark well, as at Umeda. Escalator tubes cross the void below.
+
+        const rd = Math.min(dh * .85, gap + tw * .8), ry = along ? 0 : Math.PI / 2, yc = h + .2 + dh / 2;
+        for (const s2 of [-1, 1]) {
+          const ox = fr[0] * s2 * ((T + 3) / 2 + .3), oz = fr[1] * s2 * ((T + 3) / 2 + .3);
+          put(GLOWS.ring, x + ox, yc, z + oz, rd, rd, rd, ry, Math.PI / 2, dim(gc, 1.4));
+          put(GLOWS.ring, x + ox * 1.01, yc, z + oz * 1.01, rd * .8, rd * .8, rd * .8, ry, Math.PI / 2, dim(gc, .6));
+          prop('cyl', x + fr[0] * s2 * ((T + 3) / 2 + .1), yc, z + fr[1] * s2 * ((T + 3) / 2 + .1), rd * .95, .2, rd * .95, [.01, .012, .02], ry, Math.PI / 2);
+        }
+        if (gap > 5) for (const s2 of [-1, 1]) {
+          const [ax, az] = at(-s2 * gap / 2), [cx, cz] = at(s2 * gap / 2), f = s2 * T * .2;
+          H.beam([ax + fr[0] * f, h * .62, az + fr[1] * f], [cx + fr[0] * f, h - 6, cz + fr[1] * f], 1.2, dim(PAPER, .3), 'glow');
+        }
+        helipad(...at((gap + tw) / 2), Math.min(T * .45, 9), h + dh + 1.4, r);
+      } else {
+        const h2 = h * (.78 + .12 * r());
+        tower(-(gap + tw) / 2, h);
+        tower((gap + tw) / 2, h2);
+        for (let k = 2 + Math.floor(r() * 2), i = 1; i <= k; i++) {
+          const yb = h2 * i / (k + 1);
+          bld(x, z, ...wd(gap + .6, T * .45), 4, { ...gs, lit: .7 }, r, { y0: yb, roof: false, kibble: false, skin: SKINS.bands, glow: .8 });
+          const [bx, bz] = fp(x, z, ...wd(gap, T * .45), n, 0, .1);
+          lightOn(bx, yb + 4.3, bz, n, gap, .2, .1, dim(gc, 1));
+        }
+        for (const [u, hh] of [[-(gap + tw) / 2, h], [(gap + tw) / 2, h2]]) {
+          const [px, pz] = at(u);
+          bld(px, pz, ...wd(tw * .7, T * .7), 8, { ...gs, lit: .5 }, r, { y0: hh + .3, roof: false, skin: SKINS.bands, glow: .5 });
+          put(GLOWS.ring, px, hh + 9, pz, Math.min(tw, T) * .9, 1, Math.min(tw, T) * .9, 0, 0, dim(gc, 1.1));
+          prop('cyl', px, hh + 15, pz, .4, 12, .4, [.1, .1, .1]);
+          beacon(px, hh + 21.5, pz, r);
+        }
+      }
+
+      // Garden forecourt with stone lanterns.
+
+      const [gx, gz] = fp(x, z, ...wd(L, T), n, 0, 3);
+      prop('box', gx, .1, gz, n[0] ? 4 : L, .2, n[0] ? L : 4, MOSS);
+      for (const u of [-.4, 0, .4]) { const [tx, tz] = fp(x, z, ...wd(L, T), n, u * L, 3); u ? niwaki(tx, tz, 3 + r() * 2, r) : toro(tx, tz); }
+      if (r() < .5) holo(x, z, ...wd(L, T), 14, r, faceIdx(n), 12);
+    },
+
+    // Machiya row: narrow timber townhouses wall to wall along the street. Kōshi lattice over paper light, a low
+    // upper floor with a mushiko slit, a tile eave between floors, noren and a lantern at each door. Sometimes a
+    // white kura storehouse stands in the row.
+
+    nih_machiya(x, z, s, st, b, r) {
+      st = nst(st, x, z);
+      const [W, D] = dims(s), n = frontN(), t = [-n[1], n[0]], sp = span(W, D, n), deep = n[0] ? W : D;
+      const count = Math.max(2, Math.min(6, Math.floor(sp / (6 + r() * 2.5)))), unit = sp / count;
+      const lat = pick(r, [[.09, .05, .03], [.06, .035, .025], [.12, .07, .04]]), kura = r() < .35 ? Math.floor(r() * count) : -1;
+      const ry = n[0] ? Math.PI / 2 : 0;
+      prop('box', x, .08, z, W, .16, D, [.07, .065, .06]);
+      for (let i = 0; i < count; i++) {
+        const u = -sp / 2 + unit * (i + .5), hd = Math.min(deep - 4, 9 + r() * 6), off = deep / 2 - hd / 2 - .6 - r() * .6;
+        const cx = x + n[0] * off + t[0] * u, cz = z + n[1] * off + t[1] * u, fw = unit - .5;
+        const w = n[0] ? hd : fw, d = n[0] ? fw : hd, at = (a, o) => fp(cx, cz, w, d, n, a, o);
+        if (i === kura) {
+          bld(cx, cz, w, d, 7, { ...st, grime: 0 }, r, { roof: false, skin: SKINS.plaster, base: [.46, .45, .42], lit: .04, kibble: false });
+          slabOn(...at(0, .06).flatMap((v, j) => j ? [.7, v] : [v]), n, fw + .02, 1.4, .1, [.03, .03, .035]);
+          bld(cx, cz, fw + .4, hd + 1.2, 2, st, r, { y0: 7.02, shape: 'gable', ry, base: TILE, skin: SKINS.tiles, lit: 0 });
+          continue;
+        }
+        const h1 = 3.3 + r() * .5, h2 = r() < .25 ? 5.6 : 2.6 + r() * .8, top = h1 + h2;
+        bld(cx, cz, w, d, top, warm(st, .45), r, { roof: false, skin: SKINS.timber, base: dim(lat, 1.4), kibble: false });
+
+        // Ground-floor eave with lantern light beneath.
+
+        const [ex, ez] = at(0, .72);
+        slabOn(ex, h1 + .15, ez, n, fw - .1, .22, 1.4, TILE);
+        lightOn(...at(0, 1.3).flatMap((v, j) => j ? [h1 - .05, v] : [v]), n, fw - .6, .1, .1, dim(GOLD, .45));
+
+        // Kōshi: paper light behind thin slats, the door with its noren to one side.
+
+        const door = (r() < .5 ? -1 : 1) * fw * .3, m = Math.max(4, Math.floor(fw * .55 / .32));
+        lightOn(...at(-door * .5, .06).flatMap((v, j) => j ? [h1 * .48, v] : [v]), n, fw * .58, h1 * .78, .06, dim(PAPER, .22 + .25 * r()));
+        for (let k = 0; k < m; k++) {
+          const a = -door * .5 - fw * .29 + (k + .5) * fw * .58 / m;
+          slabOn(...at(a, .24).flatMap((v, j) => j ? [h1 * .48, v] : [v]), n, .1, h1 * .78, .12, lat);
+        }
+        lightOn(...at(door, .2).flatMap((v, j) => j ? [h1 * .7, v] : [v]), n, 1.5, 1, .05, pick(r, [[.45, .06, .05], [.06, .09, .35], [.4, .34, .26], [.05, .05, .06]]));
+        put(GLOWS.sphere, ...at(door + Math.sign(door) * 1.1, .7).flatMap((v, j) => j ? [h1 - .8, v] : [v]), .5, .75, .5, 0, 0, r() < .6 ? LANTERN : RED);
+
+        // Upper floor: a mushiko slit, then a gable with its ridge along the street.
+
+        lightOn(...at(0, .06).flatMap((v, j) => j ? [h1 + h2 * .5, v] : [v]), n, fw * .5, Math.min(.9, h2 * .3), .06, dim(PAPER, .08 + .12 * r()));
+        for (let k = 0; k < 7; k++) slabOn(...at((k - 3) * fw * .07, .2).flatMap((v, j) => j ? [h1 + h2 * .5, v] : [v]), n, .12, Math.min(.9, h2 * .3) + .1, .12, lat);
+        bld(cx, cz, fw + .2, hd + 1.6, 1.8 + r() * .6, st, r, { y0: top + .02, shape: 'gable', ry, base: TILE, skin: SKINS.tiles, lit: 0 });
+        if (r() < .3) board(pick(r, WORDS), cx, cz, w, d, n, 0, h1 + h2 * .5, Math.min(4, fw * .6), dim(pick(r, [GOLD, PAPER, RED]), .7), false);
+      }
+
+      // Tsuboniwa behind the row, and lantern strings across the street front in the Tourist Quarter.
+
+      const bx = x - n[0] * deep * .35, bz = z - n[1] * deep * .35;
+      niwaki(bx + t[0] * sp * .2, bz + t[1] * sp * .2, 3 + r() * 2, r);
+      if (r() < .5) toro(bx - t[0] * sp * .2, bz - t[1] * sp * .2, 0, .5); else sakura(bx - t[0] * sp * .2, bz - t[1] * sp * .2, 4 + r() * 2, r);
+      if (areaOf(x, z) === 'Tourist Quarter') {
+        const a = fp(x, z, W, D, n, -sp * .45, -1), c = fp(x, z, W, D, n, sp * .45, -1);
+        stringLights([a[0], 4.2, a[1]], [c[0], 4.2, c[1]], .6, 8, dim(LANTERN, 1.1));
+      }
+      pool(...fp(x, z, W, D, n, 0, 2.5), 7, [.12, .07, .04]);
+    },
+
+    // Zakkyo row: pencil buildings of mixed tenants shoulder to shoulder, each with a wall sign on every floor,
+    // a blade sign standing out over the street and sometimes a billboard frame on the roof.
+
+    nih_zakkyo(x, z, s, st, b, r) {
+      st = nst(st, x, z);
+      const [W, D] = dims(s), n = frontN(), t = [-n[1], n[0]], sp = span(W, D, n), deep = n[0] ? W : D;
+      const ak = areaOf(x, z) === 'New Akiba Quarter', words = ak ? AKIBA : ZAKKYO, kana = ak ? AKIBA_BLADES : BLADES;
+      const pal = ak ? AKIBA_RGB : [...st.signs, GOLD, PAPER, COOL];
+      const count = Math.max(2, Math.min(5, Math.round(sp / (8 + r() * 4))));
+      const ws = Array.from({ length: count }, () => .7 + r() * .6), tot = ws.reduce((a, c) => a + c, 0);
+      let u0 = -sp / 2;
+      for (const wk of ws) {
+        const fw = sp * wk / tot, u = u0 + fw / 2, bw = fw - .5;
+        u0 += fw;
+        const bd = Math.min(deep - 2, 11 + r() * 10), off = deep / 2 - bd / 2 - .5 - r() * 1.2;
+        const cx = x + n[0] * off + t[0] * u, cz = z + n[1] * off + t[1] * u, w = n[0] ? bd : bw, d = n[0] ? bw : bd;
+        const at = (a, o) => fp(cx, cz, w, d, n, a, o), fl = 3.3;
+        const h = Math.max(4 * fl, Math.round((16 + r() * 36) * Math.min(b, 1.3) / fl) * fl);
+        const zs = { ...st, base: pick(r, [[.12, .12, .13], [.16, .14, .12], [.08, .09, .1], [.2, .19, .17], [.1, .08, .07]]), lit: .18 + .17 * r(), grime: .12 };
+        bld(cx, cz, w, d, h, zs, r, { skin: r() < .5 ? SKINS.grid : SKINS.bands });
+
+        // Shopfront and awning.
+
+        lightOn(...at(0, .06).flatMap((v, j) => j ? [1.4, v] : [v]), n, bw * .85, 2.6, .06, dim(PAPER, .28));
+        slabOn(...at(0, .7).flatMap((v, j) => j ? [3.1, v] : [v]), n, bw * .9, .15, 1.3, pick(r, [[.25, .04, .04], [.04, .08, .2], [.2, .16, .04], [.06, .06, .07]]));
+
+        // Wall signs, most in the building's own colour.
+
+        const band = pick(r, pal);
+        for (let k = 1; k < h / fl - 1; k++) {
+          if (r() < .3) continue;
+          const c = r() < .6 ? band : pick(r, pal), a = (r() - .5) * bw * .15, sw = bw * (.55 + .3 * r());
+          const [bx, bz] = at(a, .12), [px, pz] = at(a, .3);
+          slabOn(bx, k * fl + 1.9, bz, n, sw, 1.2, .1, dim(c, .05));
+          textSign(pick(r, words), px, k * fl + 1.9, pz, Math.min(sw * .8, 4.4), Math.min(sw * .2, 1.1), ryOf(n), dim(c, .5 + .4 * r()));
+        }
+        if (r() < .8) blade(pick(r, kana), ...at((r() < .5 ? -1 : 1) * (bw / 2 - .6), 0), n, 4 + r() * 3, .9 + r() * .5, dim(pick(r, pal), .9));
+
+        // Roof billboard on two legs, facing the street.
+
+        if (r() < .45 && bw > 5) {
+          const c = pick(r, pal);
+          for (const s2 of [-1, 1]) slabOn(...at(s2 * bw * .35, -1.2).flatMap((v, j) => j ? [h + 2, v] : [v]), n, .3, 4, .3, [.08, .08, .09]);
+          const [px, pz] = at(0, -1.2);
+          slabOn(px, h + 5.6, pz, n, bw * .9, 3.2, .3, [.03, .03, .035]);
+          const [qx, qz] = at(0, -.95);
+          lightOn(qx, h + 5.6, qz, n, bw * .84, 2.8, .1, dim(c, .45));
+          const [tx, tz] = at(0, -.75);
+          textSign(pick(r, words), tx, h + 5.6, tz, bw * .8, bw * .2, ryOf(n), dim(PAPER, 1));
+        }
+      }
+      pool(...fp(x, z, W, D, n, 0, 3), 9, ak ? [.06, .08, .12] : [.12, .06, .08]);
+    },
+
+    // Pencil pagoda: a slim mid-rise on a small lot. The shaft rises in three to five storeys of offices and bars,
+    // each closed by a tile eave with lantern light beneath. A kanji strip runs down the street face. The top holds
+    // a hip roof, a roof garden or a small rooftop shrine.
+
+    nih_pencil(x, z, s, st, b, r) {
+      st = nst(st, x, z);
+      const [W, D] = dims(s), n = frontN(), w = Math.max(6, Math.min(W - 1, 22)), d = Math.max(6, Math.min(D - 1, 22));
+      const h = (26 + r() * 48) * Math.min(b, 1.3), gh = 4.5, nt = 3 + Math.floor(r() * 3), seg = (h - gh) / nt;
+      const ps = { ...st, base: pick(r, [[.07, .075, .08], [.1, .09, .08], [.05, .055, .06], [.13, .12, .11]]), lit: .2 + .15 * r() };
+      const rgb = r() < .7 ? GOLD : RED, skin = pick(r, [SKINS.bands, SKINS.grid, SKINS.fins]);
+      bld(x, z, w, d, gh, warm(ps, .65), r, { roof: false, skin: SKINS.bands });
+      eave(x, gh, z, w, d, .9, .7, LANTERN);
+      let y = gh + .2, cw = w, cd = d;
+      for (let k = 0; k < nt; k++) {
+        bld(x, z, cw, cd, seg - .2, ps, r, { y0: y, roof: false, skin });
+        y += seg;
+        eave(x, y - .1, z, cw, cd, .6 + cw * .05, .95, rgb);
+        cw *= .95; cd *= .95;
+      }
+
+      // Crown.
+
+      const top = r();
+      if (top < .45) hip(x, y, z, cw * 1.1, cd * 1.1, Math.min(cw, cd) * .35, ps, r);
+      else if (top < .75) {
+        prop('box', x, y + .3, z, cw * .8, .6, cd * .8, MOSS);
+        niwaki(x + (r() - .5) * cw * .4, z + (r() - .5) * cd * .4, 2.5 + r() * 1.5, r, y + .6);
+        glow(x, y + 2.6, z, cw * .5, .15, cd * .5, dim(PAPER, .35));
+      } else {
+        torii(...fp(x, z, cw * .5, cd * .5, n, 0, .2), n, 2.2, 3.2);
+        const [sx, sz] = fp(x, z, cw * .5, cd * .5, [-n[0], -n[1]], 0, -1.6);
+        bld(sx, sz, 3, 3, 2, warm(ps, .6), r, { y0: y, roof: false, skin: SKINS.bands });
+        hip(sx, y + 2, sz, 3.8, 3.8, 1.4, ps, r);
+      }
+
+      // Street face: a kanji strip, a noren front, door lanterns and sometimes a blade.
+
+      const sp = span(w, d, n), sc = pick(r, [RED, RED, GOLD, SAKURA, JADE]);
+      if (r() < .5) lightOn(...fp(x, z, w, d, n, (r() < .5 ? -1 : 1) * (sp / 2 - .25), .1).flatMap((v, i) => i ? [gh + (h - gh) * .45, v] : [v]), n, .35, (h - gh) * .8, .12, dim(sc, .75));
+      vsign(pick(r, r() < .5 ? WORDS : BLADES), x, z, w, d, n, (r() < .5 ? -1 : 1) * sp * .3, gh + 1.5 + r() * 4, 1.1 + r() * .6, dim(pick(r, [RED, RED, GOLD, SAKURA, JADE]), .9));
+      lightOn(...fp(x, z, w, d, n, 0, .08).flatMap((v, i) => i ? [1.6, v] : [v]), n, sp * .7, 2.4, .12, dim(PAPER, .4 + .3 * r()));
+      lanterns(x, z, w, d, n, gh - .9, Math.min(4, 2 + Math.floor(sp / 7)), r() < .65 ? LANTERN : RED);
+      if (r() < .5) blade(pick(r, BLADES), ...fp(x, z, w, d, n, (r() < .5 ? -1 : 1) * (sp / 2 - .6), 0), n, gh + 1 + r() * 4, .9 + r() * .4, dim(pick(r, [GOLD, RED, PAPER]), .9));
+      pool(...fp(x, z, w, d, n, 0, 3), 6, [.12, .07, .04]);
+    },
+
+    // Kasane tower: a wealthy corporate or residential tower in stacked tiers. A lit shopping podium sits under a
+    // lantern eave. Above it each tier steps in under a wide tile eave, and the step holds an engawa terrace with a
+    // lit rail and pines. A tall kanji strip runs up one corner. Offices end in a pagoda crown, flats in a roof garden.
+
+    nih_kasane(x, z, s, st, b, r) {
+      st = nst(st, x, z);
+      const [W, D] = dims(s), n = frontN(), res = r() < .45, sp0 = span(W, D, n);
+      const h = (95 + r() * 125) * Math.min(b, 1.3), ph = 8 + r() * 4;
+      const pw = Math.max(10, W - 2), pd = Math.max(10, D - 2);
+      const ks = { ...st, base: res ? pick(r, [[.12, .115, .105], [.09, .095, .09]]) : pick(r, [[.05, .06, .065], [.07, .075, .08], [.04, .045, .05]]), lit: res ? .2 + .1 * r() : .12 + .1 * r() };
+      const rgb = pick(r, [GOLD, GOLD, RED]), skin = res ? SKINS.bands : r() < .5 ? SKINS.curtain : SKINS.fins;
+
+      // Podium: shopfronts with noren, a lantern eave and boards.
+
+      bld(x, z, pw, pd, ph, warm(ks, .7), r, { roof: false, skin: SKINS.bands });
+      eave(x, ph, z, pw, pd, 1.4, .8, LANTERN);
+      const [nx, nz] = fp(x, z, pw, pd, n, 0, .08);
+      lightOn(nx, 1.8, nz, n, span(pw, pd, n) * .85, 2.8, .15, dim(PAPER, .55));
+      lanterns(x, z, pw, pd, n, ph - 1, Math.min(7, 3 + Math.floor(sp0 / 8)), r() < .6 ? LANTERN : RED);
+      board(pick(r, BOARDS), x, z, pw, pd, n, (r() - .5) * sp0 * .3, ph - 3, Math.min(10, sp0 * .45), dim(pick(r, [GOLD, PAPER, RED]), .8));
+      for (const s2 of [-1, 1]) if (r() < .7) blade(pick(r, BLADES), ...fp(x, z, pw, pd, n, s2 * (span(pw, pd, n) / 2 - 1), 0), n, 3, 1 + r() * .4, dim(pick(r, [GOLD, RED, SAKURA, PAPER]), .9));
+
+      // Tiers: each a little shorter and narrower, closed by a wide tile eave over an engawa terrace.
+
+      const nt = 3 + Math.floor(r() * 3), wts = Array.from({ length: nt }, (_, k) => 1 - k * .12), sum = wts.reduce((a, c) => a + c, 0);
+      let cw = Math.min(pw - 4, 18 + r() * 16), cd = Math.min(pd - 4, 18 + r() * 16), y = ph + .2;
+      const tw0 = cw, td0 = cd;
+      for (let k = 0; k < nt; k++) {
+        const th = (h - ph) * wts[k] / sum;
+        bld(x, z, cw, cd, th, ks, r, { y0: y, roof: false, skin });
+        y += th;
+        eave(x, y, z, cw, cd, 1.3 + cw * .06, .85, rgb);
+        y += .2;
+        if (k === nt - 1) break;
+        const nw = cw * .82, nd = cd * .82;
+        prop('box', x, y + .15, z, cw - .4, .3, cd - .4, WOOD);
+        for (const s2 of [-1, 1]) {
+          glow(x, y + .9, z + s2 * (cd / 2 - .3), cw - .8, .08, .08, dim(PAPER, .55));
+          glow(x + s2 * (cw / 2 - .3), y + .9, z, .08, .08, cd - .8, dim(PAPER, .55));
+        }
+        for (let q = 0; q < 2; q++) {
+          const a = r() * 6.3;
+          (res && r() < .4 ? sakura : niwaki)(x + Math.cos(a) * (cw + nw) / 4, z + Math.sin(a) * (cd + nd) / 4, 2.5 + r() * 2, r, y + .3);
+        }
+        cw = nw; cd = nd;
+      }
+
+      // Corner light strip and a tall kanji sign on the first tier.
+
+      const sc = pick(r, [RED, SAKURA, JADE, GOLD]), cs = r() < .5 ? -1 : 1, t = [-n[1], n[0]];
+      const [lx, lz] = fp(x, z, tw0, td0, n, cs * (span(tw0, td0, n) / 2 - .3), .15);
+      glow(lx, ph + (h - ph) * .3, lz, .3, (h - ph) * .55, .3, dim(sc, .8));
+      vsign(pick(r, WORDS), x, z, tw0, td0, n, -cs * span(tw0, td0, n) * .28, ph + 6 + r() * 10, 2.2 + r() * 1.2, dim(pick(r, [RED, GOLD, SAKURA]), 1));
+      if (r() < .4) holo(x, z, tw0, td0, ph + (h - ph) * .45, r, faceIdx([t[0], t[1]]), 12);
+
+      // Crown: offices take a pagoda roof and beacon, flats a roof garden with a lit pergola.
+
+      if (res) {
+        prop('box', x, y + .3, z, cw * .85, .6, cd * .85, MOSS);
+        for (let k = 3; k > 0; k--) (r() < .4 ? sakura : niwaki)(x + (r() - .5) * cw * .6, z + (r() - .5) * cd * .6, 3 + r() * 2.5, r, y + .6);
+        glow(x, y + 3.4, z, cw * .4, .15, cd * .3, dim(PAPER, .45));
+        put(GLOWS.ring, x, y + 1.2, z, Math.min(cw, cd) * .95, 1, Math.min(cw, cd) * .95, 0, 0, dim(JADE, .7));
+      } else {
+        const ty = pagoda(x, y, z, cw * .8, cd * .8, 2 + Math.floor(r() * 2), ks, r, rgb);
+        beacon(x, ty + 1, z, r);
+      }
+      pool(...fp(x, z, pw, pd, n, 0, 3), 10, [.12, .07, .04]);
+    },
+
+    // Yokocho: an izakaya alley run straight back from the street. Tiny two-storey bars line both sides with noren
+    // and red lanterns, lantern strings zigzag overhead, and a lit gate names the alley at its mouth.
+
+    nih_yokocho(x, z, s, st, b, r) {
+      st = nst(st, x, z);
+      const [W, D] = dims(s), n = frontN(), t = [-n[1], n[0]], sp = span(W, D, n), deep = n[0] ? W : D;
+      const lane = 2.6, side = (sp - lane) / 2;
+      if (side < 2.5 || deep < 7) return K.nih_machiya(x, z, s, st, b, r);
+      prop('box', x, .08, z, W, .16, D, [.05, .04, .035]);
+      const bars = Math.max(2, Math.min(7, Math.floor(deep / 3.8))), unit = deep / bars;
+      const at = (u, v) => [x + n[0] * v + t[0] * u, z + n[1] * v + t[1] * u];
+      for (const s2 of [-1, 1]) {
+        const nn = [-t[0] * s2, -t[1] * s2];
+        for (let i = 0; i < bars; i++) {
+          const v = deep / 2 - unit * (i + .5), [cx, cz] = at(s2 * (lane / 2 + side / 2), v);
+          const w = n[0] ? unit - .3 : side - .3, d = n[0] ? side - .3 : unit - .3;
+          const h = (i === bars - 1 ? 9 + r() * 8 : 5 + r() * 3) * Math.min(b, 1.2);
+          bld(cx, cz, w, d, h, { ...warm(st, .7), base: pick(r, [[.1, .06, .04], [.07, .05, .04], [.12, .1, .08]]) }, r, { roof: false, skin: SKINS.bands, kibble: false });
+          prop('box', cx, h + .15, cz, w + .5, .3, d + .5, TILE);
+          const [fx, fz] = fp(cx, cz, w, d, nn, 0, .06);
+          lightOn(fx, 1.3, fz, nn, unit * .6, 2, .08, dim(pick(r, [PAPER, PAPER, [1.4, .3, .2], [.3, .4, 1.2]]), .45 + .25 * r()));
+          put(GLOWS.sphere, ...fp(cx, cz, w, d, nn, (r() - .5) * unit * .4, .5).flatMap((q, j) => j ? [2.7, q] : [q]), .55, .8, .55, 0, 0, r() < .65 ? RED : LANTERN);
+          if (r() < .35) board(pick(r, WORDS), cx, cz, w, d, nn, 0, h - 1.2, Math.min(3.4, unit * .8), dim(pick(r, [GOLD, PAPER, RED]), .8), false);
+        }
+      }
+
+      // Lantern strings zigzag over the lane.
+
+      for (let i = 0; i < bars; i++) {
+        const v0 = deep / 2 - unit * i, v1 = deep / 2 - unit * (i + 1), s2 = i % 2 ? 1 : -1;
+        const [ax, az] = at(s2 * lane / 2, v0), [cx, cz] = at(-s2 * lane / 2, v1);
+        stringLights([ax, 4.3, az], [cx, 4.3, cz], .4, 6, dim(i % 3 ? LANTERN : RED, 1.6));
+      }
+
+      // Gate at the mouth.
+
+      const [gx, gz] = at(0, deep / 2 - .3);
+      for (const s2 of [-1, 1]) { const [px, pz] = at(s2 * (lane / 2 + .2), deep / 2 - .3); glow(px, 2.6, pz, .25, 5.2, .25, [.42, .035, .025]); }
+      prop('box', gx, 5.4, gz, n[0] ? .3 : lane + 1.4, 1, n[0] ? lane + 1.4 : .3, [.05, .02, .02]);
+      textSign(pick(r, ['横丁', '飲み屋', '酒場', '提灯']), gx + n[0] * .2, 5.4, gz + n[1] * .2, lane + 1, .9, ryOf(n), dim(GOLD, 1.1));
+      pool(...at(0, 0), Math.max(5, deep * .45), [.16, .06, .03]);
+    },
   };
 
   // Sub-area under a world point: the engine's circle, else the nearest Nihongai centre within reach.
@@ -624,6 +1156,28 @@ export function kits(H) {
   };
   H.nihKits = K;
 
+  // Fill: the scattered buildings on ground no lot covers. Most stand under a tile eave and a low hip roof, some
+  // carry a roof garden or a pagoda band, and a few hang a lantern or a lit kanji strip at the street. The park
+  // grows trees and the campus stays plain.
+
+  EXTRA.nih_fill = (x, z, s, st, b, r) => {
+    const [wx, wz] = H.worldOf(x, z), area = areaOf(wx, wz);
+    st = nst(st, wx, wz);
+    if (area === 'Mache-Chindul Park') return forest(pick(r, ['broad', 'broad', 'fern']), x, z, 7 + r() * 8, r, [.02, .06, .03]);
+    const w = 6.5 + r() * 2.5, d = 6.5 + r() * 2.5, h = lerp(st.h0 * .5, st.h1 * .6, r() ** 2) * (.8 + .5 * r());
+    if (area === 'Jinteki Biotech') return bld(x, z, w, d, h * .7, { ...st, lit: .08 }, r, { skin: SKINS.fins });
+    const fs = { ...st, base: pick(r, [[.08, .085, .08], [.1, .09, .08], [.06, .065, .07], [.12, .11, .1]]), lit: .18 + .14 * r() };
+    bld(x, z, w, d, h, fs, r, { roof: false, skin: pick(r, [SKINS.bands, SKINS.grid, SKINS.fins]) });
+    const top = r();
+    if (h > 22 && r() < .35) eave(x, h * .55, z, w, d, .5, .5, r() < .7 ? GOLD : RED);
+    if (top < .55) { eave(x, h, z, w, d, .7, .45); hip(x, h + .2, z, w * 1.1, d * 1.1, Math.min(w, d) * .3, fs, r); }
+    else if (top < .75) { prop('box', x, h + .3, z, w * .8, .6, d * .8, MOSS); niwaki(x, z, 2.2 + r() * 1.5, r, h + .6); }
+    else prop('box', x, h + .2, z, w + .4, .4, d + .4, TILE);
+    const side = r();
+    if (side < .3) put(GLOWS.sphere, x + w * .3, 2.6, z + d / 2 + .7, .5, .75, .5, 0, 0, r() < .6 ? LANTERN : RED);
+    else if (side < .45) glow(x - w / 2 - .25, Math.min(h * .5, 14), z + (r() - .5) * d * .5, .2, Math.min(h * .6, 16), .9, dim(pick(r, [RED, GOLD, SAKURA, JADE]), .7));
+  };
+
   // Nihongai dresses the engine's tall towers too: tile eave plates with gold light beneath and a jade garden
   // wall up two faces. It draws from its own seed, so the city's layout stays the same.
 
@@ -633,12 +1187,19 @@ export function kits(H) {
     if (Ht < 40) return;
     const rgb = q() < .75 ? GOLD : RED, k = 2 + Math.floor(top / 45);
     for (let i = 1; i <= k; i++) eave(x, top * i / k, z, W, D, 1, 1.3, rgb);
-    const along = W >= D;
-    for (const s2 of [-1, 1]) {
+    const along = W >= D, g = q();
+
+    // Garden walls: jade strips up both long faces, one wide planted wall ruled with planter lines, or none.
+
+    if (g < .45) for (const s2 of [-1, 1]) {
       const nn = along ? [0, s2] : [s2, 0], u = (q() - .5) * span(W, D, nn) * .4;
       const [gx, gz] = fp(x, z, W, D, nn, u, .5);
       slabOn(gx, top / 2 + 3, gz, nn, 3, top - 6, .8, [.02, .05, .03]);
       lightOn(...fp(x, z, W, D, nn, u, .95).flatMap((v, i) => i ? [top / 2 + 3, v] : [v]), nn, 1.4, top - 6, .1, dim(JADE, .75));
+    } else if (g < .7) {
+      const nn = along ? [0, q() < .5 ? 1 : -1] : [q() < .5 ? 1 : -1, 0], gw = span(W, D, nn) * .5, [gx, gz] = fp(x, z, W, D, nn, 0, .5);
+      slabOn(gx, top / 2 + 3, gz, nn, gw, top - 6, .8, [.02, .05, .03]);
+      for (let y = 6; y < top; y += 6) lightOn(...fp(x, z, W, D, nn, 0, .95).flatMap((v, i) => i ? [y, v] : [v]), nn, gw * .9, .3, .1, dim(JADE, .8));
     }
 
     // A tall kanji blade on a short face, the district's signature from across the city.
@@ -652,12 +1213,19 @@ export function kits(H) {
   return out;
 }
 
+// Tier 0 also serves every small lot, so it carries the street fabric: pencil pagodas, zakkyo, yokocho and machiya,
+// with gardens kept for shrine pockets.
+
 export const tiers = {
   nihongai: {
-    0: ['nih_garden', 'nih_garden', 'nih_garden', 'nih_pavilion', 'nih_pavilion', 'nih_pavilion', 'nih_onsen', 'nih_stalls', 'nih_ngSlab'],
-    1: ['nih_ngSlab', 'nih_ngSlab', 'nih_ngSlab', 'nih_pavilion', 'nih_pavilion', 'nih_tileTower', 'nih_tileTower', 'nih_capsule', 'nih_stalls', 'nih_garden'],
-    2: ['nih_greenArc', 'nih_greenArc', 'nih_campusHall', 'nih_campusHall', 'nih_tileTower', 'nih_tileTower', 'nih_ngSlab', 'nih_ngSlab', 'nih_capsule', 'nih_akibaStack'],
-    3: ['nih_greenArc', 'nih_greenArc', 'nih_greenArc', 'nih_akibaStack', 'nih_akibaStack', 'nih_tileTower', 'nih_campusHall'],
+    0: ['nih_pencil', 'nih_pencil', 'nih_pencil', 'nih_pencil', 'nih_zakkyo', 'nih_zakkyo', 'nih_yokocho', 'nih_yokocho', 'nih_machiya',
+      'nih_machiya', 'nih_pavilion', 'nih_garden', 'nih_stalls', 'nih_ngSlab'],
+    1: ['nih_kasane', 'nih_kasane', 'nih_pencil', 'nih_pencil', 'nih_tileTower', 'nih_tileTower', 'nih_ngSlab', 'nih_ngSlab', 'nih_zakkyo',
+      'nih_yokocho', 'nih_tenshu', 'nih_capsule', 'nih_metabolist', 'nih_onsen'],
+    2: ['nih_kasane', 'nih_kasane', 'nih_kasane', 'nih_tileTower', 'nih_tileTower', 'nih_tenshu', 'nih_tenshu', 'nih_greenArc', 'nih_campusHall',
+      'nih_skyGate', 'nih_ngSlab', 'nih_metabolist', 'nih_akibaStack'],
+    3: ['nih_kasane', 'nih_kasane', 'nih_kasane', 'nih_greenArc', 'nih_greenArc', 'nih_skyGate', 'nih_skyGate', 'nih_tenshu', 'nih_tileTower',
+      'nih_campusHall', 'nih_akibaStack'],
   },
 };
 
@@ -864,8 +1432,10 @@ export function landmarks(H) {
       // The joined street meets the island at a = aR (isle.js). Rim posts, walls and trees keep off it.
 
       const aR = ISLE.road?.[0] ?? 0, onRoad = (a, b, m = 0) => !!ISLE.road && Math.abs(a - aR) < 8 + m && b < -B * .3;
+      // The ark stands in the sea, so it sits at sea level under a landmark group that stands on the shore.
+
       const ark = new THREE.Group();
-      ark.position.set(ox, 0, oz); ark.rotation.y = RY;
+      ark.position.set(ox, -H.decor.position.y, oz); ark.rotation.y = RY;
       H.decor.add(ark);
       const add = (geo, mat, a = 0, y = 0, b = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(a, y, b); ark.add(m); return m; };
       const aglow = (a, y, b, sa, sy, sb, rgb) => glow(...A(a, b).flatMap((v, i) => i ? [y, v] : [v]), sa, sy, sb, rgb, RY);

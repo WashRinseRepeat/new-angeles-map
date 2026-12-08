@@ -2,7 +2,7 @@
 // Kit signature: (x, z, s, st, b, r) in the lot frame. Kits read H.frame() and fall back to an s × s square.
 
 export function kits(H) {
-  const { FACES, GLOWS, BDC, SKINS, beacon, bld, glow, lerp, pool, prop, puff, put, sign, stringLights, textSign } = H;
+  const { FACES, GLOWS, BDC, SKINS, beacon, bld, glow, helipad, holo, lerp, pool, prop, puff, put, sign, stringLights, textSign } = H;
 
   const pick = (r, a) => a[Math.floor(r() * a.length)];
   const dims = s => { const f = H.frame(); return f ? [Math.min(f.w - 2, 60), Math.min(f.d - 2, 60)] : [s, s]; };
@@ -105,7 +105,11 @@ export function kits(H) {
     const f = H.frame(), fr = f?.front ?? { x: 0, z: 1 }, fx = fr.x, fz = fr.z, ry = Math.atan2(fx, fz), [W, D] = dims(s);
     const P = (u, v) => [x + u * fz + v * fx, z - u * fx + v * fz], sz = (su, sv) => fx ? [sv, su] : [su, sv];
     return {
-      U: fx ? D : W, V: fx ? W : D, P, ry,
+      U: fx ? D : W, V: fx ? W : D, P, ry, sz,
+
+      // FACES index of the lot face that points along (du, dv).
+
+      face: (du, dv) => { const lx = du * fz + dv * fx, lz = -du * fx + dv * fz; return Math.abs(lx) > Math.abs(lz) ? (lx > 0 ? 0 : 1) : (lz > 0 ? 2 : 3); },
       at: (u, y, v) => { const [px, pz] = P(u, v); return [px, y, pz]; },
       b: (u, v, su, sv, h, st, r, o) => bld(...P(u, v), ...sz(su, sv), h, st, r, o),
       vol: (u, v, su, sv, h, st, r, o) => vol(...P(u, v), ...sz(su, sv), h, st, r, o),
@@ -115,7 +119,53 @@ export function kits(H) {
     };
   };
 
-  return {
+  // ---------- old hill town and Root-side palettes ----------
+  // Lime plaster in Quito whites, ochres and blues, painted balcony wood, glazed dome tiles, Eastside rust,
+  // and the accent lights of Chakana hotels and corporations.
+
+  const PLASTER = [[.34, .32, .28], [.34, .31, .26], [.33, .25, .13], [.14, .2, .29], [.31, .15, .11], [.17, .25, .19], [.32, .21, .2]];
+  const WOOD = [[.04, .1, .07], [.04, .06, .13], [.1, .05, .03], [.12, .03, .03], [.08, .08, .07]];
+  const DOMES = [[.07, .16, .42], [.07, .16, .42], [.06, .22, .2], [.26, .1, .05], [.33, .32, .3]];
+  const RUST = [[.24, .09, .045], [.18, .1, .06], [.14, .12, .1], [.22, .08, .06], [.12, .11, .1]];
+  const ACCENT = [[1.6, 1.15, .2], [.2, 1.1, 1.6], [1.5, .3, .2], [.9, .4, 1.5], [.4, 1.5, .9], [1.3, 1.3, 1.4]];
+  const FLOP = [[1.8, .15, .4], [1.7, .2, .15], [1.7, .9, .2], [.3, 1.4, 1.7], [1.4, .3, 1.4]];
+  const TAGS = [[1.6, .2, 1.2], [.3, 1.6, .5], [1.6, 1.3, .2], [.2, 1.1, 1.7]];
+  const NAMES = {
+    shop: ['FARMACIA', 'PANADERÍA', 'PICANTERÍA', 'CANTINA', 'ZAPATERÍA', 'SASTRERÍA', 'HELADOS', 'BOTICA', 'ABARROTES'],
+    ad: ['CERVEZA', 'STIM', 'SOY-CUY', 'CRÉDITOS', 'APUESTAS', 'BEANSTALK TOURS', 'NBN', 'YUCABEAN'],
+    flop: ['HOTEL', 'HOSTAL', 'PENSIÓN', 'MOTEL', 'POSADA', 'CÁPSULAS', 'HOSPEDAJE'],
+    sky: ['ZENIT', 'EL ASCENSO', 'TETHER', 'CIELO GRAND', 'STALKSIDE', 'GEOSTAT', 'ORBITAL', 'APOGEO'],
+    corp: ['WEYLAND', 'SEA', 'ROOT LOGISTICS', 'HELIO-3', 'MELANGE MINING', 'ORBITAL CARGO', 'WATTS-WATSON'],
+  };
+  const SEA_YELLOW = [1.6, 1.15, .2], COLD = [.85, .95, 1.1];
+  const old = (st, c) => c.map((v, i) => lerp(v, st.base[i], st.w * .5));
+
+  // A glazed dome: a dish turned over, a lantern and a cap. y is the dome's springing line.
+
+  const dome = (x, y, z, rad, rgb) => {
+    prop('dish', x, y + rad * .9, z, rad * 2, rad * 4.5, rad * 2, rgb, 0, Math.PI);
+    const ly = y + rad * .9, lh = rad * .55;
+    prop('cyl', x, ly + lh / 2, z, rad * .32, lh, rad * .32, [.3, .29, .27]);
+    glow(x, ly + lh * .5, z, rad * .34, lh * .45, rad * .34, dim(GOLD, .45));
+    prop('cone', x, ly + lh + rad * .2, z, rad * .42, rad * .4, rad * .42, rgb);
+    prop('cyl', x, ly + lh + rad * .4 + .6, z, .12, 1.2, .12, [.3, .25, .1]);
+  };
+
+  // A lit strip round a box at height y, standing 5 cm clear of its faces.
+
+  const rim = (x, y, z, w, d, rgb, t = .3) => {
+    for (const [nx, nz] of FACES) glow(x + nx * (w / 2 + t / 2 + .05), y, z + nz * (d / 2 + t / 2 + .05), nx ? t : w + 2 * t + .1, t, nx ? d + .1 : t, rgb);
+  };
+
+  // Glowing gang tags on a wall face: blobs and a stroke, 6 cm proud of the wall.
+
+  const tag = (x, y, z, nx, nz, r) => {
+    const c = pick(r, TAGS).map(v => v * (.35 + .3 * r())), w = 1.6 + r() * 2.4, o = .06;
+    glow(x + nx * o, y, z + nz * o, nx ? .05 : w, .5 + r() * .9, nx ? w : .05, c);
+    glow(x + nx * o - nz * w * .2, y + .55, z + nz * o + nx * w * .2, nx ? .05 : w * .5, .25, nx ? w * .5 : .05, c);
+  };
+
+  const OUT = {
     // Shacks piled on shacks: columns of mismatched boxes that overhang and lean on each other.
 
     shacks(x, z, s, st, b, r) {
@@ -380,7 +430,7 @@ export function kits(H) {
         if (r() < .35) T.box(cu, y + .45, fv + .55, cw * .7, .5, .4, [.03, .09, .03]);
       }
       if (r() < .4) T.gl(u0, 1.4, fv + .06, Math.min(bu * .6, 4), 2.4, .1, dim(r() < .6 ? WARM : PALE, .5));
-      if (gable) bld(...T.P(u0, v0), bu + .6, 1.8 + r() * 1.4, bv + .6, { ...st, base: pick(r, TIN), lit: 0 }, r, { y0: h, shape: 'gable', ry: T.ry, skin: SKINS.sparse });
+      if (gable) bld(...T.P(u0, v0), bu + .6, bv + .6, 1.8 + r() * 1.4, { ...st, base: pick(r, TIN), lit: 0 }, r, { y0: h, shape: 'gable', ry: T.ry, skin: SKINS.sparse });
       else { const [px, pz] = T.P(u0, v0 - bv * .2); tank(px, h, pz, r); }
       if (r() < .5) { const y = fh * (1 + Math.floor(r() * (floors - 1))) + 2.6; laundry(T.at(u0 - bu / 2 + .4, y, fv + .7), T.at(u0 + bu / 2 - .4, y - .3, fv + .7), r); }
     },
@@ -425,7 +475,7 @@ export function kits(H) {
       const T = front(x, z, s), nu = Math.min(T.U - 2, 9), nv = Math.min(T.V - 3, 15), v0 = -.8, fv = v0 + nv / 2, nh = 5 + r() * 2.5, rh = 1.4 + nu * .16;
       const cst = { ...st, base: pick(r, LIME).map((c, i) => lerp(c, st.base[i], st.w * .6)), lit: .12 };
       T.b(0, v0, nu, nv, nh, cst, r, { skin: SKINS.plaster, roof: false, kibble: false });
-      bld(...T.P(0, v0), nv + .6, rh, nu + .8, { ...st, base: pick(r, TILE), lit: 0 }, r, { y0: nh, shape: 'gable', ry: T.ry + Math.PI / 2, skin: SKINS.tile });
+      bld(...T.P(0, v0), nv + .6, nu + .8, rh, { ...st, base: pick(r, TILE), lit: 0 }, r, { y0: nh, shape: 'gable', ry: T.ry + Math.PI / 2, skin: SKINS.tile });
 
       // A corner belfry with a pyramid cap, or a bell wall over the front gable. Either carries the sun ring.
 
@@ -436,6 +486,15 @@ export function kits(H) {
       if (tower) bld(...T.P(tu, tv), 2.6, 2.4, 2.6, { ...st, base: pick(r, TILE), lit: 0 }, r, { y0: th, shape: 'pyr' });
       put(GLOWS.ring, ...T.at(tu, th - 1.3, tf + .05), 1.7, 1.7, 1.7, T.ry, Math.PI / 2, GOLD);
       put(GLOWS.sphere, ...T.at(tu, th - 1.3, tf + .05), .55, .55, .15, T.ry, 0, GOLD);
+
+      // Some chapels carry a small tiled dome on a drum over the back of the nave.
+
+      if (r() < .4) {
+        const dv = v0 - nv * .22, dr = nu * .28, dh = rh + 1.4;
+        T.b(0, dv, dr * 2, dr * 2, dh, cst, r, { y0: nh, shape: 'cyl', skin: SKINS.plaster, roof: false, kibble: false });
+        const [px, pz] = T.P(0, dv);
+        dome(px, nh + dh, pz, dr * 1.08, pick(r, DOMES));
+      }
 
       T.gl(0, 1.3, fv + .06, 1.5, 2.6, .1, dim(GOLD, .5));
       put(GLOWS.sphere, ...T.at(0, 2.6, fv + .06), 1.5, 1.5, .1, T.ry, 0, dim(GOLD, .5));
@@ -530,13 +589,465 @@ export function kits(H) {
       for (let k = 0; k < 2 && tops.length > 1; k++) { const t = pick(r, tops), [qx, qz] = T.P(t[0], t[2]); clutter(qx, qz, 2.4, 2.4, t[1], st, r, 1); }
       if (tops.length > 2) { const a = pick(r, tops), c = pick(r, tops); if (a !== c) laundry(T.at(a[0], a[1] - .4, a[2]), T.at(c[0], c[1] - .9, c[2]), r); }
     },
+
+    // ---------- Base de Cayambe old town and Chakana Root-side kits ----------
+
+    // Colonial row: Quito-style plastered houses wall to wall on the pavement line, tile roofs with their eaves to the
+    // street, painted wooden balconies, arched shop doors, ads bolted over old fronts, and the newer city behind.
+
+    bdc_colonial(x, z, s, st, b, r) {
+      const T = front(x, z, s), U = Math.min(T.U - .4, 48), fv = T.V / 2 - .6, deep = Math.min(T.V - 1.2, 8 + r() * 5), vc = fv - deep / 2;
+      const fh = 3.4, tile = pick(r, TILE), tops = [];
+      let u = -U / 2;
+      while (u < U / 2 - 3) {
+        const uw = Math.min(U / 2 - u, 5.5 + r() * 5.5), cu = u + uw / 2, floors = 2 + Math.floor(r() * 2.4 + (b > 1.1 ? r() : 0)), h = floors * fh;
+        const base = old(st, pick(r, PLASTER)).map(v => v * (.85 + .3 * r())), trim = dim(base, .5), wood = pick(r, WOOD);
+        T.b(cu, vc, uw - .15, deep, h, { ...st, base, lit: .18 + .3 * r(), grime: st.grime * .6 }, r, { skin: SKINS.plaster, roof: false, kibble: false });
+        T.box(cu, .55, fv + .06, uw - .15, 1.1, .1, trim);
+        for (let k = 1; k < floors; k++) T.box(cu, k * fh, fv + .1, uw - .15, .2, .2, trim);
+
+        // Arched doors: shops lit warm or in their own colour, a few shuttered for the night.
+
+        const no = Math.max(1, Math.floor(uw / 3)), ow = Math.min(1.8, uw / no - 1), sc = pick(r, STORE), signed = r() < .5;
+        for (let q = 0; q < no; q++) {
+          const ou = cu - uw / 2 + (q + .5) * uw / no, lit = r() < .65, c = dim(q === 0 && signed ? sc : WARM, .09 + .12 * r());
+          if (lit) { T.gl(ou, 1.1, fv + .08, ow, 2.1, .1, c); put(GLOWS.sphere, ...T.at(ou, 2.15, fv + .08), ow, ow * .9, .1, T.ry, 0, c); }
+          else T.box(ou, 1.3, fv + .08, ow, 2.6, .1, [.025, .025, .03]);
+          for (const e of [-1, 1]) T.box(ou + e * (ow / 2 + .12), 1.3, fv + .14, .24, 2.6, .24, trim);
+          if (lit && r() < .35) T.box(ou, 1.9, fv + .17, ow, 1, .04, METAL);
+        }
+        if (signed) T.text(pick(r, NAMES.shop), cu, 3.1, fv + .32, Math.min(uw * .8, 5.5), .55, dim(sc, 1.3));
+
+        // An ad bolted over the upper front, or balconies: a Quito wooden gallery or iron balconettes.
+
+        const ad = floors >= 3 && r() < .35, kind = r();
+        if (ad) {
+          const aw = uw * .72, ah = Math.min(fh * 1.3, h - fh - 1.4), ay = fh + .6 + ah / 2, ac = pick(r, BDC.signs.concat(FLOP));
+          T.box(cu, ay, fv + .25, aw + .3, ah + .3, .1, [.02, .02, .02]);
+          T.gl(cu, ay, fv + .38, aw, ah, .06, dim(ac, .3));
+          T.text(pick(r, NAMES.ad), cu, ay, fv + .5, aw * .85, ah * .35, dim(ac, 1.5));
+          for (const e of [-1, 1]) T.box(cu + e * aw * .4, ay, fv + .15, .12, ah, .12, METAL);
+        } else for (let k = 1; k < floors; k++) {
+          const y = k * fh;
+          if (kind < .5) {
+            const bw = uw * .82, np = Math.max(2, Math.round(bw / 1.1));
+            T.box(cu, y + .12, fv + .6, bw, .16, 1.1, wood);
+            T.box(cu, y + 1.05, fv + 1.1, bw, .08, .1, wood);
+            for (let p = 0; p <= np; p++) T.box(cu - bw / 2 + p * bw / np, y + .6, fv + 1.1, .08, .9, .08, wood);
+            T.box(cu, y + 2.85, fv + .6, bw + .2, .1, 1.3, dim(wood, .7));
+            if (r() < .7) T.gl(cu + (r() - .5) * bw * .4, y + 1.3, fv + .07, 1, 2.1, .08, dim(WARM, .3 + .2 * r()));
+            if (r() < .3) T.box(cu, y + .45, fv + .9, bw * .6, .3, .25, [.04, .12, .04]);
+          } else if (kind < .85) for (let q = 0; q < no; q++) {
+            if (r() < .25) continue;
+            const ou = cu - uw / 2 + (q + .5) * uw / no;
+            T.box(ou, y + .1, fv + .38, 1.4, .12, .75, METAL);
+            T.box(ou, y + 1, fv + .72, 1.4, .06, .06, METAL);
+            for (const e of [-1, 1]) T.box(ou + e * .67, y + .55, fv + .72, .06, .9, .06, METAL);
+            if (r() < .4) T.box(ou, y + .35, fv + .5, 1.1, .3, .25, [.04, .13, .04]);
+          }
+        }
+
+        // Tile roof with its eaves to the street and a chimney, or a flat roof built over with a rooftop room.
+
+        if (r() < .72) {
+          const rh = 1.6 + r() * 1.2;
+          bld(...T.P(cu, vc), uw - .05, deep + 1.2, rh, { ...st, base: tile.map(v => v * (.85 + .3 * r())), lit: 0 }, r, { y0: h, shape: 'gable', ry: T.ry, skin: SKINS.tile });
+          if (r() < .35) { const cv = vc - deep * .25, ch = rh + 1.3; T.box(cu + (r() - .5) * uw * .5, h + ch / 2, cv, .7, ch, .7, base); T.box(cu, h + ch + .15, cv, 1, .2, 1, trim, 'box'); }
+          tops.push([cu, h + rh * .6, vc]);
+        } else {
+          T.box(cu, h + .1, fv, uw - .1, .3, .7, trim);
+          const [px, pz] = T.P(cu + (r() - .5) * uw * .3, vc - deep * .15);
+          if (r() < .55) shack(px, pz, Math.min(uw - 1.5, 4 + r() * 2), Math.min(deep - 2, 3 + r() * 2), 2.7, h, st, r);
+          else tank(px, h, pz, r);
+          tops.push([cu, h + 2, vc]);
+        }
+        u += uw;
+      }
+      if (tops.length > 1 && r() < .6) stringLights(T.at(-U / 2 + .5, 3.9, fv + 1.6), T.at(U / 2 - .5, 3.7, fv + 1.6), .5, 10, r() < .7 ? WARM : [1.3, .4, .6]);
+
+      // Behind the old front: a newer tenement looming over it, a patio with a tree and laundry, or a tin-roofed workshop.
+
+      const bv = fv - deep + T.V / 2 - 1.2, bc = -T.V / 2 + .6 + bv / 2;
+      if (bv > 7) {
+        const roll = r();
+        if (roll < .45) {
+          const tw = Math.min(U * .6, 14 + r() * 10), td = Math.min(bv - .5, 16), th = (14 + r() * 28) * Math.min(b, 1.4), tu = (r() - .5) * (U - tw) * .8;
+          T.vol(tu, bc, tw, td, th, st, r, { lit: .18 + .22 * r() });
+          const [px, pz] = T.P(tu, bc);
+          clutter(px, pz, tw, td, th, st, r, 2 + Math.floor(r() * 3));
+          if (r() < .6) sign(px, pz, tw, td, th, st, r, pick(r, BDC.signs), { face: T.face(0, 1) });
+        } else if (roll < .8 && bv > 10) {
+          const [px, pz] = T.P((r() - .5) * U * .4, (fv - deep - T.V / 2 + 4.6) / 2);
+          prop('cyl', px, 1.6, pz, .4, 3.2, .4, [.07, .05, .03]);
+          prop('cone', px, 4.6, pz, 4 + r() * 2, 4.5, 4 + r() * 2, [.03, .09, .04]);
+          T.b(0, -T.V / 2 + 2.6, U - 1, 4, 3.2 * (1 + Math.floor(r() * 2)), { ...st, base: old(st, pick(r, PLASTER)), lit: .25 }, r, { skin: SKINS.plaster, kibble: false });
+          for (let k = 1 + Math.floor(r() * 2); k > 0; k--) laundry(T.at(-U / 2 + 1, 5 + r(), bc + (r() - .5) * bv * .5), T.at(U / 2 - 1, 4.6 + r(), bc + (r() - .5) * bv * .5), r);
+        } else {
+          const sh = 4.5 + r() * 2;
+          T.vol(0, bc, U - 1, bv - .6, sh, st, r, { roof: false, skin: SKINS.bands, lit: .3 });
+          bld(...T.P(0, bc), U - .6, bv, 1.6, { ...st, base: pick(r, TIN), lit: 0 }, r, { y0: sh, shape: 'gable', ry: T.ry, skin: SKINS.sparse });
+        }
+      }
+      pool(...T.P(0, fv + 2.5), Math.max(3, U * .2), dim(WARM, .07));
+    },
+
+    // Parish church: a whitewashed or stone nave under tile, one or two bell towers, and often a dome in Cuenca
+    // blue tile over the crossing. Stalls and candles in the atrium, an ad hung on the flank, a convent wing beside it.
+
+    bdc_iglesia(x, z, s, st, b, r) {
+      const T = front(x, z, s), nu = Math.max(8, Math.min(T.U * .42, 15)), nv = Math.min(T.V - 7, 34), nh = 9 + r() * 5, rh = 2 + nu * .2;
+      const fv = T.V / 2 - 4 - r() * Math.max(0, (T.V - nv - 8) * .4), v0 = fv - nv / 2, stone = r() < .35;
+      const cst = { ...st, base: stone ? [.15, .14, .13] : old(st, pick(r, PLASTER.slice(0, 3))), lit: .1, grime: stone ? .5 : .3 };
+      const skin = stone ? SKINS.blindAshlar : SKINS.plaster, tst = { ...st, base: pick(r, TILE), lit: 0 }, trim = dim(cst.base, .6);
+      T.b(0, v0, nu, nv, nh, cst, r, { skin, roof: false, kibble: false });
+      bld(...T.P(0, v0), nv + .6, nu + .8, rh, tst, r, { y0: nh, shape: 'gable', ry: T.ry + Math.PI / 2, skin: SKINS.tile });
+
+      // Low aisles along both flanks.
+
+      const aw = Math.min(3.6, (T.U - nu) / 2 - 1);
+      if (aw > 2) for (const e of [-1, 1]) {
+        T.b(e * (nu / 2 + aw / 2), v0 - 1, aw, nv - 4, nh * .55, cst, r, { skin, roof: false, kibble: false });
+        T.box(e * (nu / 2 + aw / 2), nh * .55 + .12, v0 - 1, aw + .3, .24, nv - 3.6, tst.base);
+        for (let k = 0; k < 4; k++) T.box(e * (nu / 2 + aw + .2), nh * .27, v0 - 1 - nv * .35 + k * nv * .22, .45, nh * .55, .8, trim);
+      }
+
+      // Bell towers: a pair framing the front, or one in the middle. Lit belfries, a cap of tile, stone or a small dome.
+
+      const twin = r() < .6, tw = twin ? 3.4 + r() * 1.2 : 4 + r() * 1.4, th = nh + (9 + r() * 10) * Math.min(b, 1.3);
+      const capKind = stone ? 'spire' : pick(r, ['pyr', 'pyr', 'dome']), domeC = pick(r, DOMES);
+      const spots = twin ? [-1, 1].map(e => [e * (nu / 2 + tw / 2 - 1), fv - tw / 2 + .4]) : [[0, fv + tw / 2 - .6]];
+      for (const [tu, tv] of spots) {
+        T.b(tu, tv, tw, tw, th, cst, r, { skin, roof: false, kibble: false });
+        T.box(tu, th - 4.4, tv, tw + .5, .3, tw + .5, trim);
+        T.box(tu, th + .15, tv, tw + .4, .3, tw + .4, trim);
+        for (const [du, dv] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) T.gl(tu + du * (tw / 2 + .06), th - 2.2, tv + dv * (tw / 2 + .06), du ? .06 : tw * .42, 2.2, dv ? .06 : tw * .42, dim(GOLD, .4));
+        const [px, pz] = T.P(tu, tv);
+        if (capKind === 'spire') {
+          prop('cone', px, th + .35 + tw * 1.1, pz, tw * .95, tw * 2.2, tw * .95, [.13, .12, .11]);
+          for (const [a, c] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const [qx, qz] = T.P(tu + a * tw * .45, tv + c * tw * .45); prop('cone', qx, th + 1.35, qz, .4, 2, .4, [.13, .12, .11]); }
+        } else if (capKind === 'dome') dome(px, th + .32, pz, tw * .45, domeC);
+        else bld(px, pz, tw + .3, tw + .3, tw * .9, tst, r, { y0: th + .32, shape: 'pyr', ry: T.ry });
+        beacon(px, th + tw * 2.4, pz, r);
+      }
+
+      // The crossing dome on a drum that clears the ridge.
+
+      if (r() < (stone ? .4 : .8)) {
+        const dr = nu * .36, dv = v0 - nv * .18, dh = rh + 2.6;
+        T.b(0, dv, dr * 2, dr * 2, dh, cst, r, { y0: nh, shape: 'cyl', skin, roof: false, kibble: false });
+        const [px, pz] = T.P(0, dv);
+        for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4; glow(px + Math.sin(a) * (dr + .05), nh + dh - 1.4, pz + Math.cos(a) * (dr + .05), .7, 1.1, .7, dim(GOLD, .3)); }
+        dome(px, nh + dh, pz, dr * 1.05, domeC);
+      }
+
+      // Front: pilasters, a portal and a rose window, steps and an atrium with candles and a couple of stalls.
+
+      for (const k of [-.4, -.15, .15, .4]) T.box(k * nu, nh / 2, fv + .18, .55, nh, .36, trim);
+      T.gl(0, 2.2, fv + .08, 2.4, 4.4, .1, dim(GOLD, .22));
+      put(GLOWS.sphere, ...T.at(0, 4.4, fv + .08), 2.4, 2.2, .1, T.ry, 0, dim(GOLD, .22));
+      put(GLOWS.sphere, ...T.at(0, nh - 2, fv + .1), 2.4, 2.4, .12, T.ry, 0, stone ? [1.2, .4, 1.4] : [1.5, .55, .3]);
+      T.box(0, .2, fv + 1, 6, .4, 1.6, trim);
+      const av = T.V / 2 - fv - 2;
+      if (av > 1.5) {
+        T.box(0, .08, fv + 2 + av / 2, T.U - 1, .16, av, [.075, .07, .065]);
+        for (let k = 6 + Math.floor(r() * 6); k > 0; k--) T.gl((r() - .5) * 5, .4, fv + 1.4 + r() * .6, .1, .3, .1, dim(CANDLE, .6 + .5 * r()));
+        for (let k = Math.floor(r() * 3); k > 0; k--) {
+          const su = (r() < .5 ? -1 : 1) * (4 + r() * (T.U / 2 - 6)), sv = fv + 2 + r() * av;
+          T.box(su, 2.2, sv, 2.6, .08, 2.2, pick(r, CLOTH), 'box', .12);
+          T.box(su, .5, sv, 2, 1, 1, pick(r, CRATE));
+          T.gl(su, 1.9, sv, .3, .3, .3, dim(WARM, 1.2));
+        }
+      }
+
+      // Later city on old stone: an ad on a flank, and a convent wing with an arcade beside it.
+
+      if (r() < .45) holo(...T.P(0, v0 - nv * .1), ...T.sz(nu + (aw > 2 ? 2 * aw : 0), nv * .6), nh * .62, r, T.face(r() < .5 ? -1 : 1, 0), Math.min(12, nv * .5));
+      const cw = (T.U - nu) / 2 - (aw > 2 ? aw + 1.4 : 1);
+      if (cw > 5) {
+        const e = r() < .5 ? -1 : 1, cu = e * (T.U / 2 - cw / 2 - .3), ch = 6.8;
+        T.b(cu, v0 - 2, cw, nv - 6, ch, { ...cst, lit: .25 }, r, { skin: SKINS.plaster, roof: false, kibble: false });
+        bld(...T.P(cu, v0 - 2), nv - 5.4, cw + .6, 1.6, tst, r, { y0: ch, shape: 'gable', ry: T.ry + Math.PI / 2, skin: SKINS.tile });
+        for (let k = 0; k < 4; k++) put(GLOWS.sphere, ...T.at(cu - e * (cw / 2 + .06), 1.8, v0 - 2 - nv * .3 + k * nv * .17), 1.8, 2.4, .1, T.ry + Math.PI / 2, 0, dim(WARM, .3));
+      }
+      stringLights(T.at(spots[0][0], th - 3, spots[0][1] + tw / 2), T.at(T.U / 2 - .5, 3, T.V / 2 - .4), .6, 7, [1.6, .7, .1]);
+      pool(...T.P(0, fv + 3), 5, dim(GOLD, .09));
+    },
+
+    // Flophouse hotel: a narrow block of capsule rooms, red-light strips at each floor, a vertical blade sign spelling
+    // the name, a steel fire stair up one flank and a billboard frame or tanks on the roof. A bar fills a wide lot.
+
+    bdc_flophotel(x, z, s, st, b, r) {
+      const T = front(x, z, s), bu = Math.min(T.U - 2, 8 + r() * 8), bv = Math.min(T.V - 4, 10 + r() * 8), fh = 2.9;
+      const floors = 6 + Math.floor(r() * 6 * Math.min(b, 1.3)), h = floors * fh, fv = T.V / 2 - 2.4, v0 = fv - bv / 2;
+      const side = r() < .5 ? -1 : 1, u0 = side * (T.U - bu) / 2 * (T.U - bu > 10 ? .9 : .5), c = pick(r, FLOP), name = pick(r, NAMES.flop);
+      const hst = { ...look(st, r, .5 + .3 * r()), win: r() < .5 ? [1.2, .35, .5] : pick(r, WIN) };
+      T.b(u0, v0, bu, bv, h, hst, r, { skin: SKINS.grid });
+      for (let k = 1; k < floors; k++) if (r() < .7) T.gl(u0, k * fh - .05, fv + .12, bu * .96, .09, .12, dim(c, .45));
+      T.gl(u0, 1.4, fv + .08, bu * .55, 2.5, .1, dim(WARM, .45));
+      T.box(u0, 3.2, fv + 1.1, bu * .7, .16, 2.2, METAL);
+      T.gl(u0, 3.05, fv + 2.1, bu * .66, .08, .08, dim(c, .9));
+
+      // The blade: a dark board standing out from the front corner, with one letter per floor on both faces.
+
+      const bl = 1.6, su = u0 - side * (bu / 2 - .6), vb = fv + bl / 2 + .15, letters = [...name], lh = Math.min(2.4, (h - 6.5) / (letters.length * 1.05));
+      const top = 5.6 + letters.length * lh * 1.05, sh = top - 4.4;
+      T.box(su, 4.4 + sh / 2, vb, .3, sh, bl, [.02, .02, .025]);
+      letters.forEach((ch, k) => {
+        const y = top - .6 - (k + .5) * lh * 1.05;
+        for (const e of [-1, 1]) { const [px, pz] = T.P(su + e * .2, vb); textSign(ch, px, y, pz, lh * .8, lh * .9, T.ry + e * Math.PI / 2, dim(c, 1.6)); }
+      });
+      for (const e of [-1, 1]) T.gl(su, e < 0 ? 4.35 : top + .05, vb, .34, .1, bl + .1, dim(c, .8));
+
+      // Fire stair zig-zagging up the far flank.
+
+      const fu = u0 + side * (bu / 2 + .8);
+      for (let k = 0; k < floors - 1; k++) {
+        const e = k % 2 ? 1 : -1;
+        H.beam(T.at(fu, k * fh + .1, v0 - e * 2), T.at(fu, (k + 1) * fh - .1, v0 + e * 2), .25, METAL);
+        T.box(fu, (k + 1) * fh - .1, v0 + e * 2.4, 1.2, .1, 1.4, METAL);
+      }
+      T.box(fu, h / 2, v0 - 3.2, .1, h, .1, METAL);
+
+      // Roof: a billboard frame on legs, or tanks and a rooftop shack.
+
+      if (r() < .55) {
+        const bw = bu * .9, bh = 4 + r() * 2, by = h + 2 + bh / 2, bvv = v0 - bv * .2;
+        for (const e of [-1, 1]) T.box(e * bw * .4 + u0, h + 1 + bh / 2, bvv, .25, bh + 2, .25, METAL);
+        T.box(u0, by, bvv - .25, bw + .3, bh + .3, .12, [.02, .02, .02]);
+        T.gl(u0, by, bvv, bw, bh, .1, dim(pick(r, FLOP), .32));
+        T.text(name, u0, by, bvv + .15, bw * .85, bh * .5, dim(c, 1.6));
+      } else {
+        const [px, pz] = T.P(u0, v0);
+        tank(px + (r() - .5) * bu * .4, h, pz, r);
+        if (r() < .6) shack(px, pz, Math.min(bu - 2, 4), Math.min(bv - 2, 3.5), 2.8, h, st, r);
+        clutter(px, pz, bu, bv, h, st, r, 3);
+      }
+
+      // A wide lot puts a cantina beside the hotel under a string of lights.
+
+      const ru = T.U - bu - 4;
+      if (ru > 6) {
+        const cu = u0 - side * (bu / 2 + 2 + ru / 2), cw = Math.min(ru, 16), cv = fv - 1.5, cd = Math.min(T.V - 4, 10), ch = 4 + r() * 3.4;
+        T.vol(cu, cv - cd / 2 + 1, cw, cd, ch, st, r, { lit: .4 });
+        T.gl(cu, 1.4, cv + 1.06, cw * .7, 2.4, .1, dim(r() < .5 ? WARM : c, .35));
+        T.text(pick(r, ['BAR', 'CANTINA', 'BILLAR', 'KARAOKE', 'STIM BAR']), cu, ch - 1, cv + 1.15, Math.min(cw * .7, 6), 1.1, dim(pick(r, FLOP), 1.5));
+        stringLights(T.at(cu - cw / 2, 3.4, cv + 2.6), T.at(su, 3.6, fv + 1), .5, 8, WARM);
+      }
+      pool(...T.P(u0, fv + 2.5), Math.max(3, bu * .4), dim(c, .09));
+    },
+
+    // Root-side tourist hotel: a sealed glass tower over a lit podium, wind fins up two faces, sky lobbies in the
+    // hotel's colour, its name under a space-themed crown: a ringed planet, an observation saucer or twin blades.
+
+    bdc_skyhotel(x, z, s, st, b, r) {
+      const [W, D] = dims(s), T = front(x, z, s), m = Math.min(W, D) - 2, c = pick(r, ACCENT);
+      const hs = { ...st, base: [.045, .055, .07].map((v, i) => lerp(v, st.base[i], .25)), win: [.85, .82, .75].map((v, i) => lerp(v, st.win[i], .35)), lit: .12 + .14 * r(), grime: .1 };
+      const ht = (70 + r() * 70) * Math.min(b, 1.5) * Math.min(1, Math.max(.5, m / 30)), ph = 8 + r() * 5, shape = pick(r, ['box', 'box', 'oct', 'cyl']), slab = shape === 'box' && r() < .45;
+      const tw = slab ? m * .85 : m * .62, td = slab ? m * .4 : m * .62, round = shape !== 'box';
+
+      bld(x, z, W - 2, D - 2, ph, { ...hs, lit: .7 }, r, { skin: SKINS.curtain, roof: false, kibble: false });
+      rim(x, ph - .6, z, W - 2, D - 2, dim(c, .5));
+      bld(x, z, tw, td, ht - ph, hs, r, { y0: ph, shape, skin: SKINS.curtain, roof: false, glow: .25, kibble: false });
+
+      // Sky lobbies: a wider, brighter band every 28 to 36 m.
+
+      const gap = 28 + r() * 8;
+      for (let y = ph + gap; y < ht - 12; y += gap) {
+        bld(x, z, tw + 1, td + 1, 2.6, { ...hs, lit: 1.1 }, r, { y0: y, shape, skin: SKINS.curtain, roof: false, kibble: false });
+        if (round) put(GLOWS.ring, x, y - .2, z, tw * 1.08, 20, td * 1.08, 0, 0, dim(c, .9));
+        else rim(x, y - .2, z, tw + 1, td + 1, dim(c, .8), .2);
+      }
+
+      // Wind fins up the narrow faces, rising past the roof, each with a lit edge.
+
+      const fx = slab ? tw / 2 + .7 : tw / 2 + .5, fl = ht - ph + 6 + r() * 6;
+      for (const e of [-1, 1]) {
+        prop('box', x + e * fx, ph + fl / 2, z, 1.2, fl, slab ? td * .7 : td * .45, [.03, .035, .04]);
+        glow(x + e * (fx + .65), ph + fl / 2, z, .1, fl, .25, dim(c, .7));
+      }
+
+      // Crown.
+
+      const crown = r(), top = ht + .3;
+      prop('box', x, ht + .3, z, tw * .9, .6, td * .9, [.04, .045, .05]);
+      if (crown < .38) {
+        const rad = Math.min(tw, td) * .32;
+        prop('cyl', x, top + 4, z, .8, 8, .8, [.2, .2, .22]);
+        put(GLOWS.sphere, x, top + 8 + rad, z, rad * 2, rad * 2, rad * 2, 0, 0, dim(c, .9));
+        put(GLOWS.ring, x, top + 8 + rad, z, rad * 5, 60, rad * 5, r() * 6.3, .35, dim(c, 1.2));
+        prop('cone', x, top + 8 + rad * 2 + 6, z, .7, 12, .7, [.25, .25, .27]);
+        beacon(x, top + 8 + rad * 2 + 12.5, z, r);
+      } else if (crown < .72) {
+        const sr = Math.max(tw, td) * .7;
+        prop('cyl', x, top + 4, z, sr * .35, 8, sr * .35, [.05, .055, .06]);
+        bld(x, z, sr * 2, sr * 2, 3.6, { ...hs, lit: 1.2 }, r, { y0: top + 8, shape: 'cyl', skin: SKINS.curtain, roof: false, kibble: false });
+        put(GLOWS.ring, x, top + 8 - .25, z, sr * 2.08, 25, sr * 2.08, 0, 0, dim(c, 1.1));
+        prop('cyl', x, top + 12, z, sr * 1.6, .8, sr * 1.6, [.06, .06, .07]);
+        prop('cone', x, top + 20, z, .8, 16, .8, [.25, .25, .27]);
+        beacon(x, top + 28.5, z, r);
+      } else {
+        const bh = 14 + r() * 10;
+        for (const e of [-1, 1]) {
+          bld(x + e * tw * .3, z, tw * .14, td * .8, bh * (e > 0 ? 1 : .75), { ...hs, lit: 0 }, r, { y0: top + .3, skin: SKINS.fins, roof: false, kibble: false });
+          glow(x + e * tw * .3, top + .3 + bh * (e > 0 ? 1 : .75) + .2, z, tw * .14, .2, td * .8, dim(c, 1.1));
+        }
+        beacon(x + tw * .3, top + bh + 1, z, r);
+      }
+
+      // The name below the crown on both broad faces, and a lit drop-off canopy on the street.
+
+      const name = pick(r, NAMES.sky), ny = ht - 3.2, nw = Math.min(tw * .8, name.length * 2.4);
+      for (const e of [-1, 1]) textSign(name, x, ny, z + e * (td / 2 + (round ? .4 : .15) + .5), nw, nw / name.length * 1.5, e > 0 ? 0 : Math.PI, dim(c, 1.4));
+      const cv = T.V / 2 - 1.5;
+      T.box(0, 4.2, cv, Math.min(T.U * .5, 16), .3, 3, [.04, .04, .045]);
+      T.gl(0, 4.0, cv, Math.min(T.U * .5, 16) - .4, .08, 2.6, dim(c, .5));
+      pool(...T.P(0, cv + 1), 6, dim(c, .08));
+    },
+
+    // Corporate tower on the Root ring: dark carbosteel setbacks lit along each step in a company colour, light
+    // pillars on the top corners, a logo, and a hopper pad cantilevered off the top, a mast or a sloped cap.
+
+    bdc_corptower(x, z, s, st, b, r) {
+      const [W, D] = dims(s), m = Math.min(W, D) - 2, c = r() < .45 ? SEA_YELLOW : pick(r, ACCENT);
+      const cs = { ...st, base: [.075, .08, .09].map(v => v * (.8 + .4 * r())), win: [.8, .85, .9].map((v, i) => lerp(v, st.win[i], .4)), lit: .2 + .2 * r(), grime: .15 };
+      const ht = (80 + r() * 80) * Math.min(b, 1.5) * Math.min(1, Math.max(.5, m / 30)), n = 2 + Math.floor(r() * 3), skin = pick(r, [SKINS.fins, SKINS.bands, SKINS.braced, SKINS.grid]);
+      const pd = 6 + r() * 3, sx = (r() - .5) * .3, sz = (r() - .5) * .3;
+      bld(x, z, W - 2, D - 2, pd, { ...cs, lit: .6 }, r, { skin: SKINS.curtain, roof: false, kibble: false });
+      rim(x, pd - .5, z, W - 2, D - 2, dim(c, .45), .22);
+      let y = pd, tb = pd, w = m * .78, d = m * .78 * (.75 + .25 * r()), cx = x, cz = z;
+      for (let k = 0; k < n; k++) {
+        const hh = k === n - 1 ? ht - y : (ht - y) * (.4 + .2 * r());
+        tb = y;
+        bld(cx, cz, w, d, hh, cs, r, { y0: y, skin, roof: false, kibble: false, glow: .15 });
+        y += hh;
+        rim(cx, y - .3, cz, w, d, dim(c, .9), .25);
+        if (k < n - 1) { prop('box', cx, y + .18, cz, w - .3, .3, d - .3, [.04, .042, .05]); const k2 = .72 + .12 * r(); cx += sx * w * (1 - k2); cz += sz * d * (1 - k2); w *= k2; d *= k2; }
+      }
+
+      // Light pillars down the top tier's corners.
+
+      for (const [a, e] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) glow(cx + a * (w / 2 + .12), (tb + y) / 2, cz + e * (d / 2 + .12), .2, y - tb, .2, dim(r() < .5 ? COLD : c, .7));
+      const corp = pick(r, NAMES.corp), lw = Math.min(w * .85, corp.length * 2.2);
+      textSign(corp, cx, y - 4, cz + d / 2 + .5, lw, lw / corp.length * 1.6, 0, dim(c, 1.4));
+      textSign(corp, cx, y - 4, cz - d / 2 - .5, lw, lw / corp.length * 1.6, Math.PI, dim(c, 1.4));
+
+      // Crown: a hopper pad on a cantilever, a lattice mast, or a sloped cap with a lit edge.
+
+      const crown = r();
+      prop('box', cx, y + .3, cz, w * .9, .6, d * .9, [.035, .037, .04]);
+      if (crown < .4) {
+        const ps = Math.min(16, Math.max(w, 12) * .8), e = r() < .5 ? -1 : 1, px = cx + e * (w / 2 + ps * .3);
+        prop('box', (cx + px) / 2, y + 1.2, cz, Math.abs(px - cx) + ps * .3, 1.2, ps * .4, [.05, .05, .055]);
+        helipad(px, cz, ps, y + 1.8, r);
+        prop('box', px - e * ps * .1, y + 3.7, cz, 4.4, 1.6, 2.6, pick(r, [[.3, .3, .32], [.25, .05, .04], [.05, .08, .2]]));
+        glow(px - e * ps * .1, y + 3.5, cz + 1.4, 3.8, .2, .1, COLD);
+        beacon(cx, y + 18, cz, r); prop('cyl', cx, y + 9, cz, .4, 18, .4, [.2, .2, .22]);
+      } else if (crown < .7) {
+        const mh = 30 + r() * 30;
+        prop('lattice', cx, y + .6 + mh / 2, cz, 4, mh, 4, [.2, .2, .22]);
+        for (let k = 1; k <= 3; k++) glow(cx, y + mh * k / 4, cz, .5, .5, .5, dim(c, 1.2));
+        beacon(cx, y + mh + 1.2, cz, r);
+      } else {
+        bld(cx, cz, w * .9, d * .9, Math.min(w, d) * .6, { ...cs, lit: .05 }, r, { y0: y + .6, shape: 'pyr' });
+        glow(cx, y + .75, cz, w * .9 + .3, .15, d * .9 + .3, dim(c, .7));
+        beacon(cx, y + Math.min(w, d) * .6 + 1.5, cz, r);
+      }
+    },
+
+    // Eastside tenements: rusted Project-era towers past their lifespan, tied together by scaffold bridges and
+    // stairways around the tenth to fifteenth floors, glowing gang tags, rooftop shacks and lights strung between them.
+
+    bdc_eastside(x, z, s, st, b, r) {
+      const [W, D] = dims(s), along = W >= D, L = along ? W : D, S = along ? D : W, n = L > 34 ? 3 : 2;
+      const at = (u, v) => along ? [x + u, z + v] : [x + v, z + u], slot = L / n, towers = [];
+      const rst = { ...st, base: old(st, pick(r, RUST)), grime: 1 };
+      for (let k = 0; k < n; k++) {
+        const u = (k + .5) * slot - L / 2 + (r() - .5) * slot * .1, tw = slot * (.56 + .12 * r()), td = S * (.5 + .35 * r()), th = (34 + r() * 42) * Math.min(b, 1.4) * Math.min(1, Math.max(.55, L / 36));
+        const v = (r() - .5) * (S - td) * .8, [px, pz] = at(u, v), w = along ? tw : td, d = along ? td : tw;
+        bld(px, pz, w, d, th, { ...rst, base: rst.base.map(c => c * (.8 + .4 * r())), lit: .14 + .22 * r() }, r, { skin: r() < .5 ? SKINS.bands : SKINS.sparse, roof: false });
+        towers.push({ u, v, tw, td, th, px, pz, w, d });
+
+        // Scaffold over part of one long face: poles and planks.
+
+        const sf = r() < .5 ? 1 : -1, sw = tw * (.4 + .4 * r()), so = (r() - .5) * (tw - sw), s0 = 3 + Math.floor(r() * 4) * 3, s1 = Math.min(th - 2, s0 + 12 + r() * 20);
+        const fu = (uu, vv) => at(u + uu, v + sf * (td / 2 + .7) + vv);
+        for (let p = 0, np = Math.max(2, Math.round(sw / 3)); p <= np; p++) { const [qx, qz] = fu(so - sw / 2 + p * sw / np, 0); prop('box', qx, (s0 + s1) / 2, qz, .22, s1 - s0, .22, [.14, .09, .05]); }
+        for (let yy = s0 + 3; yy < s1; yy += 3.2) { const [qx, qz] = fu(so, 0); prop('box', qx, yy, qz, along ? sw : 1.2, .12, along ? 1.2 : sw, [.09, .07, .05]); }
+        for (let q = 1 + Math.floor(r() * 3); q > 0; q--) {
+          const [qx, qz] = at(u + (r() - .5) * tw * .7, v + sf * (td / 2)), nx = along ? 0 : sf, nz = along ? sf : 0;
+          tag(qx, 1.5 + r() * 4, qz, nx, nz, r);
+        }
+        for (let q = 1 + Math.floor(r() * 2); q > 0; q--) { const [qx, qz] = at(u + (r() - .5) * tw * .5, v + (r() - .5) * td * .5); shack(qx, qz, 3 + r() * 2, 3 + r() * 2, 2.7, th, st, r); }
+        clutter(px, pz, w, d, th, st, r, 2 + Math.floor(r() * 3));
+      }
+
+      // Bridges between neighbours at 30 to 48 m, lit underneath, with a stairway climbing to the next one.
+
+      for (let k = 0; k + 1 < towers.length; k++) {
+        const A = towers[k], B = towers[k + 1], a = A.u + A.tw / 2, c = B.u - B.tw / 2, len = c - a + .6, mid = (a + c) / 2, top = Math.min(A.th, B.th) - 4;
+        if (len < 1) continue;
+        let last = null;
+        for (let y = 28 + r() * 6; y < Math.min(top, 50); y += 7 + r() * 8) {
+          const vv = (A.v + B.v) / 2 + (r() - .5) * Math.min(A.td, B.td) * .4, [bx, bz] = at(mid, vv), covered = r() < .4;
+          bld(bx, bz, along ? len : 2.4, along ? 2.4 : len, covered ? 2.6 : .3, { ...rst, lit: covered ? .5 : 0 }, r, { y0: y, roof: false, kibble: false, skin: SKINS.bands });
+          glow(bx, y - .12, bz, along ? len * .8 : .3, .1, along ? .3 : len * .8, dim(SODIUM, .5));
+          if (!covered) for (const e of [-1, 1]) { const [rx, rz] = at(mid, vv + e * 1.15); prop('box', rx, y + 1.1, rz, along ? len : .06, .06, along ? .06 : len, METAL); }
+          if (last) { const [p0x, p0z] = at(mid - len * .3, last[1]), [p1x, p1z] = at(mid + len * .3, vv); H.beam([p0x, last[0] + .3, p0z], [p1x, y, p1z], .3, METAL); }
+          last = [y, vv];
+        }
+        const yy = 8 + r() * 10, [ax, az] = at(a, A.v), [cx, cz] = at(c, B.v);
+        stringLights([ax, A.th - 1, az], [cx, B.th - 1, cz], 3, 9, r() < .6 ? WARM : [1.3, .35, .6]);
+        laundry([ax, yy, az], [cx, yy - 1, cz], r);
+      }
+
+      // Market lean-tos along the foot of the towers.
+
+      for (let k = 2 + Math.floor(r() * 3); k > 0; k--) {
+        const t = pick(r, towers), [qx, qz] = at(t.u + (r() - .5) * t.tw * .6, t.v + (r() < .5 ? -1 : 1) * (t.td / 2 + 1.4));
+        prop('box', qx, 2.6, qz, 3, .1, 2.4, pick(r, TARP), r() * .3);
+        glow(qx, 1.2, qz, 1.6, .8, 1, dim(WARM, .5));
+      }
+      const t = pick(r, towers);
+      sign(t.px, t.pz, t.w, t.d, t.th, st, r, pick(r, BDC.signs));
+    },
   };
+  // Small lots in Base de Cayambe and Chakana take most of both districts, through eight small kits. Each of those
+  // kits hands a share of its lots to a district kit, so the old town, the flophouses and Eastside show up there too.
+  // Each entry is [share, kit, district ids].
+
+  const BASE = ['base-de-cayambe'], CHAK = ['chakana'], BOTH = [...BASE, ...CHAK];
+  const SWAPS = {
+    shophouse: [[.28, 'bdc_colonial', BOTH]],
+    bodega: [[.22, 'bdc_colonial', BOTH], [.05, 'bdc_corptower', CHAK]],
+    walkup: [[.25, 'bdc_colonial', BOTH], [.15, 'bdc_flophotel', BASE], [.1, 'bdc_flophotel', CHAK], [.07, 'bdc_skyhotel', CHAK]],
+    boxhomes: [[.25, 'bdc_flophotel', BOTH]],
+    chapel: [[.45, 'bdc_colonial', BOTH]],
+    shacks: [[.15, 'bdc_eastside', CHAK]],
+  };
+  for (const [name, table] of Object.entries(SWAPS)) {
+    const own = OUT[name];
+    OUT[name] = (x, z, s, st, b, r) => {
+      const rows = table.filter(([, , ids]) => ids.includes(st.id));
+      if (!rows.length) return own(x, z, s, st, b, r);
+      let roll = r();
+      for (const [p, kit] of rows) if ((roll -= p) < 0) return OUT[kit](x, z, s, st, b, r);
+      return own(x, z, s, st, b, r);
+    };
+  }
+  return OUT;
 }
 
 export const tiers = {
+
+  // The generic BDC tiers and the industry family add their names too. Low tiers lean to old hill-town streets,
+  // the top tier to Root-side hotels and corporate towers.
+
   bdc: {
-    0: ['shacks', 'shacks', 'shacks', 'shacks', 'shophouse', 'shophouse', 'shophouse', 'courtyard', 'courtyard', 'rooftop', 'rooftop', 'warren'],
-    1: ['shacks', 'shacks', 'shophouse', 'shophouse', 'shophouse', 'courtyard', 'courtyard', 'warren', 'warren', 'wedge', 'wedge', 'rooftop', 'rooftop', 'slab', 'slab'],
-    2: ['slab', 'slab', 'slab', 'slab', 'warren', 'warren', 'warren', 'wedge', 'wedge', 'rooftop', 'rooftop', 'shophouse'],
+    0: ['shacks', 'shacks', 'shacks', 'shophouse', 'shophouse', 'courtyard', 'courtyard', 'rooftop', 'rooftop', 'warren',
+      'bdc_colonial', 'bdc_colonial', 'bdc_colonial', 'bdc_flophotel', 'bdc_iglesia'],
+    1: ['shacks', 'shophouse', 'shophouse', 'courtyard', 'courtyard', 'warren', 'warren', 'wedge', 'wedge', 'rooftop', 'rooftop', 'slab', 'slab',
+      'bdc_colonial', 'bdc_colonial', 'bdc_colonial', 'bdc_flophotel', 'bdc_flophotel', 'bdc_flophotel', 'bdc_iglesia', 'bdc_eastside', 'bdc_eastside', 'bdc_skyhotel'],
+    2: ['slab', 'slab', 'slab', 'warren', 'warren', 'wedge', 'wedge', 'rooftop', 'shophouse',
+      'bdc_skyhotel', 'bdc_skyhotel', 'bdc_skyhotel', 'bdc_corptower', 'bdc_corptower', 'bdc_corptower', 'bdc_eastside', 'bdc_eastside', 'bdc_flophotel'],
   },
 };

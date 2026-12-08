@@ -1,11 +1,13 @@
 // Landmarks from the Tour Guide and Akeidito finds. See design/pdf-finds/.
 // South family: Rabotgorod, Quinde and La Costa.
 
+import { MAP } from '../map.js';
+
 export const kits = () => ({});
 
 const pick = (r, a) => a[Math.floor(r() * a.length)];
 const dim = (rgb, f) => rgb.map(c => c * f);
-const mapWorld = ([u, v]) => [(u - 680) * 3.6, (v - 390) * 3.6];
+const mapWorld = ([u, v]) => [(u - 680) * MAP.scale, (v - 390) * MAP.scale];
 
 const CYAN = [.3, 1.4, 1.6], GOLD = [1.6, 1.05, .25], MERC = [.62, .78, .7], FIRE = [1.5, .55, .12];
 const ORANGE = [1.6, .5, .08], COLD = [.95, 1.1, 1.35], STEEL = [.35, .75, 1.5], WARM = [1.1, .72, .38];
@@ -340,10 +342,12 @@ export function landmarks(H) {
     for (const t of [.35, .7]) boat(x + ux * (c.d + (off - c.d) * t) + uz * 8, z + uz * (c.d + (off - c.d) * t) - ux * 8, ry, 10, WARM);
     boat(mx - ux * 38, mz - uz * 38, ry + Math.PI / 2, 12, MAG);
 
-    // Ripple and holo rings share one mesh.
+    // Ripple and holo rings share one mesh. On a relief the group stands at the shore block's ground, so the mesh
+    // drops back to the sea's level.
 
     const mk = (geo, mat, n) => { const m = new THREE.InstancedMesh(geo, mat, n); m.userData.noTile = true; m.frustumCulled = false; H.decor.add(m); return m; };
     FX.ring = mk(GLOWS.ring.geometry, GLOWS.ring.material, RIP + HOLO);
+    FX.ring.position.y = -H.decor.position.y;
     for (let i = 0; i < HOLO; i++) FX.ring.setColorAt(RIP + i, _c.setRGB(...dim(i % 2 ? CYAN : VIOLET, 1.3)));
 
     // Lasers leave the canopy rim and sweep side to side, dipping toward the water and lifting to the sky.

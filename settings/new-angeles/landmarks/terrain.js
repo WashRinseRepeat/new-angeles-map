@@ -1,28 +1,37 @@
 // Land and sea around the city: real elevation of coastal Ecuador and the Andes, warped onto the canon map
-// by gen/terrain.py. terrain.png covers world [CX ± EXT] x [CZ ± EXT]. R * 256 + G = elevation + 11000.
+// by gen/terrain.py. terrain.png covers world [CX ± EXT] x [CZ ± EXT] (ground.js). R * 256 + G = elevation + 11000.
 // The Pacific lies west of the traced coast. Cayambe rises east of the Root, the Andes run down the east side.
 
-import { CLOUD_SCENE } from '../../../engine/render.js';
+import { CLOUD_SCENE, gpuOnly } from '../../../engine/render.js';
 import { cloudLayer } from '../../../engine/clouds.js';
 import { edgeAt } from '../../../engine/edge.js';
 import { MAP } from '../map.js';
 import { FOREST } from '../outskirts.js';
+import { VAST } from '../setting.js';
+import { CX, CZ, EXT, K, V, boost, heightmap } from '../ground.js';
+import { RELIEF, channel, groundAt, reliefAt, walls } from '../../../engine/relief.js';
 import { sea } from './sea.js';
 import { eggs } from './eggs.js';
 
-const CX = -158, CZ = 1476, EXT = 13000;
-const V = .05;                  // world metres per real metre: 4x exaggeration at 82 real m per world m
-const SEA = -2;                 // sea surface
-const FLAT = 40, BLEND = 450;   // flat margin round the city, then the ramp up to real terrain
-const FRAME = [-2448, -1404, 2131, 4356];
 const px = (x, y) => [(x - MAP.cx) * MAP.scale, (y - MAP.cy) * MAP.scale];
+const SEA = -2;                 // sea surface
+const FLAT = 40, BLEND = 450 * K; // flat margin round the city, then the ramp up to real terrain
+const FRAME = [...px(0, 0), ...px(1272, 1600)];
 
 // The Andes behind the suburbs stand steeper: height scales up by 1 + k near at, fading over r. The ground mesh
 // keeps its 18 m grid out to x 3700 there, so the forest on those slopes sits on fine ground.
 
-const STEEP = { at: px(1050, 900), r: 2200, k: .6 };
-const MESH = [FRAME[0], FRAME[1], 3700, FRAME[3]];
+const STEEP = { at: px(1050, 900), r: 2200 * K, k: VAST ? 0 : .6 };
+const MESH = [FRAME[0], FRAME[1], 3700 * K, FRAME[3]];
 const steep = (x, z) => 1 + STEEP.k * Math.exp(-((x - STEEP.at[0]) ** 2 + (z - STEEP.at[1]) ** 2) / STEEP.r ** 2);
+
+// In the vast feel (the default) ground above 800 real metres rises up to PEAK times higher by 4500 m, so the
+// foothills stay low, Cayambe and Cotopaxi stand about 700 m over the city, and their peaks keep more of their
+// outline in the haze.
+
+const PEAK = VAST ? 2.5 : 1;
+const lift = e => 1 + (PEAK - 1) * smooth01((e - 800) / 3700);
+const smooth01 = t => (t = Math.min(1, Math.max(0, t))) * t * (3 - 2 * t);
 
 // The forest is full below TREELINE[0] real metres and gone above TREELINE[1]. It reaches CLIMB metres past
 // its traced belt, thinning with distance.
@@ -31,12 +40,35 @@ const TREELINE = [3000, 3700], CLIMB = 2500;
 
 export function build(H, group) {
   let ships = null, hidden = null;
-  load(H, new URL('./terrain.png', import.meta.url)).then(hm => {
+  // The land builds in steps after the first frame (H.slices). Once its shaders compile, its parts join the scene a
+  // few per frame, so the GPU takes their buffers over several frames.
+
+  let parts = null, clouds = null;
+  load(H).then(hm => H.slices((function* () {
     const land = landField(H, hm);
+    yield;
     ships = sea(H, land, SEA);
+    yield;
     hidden = eggs(H, land, SEA);
-    group.add(terrainMesh(H, land), seaMesh(H, hm), ...edgeLights(H, land, ships), ...jungle(H, land), ...forest(H, land), ...ships.meshes, ...hidden.meshes);
-    for (const m of cloudDecks(H, hm, land)) { CLOUD_SCENE.add(m); m.updateMatrixWorld(); }
+    yield;
+
+    // The lot faces come from render.js; walls adds the stairs.
+
+    if (RELIEF) group.add(walls(new H.THREE.MeshStandardMaterial({ color: 0x15161a, roughness: .9 }), { faces: false }));
+    const ground = yield* terrainMesh(H, land);
+    const water = seaMesh(H, hm);
+    yield;
+    const lights = edgeLights(H, land, ships);
+    yield;
+    const trees = [...yield* jungle(H, land), ...yield* forest(H, land)];
+    parts = [ground, water, ...lights, ...trees, ...ships.meshes, ...hidden.meshes];
+    yield;
+    clouds = [];
+    for (const o of DECKS) { clouds.push(naLayer(H, hm, land, o)); yield; }
+  })())).then(() => H.compile([...parts, ...clouds])).then(async () => {
+    const frame = () => new Promise(r => setTimeout(r, 20));
+    for (let i = 0; i < parts.length; i += 12) { group.add(...parts.slice(i, i + 12)); await frame(); }
+    for (const m of clouds) { CLOUD_SCENE.add(m); m.updateMatrixWorld(); await frame(); }
     performance.mark('na:ground');
   });
 
@@ -45,14 +77,8 @@ export function build(H, group) {
   return { update: t => { ships?.update(t); hidden?.update(t); } };
 }
 
-async function load(H, url) {
-  const bmp = await createImageBitmap(await (await fetch(url)).blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
-  const cv = new OffscreenCanvas(bmp.width, bmp.height);
-  const g = cv.getContext('2d');
-  g.drawImage(bmp, 0, 0);
-  const px = g.getImageData(0, 0, bmp.width, bmp.height).data;
-  const n = bmp.width, e = new Float32Array(n * n);
-  for (let i = 0; i < n * n; i++) e[i] = px[i * 4] * 256 + px[i * 4 + 1] - 11000;
+async function load(H) {
+  const { n, e, bmp } = await heightmap();
   const tex = new H.THREE.Texture(bmp);
   tex.minFilter = tex.magFilter = H.THREE.NearestFilter;
   tex.generateMipmaps = false;
@@ -109,12 +135,15 @@ function landField(H, { n, e }) {
     return d;
   };
 
-  // Sea floor stays down, so the shore meets the city edge without a strip of raised ground.
+  // Sea floor stays down, so the shore meets the city edge without a strip of raised ground. On a relief the city
+  // ground is the relief, and the ramp runs from it up to real terrain. Under the districts' own ground it sinks 3 m,
+  // so the coarse grid never shows through a terrace. Under a lake it sinks with the lake's channel.
+
   const height = (x, z, d = cityDist(x, z)) => {
-    const r = real(x, z);
-    if (r < 0) return d === 0 ? -.5 : SEA - .5 + r * V * .3;
+    const r = real(x, z), base = RELIEF ? channel(x, z, reliefAt(x, z)) - (d === 0 ? 3 : .5) : -.5;
+    if (r < 0) return d === 0 ? base : SEA - .5 + r * V * .3;
     const t = H.smooth(FLAT, reach, d);
-    return d <= FLAT ? -.5 : r * V * t * steep(x, z) - .5 * (1 - t);
+    return d <= FLAT ? base : (r * V * steep(x, z) * lift(r) + boost(r)) * t + base * (1 - t);
   };
   return { real, height, cityDist };
 }
@@ -131,28 +160,29 @@ function segDist(x, z, a, b) {
   return Math.hypot(x - a[0] - t * dx, z - a[1] - t * dz);
 }
 
-// Grid lines 18 m apart over the map frame, widening by 8 % a step out to the edge.
+// Grid lines STEP m apart over the map frame, widening by 8 % a step out to the edge.
 
+const STEP = 18 * K;
 function axis(lo, hi, min, max) {
   const a = [];
-  for (let v = lo; v <= hi; v += 18) a.push(v);
-  for (let s = 18, v = lo; v > min; ) a.unshift(v -= (s *= 1.08));
-  for (let s = 18, v = a.at(-1); v < max; ) a.push(v += (s *= 1.08));
+  for (let v = lo; v <= hi; v += STEP) a.push(v);
+  for (let s = STEP, v = lo; v > min; ) a.unshift(v -= (s *= 1.08));
+  for (let s = STEP, v = a.at(-1); v < max; ) a.push(v += (s *= 1.08));
   return a;
 }
 
-function terrainMesh(H, land) {
+function* terrainMesh(H, land) {
   const { THREE } = H;
   const xs = axis(MESH[0], MESH[2], CX - EXT, CX + EXT), zs = axis(MESH[1], MESH[3], CZ - EXT, CZ + EXT);
   const W = xs.length, D = zs.length;
   const pos = new Float32Array(W * D * 3), elev = new Float32Array(W * D);
-  for (let j = 0; j < D; j++) for (let i = 0; i < W; i++) {
+  for (let j = 0; j < D; j++, yield) for (let i = 0; i < W; i++) {
     const k = j * W + i, x = xs[i], z = zs[j];
     pos[k * 3] = x; pos[k * 3 + 1] = land.height(x, z); pos[k * 3 + 2] = z;
     elev[k] = land.real(x, z);
   }
   const idx = new Uint32Array((W - 1) * (D - 1) * 6);
-  for (let j = 0, o = 0; j < D - 1; j++) for (let i = 0; i < W - 1; i++) {
+  for (let j = 0, o = 0; j < D - 1; j++, yield) for (let i = 0; i < W - 1; i++) {
     const a = j * W + i, b = a + 1, c = a + W, d = c + 1;
     idx.set([a, c, b, b, c, d], o); o += 6;
   }
@@ -160,7 +190,10 @@ function terrainMesh(H, land) {
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geo.setAttribute('aElev', new THREE.BufferAttribute(elev, 1));
   geo.setIndex(new THREE.BufferAttribute(idx, 1));
+  yield;
   geo.computeVertexNormals();
+  gpuOnly(geo);
+  yield;
 
   const mat = new THREE.ShaderMaterial({
     uniforms: { ...H.U, uMoon: { value: new THREE.Vector3(300, 800, 200).normalize() }, uCentre: { value: new THREE.Vector2(CX, CZ) } },
@@ -198,9 +231,9 @@ function terrainMesh(H, land) {
         // Engine fog near the city. High ground keeps more of its silhouette. The rim fades into the sky.
         vec3 f = fogged(lit, vW);
         float dist = distance(cameraPosition, vW);
-        vec3 thin = mix(lit, uFog * 1.2, smoothstep(uFogNear, uFogFar * 1.7, dist) * .9);
+        vec3 thin = mix(lit, uFog * 1.2, smoothstep(uFogNear, uFogFar * ${VAST ? 3.5 : 1.7}, dist) * ${VAST ? .7 : .9});
         f = mix(f, thin, smoothstep(60., 600., vW.y));
-        f = mix(f, uFog, smoothstep(7000., 12500., length(vW.xz - uCentre)));
+        f = mix(f, uFog, smoothstep(${(7000 * K).toFixed(1)}, ${(12500 * K).toFixed(1)}, length(vW.xz - uCentre)));
         gl_FragColor = vec4(f, 1.);
       }`,
   });
@@ -234,7 +267,7 @@ function seaMesh(H, hm) {
         vec3 col = waterColor(vW, smoothstep(-14., -1., e), .25);
         col += vec3(.004, .009, .01) * smoothstep(-300., -10., e);
         vec3 f = fogged(col, vW);
-        f = mix(f, uFog, smoothstep(7000., 12500., length(vW.xz - uCentre)));
+        f = mix(f, uFog, smoothstep(${(7000 * K).toFixed(1)}, ${(12500 * K).toFixed(1)}, length(vW.xz - uCentre)));
         gl_FragColor = vec4(f, 1.);
       }`,
   }));
@@ -299,10 +332,11 @@ const naLayer = (H, hm, land, { peaks = false, ...o }) => cloudLayer(H, { ...o, 
   uniforms: { ...elevUniforms(H, hm), ...peaks ? { uOpen: { value: openLand(H, land) } } : {} },
   ...peaks ? { geo: peakCells(H, land, (o.y0 + o.y1) / 2), mask: PEAK_MASK } : {} });
 
-const cloudDecks = (H, hm, land) => [
-  naLayer(H, hm, land, { y0: 2900 * V - 40, y1: 2900 * V + 90, cell: 100, tile: 9000, cover: .8, peaks: true }),
-  naLayer(H, hm, land, { y0: 720, y1: 1080, cell: 100, tile: 6500, cover: .5, glow: [.16, .07, .1], near: 140, reach: 9000, above: .25 }),
-  naLayer(H, hm, land, { y0: 230, y1: 320, cell: 90, tile: 5000, cover: .7, glow: [.22, .1, .14], dome: false, stretch: 3, erode: 1.2, near: 120, reach: 9000, above: .5 }),
+const DECKS = [
+  { y0: 2900 * V * lift(2900) + boost(2900) - 40, y1: 2900 * V * lift(2900) + boost(2900) + 90, cell: 100, tile: 9000, cover: .8, peaks: true },
+  { y0: 720, y1: 1080, cell: 100, tile: 6500, cover: .5, glow: [.16, .07, .1], near: 140, reach: 9000, above: .25 },
+  // With heights on, Chakana's streets stand near 250 m, so the low deck rises 120 m to stay over them.
+  { y0: 230 + (RELIEF ? 120 : 0), y1: 320 + (RELIEF ? 120 : 0), cell: 90, tile: 5000, cover: .7, glow: [.22, .1, .14], dome: false, stretch: 3, erode: 1.2, near: 120, reach: 9000, above: .5 },
 ];
 
 // Edge lights: Andean villages and roads, Ecuadorian suburbs E and SE, violet agriplexes NW,
@@ -311,7 +345,7 @@ const cloudDecks = (H, hm, land) => [
 // Jungle round the city: canopies thin out over about 900 m from the city edge, with lit shacks
 // among the trees near it, so the city bleeds into green instead of ending at a line.
 
-function jungle(H, land) {
+function* jungle(H, land) {
   const { THREE } = H;
   const r = H.rng(H.hash(5521, 803));
   const edges = H.CITY.districts.flatMap(d => d.poly.map((q, i) => [q, d.poly[(i + 1) % d.poly.length]]));
@@ -328,26 +362,31 @@ function jungle(H, land) {
   // they also keep off the ground a landmark holds, such as the power plant's clearing.
 
   const tooClose = (x, z, d, gap) => OLD ? d < gap : d > 0 ? d < 3 || edgeAt(x, z) > .3 : edgeAt(x, z) > -.05;
+
+  // Inside a district the land mesh sinks under the city ground, so on a relief the trees there stand on the city ground.
+
+  const top = (x, z, d) => RELIEF && d === 0 ? groundAt(x, z) : land.height(x, z, d);
   const crowns = new THREE.InstancedMesh(new THREE.OctahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true }), 45000);
   const huts = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ roughness: .9 }), 1500);
   const lamps = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial(), 1500);
   const o = new THREE.Object3D(), c = new THREE.Color();
   let nc = 0, nh = 0;
   for (let tries = 0; tries < 120000 && nc < crowns.instanceMatrix.count; tries++) {
+    if (tries % 2000 === 1999) yield;
     const q = r(), [[ax, az], [bx, bz]] = edges[OLD ? Math.floor(q * edges.length) : byLength(q)], t = r();
     const dir = r() * Math.PI * 2, u = r(), out = 20 + (OLD ? u : u * u) * 900;
     const x = ax + (bx - ax) * t + Math.cos(dir) * out, z = az + (bz - az) * t + Math.sin(dir) * out;
     const d = land.cityDist(x, z);
     if (tooClose(x, z, d, 15) || r() > Math.exp(-d / 380) || land.real(x, z) < 2) continue;
-    const y = land.height(x, z, d);
+    const y = top(x, z, d);
 
     // A clump of four to eight crowns. On the low flats by the water they are mangroves, wide, flat and olive.
 
     for (let k = 4 + Math.floor(r() * 5); k > 0 && nc < crowns.instanceMatrix.count; k--) {
-      const tx = x + (r() - .5) * 26, tz = z + (r() - .5) * 26, s = 4 + r() * 5, e = land.real(tx, tz);
-      if (tooClose(tx, tz, land.cityDist(tx, tz), 12) || e < 2) continue;
+      const tx = x + (r() - .5) * 26, tz = z + (r() - .5) * 26, s = 4 + r() * 5, e = land.real(tx, tz), td = land.cityDist(tx, tz);
+      if (tooClose(tx, tz, td, 12) || e < 2) continue;
       const m = e < 12, w = m ? 1.4 : 1, tall = m ? .4 : 1;
-      o.position.set(tx, land.height(tx, tz) + s * .6 * tall, tz); o.rotation.set(0, r() * 6, 0);
+      o.position.set(tx, top(tx, tz, td) + s * .6 * tall, tz); o.rotation.set(0, r() * 6, 0);
       o.scale.set(s * w * (.8 + r() * .5), s * tall * (.55 + r() * .4), s * w * (.8 + r() * .5));
       o.updateMatrix(); crowns.setMatrixAt(nc, o.matrix);
       crowns.setColorAt(nc++, m ? c.setRGB(.03 + r() * .015, .04 + r() * .02, .018 + r() * .01)
@@ -363,19 +402,19 @@ function jungle(H, land) {
   }
   crowns.count = nc; huts.count = lamps.count = nh;
   for (const m of [huts, lamps]) m.computeBoundingSphere();
-  return [...chunked(H, crowns, 500), huts, lamps];
+  return [...yield* chunked(H, crowns, 500), huts, lamps];
 }
 
 // The Andes forest past the suburbs: a closed canopy over the traced belt, one crown per jittered 8 m cell. Past
 // the belt it climbs the slopes and thins with distance. Toward the treeline the crowns thin, shrink and darken,
 // and the line itself wanders by up to 250 m of elevation.
 
-function forest(H, land) {
+function* forest(H, land) {
   const { THREE } = H, r = H.rng(H.hash(7177, 233)), { smooth } = H;
   const xs = FOREST.map(p => p[0]), zs = FOREST.map(p => p[1]), at = [];
   const edges = FOREST.map((q, i) => [q, FOREST[(i + 1) % FOREST.length]]);
   const outside = (x, z) => Math.min(...edges.map(([a, b]) => segDist(x, z, a, b)));
-  for (let z = Math.min(...zs) - CLIMB; z < Math.max(...zs) + CLIMB; z += 8) for (let x = Math.min(...xs) - CLIMB; x < Math.max(...xs) + CLIMB; x += 8) {
+  for (let z = Math.min(...zs) - CLIMB; z < Math.max(...zs) + CLIMB; z += 8, yield) for (let x = Math.min(...xs) - CLIMB; x < Math.max(...xs) + CLIMB; x += 8) {
     const tx = x + (r() - .5) * 6, tz = z + (r() - .5) * 6, roll = r(), e = land.real(tx, tz);
     if (e < 2) continue;
     const line = 1 - smooth(TREELINE[0], TREELINE[1], e + 250 * (Math.sin(tx * .0041 + tz * .0017) * .6 + Math.sin(tz * .0063 - tx * .0029) * .4));
@@ -386,26 +425,28 @@ function forest(H, land) {
   }
   const crowns = new THREE.InstancedMesh(new THREE.OctahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true }), at.length);
   const o = new THREE.Object3D(), c = new THREE.Color();
-  at.forEach(([x, z, line], i) => {
+  for (const [i, [x, z, line]] of at.entries()) {
+    if (i % 4000 === 3999) yield;
     const s = (4.5 + r() * 4) * (.45 + .55 * line), k = .7 + .3 * line;
     o.position.set(x, land.height(x, z) + s * .6, z); o.rotation.set(0, r() * 6, 0);
     o.scale.set(s * (.8 + r() * .5), s * (.55 + r() * .4), s * (.8 + r() * .5));
     o.updateMatrix(); crowns.setMatrixAt(i, o.matrix);
     crowns.setColorAt(i, c.setRGB((.02 + r() * .02) * k, (.04 + r() * .04) * k, (.022 + r() * .015) * k));
-  });
-  return chunked(H, crowns, 500);
+  }
+  return yield* chunked(H, crowns, 500);
 }
 
 // The canopy rings the whole city, so one mesh would never leave the view. Grid chunks let each one be culled.
 
-function chunked(H, src, size) {
-  const { THREE } = H, a = src.instanceMatrix.array, cells = new Map();
+function* chunked(H, src, size) {
+  const { THREE } = H, a = src.instanceMatrix.array, cells = new Map(), out = [];
   for (let i = 0; i < src.count; i++) {
     const key = `${Math.floor(a[i * 16 + 12] / size)},${Math.floor(a[i * 16 + 14] / size)}`;
     if (!cells.has(key)) cells.set(key, []);
     cells.get(key).push(i);
   }
-  return [...cells.values()].map(idx => {
+  yield;
+  for (const idx of cells.values()) {
     const m = new THREE.InstancedMesh(src.geometry, src.material, idx.length);
     idx.forEach((i, j) => {
       m.instanceMatrix.array.set(a.subarray(i * 16, i * 16 + 16), j * 16);
@@ -413,8 +454,10 @@ function chunked(H, src, size) {
       m.instanceColor.array.set(src.instanceColor.array.subarray(i * 3, i * 3 + 3), j * 3);
     });
     m.computeBoundingSphere();
-    return m;
-  });
+    out.push(m);
+    yield;
+  }
+  return out;
 }
 
 function edgeLights(H, land, sea) {
@@ -433,7 +476,7 @@ function edgeLights(H, land, sea) {
 
   // Andean villages on habitable slopes east of the coast plain.
   for (let tries = 0, towns = 0; tries < 6000 && towns < 90; tries++) {
-    const x = CX + (r() - .5) * 15000, z = CZ + (r() - .5) * 15000, e = land.real(x, z);
+    const x = CX + (r() - .5) * 15000 * K, z = CZ + (r() - .5) * 15000 * K, e = land.real(x, z);
     if (e < 900 || e > 3600 || steep(x, z) > 900 || !open(x, z, 150)) continue;
     towns++;
     const n = 4 + Math.floor(r() * r() * 40), s = 10 + Math.sqrt(n) * 6;
@@ -446,7 +489,7 @@ function edgeLights(H, land, sea) {
   // Suburb carpets: east of Rabotgorod and the slum ring beyond Guayaquil. They light the outskirts' lanes too,
   // but not the forest.
   const lane = (x, z) => (H.CITY.outskirts ?? []).some(o => inside(x, z, o.poly));
-  for (const [cx, cz, sx, sz, n] of [[...px(945, 1072), 700, 900, 1500], [...px(1340, 1350), 900, 1100, 1300], [...px(1100, 860), 500, 600, 900]]) {
+  for (const [cx, cz, sx, sz, n] of [[...px(945, 1072), 700 * K, 900 * K, 1500], [...px(1340, 1350), 900 * K, 1100 * K, 1300], [...px(1100, 860), 500 * K, 600 * K, 900]]) {
     for (let i = 0; i < n; i++) {
       const x = cx + gauss() * sx, z = cz + gauss() * sz;
       const l = lane(x, z);
@@ -457,7 +500,7 @@ function edgeLights(H, land, sea) {
   // Agriplexes north-west: field grids of faint violet lamps round a few glowing towers.
   const [ax, az] = px(275, 175);
   for (let k = 0; k < 14; k++) {
-    const x0 = ax + gauss() * 900, z0 = az + gauss() * 700, ry = r() * Math.PI;
+    const x0 = ax + gauss() * 900 * K, z0 = az + gauss() * 700 * K, ry = r() * Math.PI;
     if (land.real(x0, z0) <= 0 || !open(x0, z0, 150)) continue;
     add(big, x0, z0, VIOLET, 1.1, 30 + r() * 40);
     const c = Math.cos(ry), s = Math.sin(ry);
@@ -492,7 +535,7 @@ function edgeLights(H, land, sea) {
     if (r() < .4) add(big, x - 20 * s, z + 20 * c, SODIUM, .6);
   }
   for (let k = 0; k < 30; k++) {
-    const x = CX + (r() - .5) * 16000, z = CZ + (r() - .5) * 16000;
+    const x = CX + (r() - .5) * 16000 * K, z = CZ + (r() - .5) * 16000 * K;
     if (land.real(x, z) < -500) add(big, x, z, [1, .9, .8], .5);
   }
 

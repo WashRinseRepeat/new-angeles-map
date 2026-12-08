@@ -7,8 +7,10 @@ import { kits as favelaKits } from './favela.js';
 import { sights as nuevoSights } from './gye-nuevo.js';
 import { sights as waterSights } from './gye-water.js';
 import { sights as antiguoSights } from './gye-antiguo.js';
+import { MAP } from '../map.js';
+import { K } from '../ground.js';
 
-const W2 = ([u, v]) => [(u - 680) * 3.6, (v - 390) * 3.6];
+const W2 = ([u, v]) => [(u - 680) * MAP.scale, (v - 390) * MAP.scale];
 const JWA_AT = [935, 1515], JWA = W2(JWA_AT), PENAS = W2([1030, 1300]), XIMENA = W2([930, 1260]);
 
 // Antiguo and Nuevo dials from design/districts/guayaquil.md. A kit blends them by its Nuevo weight n.
@@ -171,13 +173,27 @@ function tools(H) {
     textSign(text, x + n[0] * (w / 2 + .3), y, z + n[1] * (d / 2 + .3), ww, ww / 4, Math.atan2(n[0], n[1]), rgb);
   };
 
-  TOOLS = { H, wet, toWorld, toLocal, dims, front, ctx, tone, fire, facePatch, layered, boat, word, waters };
+  // Street-facing frame round (x, z). a runs out along the front normal, b along the front face.
+
+  const facing = (x, z) => {
+    const fr = front(), tx = -fr.z, tz = fr.x;
+    const at = (a, b) => [x + fr.x * a + tx * b, z + fr.z * a + tz * b];
+    const sz = (fa, fb) => (fr.x ? [fa, fb] : [fb, fa]);
+    return {
+      fr, at, sz, yaw: Math.atan2(fr.x, fr.z),
+      span: (w, d) => (fr.x ? d : w), deep: (w, d) => (fr.x ? w : d),
+      box: (a, b, y, fa, h, fb, rgb, kind = 'box') => { const [px, pz] = at(a, b), [sx, sz2] = sz(fa, fb); return prop(kind, px, y, pz, sx, h, sz2, rgb); },
+      lit: (a, b, y, fa, h, fb, rgb) => { const [px, pz] = at(a, b), [sx, sz2] = sz(fa, fb); return glow(px, y, pz, sx, h, sz2, rgb); },
+    };
+  };
+
+  TOOLS = { H, facing, wet, toWorld, toLocal, dims, front, ctx, tone, fire, facePatch, layered, boat, word, waters };
   return TOOLS;
 }
 
 export function kits(H) {
   const { SKINS, FACES, bld, glow, prop, puff, pool, sign, neon, holo, beacon, roof, helipad, stringLights, textSign, flickerGlow, lerp } = H;
-  const T = tools(H), { ctx, dims, front, fire, facePatch, layered, boat, word } = T;
+  const T = tools(H), { ctx, dims, front, facing, fire, facePatch, layered, boat, word } = T;
 
   // Favela kits from Base de Cayambe serve Antiguo's low housing.
 
@@ -200,21 +216,38 @@ export function kits(H) {
       const w = W * (.7 + .25 * r()), d = D * (.7 + .25 * r()), h = (55 + 145 * r() ** 1.4) * Math.min(b, 1.4), cut = h * (.55 + .3 * r());
       bld(x, z, w, d, cut, { ...S, lit: S.lit * .5 }, r, { skin: SKINS.sparse, roof: false });
       const fh = h - cut, ny = Math.max(1, Math.floor(fh / 4));
-      for (const [i, j] of [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, -1], [0, 1], [-1, 0], [1, 0]]) {
-        if (r() < .25) continue;
-        const ch = fh * (.35 + .65 * r());
-        prop('box', x + i * (w / 2 - .5), cut + ch / 2, z + j * (d / 2 - .5), .9, ch, .9, CONC);
-      }
+
+      // Frame columns stand at the corners and mid sides and survive up to floor lv. Each broken slab hangs off a
+      // corner column that reaches it. A column ends at the highest slab it holds, so no slab, column or mast floats.
+
+      const cols = [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, -1], [0, 1], [-1, 0], [1, 0]].filter(() => r() >= .25)
+        .map(([i, j]) => ({ x: i * (w / 2 - .5), z: j * (d / 2 - .5), corner: i && j, lv: 1 + Math.floor(r() * ny) }));
+      const deck = { x: 0, z: 0, w, d, y: 0 }, slabs = [];
       for (let k = 1; k <= ny; k++) if (r() < .7 - .4 * k / ny) {
-        const sw = w * (.45 + .55 * r()), sd = d * (.45 + .55 * r());
-        prop('box', x + (r() - .5) * (w - sw), cut + k * 4, z + (r() - .5) * (d - sd), sw, .35, sd, CONC);
+        const held = cols.filter(q => q.corner && q.lv >= k);
+        if (!held.length) continue;
+        const q = pick(r, held), sw = w * (.45 + .55 * r()), sd = d * (.45 + .55 * r());
+        const l = { x: Math.sign(q.x) * (w - sw) / 2, z: Math.sign(q.z) * (d - sd) / 2, w: sw, d: sd, y: k * 4 };
+        slabs.push(l);
+        prop('box', x + l.x, cut + l.y, z + l.z, sw, .35, sd, CONC);
       }
-      for (let k = 1 + Math.floor(r() * 3); k > 0; k--) fire(x + (r() - .5) * w * .6, cut + Math.floor(r() * ny) * 4 + .9, z + (r() - .5) * d * .6, r, 1.2);
+      for (const q of cols) {
+        const top = Math.max(0, ...slabs.filter(l => l.y <= q.lv * 4 && Math.abs(q.x - l.x) <= l.w / 2 && Math.abs(q.z - l.z) <= l.d / 2).map(l => l.y));
+        if (top) prop('box', x + q.x, cut + top / 2, z + q.z, .9, top, .9, CONC);
+      }
+      const floor = () => slabs.length && r() < .6 ? pick(r, slabs) : deck;
+      for (let k = 1 + Math.floor(r() * 3); k > 0; k--) {
+        const l = floor();
+        fire(x + l.x + (r() - .5) * l.w * .6, cut + l.y + .9, z + l.z + (r() - .5) * l.d * .6, r, 1.2);
+      }
       for (let k = 3 + Math.floor(r() * 7); k > 0; k--) {
         const n = FACES[Math.floor(r() * 4)], along = (r() - .5) * ((n[0] ? d : w) - 3);
         facePatch(x, z, w, d, n, along, 4 + r() * (cut - 6), 1.6, 1.3, r() < .6 ? dim(FIRE, .45) : dim(TUNG, .6));
       }
-      if (r() < .45) { prop('lattice', x + (r() - .5) * w * .3, h + 9, z + (r() - .5) * d * .3, 2.5, 18, 2.5, [.8, .8, .8]); }
+      if (r() < .45) {
+        const l = slabs.at(-1) ?? deck;
+        prop('lattice', x + l.x + (r() - .5) * l.w * .3, cut + l.y + 9, z + l.z + (r() - .5) * l.d * .3, 2.5, 18, 2.5, [.8, .8, .8]);
+      }
       for (let k = 1 + Math.floor(r() * 2); k > 0; k--) puff(x + (r() - .5) * w, h * (.4 + .5 * r()), z + (r() - .5) * d, 12 + r() * 12, SMOG);
       const f = front();
       fire(x + f.x * (w / 2 + 2.5), .8, z + f.z * (d / 2 + 2.5), r, .7);
@@ -439,18 +472,369 @@ export function kits(H) {
       }
       if (r() < .5) word(x, z, W, D, 5, Math.floor(r() * 4), pick(r, WORDS_A), dim(pick(r, ASIGNS), .6), .8);
     },
+
+    // Downtown soportal row: two to four mid-rise frontages over one shared street arcade, the city's own
+    // ordinance type. Shops glow deep in the arcade, painted signs run along the fascia, chazas sit on the kerb
+    // and black water tanks crowd the roofs.
+
+    gye_portales(x, z, s, st, b, r) {
+      const c = ctx(x, z, st), S = c.st, [W, D] = dims(s, 54), F = facing(x, z), { at, sz, yaw } = F;
+      const nuevo = c.n > .5, L = F.span(W, D) - 1, deep = F.deep(W, D), fa = deep / 2 - 3;
+      const DP = Math.min(deep - 4, deep * (.55 + .3 * r()) + 6), ah = 4 + r() * 1.3, ad = 3 + r() * .7;
+      const lamp = nuevo ? dim(LED, .9) : r() < .5 ? SODIUM : TUNG, fill = nuevo ? NSIGNS : ASIGNS;
+      const style = r() < .4 ? 'balc' : r() < .6 ? 'fins' : 'plain';
+      let b0 = -L / 2;
+      const parcels = Math.min(4, 1 + Math.floor(r() * 3) + (L > 34 ? 1 : 0));
+      const shares = Array.from({ length: parcels }, () => .75 + .5 * r()), tot = shares.reduce((u, v) => u + v, 0);
+      for (let p = 0; p < parcels; p++) {
+        const pw = L * shares[p] / tot, bm = b0 + pw / 2;
+        b0 += pw;
+        const floors = 2 + Math.floor(r() * (nuevo ? 8 : 5) * Math.min(b, 1.3)), uh = floors * 3.3;
+        const paint = r() < (nuevo ? .25 : .55) ? pick(r, PASTEL) : dim(pick(r, [CONC, [.13, .12, .1], [.1, .1, .11], [.15, .14, .12]]), 1 + .4 * r());
+        const P = { ...S, base: paint, lit: S.lit * (.5 + 1.4 * r()), grime: Math.max(S.grime, .55) };
+
+        // Shop floor set back behind the arcade, its shopfronts lit or shuttered.
+
+        { const [gx, gz] = at(fa - ad - (DP - ad) / 2, bm), [ga, ge] = sz(DP - ad, pw - .2);
+          bld(gx, gz, ga, ge, ah, { ...P, lit: 0 }, r, { roof: false, skin: SKINS.sparse, ry: NOK }); }
+        const shops = Math.max(1, Math.round(pw / 5));
+        for (let q = 0; q < shops; q++) {
+          const sb = bm - pw / 2 + (q + .5) * pw / shops, sw = pw / shops - 1.2;
+          if (r() < (nuevo ? .85 : .55)) {
+            F.lit(fa - ad + .12, sb, ah * .42, .1, ah * .62, sw, dim(r() < .7 ? [1.3, .75, .4] : pick(r, fill), .3 + .2 * r()));
+            if (r() < .5) pool(...at(fa - ad / 2, sb), 4, [.09, .06, .03]);
+          } else F.box(fa - ad + .15, sb, ah * .4, .12, ah * .75, sw, [.11, .1, .09]);
+        }
+
+        // Upper storeys overhang the arcade on the street line.
+
+        const [ux, uz] = at(fa - DP / 2, bm), [ua, ue] = sz(DP, pw - .2), top = ah + uh;
+        bld(ux, uz, ua, ue, uh, P, r, { y0: ah, roof: false, skin: pick(r, [SKINS.grid, SKINS.bands, SKINS.grid, SKINS.sparse]), ry: NOK });
+        if (r() < .75) F.lit(fa - ad / 2, bm, ah - .3, .4, .1, pw * .8, dim(lamp, .55));
+        if (style === 'balc') for (let k = 1; k < floors; k++) {
+          if (r() < .25) continue;
+          const y = ah + k * 3.3, bw = pw * (.5 + .35 * r());
+          F.box(fa + .6, bm, y + .12, 1.2, .25, bw, dim(paint, .7));
+          F.box(fa + 1.15, bm, y + .7, .08, .9, bw, [.06, .06, .06]);
+          if (r() < .3) F.lit(fa + .3, bm, y + 1.6, .1, 1.2, 1.4, dim(TUNG, .5));
+        } else if (style === 'fins') for (let u = -pw / 2 + 1; u < pw / 2 - .5; u += 1.5) {
+          F.box(fa + .4, bm + u, ah + uh / 2, .8, uh - .5, .16, dim(paint, 1.25));
+        } else for (let k = Math.floor(r() * floors * 1.5); k > 0; k--) {
+          F.box(fa + .45, bm + (r() - .5) * (pw - 2), ah + 1.5 + Math.floor(r() * floors) * 3.3, .9, .7, 1.1, [.16, .16, .15]);
+        }
+
+        // Fascia sign over the arcade.
+
+        if (r() < .8) {
+          const [sx, sz2] = at(fa + .25, bm), sw = Math.min(pw * .75, 7.5);
+          textSign(pick(r, nuevo ? WORDS_N : [...WORDS_A, 'FERRETERÍA', 'PANADERÍA', 'BAZAR']), sx, ah + 1, sz2, sw, sw / 4.5, yaw, dim(pick(r, fill), nuevo ? .9 : .55));
+        }
+
+        // Roofs: black water tanks, a squatter shack or a billboard frame facing the street.
+
+        const [rx, rz] = at(fa - DP / 2, bm);
+        prop('box', rx, top + .5, rz, ua + .3, 1, ue + .3, dim(paint, .6));
+        for (let k = 1 + Math.floor(r() * 3); k > 0; k--) {
+          const [tx, tz] = at(fa - DP * (.2 + .6 * r()), bm + (r() - .5) * (pw - 3));
+          prop('cyl', tx, top + 2.1, tz, 1.6, 2.2, 1.6, [.025, .025, .028]);
+        }
+        if (!nuevo && r() < .4) {
+          const [hx, hz] = at(fa - DP * .7, bm), hw = Math.min(pw * .5, 5);
+          bld(hx, hz, hw, hw * .8, 2.6, { ...S, lit: .4, base: dim(pick(r, JUNK), 1.4) }, r, { y0: top + 1, roof: false, skin: SKINS.sparse, ry: NOK });
+          prop('box', hx, top + 3.75, hz, hw + .6, .1, hw * .8 + .6, pick(r, TARP), 0, (r() - .5) * .2);
+        }
+        if (r() < .3) {
+          const bw = Math.min(pw * .8, 10), bh = bw * .4, [px, pz] = at(fa - 1.5, bm);
+          for (const sd of [-1, 1]) { const [qx, qz] = at(fa - 1.5, bm + sd * bw * .4); prop('box', qx, top + 2.5, qz, .3, 4, .3, [.08, .08, .08]); }
+          textSign(pick(r, nuevo ? WORDS_N : ['COLA', 'CLARO', 'PILSENER', 'RADIO 14', 'MOVISTAR']), px, top + 4.5 + bh / 2, pz, bw, bh, yaw, dim(pick(r, fill), .8));
+          pool(px, pz, 6, [.05, .04, .03]);
+        }
+      }
+
+      // Arcade columns on the street line, continuous across every frontage.
+
+      for (let u = -L / 2 + .5; u <= L / 2 - .4; u += 3.6) F.box(fa - .45, u, ah / 2, .7, ah, .7, [.17, .16, .14]);
+
+      // Kerb life: chazas, a barrel fire, laundry under the arcade.
+
+      for (let k = Math.floor(r() * 4); k > 0; k--) {
+        const u = (r() - .5) * (L - 4), col = pick(r, TARP);
+        F.box(fa + 1.6, u, .8, 1.3, 1.6, 2, dim(col, .8));
+        F.box(fa + 1.6, u, 2.3, 1.9, .08, 2.6, col);
+        F.lit(fa + 2.3, u, 1.2, .1, .6, 1.6, dim([1.3, .7, .3], .4));
+      }
+      if (!nuevo && r() < .5) { const [px, pz] = at(fa + 1.8, (r() - .5) * L * .7); fire(px, .8, pz, r, .6); }
+      if (!nuevo && r() < .6) { const u = (r() - .5) * (L - 8), a0 = at(fa - .45, u), a1 = at(fa - .45, u + 3.6); laundry([a0[0], ah - .6, a0[1]], [a1[0], ah - .6, a1[1]], r); }
+    },
+
+    // Pop-up urban farm and guerrilla solar rig on torn-up concrete or a gutted shell's roof: vertical garden racks
+    // under magenta grow lights, tilted panels, a battery box and a tarp market on the street edge.
+
+    gye_farm(x, z, s, st, b, r) {
+      const c = ctx(x, z, st), S = c.st, [W, D] = dims(s, 50), F = facing(x, z), { at, sz, yaw } = F;
+      const SP = F.span(W, D) - 2, DP = F.deep(W, D) - 2;
+      let y = 0;
+      if (r() < .4) {
+        y = 6 + Math.floor(r() * 3) * 3.5;
+        bld(x, z, W - 2, D - 2, y, { ...S, lit: .06 }, r, { roof: false, skin: SKINS.sparse });
+        prop('box', x, y + .4, z, W - 1.6, .8, D - 1.6, [.05, .045, .04]);
+        y += .8;
+        for (let k = 2; k > 0; k--) facePatch(x, z, W - 2, D - 2, FACES[Math.floor(r() * 4)], (r() - .5) * 8, 2 + r() * (y - 5), 2, 1.4, dim(FIRE, .5));
+      } else {
+        H.soil(x, z, W - 1, D - 1, [.035, .028, .016]);
+        for (let k = 3 + Math.floor(r() * 4); k > 0; k--) {
+          const sw = 3 + r() * 6, sd = 3 + r() * 5;
+          prop('box', x + (r() - .5) * (W - sw), .2, z + (r() - .5) * (D - sd), sw, .4, sd, dim(CONC, 1.2 + .4 * r()), r() * .5, (r() - .5) * .14);
+        }
+      }
+      const grow = r() < .7 ? [1.4, .25, 1.2] : [.9, .5, 1.5], back = -DP / 2 + 2;
+
+      // Vertical garden racks in rows across the lot.
+
+      const racks = 2 + Math.floor(r() * 3), rl = SP * (.45 + .35 * r()), rh = 3.4 + r() * 3, rb = (r() - .5) * (SP - rl);
+      for (let k = 0; k < racks; k++) {
+        const a = back + k * 4.2;
+        pool(...at(a + 1.5, rb), rl * .7, dim(grow, .12));
+        if (a > DP / 2 - 7) break;
+        const lv = Math.floor(rh / 1.15);
+        for (const e of [-.5, 0, .5]) F.box(a, rb + e * rl, y + rh / 2, .15, rh, .15, [.1, .1, .1]);
+        for (let q = 1; q <= lv; q++) {
+          const yy = y + q * 1.15;
+          F.box(a, rb, yy, .9, .1, rl, [.08, .08, .07]);
+          F.box(a, rb, yy + .27, .7, .4, rl * .96, [.025 + .02 * r(), .07 + .05 * r(), .025]);
+          if (q > 1 && r() < .85) F.lit(a, rb, yy - .22, .14, .08, rl * .9, dim(grow, .45 + .15 * r()));
+        }
+      }
+
+      // Solar rig: tilted panels on trailer frames, a battery box, a fat cable to the next roof.
+
+      const rows = 1 + Math.floor(r() * 2), pw = Math.min(SP * .4, 10), pb = rb + (rb < 0 ? 1 : -1) * (rl / 2 + pw / 2 + 1.5);
+      if (Math.abs(pb) + pw / 2 < SP / 2) for (let k = 0; k < rows; k++) {
+        const a = back + k * 3.6, [px, pz] = at(a, pb), [sx, sz2] = sz(2.2, pw);
+        prop('box', px, y + .6, pz, sx * .8, .3, sz2 * .95, [.06, .06, .06]);
+        prop('box', px, y + 1.4, pz, sx, .12, sz2, [.02, .03, .09], yaw, .45);
+        for (const e of [-.4, .4]) { const [qx, qz] = at(a, pb + e * pw); prop('cyl', qx, y + .2, qz, .5, .4, .5, [.02, .02, .02]); }
+      }
+      { const [bx, bz] = at(DP / 2 - 6, pb); prop('box', bx, y + 1.2, bz, 2.4, 2.4, 2.4, [.07, .08, .07]);
+        glow(bx, y + 1.9, bz, 2.5, .15, .3, [.2, 1.3, .4]);
+        const [qx, qz] = at(DP / 2 - 1, pb + (pb < 0 ? -1 : 1) * pw * .4);
+        prop('cyl', qx, y + 4.5, qz, .3, 9, .3, [.06, .06, .06]);
+        glow(qx, y + 9.2, qz, .5, .4, .5, [1.4, 1.2, .9]);
+        H.beam([bx, y + 2.4, bz], [qx, y + 8.6, qz], .16, [.02, .02, .02]); }
+
+      // Raised beds fill the open side, with a black water tank on a stand.
+
+      const ob = -Math.sign(pb || 1) * SP * .3, bw = SP * .32;
+      for (let a = back + 1; a < DP / 2 - 6; a += 2.4) if (r() < .85) {
+        F.box(a, ob, y + .35, 1.4, .7, bw, [.06, .045, .03]);
+        F.box(a, ob, y + .8, 1.1, .3 + .4 * r(), bw * .94, [.02 + .02 * r(), .06 + .05 * r(), .02]);
+      }
+      { const [tx, tz] = at(back, ob + bw * .5); prop('box', tx, y + 1.5, tz, 1.8, 3, 1.8, [.06, .06, .06]); prop('cyl', tx, y + 4.2, tz, 2.2, 2.4, 2.2, [.025, .025, .028]); }
+
+      // Market tarps on the street edge, joined by string lights.
+
+      const stalls = [];
+      for (let k = 2 + Math.floor(r() * 3); k > 0; k--) {
+        const u = (k / 5 - .4 + (r() - .5) * .12) * (SP - 4), [px, pz] = at(DP / 2 - 1.8, u), col = pick(r, TARP);
+        prop('box', px, 1, pz, 1.6, .9, 1.6, dim(col, .6));
+        prop('box', px, 2.5, pz, 2.8, .08, 2.8, col, r() * .4, (r() - .5) * .2);
+        glow(px, 1.7, pz, .3, .3, .3, [1.4, .8, .4]);
+        pool(px, pz, 4, [.1, .06, .02]);
+        stalls.push([px, 2.4, pz]);
+      }
+      stalls.sort((p, q) => p[0] - q[0] || p[2] - q[2]);
+      for (let k = 0; k + 1 < stalls.length; k++) stringLights(stalls[k], stalls[k + 1], .4, 4, [1.4, .85, .4]);
+      { const [px, pz] = at(DP / 2 - .4, (r() - .5) * SP * .5);
+        textSign(pick(r, ['HUERTO', 'SEMILLAS', 'VERDURAS', 'MERCADO', 'SOLAR']), px, 3.6, pz, 4.5, 1.1, yaw, dim(r() < .5 ? [.3, 1.3, .5] : [1.4, .9, .15], .7)); }
+    },
+
+    // Futuro ring tower: Antiguo's "city of the future", a round shaft with saucer decks, now gutted. The lower
+    // rings are dark and squatted, the top ring burns warm; the crown is a saucer, a needle or a broken frame.
+
+    gye_saucer(x, z, s, st, b, r) {
+      const c = ctx(x, z, st), S = c.st, [W, D] = dims(s, 50), m = Math.min(W, D);
+      const shape = r() < .6 ? 'cyl' : 'oct', sd = m * (.36 + .1 * r()), h = (100 + 170 * r() ** 1.2) * Math.min(b, 1.4);
+      const kind = r() < .25 ? 'broken' : r() < .65 ? 'saucer' : 'needle';
+      const hue = pick(r, [TUNG, FIRE, [.55, 1.2, .6], [1, .95, .75]]), ph = 6 + r() * 8;
+      bld(x, z, m * .9, m * .9, ph, { ...S, lit: .05 }, r, { roof: false, skin: SKINS.sparse });
+      prop('box', x, ph + .2, z, m * .9 + .6, .4, m * .9 + .6, [.04, .035, .03]);
+      bld(x, z, sd, sd, h - ph, { ...S, lit: S.lit * .5, win: dim(FIRE, .7) }, r, { y0: ph, shape, roof: false });
+      const rimLights = (y, R, n, rgb, size = .7) => {
+        for (let k = 0; k < n; k++) { const a = k / n * 6.283; glow(x + Math.cos(a) * R, y, z + Math.sin(a) * R, size, size * .6, size, rgb); }
+      };
+
+      // Saucer rings up the shaft. Only the highest one still lives.
+
+      const rings = 1 + Math.floor(r() * 3);
+      for (let k = 0; k < rings; k++) {
+        const y = ph + (h - ph) * (.3 + .55 * (k + .3 * r()) / rings), rd = m * (.95 + .3 * r()), rh = 3.5 + 2.5 * r(), live = k === rings - 1 && kind !== 'broken' && r() < .75;
+        bld(x, z, rd, rd, rh, { ...S, lit: live ? .55 : .03, win: live ? hue : dim(FIRE, .6), grime: .9 }, r, { y0: y, shape: 'cyl', roof: false });
+        prop('cone', x, y - rd * .12, z, rd * .97, rd * .24, rd * .97, dim(CONC, .9), 0, Math.PI);
+        if (live) { rimLights(y + rh / 2, rd / 2 + .3, 22, dim(hue, 1), 1.2); rimLights(y - rd * .1, rd * .3, 10, dim(hue, .9), .8); }
+        else {
+          for (let q = 2 + Math.floor(r() * 3); q > 0; q--) {
+            const a = r() * 6.283, R = sd / 2 + (rd - sd) / 2 * (.3 + .4 * r()), px = x + Math.cos(a) * R, pz = z + Math.sin(a) * R;
+            prop('box', px, y + rh + 1.3, pz, 2.4, 2.4, 2.4, dim(pick(r, JUNK), 1.4), a);
+            prop('box', px, y + rh + 2.6, pz, 3, .1, 3, pick(r, TARP), a, (r() - .5) * .2);
+          }
+          fire(x + rd * .38, y + rh + .9, z, r, .9);
+          for (let q = 3 + Math.floor(r() * 4); q > 0; q--) { const a = r() * 6.283; glow(x + Math.cos(a) * (rd / 2 + .2), y + rh / 2, z + Math.sin(a) * (rd / 2 + .2), 1, 1, 1, dim(FIRE, .5 + .3 * r())); }
+        }
+      }
+      for (let q = 3 + Math.floor(r() * 5); q > 0; q--) {
+        const a = r() * 6.283, y = ph + 4 + r() * (h - ph) * .7;
+        glow(x + Math.cos(a) * (sd / 2 + .1), y, z + Math.sin(a) * (sd / 2 + .1), 1.4, 1.1, 1.4, dim(r() < .6 ? FIRE : TUNG, .5));
+      }
+
+      // Crown.
+
+      if (kind === 'saucer') {
+        const dd = m * (1.15 + .3 * r()), th = 4 + 2 * r();
+        prop('cone', x, h - dd * .14, z, dd * .97, dd * .28, dd * .97, dim(CONC, 1.1), 0, Math.PI);
+        bld(x, z, dd, dd, th, { ...S, lit: .7, win: hue, grime: .6 }, r, { y0: h, shape: 'cyl', roof: false });
+        rimLights(h + th / 2, dd / 2 + .3, 26, dim(hue, 1.1), 1.3);
+        rimLights(h - dd * .1, dd * .3, 12, dim(hue, 1), .9);
+        prop('cone', x, h + th + 2, z, dd * .6, 4, dd * .6, [.07, .07, .075]);
+        const mh = 20 + r() * 30;
+        prop('lattice', x, h + th + 4 + mh / 2, z, 2, mh, 2, [.8, .8, .8]);
+        beacon(x, h + th + 4.5 + mh, z, r);
+      } else if (kind === 'needle') {
+        const nh = 30 + r() * 40;
+        bld(x, z, sd * .7, sd * .7, 6, { ...S, lit: .6, win: hue }, r, { y0: h, shape, roof: false });
+        prop('cone', x, h + 6 + nh / 2, z, sd * .55, nh, sd * .55, [.1, .1, .1]);
+        for (let k = 1; k <= 3; k++) rimLights(h + 6 + nh * k * .22, sd * .26 * (1 - k * .22), 6, dim(hue, 1.2), .5);
+        beacon(x, h + 6.5 + nh, z, r);
+      } else {
+        for (let k = 0; k < 8; k++) if (r() < .7) {
+          const a = k / 8 * 6.283, ch = 6 + r() * 20;
+          prop('box', x + Math.cos(a) * sd * .45, h + ch / 2, z + Math.sin(a) * sd * .45, 1.1, ch, 1.1, CONC, a);
+        }
+        for (let q = 1; q < 4; q++) if (r() < .6) prop('cyl', x, h + q * 5, z, sd * (.5 + .4 * r()), .4, sd * (.5 + .4 * r()), CONC);
+        fire(x, h + 1, z, r, 1.5);
+        prop('lattice', x + sd * .3, h + 15, z, 2.5, 30, 2.5, [.8, .8, .8]);
+      }
+      for (let q = 1 + Math.floor(r() * 2); q > 0; q--) puff(x + (r() - .5) * m, h * (.3 + .5 * r()), z + (r() - .5) * m, 14 + r() * 12, SMOG);
+      { const [px, pz] = facing(x, z).at(m / 2, (r() - .5) * m * .6); fire(px, .8, pz, r, .7); }
+    },
+
+    // Twisting Nuevo tower, after the city's twisted glass tower on the Guayas: floor plates turn a little each
+    // storey up a hardfoam podium, and light bands at every few plates spiral round it by night.
+
+    gye_twist(x, z, s, st, b, r) {
+      const c = ctx(x, z, st, .5), S = c.st, [W, D] = dims(s, 46), M = Math.min(W, D) * .94;
+      const asp = .48 + .3 * r(), w = M / Math.hypot(1, asp), d = w * asp;
+      const h = (170 + 230 * r() * (.4 + .6 * c.n)) * Math.min(b, 1.5), fh = 6.6, n = Math.max(12, Math.round(h / fh));
+      const turn = (r() < .5 ? -1 : 1) * (1.2 + 1.2 * r()), taper = .58 + .32 * r(), band = 2 + Math.floor(r() * 3);
+      const accent = pick(r, [[.5, .8, 1.5], [1.5, .95, .35], [1.3, .25, 1.4], [.4, 1.3, 1.1], [1.6, .2, .3]]);
+      const tint = pick(r, [[.04, .06, .09], [.05, .07, .07], [.07, .06, .05]]);
+      const G = { ...S, base: tint, win: [.78, .86, .95], lit: .16 + .14 * r(), grime: .15 };
+      const ph = 8 + r() * 8;
+      bld(x, z, W * .92, D * .92, ph, { ...S, base: FOAM, lit: 0, grime: .3 }, r, { skin: SKINS.sparse, roof: false, ry: NOK });
+      glow(x, ph + .15, z, W * .8, .1, .6, dim(LED, .8));
+      neon(x, z, W * .92, D * .92, ph, S, r);
+      let y = ph, ww = w, dd = d, ry = 0;
+      for (let k = 0; k < n; k++) {
+        const t = k / (n - 1);
+        ww = w * lerp(1, taper, t); dd = d * lerp(1, taper, t); ry = turn * t + NOK;
+        bld(x, z, ww, dd, fh, G, r, { y0: y, roof: false, skin: SKINS.curtain, ry });
+        if (k && k % band === 0) glow(x, y, z, ww + .45, .5, dd + .45, dim(accent, 1.1), ry);
+        else if (k) prop('box', x, y, z, ww + .5, .3, dd + .5, [.03, .032, .036], ry);
+        y += fh;
+      }
+
+      // Crown: a lantern of bright plates, a spire or a pad.
+
+      const crown = r();
+      if (crown < .45) {
+        for (let k = 0; k < 2; k++) {
+          const lw = ww * (.86 - k * .18), ld = dd * (.86 - k * .18);
+          bld(x, z, lw, ld, 5, { ...G, lit: .95, win: dim(accent, .7), base: dim(tint, 1.4) }, r, { y0: y + k * 5, roof: false, skin: SKINS.fins, ry });
+          glow(x, y + k * 5 + 5.2, z, lw + .3, .3, ld + .3, dim(accent, .9), ry);
+        }
+        beacon(x, y + 12, z, r);
+      } else if (crown < .8) {
+        const sh = 25 + r() * 40;
+        prop('cone', x, y + sh / 2, z, Math.min(ww, dd) * .5, sh, Math.min(ww, dd) * .5, [.09, .09, .1]);
+        glow(x, y + .3, z, ww * .9, .3, dd * .9, dim(accent, .8), ry);
+        beacon(x, y + sh + .3, z, r);
+      } else {
+        roof(x, z, ww * .8, dd * .8, y, G, r);
+        if (Math.min(ww, dd) > 14) helipad(x, z, Math.min(ww, dd) * .7, y, r);
+      }
+      if (r() < .5) holo(x, z, W * .92, D * .92, ph + 10 + r() * 20, r, undefined, 14);
+    },
+
+    // Top-heavy escape tower: Nuevo built up and away from the squalor. A new glass crown, wider than the old
+    // shaft or twin shafts it sits on, cantilevers on struts, lit underneath, with a crane still at work on top.
+
+    gye_crowntop(x, z, s, st, b, r) {
+      const c = ctx(x, z, st, .5), S = c.st, [W, D] = dims(s, 46), fr = front();
+      const h = (150 + 200 * r() * (.4 + .6 * c.n)) * Math.min(b, 1.5), cut = h * (.55 + .17 * r()), ch = h - cut;
+      const twin = r() < .4, accent = pick(r, NSIGNS);
+      const old = { ...S, base: dim(CONC, 1.3 + .4 * r()), win: TUNG, lit: S.lit * .55, grime: .75 };
+      const shafts = twin
+        ? [[-1, W * .27], [1, W * .27]].map(([sg, sw]) => [x + sg * W * .24, z, sw, D * (.4 + .15 * r())])
+        : [[x, z, W * (.4 + .14 * r()), D * (.4 + .14 * r())]];
+      for (const [sx, sz2, sw, sd] of shafts) {
+        bld(sx, sz2, sw, sd, cut, old, r, { roof: false, skin: r() < .5 ? SKINS.grid : SKINS.bands });
+        for (const [i, j] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+          const cx = x + i * W * .44, cz = z + j * D * .44, px = sx + i * sw * .45, pz = sz2 + j * sd * .45;
+          if (twin && Math.sign(cx - x) !== Math.sign(sx - x)) continue;
+          H.beam([px, cut - ch * .5, pz], [cx, cut - .2, cz], 1.1, [.05, .05, .055]);
+        }
+      }
+      const cw = W * (.86 + .1 * r()), cd = D * (.86 + .1 * r()), oct = r() < .3;
+      const NEW = { ...S, base: pick(r, [[.05, .07, .09], [.08, .07, .06], [.06, .06, .08]]), win: [.85, .9, 1], lit: .28 + .22 * r(), grime: .2 };
+      bld(x, z, cw, cd, ch * .72, NEW, r, { y0: cut, roof: false, skin: SKINS.curtain, shape: oct ? 'oct' : 'box', ry: NOK });
+      glow(x, cut - .35, z, cw * (oct ? .75 : 1) + .25, .25, cd * (oct ? .75 : 1) + .25, dim(accent, .7));
+      for (const [i, j] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) glow(x + i * cw * .3, cut - .6, z + j * cd * .3, .8, .2, .8, [1.2, 1.15, 1]);
+      const y2 = cut + ch * .72;
+      prop('box', x, y2 + .3, z, cw * .9, .6, cd * .9, [.03, .03, .035]);
+      bld(x, z, cw * .72, cd * .72, ch * .28, { ...NEW, lit: .5 + .3 * r(), win: r() < .45 ? dim(accent, .6) : [1, .82, .55] }, r, { y0: y2 + .6, roof: false, skin: SKINS.bands, ry: NOK });
+      const top = y2 + .6 + ch * .28;
+      word(x, z, cw, cd, cut + ch * .4, FACES.findIndex(f => f[0] === fr.x && f[1] === fr.z), pick(r, WORDS_N), dim(accent, 1), 2);
+
+      // Bridge to nowhere: a lit sky-bridge stub off the crown toward the street.
+
+      if (r() < .6) {
+        const len = 8 + r() * 6, bw = 7 + r() * 3, bh = 6 + r() * 3, by = cut + ch * (.15 + .3 * r());
+        const off = (fr.x ? cw : cd) / 2 + len / 2, bx = x + fr.x * off, bz = z + fr.z * off;
+        bld(bx, bz, fr.x ? len : bw, fr.x ? bw : len, bh, { ...NEW, lit: .8, win: [1, .84, .58] }, r, { y0: by, roof: false, skin: SKINS.bands, ry: NOK });
+        glow(bx + fr.x * (len / 2 + .2), by + bh / 2, bz + fr.z * (len / 2 + .2), fr.x ? .1 : bw * .9, bh * .8, fr.x ? bw * .9 : .1, dim(accent, .8));
+      }
+
+      // Still building up: a tower crane on the crown, or masts.
+
+      if (r() < .55) {
+        const mh = 25 + r() * 25, jl = 25 + r() * 15, a = r() * 6.28, px = x + (r() - .5) * cw * .3, pz = z + (r() - .5) * cd * .3;
+        prop('lattice', px, top + mh / 2, pz, 2.4, mh, 2.4, [.9, .7, .3]);
+        H.beam([px - Math.cos(a) * jl * .3, top + mh, pz - Math.sin(a) * jl * .3], [px + Math.cos(a) * jl, top + mh, pz + Math.sin(a) * jl], 1, [.35, .25, .06]);
+        H.beam([px + Math.cos(a) * jl * .8, top + mh - .5, pz + Math.sin(a) * jl * .8], [px + Math.cos(a) * jl * .8, top + mh - 12, pz + Math.sin(a) * jl * .8], .08, [.05, .05, .05]);
+        glow(px, top + mh + 1.2, pz, .6, .6, .6, [1.6, 1, .3]);
+        beacon(px + Math.cos(a) * jl, top + mh + .8, pz + Math.sin(a) * jl, r);
+      } else {
+        roof(x, z, cw * .72, cd * .72, top, NEW, r);
+        const mh = 12 + r() * 20;
+        prop('cyl', x, top + mh / 2, z, .6, mh, .6, [.12, .12, .13]);
+        beacon(x, top + mh + .4, z, r);
+      }
+      neon(x, z, shafts[0][2], shafts[0][3], 14, S, r);
+    },
   };
 
   // Routers: tiers name these. Each picks a kit by area (Antiguo, Nuevo, Waterways) and the named spots.
 
   const TABLE = {
-    A: [['gye_barricade', 'shacks', 'warren', 'shophouse', 'gye_deadtower', 'gye_barricade'],
-      ['gye_deadtower', 'gye_deadtower', 'gye_barricade', 'warren', 'slab'],
-      ['gye_deadtower', 'gye_deadtower', 'gye_deadtower', 'slab', 'gye_ximena']],
-    N: [['gye_foamplinth', 'gye_foamplinth', 'gye_layertower', 'courtyard'],
-      ['gye_layertower', 'gye_layertower', 'gye_foamplinth', 'gye_ximena'],
-      ['gye_layertower', 'gye_layertower', 'gye_layertower', 'gye_ximena']],
-    W: [['gye_raftslum', 'gye_quay', 'gye_raftslum'], ['gye_quay', 'gye_raftslum', 'gye_deadtower'], ['gye_quay', 'gye_quay', 'gye_deadtower']],
+    A: [['gye_portales', 'gye_portales', 'gye_portales', 'gye_portales', 'gye_barricade', 'gye_barricade', 'gye_farm', 'gye_farm', 'shacks', 'shacks',
+      'warren', 'warren', 'shophouse', 'shophouse', 'gye_deadtower', 'gye_deadtower', 'gye_deadtower', 'gye_saucer'],
+      ['gye_portales', 'gye_deadtower', 'gye_deadtower', 'gye_barricade', 'gye_saucer', 'gye_farm', 'warren', 'slab'],
+      ['gye_deadtower', 'gye_deadtower', 'gye_saucer', 'gye_saucer', 'slab', 'gye_ximena', 'gye_portales']],
+    N: [['gye_foamplinth', 'gye_foamplinth', 'gye_portales', 'gye_portales', 'gye_layertower', 'courtyard', 'gye_farm', 'gye_twist', 'gye_crowntop'],
+      ['gye_layertower', 'gye_layertower', 'gye_foamplinth', 'gye_foamplinth', 'gye_ximena', 'gye_twist', 'gye_crowntop', 'gye_portales'],
+      ['gye_layertower', 'gye_layertower', 'gye_twist', 'gye_twist', 'gye_crowntop', 'gye_ximena', 'gye_foamplinth']],
+    W: [['gye_raftslum', 'gye_raftslum', 'gye_quay', 'gye_quay', 'gye_portales', 'gye_farm', 'shacks'],
+      ['gye_quay', 'gye_quay', 'gye_raftslum', 'gye_deadtower', 'gye_portales', 'gye_saucer'],
+      ['gye_quay', 'gye_quay', 'gye_deadtower', 'gye_saucer', 'gye_twist', 'gye_crowntop']],
   };
   const route = tier => (x, z, s, st, b, r) => {
     const c = ctx(x, z, st), near = p => Math.hypot(c.X - p[0], c.Z - p[1]);
@@ -460,6 +844,10 @@ export function kits(H) {
     else if (!c.showcase && tier < 2 && near(PENAS) < 200 && r() < .75) name = 'gye_colonial';
     else if (!c.showcase && tier > 0 && near(XIMENA) < 230 && r() < .7) name = 'gye_ximena';
     else name = pick(r, TABLE.A[tier]);
+
+    // Ring towers own Antiguo's skyline only while they stay rare.
+
+    if (name === 'gye_saucer' && !c.showcase && r() < .6) name = 'gye_deadtower';
     (K[name] ?? favela[name] ?? K.gye_deadtower)(x, z, s, c.st, b, r);
   };
   return { ...K, gye_low: route(0), gye_mid: route(1), gye_high: route(2) };
@@ -599,21 +987,9 @@ export function landmarks(H) {
   const { THREE, SKINS, FACES, GLOWS, bld, glow, prop, put, puff, pool, sign, roof, beacon, holo, textSign, flickerGlow, stringLights, panel, canvasTexture, lerp } = H;
   const T = tools(H), { ctx, fire, toLocal, wet, waters, boat, word } = T;
 
-  // Street-facing frame round (x, z). a runs out along the front normal, b along the front face.
+  const { facing } = T;
 
-  const facing = (x, z) => {
-    const fr = T.front(), tx = -fr.z, tz = fr.x;
-    const at = (a, b) => [x + fr.x * a + tx * b, z + fr.z * a + tz * b];
-    const sz = (fa, fb) => (fr.x ? [fa, fb] : [fb, fa]);
-    return {
-      fr, at, sz, yaw: Math.atan2(fr.x, fr.z),
-      span: (w, d) => (fr.x ? d : w), deep: (w, d) => (fr.x ? w : d),
-      box: (a, b, y, fa, h, fb, rgb, kind = 'box') => { const [px, pz] = at(a, b), [sx, sz2] = sz(fa, fb); return prop(kind, px, y, pz, sx, h, sz2, rgb); },
-      lit: (a, b, y, fa, h, fb, rgb) => { const [px, pz] = at(a, b), [sx, sz2] = sz(fa, fb); return glow(px, y, pz, sx, h, sz2, rgb); },
-    };
-  };
-
-  // Soft searchlight from a lamp at (x, y, z) down to the ground, leaning by tilt toward (dx, dz).
+  // Soft searchlight from a lamp at (x, y, z) down to the ground, leaning by tilt toward (dx, dz). Returns the beam.
 
   const searchlight = (x, y, z, dx, dz, tilt) => {
     const L = Math.hypot(dx, dz) || 1, len = y / Math.cos(tilt), m = new THREE.Mesh(H.beamGeo, H.searchBeam([1, .95, .8], 12));
@@ -622,6 +998,7 @@ export function landmarks(H) {
     m.scale.set(len * .3, len, len * .3);
     H.decor.add(m);
     pool(x + dx / L * y * Math.tan(tilt), z + dz / L * y * Math.tan(tilt), 7, [.22, .22, .18]);
+    return m;
   };
 
   // Sky beam: an open cone from a lamp at the origin up +y, len metres long and wide at the far end, that fades
@@ -896,7 +1273,7 @@ export function landmarks(H) {
         flag(x + w * .3, 0, z - d * .3);
 
         ['truss', 'arch', 'hang', 'arch'].forEach((kind, bi) => {
-          const Zw = 3430 + bi * 64, cr = crossings(Zw);
+          const Zw = (3430 + bi * 64) * K, cr = crossings(Zw);
           if (!cr) return;
           const [a, b] = [toLocal(cr[0] - 14, Zw + (r() - .5) * 24), toLocal(cr[1] + 14, Zw + (r() - .5) * 24)];
           const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz), ux = dx / L, uz = dz / L, px = -uz, pz = ux, ry = Math.atan2(dx, dz);
@@ -952,12 +1329,12 @@ export function landmarks(H) {
         const deep = (X, Z) => [[0, 0], [14, 0], [-14, 0], [0, 14], [0, -14]].every(([ox, oz]) => wet(X + ox, Z + oz));
         for (let k = 0, n = 0; k < 400 && n < 46; k++) {
           const X = lerp(Math.min(...xs), Math.max(...xs), r()), Z = lerp(Math.min(...zs), Math.max(...zs), r());
-          if (!deep(X, Z) || (Z > 3400 && Z < 3640 && r() < .7) || (X > 1470 && Z > 3870 && Z < 4115)) continue;
+          if (!deep(X, Z) || (Z > 3400 * K && Z < 3640 * K && r() < .7) || (X > 1470 * K && Z > 3870 * K && Z < 4115 * K)) continue;
           const [lx, lz] = toLocal(X, Z);
           boat(lx, lz, 6 + r() * 10, r() < .5, r);
           n++;
         }
-        for (const [X0, Z0, dirX] of [[1290, 3740, 1], [1240, 4050, 1], [1640, 3700, -1]]) {
+        for (const [X0, Z0, dirX] of [[1290, 3740, 1], [1240, 4050, 1], [1640, 3700, -1]].map(([x, z, d]) => [x * K, z * K, d])) {
           let made = 0;
           for (let k = 0; k < 7; k++) {
             const X = X0 + dirX * 18, Z = Z0 + k * 9;

@@ -4,6 +4,7 @@
 // Salado. The city's own eggs are in kits/eggs.js.
 
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { K } from '../ground.js';
 
 const WATER_Y = .12;
 
@@ -168,7 +169,7 @@ export function eggs(H, land, SEA) {
   // ---------- the Estero Salado serpent: three humps and a raised neck glide on a slow circle ----------
 
   {
-    const [X, Z] = [1430, 3960], RAD = 28, skin = new THREE.MeshStandardMaterial({ color: new THREE.Color(.03, .06, .04), roughness: .35, metalness: .15 });
+    const [X, Z] = [1430 * K, 3960 * K], RAD = 28, skin = new THREE.MeshStandardMaterial({ color: new THREE.Color(.03, .06, .04), roughness: .35, metalness: .15 });
     const beast = new THREE.Group(), neck = new THREE.Group();
     for (const [dx, R] of [[-6.5, 2.2], [-12.5, 2.5], [-18, 1.8]]) {
       const hump = new THREE.Mesh(new THREE.TorusGeometry(R, .72, 8, 18, Math.PI), skin);

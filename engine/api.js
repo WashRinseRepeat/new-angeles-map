@@ -5,8 +5,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { S, H } from './state.js';
 import { AXIS_HI, AXIS_LO, BLOCK, CENTRE, CENTRE_PLACE, CENTRE_R, CITY, PLACES, STANDALONE, STYLES, hash, lerp, loadMsg, mapToWorld, mixStyle, rng, sdPoly, smooth, styleAt } from './core.js';
 import { SETTING, atRoot, inPack } from './setting.js';
-import { FOG_GLSL, SURFACE, U, WATER_GLSL, WATER_MAT, scene, addHole, holed, label, outerGround, slab, surface, water } from './render.js';
-import { clearWalls, groundAt, terrainAt } from './relief.js';
+import { FOG_GLSL, SURFACE, U, WATER_GLSL, WATER_MAT, camera, controls, renderer, scene, addHole, holed, label, outerGround, relevelSlabs, slab, surface, water } from './render.js';
+import { clearWalls, groundAt, levelUnder, terrainAt } from './relief.js';
 import { FACES, GLOWS, INSTANCED, PROPS, SHAPES, SKINS, beacon, beam, bld, laser, glow, glows, grey, helipad, holo, kibble, neon, pool, prop, puff, put, soften, roof, sign, textSign } from './instances.js';
 import { KITS, crownOf, decor, insidePoly, grammarTowerBody, neonTexture, panel, plate, stringLights } from './grammar.js';
 import { fillGreens } from './greens.js';
@@ -15,7 +15,7 @@ import { packClouds } from './clouds.js';
 import { keep } from './edge.js';
 import { BUNDLES, FOOTPRINTS, STREETS, buildPylons, centre, clearOfTrains, corridorIn, inTrain, onFootprint, solid, traffic } from './transport.js';
 import { buildStations } from './ride.js';
-import { ALL_BLOCK_FRAMES, BLOCK_FRAMES, BLOCK_KITS, BLOCK_MAX, CLAIMS, FAMILY_KITS, SC, FRAMES, HUSH, frontOf, LANDMARKS_KITS, OWN_TIERS, SHOWCASE, SMALL_LOTS, generate, inRect, own, showcase } from './generator.js';
+import { ALL_BLOCK_FRAMES, BLOCK_FRAMES, BLOCK_KITS, BLOCK_MAX, CLAIMS, FAMILY_KITS, SC, FRAMES, HUSH, frontOf, LANDMARKS_KITS, OWN_TIERS, SHOWCASE, SMALL_LOTS, inRect, own, showcase, slices, startBuild } from './generator.js';
 
 // ---------- module API: what place and kit files may use ----------
 
@@ -36,6 +36,20 @@ Object.defineProperties(H, Object.getOwnPropertyDescriptors({
   put, prop, glow, pool, soil, beam, laser, puff, soften, textSign, beacon, bld, roof, kibble, sign, neon, holo, helipad, crownOf, grammarTowerBody,
   panel, neonTexture, stringLights, plate, canvasTexture,
   frame: () => S.FRAME, clearOfTrains,
+
+  // slices(it) runs a pack's step iterator a few milliseconds at a time, so a big build after the first frame
+  // does not stall it. It returns a promise.
+
+  slices: it => slices(it),
+
+  // compile(objects) compiles their shaders off the main thread where the GPU allows. Add them to the scene once it
+  // resolves, so their first frame does not stall.
+
+  compile: objects => { const g = new THREE.Group(); g.add(...objects); return renderer.compileAsync(g, camera, scene).catch(() => {}).then(() => g.clear()); },
+
+  // build() counts city builds. A kit that keeps choices across its blocks clears them when the count moves.
+
+  build: () => S.build,
 
   // Local point in the current frame to world coordinates, and back.
 
@@ -190,7 +204,7 @@ if (SETTING.centre.module) {
     centre.clear();
     const api = mod.build(H, centre) ?? {};
     centre.traverse(o => { o.userData.place = CENTRE_PLACE; });
-    if (api.top && CENTRE_PLACE) CENTRE_PLACE.top = new THREE.Vector3(CENTRE.x, api.top, CENTRE.y);
+    if (api.top && CENTRE_PLACE) Object.assign(CENTRE_PLACE, { top: new THREE.Vector3(CENTRE.x, api.top, CENTRE.y), ground: groundAt(CENTRE.x, CENTRE.y) });
     LANDMARKS.push(CENTRE_API = api);
   }
 }
@@ -382,6 +396,7 @@ for (const p of PLACES) {
     const X = f.cx - site.cx, Z = f.cz - site.cz;
     if (Math.abs(X * site.c - Z * site.s) < sw / 2 + 2 && Math.abs(X * site.s + Z * site.c) < sd / 2 + 2) f.taken = true;
   }
+  levelUnder(site);
   const g = new THREE.Group();
   g.position.set(site.cx, groundAt(site.cx, site.cz), site.cz);
   g.rotation.y = site.a;
@@ -390,6 +405,7 @@ for (const p of PLACES) {
   S.FRAME = { cx: 0, cz: 0, tx: site.cx, tz: site.cz, a: site.a, c: site.c, s: site.s, w: sw, d: sd };
   const n0 = SHAPES.box.count;
   p.top = new THREE.Vector3(p.x, p.build(H, p, 0, 0), p.z);
+  p.ground = g.position.y;
   own(n0);
   STATIC_BUILDS.push(g);
   S.FRAME = null;
@@ -406,9 +422,13 @@ for (const { frame: f } of PLACES) if (f) for (const st of STREETS) st.path.forE
 
 // Streets also close within 6 m of a hood's footprint, so no car, lamp or dash crosses a maglev trench.
 
-for (const { line, hw } of BUNDLES) for (const st of STREETS) st.path.forEach((q, k) => {
-  if (line.some(p => Math.hypot(q.x - p.x, q.z - p.z) < hw + 6)) st.block[k] = 1;
-});
+for (const { line, hw } of BUNDLES) {
+  const r = hw + 6, x0 = Math.min(...line.map(p => p.x)) - r, x1 = Math.max(...line.map(p => p.x)) + r;
+  const z0 = Math.min(...line.map(p => p.z)) - r, z1 = Math.max(...line.map(p => p.z)) + r;
+  for (const st of STREETS) st.path.forEach((q, k) => {
+    if (q.x > x0 && q.x < x1 && q.z > z0 && q.z < z1 && line.some(p => Math.hypot(q.x - p.x, q.z - p.z) < r)) st.block[k] = 1;
+  });
+}
 for (const c of traffic) if (!c.hover && c.st.block[Math.floor(c.u)]) c.rank = 2;
 
 // Landmarks from kit modules claim the free block nearest their canon spot (map px) and build there like places.
@@ -423,15 +443,16 @@ for (const lm of LANDMARKS_KITS) {
   if (SHOWCASE) break;
 
   // A seat saved in GM edit mode (places.json key `lm:<name>`) moves the landmark to the block nearest its world point.
+  // A free landmark stands at that point, turned by the seat's rot when it has one.
 
-  const moved = SEATS[`lm:${lm.name}`]?.at, [x, z] = moved ?? mapToWorld(lm.at ?? [0, 0]);
+  const seat = SEATS[`lm:${lm.name}`], moved = seat?.at, [x, z] = moved ?? mapToWorld(lm.at ?? [0, 0]);
 
   // A landmark takes the nearest free block in its own district, clear of the maglev and the highways if it can.
   // With none in reach it takes the nearest block in another district, and warns for a corridor or no block.
 
   const home = CITY.districts.find(d => sdPoly(x, z, d.poly) > 0)?.poly;
   const seek = (clear, poly) => {
-    let site = null, best = moved ? SC.seatReach : lm.reach ?? SC.landmarkReach;
+    let site = null, best = moved ? SC.seatReach : (lm.reach ?? SC.landmarkReach) * (SETTING.scale.reach ?? 1);
     for (const b of ALL_BLOCK_FRAMES) {
       const d = Math.hypot(b.cx - x, b.cz - z);
       if (!b.used && Math.min(b.w, b.d) >= (lm.minSide ?? SC.siteMin) && d < best && (!poly || sdPoly(b.cx, b.cz, poly) > 0)
@@ -442,15 +463,17 @@ for (const lm of LANDMARKS_KITS) {
 
   // hush r lowers the lots round the landmark out to r metres, so it stands clear of its neighbours.
   // A free landmark ([w, d, a]) stands at its point without a block, for a park or open ground. The optional a turns it.
+  // area names the card's area for a landmark that stands outside every district.
   // claim: true makes it take the lots whose centres fall inside it, so a small one can replace a single lot.
 
-  const fa = lm.free?.[2] ?? 0;
+  const fa = seat?.rot ?? lm.free?.[2] ?? 0;
   let site = lm.free ? { cx: x, cz: z, a: fa, c: Math.cos(fa), s: Math.sin(fa), w: lm.free[0], d: lm.free[1] } : null;
   for (const poly of home ? [home, null] : [null]) for (const clear of [true, false]) {
     if (!site && (site = seek(clear, poly)) && !clear) console.warn('landmark over a corridor', lm.name);
   }
   if (!site) { console.warn('landmark without a site', lm.name); continue; }
   site.used = true;
+  if (!lm.free || lm.claim) levelUnder(site);
   if (lm.hush) HUSH.push({ x: site.cx, z: site.cz, r: lm.hush });
   site.size = [Math.min(site.w, BLOCK_MAX), Math.min(site.d, BLOCK_MAX)];
   if (!lm.free || lm.claim) for (const f of FRAMES) if (inRect(site, f.cx, f.cz, 2, lm.free ? Infinity : BLOCK_MAX)) f.taken = true;
@@ -504,7 +527,7 @@ for (const lm of LANDMARKS_KITS) {
   if (lm.update) LANDMARKS.push(lm);
   const el = lm.label && label(lm.label, 'district landmark', new THREE.Vector3(fx, ly, fz));
   if (el) LANDMARK_LABELS.push(el);
-  const place = lm.slug && { slug: lm.slug, title: lm.label, district: '', type: 'Landmark', summary: '', color: SETTING.look.cardColor, top: new THREE.Vector3(fx, ly + groundAt(fx, fz), fz), frame: view };
+  const place = lm.slug && { slug: lm.slug, title: lm.label, district: '', type: 'Landmark', summary: '', color: SETTING.look.cardColor, top: new THREE.Vector3(fx, ly, fz), ground: groundAt(fx, fz), frame: view };
 
   // Kit geometry lands in shared instanced meshes, so an unseen box over the site takes the clicks.
 
@@ -514,17 +537,22 @@ for (const lm of LANDMARKS_KITS) {
     pick.userData.place = place;
     g.add(pick);
   }
-  LANDMARK_SITES.push({ name: lm.label ?? lm.name, key: lm.name, x: fx, z: fz, y: ly, frame: view, el, place, block: lm.free ? null : site, at: [x, z], minSide: lm.minSide ?? SC.siteMin });
+  LANDMARK_SITES.push({ name: lm.label ?? lm.name, key: lm.name, area: lm.area, x: fx, z: fz, y: ly, frame: view, el, place, block: lm.free ? null : site, at: [x, z], minSide: lm.minSide ?? SC.siteMin });
 }
 
 // A landmark that claims its ground closes the streets inside it, as a place does: no car or lamp crosses it.
 
 for (const f of FOOTPRINTS) if (f.claim) for (const st of STREETS) st.path.forEach((q, k) => { if (onFootprint(q.x, q.z, [f])) st.block[k] = 1; });
-clearWalls((x, z) => FOOTPRINTS.some(f => f.claim && onFootprint(x, z, [f])));
+
+// Retaining walls and steps also go from a hood's footprint, so none hangs in the trench.
+
+const inHood = (x, z) => BUNDLES.some(b => b.line.some(q => Math.hypot(x - q.x, z - q.z) < b.hw + 1));
+clearWalls((x, z) => FOOTPRINTS.some(f => f.claim && onFootprint(x, z, [f])) || inHood(x, z));
 for (const c of traffic) if (!c.hover && c.st.block[Math.floor(c.u)]) c.rank = 2;
 
 // Pylons and stations build once the landmarks stand, so they keep off the landmark footprints.
 
+relevelSlabs();
 performance.mark('na:landmarks');
 buildPylons();
 buildStations();
@@ -548,7 +576,16 @@ loadMsg('Building the city');
 // A short pause lets the loading message paint. A timeout also runs in background tabs, where animation frames stop.
 
 await new Promise(r => setTimeout(r, 40));
+// The first build paints the ground round the start view first: within 1.3 times the camera's distance of the
+// spot it looks at, ?focus and ?view included. The rest builds in slices after the first frame. 'na:built' marks
+// each whole build.
+
 performance.mark('na:gen0');
-if (SHOWCASE) showcase(SHOWCASE); else generate(U.uBlend.value);
+const Q = new URLSearchParams(location.search), FOCUS = PLACES.find(p => p.slug === Q.get('focus')), VIEW = Q.get('view')?.split(',').map(Number);
+const [eye, look] = FOCUS ? [[FOCUS.x + 110, 190, FOCUS.z + 150], [FOCUS.x, 10, FOCUS.z]]
+  : VIEW?.length === 6 && VIEW.every(Number.isFinite) ? [VIEW.slice(0, 3), VIEW.slice(3)] : [camera.position.toArray(), controls.target.toArray()];
+const reach = 1.3 * Math.hypot(eye[0] - look[0], eye[1] - look[1], eye[2] - look[2]);
+if (SHOWCASE) { showcase(SHOWCASE); performance.mark('na:built'); }
+else startBuild(U.uBlend.value, (x, z) => Math.hypot(x - look[0], z - look[2]) < reach);
 performance.mark('na:gen1');
 

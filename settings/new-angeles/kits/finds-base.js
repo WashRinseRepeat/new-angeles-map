@@ -1,5 +1,7 @@
 // Landmarks from the Tour Guide and Akeidito finds in Base de Cayambe. See design/pdf-finds/.
 
+import { RELIEF, groundAt } from '../../../engine/relief.js';
+
 export const kits = () => ({});
 
 export function landmarks(H) {
@@ -25,7 +27,8 @@ export function landmarks(H) {
   // Tower crane: lattice mast, jib with counter-jib, a red tip beacon and a hook line.
 
   // Moving parts live in their own meshes in the landmark group, because shared instances are frozen into tiles
-  // after the build. A part is [x, y, z, sx, sy, sz, rgb, rx, rz] round the mesh's pivot.
+  // after the build. A part is [x, y, z, sx, sy, sz, rgb, rx, rz] round the mesh's pivot. On a relief the pivot
+  // stands on the ground at its own spot, as the shared parts do, not at the group's level.
 
   const { THREE, PROPS } = H, _o = new THREE.Object3D(), _c = new THREE.Color();
   const mover = (src, x, y, z, parts) => {
@@ -34,7 +37,8 @@ export function landmarks(H) {
       _o.position.set(px, py, pz); _o.rotation.set(rx, 0, rz); _o.scale.set(sx, sy, sz); _o.updateMatrix();
       m.setMatrixAt(i, _o.matrix); m.setColorAt(i, _c.setRGB(...rgb));
     });
-    m.position.set(x, y, z); m.userData.noTile = true; m.frustumCulled = false;
+    m.position.set(x, y + (RELIEF ? groundAt(...H.worldOf(x, z)) - H.decor.position.y : 0), z);
+    m.userData.noTile = true; m.frustumCulled = false;
     H.decor.add(m);
     return m;
   };
@@ -76,10 +80,15 @@ export function landmarks(H) {
   // a deck wider than the tower with its own crane, one of the machines Weyland built the Beanstalk with.
   // Welding sparks fall from its underside in bursts. A paused frame is rusted, dark and wrapped in torn sheeting.
 
-  const WW_GLASS = { base: [.08, .09, .11], win: [.55, .7, .9], lit: .28, grime: .4 }, WW_YELLOW = [1.6, 1.15, .15];
+  // Finished floors wear the company's blue glass with a gold band every fourth floor, like its headquarters.
+
+  const WW_GLASS = { base: [.035, .07, .19], win: [.35, .55, 1.1], lit: .2, grime: .2 }, WW_YELLOW = [1.6, 1.15, .15], WW_GOLD = [1.9, 1.2, .35];
 
   function wwTower(cx, cz, s, fin, top, st, r, { rig = true, paused = false } = {}, sparks = []) {
-    if (fin > 0) bld(cx, cz, s, s, fin, { ...st, ...WW_GLASS }, r, { roof: false, skin: SKINS.curtain, kibble: false });
+    if (fin > 0) bld(cx, cz, s, s, fin, { ...st, ...WW_GLASS, lit: paused ? .03 : WW_GLASS.lit }, r, { roof: false, skin: SKINS.curtain, kibble: false });
+    for (let y = 18; y < fin - 4 && !paused; y += 18) for (const [fx, fz] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) {
+      glow(cx + fx * (s / 2 + .12), y, cz + fz * (s / 2 + .12), fz ? s : .1, .35, fx ? s : .1, dim(WW_GOLD, .45));
+    }
     const col = paused ? RUST : [.16, .15, .13], span = top - fin;
     for (const ax of [-1, 0, 1]) for (const az of [-1, 0, 1]) if (ax || az) prop('box', cx + ax * s / 2, fin + span / 2, cz + az * s / 2, 1.1, span, 1.1, col);
 
@@ -336,35 +345,117 @@ export function landmarks(H) {
       CLOCK.birds.instanceMatrix.needsUpdate = true;
     } },
 
-    // Neo-Broadway runs over three blocks. The yard holds the flagship, glazed halfway with its rig on top, and a
-    // tower paused for exciting reasons. The slewing crane and the hoarding stand between them.
+    // Neo-Broadway's yard on the block next to the Watts-Watson headquarters. A tower nearly finished in the
+    // company's blue and gold carries its rig, a frame paused for exciting reasons rusts under a banner, and a
+    // young frame climbs. One of Weyland's old gantries straddles the next foundation. Mud, puddles, cabins,
+    // trucks and floodlight masts fill the ground inside a branded hoarding.
 
     fbc_wwyard: { at: [564, 451], label: 'Watts-Watson Neo-Broadway Yard', labelY: 312, minSide: 60, reach: 400, build(x, z, w, d, st, r) {
-      prop('box', x, .12, z, w, .24, d, [.05, .045, .035]);
-      const q = Math.min(w, d) / 4, sparks = [];
-      wwTower(x - q, z - q * .6, 26, 170, 290, st, r, {}, sparks);
-      wwTower(x + q, z + q * .5, 22, 0, 170, st, r, { paused: true });
-      prop('lattice', x + q * 1.7, 70, z + q * .5, 2.6, 140, 2.6);
-      beam([x + q * 1.7, 140, z + q * .5], [x + q * .6, 140, z + q * 1.6], 1, dim(RUST, 1.4));
-      slewCrane(x + q * .3, z - q * 1.2, 222, 46, r() * 6.3, r);
+      const MUD = [.085, .065, .045], WYELLOW = [.32, .25, .05], sparks = [];
+      H.soil(x, z, w, d, MUD);
+      H.soil(x + w * .2, z + d * .25, w * .45, d * .3, [.09, .075, .055]);
+      for (const [px, pz, rx, rz] of [[-.05, .1, 5, 3], [.3, -.05, 3.5, 2.4], [-.32, .36, 4, 2.6]]) {
+        H.water(Array.from({ length: 8 }, (_, k) => [x + w * px + Math.sin(k * Math.PI / 4) * rx, z + d * pz + Math.cos(k * Math.PI / 4) * rz]), .35, [], 4);
+      }
 
-      // The flagship's glazed floors carry the slogan and a holo ad.
+      // The towers and the big slewing crane between them.
 
-      const fz = z - q * .6 + 13.3;
-      textSign('NEO-BROADWAY', x - q, 150, fz, 23, 4.6, 0, [1.9, .3, 1.1]);
-      textSign('THE FUTURE IS UNDER CONSTRUCTION', x - q, 143, fz, 23, 2.2, 0, dim(WARM, 1.1));
-      holo(x - q, z - q * .6, 26, 26, 95, r, 1, 22);
-      for (const [px, pz] of [[-q, -q * .6], [q, q * .5]]) pool(x + px, z + pz, 30, dim([1.6, 1.3, .5], .06));
+      wwTower(x - w * .23, z - d * .22, 26, 200, 238, st, r, {}, sparks);
+      wwTower(x + w * .25, z - d * .24, 22, 40, 166, st, r, { paused: true });
+      wwTower(x + w * .28, z + d * .14, 18, 0, 74, st, r, {}, sparks);
+      slewCrane(x + w * .02, z - d * .02, 262, 50, r() * 6.3, r);
 
-      // Hoarding along the front street.
+      // The paused frame wears a banner on both faces, lit from below.
 
-      const hz = z + d / 2 - 1;
-      prop('box', x, 2, hz, w - 4, 4, .4, [.12, .1, .05]);
-      textSign('WATTS-WATSON INDUSTRIAL SOLUTIONS', x - w * .15, 2.6, hz + .25, 30, 2.4, 0, [1.6, 1.3, .3]);
-      textSign('NEO-BROADWAY · OPENING SOON', x + w * .28, 2.6, hz + .25, 20, 2, 0, dim(WARM, .9));
-      glow(x, 4.2, hz + .3, w - 6, .2, .2, dim([1.6, 1.2, .2], .7));
-      for (let k = 0; k < 6; k++) glow(x - w / 2 + 4 + k * (w - 8) / 5, 4.6, hz + .4, .5, .5, .5, SODIUM);
+      for (const e of [-1, 1]) {
+        const bz = z - d * .24 + e * 12, by = 112, ry = e > 0 ? 0 : Math.PI;
+        prop('box', x + w * .25, by, bz, 21, 26, .2, [.05, .09, .2]);
+        textSign('PAUSED FOR', x + w * .25, by + 6, bz + e * .3, 18, 4.4, ry, dim(WW_GOLD, .9));
+        textSign('EXCITING REASONS', x + w * .25, by, bz + e * .3, 19, 4, ry, dim(WW_GOLD, .9));
+        glow(x + w * .25, by - 8.2, bz + e * .3, 19, .3, .1, dim(WW_GOLD, .6));
+        for (const s of [-1, 1]) glow(x + w * .25 + s * 6, by - 13, bz + e * 1.2, 1, .5, .6, FLOOD);
+      }
+
+      // The nearly finished tower carries the company's name on both faces and a holo ad.
+
+      for (const e of [-1, 1]) {
+        const fz = z - d * .22 + e * 13.3, ry = e > 0 ? 0 : Math.PI;
+        textSign('NEO-BROADWAY', x - w * .23, 186, fz, 23, 4.6, ry, [1.9, .3, 1.1]);
+        textSign('THE FUTURE IS UNDER CONSTRUCTION', x - w * .23, 179, fz, 23, 2.2, ry, dim(WARM, 1.1));
+      }
+      holo(x - w * .23, z - d * .22, 26, 26, 120, r, 1, 22);
+
+      // Weyland's gantry: two A-frame legs on rails, a girder with a trolley and hook over the foundation raft.
+
+      const gx = x - w * .12, gz = z + d * .2, gs = w * .55, gh = 36, rail = d * .36;
+      for (const s of [-1, 1]) {
+        prop('box', gx + s * gs / 2, .25, gz, .8, .5, rail, STEEL);
+        for (const e of [-1, 1]) beam([gx + s * gs / 2, .5, gz + e * 5], [gx + s * gs / 2, gh, gz], 1.4, WYELLOW);
+        prop('box', gx + s * gs / 2, 1.5, gz, 2.4, 2, 12, dim(WYELLOW, .7));
+        beam([gx + s * gs / 2, gh * .4, gz - 3], [gx + s * gs / 2, gh * .4, gz + 3], .6, WYELLOW);
+      }
+      prop('box', gx, gh + 1.6, gz, gs + 6, 3.2, 3, WYELLOW);
+      for (let k = 0; k < 9; k++) beam([gx - gs / 2 + k * gs / 8, gh + .2, gz + 1.55], [gx - gs / 2 + (k + .5) * gs / 8, gh + 3, gz + 1.55], .25, dim(WYELLOW, .7));
+      for (const e of [-1, 1]) textSign('WEYLAND', gx, gh + 1.6, gz + e * 1.75, 12, 2.2, e > 0 ? 0 : Math.PI, [.5, .48, .42]);
+      prop('box', gx + gs * .1, gh - .6, gz, 4, 2, 4, dim(WYELLOW, .8));
+      beam([gx + gs * .1, gh - 1.6, gz], [gx + gs * .1, 9, gz], .12, STEEL);
+      prop('box', gx + gs * .1, 6, gz, 12, .8, .8, STEEL);
+      beacon(gx - gs / 2, gh + 3.6, gz, r);
+      beacon(gx + gs / 2, gh + 3.6, gz, r);
+      for (const s of [-1, 1]) glow(gx + s * gs * .3, gh - .2, gz, 1.6, .4, 1.6, FLOOD);
+      prop('box', gx, .4, gz, gs - 8, .8, rail * .7, dim(CONCRETE, 1.6));
+      for (let i = 0; i < 6; i++) for (let j = 0; j < 4; j++) prop('box', gx - (gs - 12) / 2 + i * (gs - 12) / 5, 1.8, gz - rail * .25 + j * rail * .5 / 3, .15, 2.2, .15, RUST);
+      for (let k = 0; k < 3; k++) flickerGlow(gx + (r() - .5) * gs * .5, 1.2, gz + (r() - .5) * rail * .4, .8, .5, .8, [1.4, 1.8, 2.6], r);
+
+      // Site ground: cabins stacked by the gate, trucks, steel, gravel heaps and a row of toilets.
+
+      const cx = x - w / 2 + 5, cz = z + d / 2 - 9;
+      for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) {
+        const y = j * 2.8, px = cx + i * 6.4;
+        prop('box', px + 2.9, y + 1.4, cz, 6, 2.7, 2.6, j ? [.07, .1, .2] : [.16, .15, .13]);
+        glow(px + 2.9, y + 1.6, cz + 1.36, 3.6, .9, .1, dim(WARM, .5 + .3 * r()));
+      }
+      textSign('SITE OFFICE', cx + 6.2, 6.6, cz + 1.3, 6, 1, 0, dim(WW_GOLD, .7));
+      for (const [tx, tz, a] of [[x + w * .05, z + d * .4, .3], [x - w * .32, z - d * .02, 1.4]]) {
+        prop('box', tx, 1.6, tz, 2.5, 2.4, 3, [.2, .2, .22], a);
+        prop('box', tx - Math.sin(a) * 5, 1.4, tz - Math.cos(a) * 5, 2.5, 1.6, 7, dim(WYELLOW, .8), a);
+        prop('cyl', tx - Math.sin(a) * 5.4, 2.8, tz - Math.cos(a) * 5.4, 2.6, 5.4, 2.6, [.28, .28, .26], a, Math.PI / 2);
+        glow(tx + Math.sin(a) * 1.55, 1.2, tz + Math.cos(a) * 1.55, 1.8, .3, .1, FLOOD);
+      }
+      for (let k = 0; k < 5; k++) prop('box', x + w * .38, .3 + k * .45, z + d * .38, 1.6 + (k % 2) * .4, .4, 12, k % 2 ? STEEL : RUST);
+      for (const [px, pz, s] of [[.4, .02, 6], [-.4, .2, 4.5], [-.08, -.42, 5]]) prop('cone', x + w * px, s * .3, z + d * pz, s * 2, s * .6, s * 2, [.12, .1, .07]);
+      for (let k = 0; k < 4; k++) prop('box', x - w * .45 + k * 1.5, 1.2, z - d * .44, 1.2, 2.4, 1.2, [.06, .1, .22]);
+
+      // Floodlight masts at the corners light the mud.
+
+      for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+        const mx = x + sx * (w / 2 - 2), mz = z + sz * (d / 2 - 2);
+        prop('cyl', mx, 11, mz, .4, 22, .4, STEEL);
+        glow(mx - sx * .6, 22, mz - sz * .6, 2.4, 1, 2.4, FLOOD);
+        pool(mx - sx * 12, mz - sz * 12, 22, dim(FLOOD, .13));
+      }
+      pool(gx, gz, 26, dim(FLOOD, .12));
+      pool(x, z - d * .3, 30, dim(FLOOD, .08));
+
+      // Hoarding round the yard in company blue with a gold rail. The street side has the name, the slogan and
+      // the gate with its booth.
+
+      const HB = [.05, .08, .18];
+      for (const [fx, fz2, len] of [[0, 1, w], [0, -1, w], [1, 0, d], [-1, 0, d]]) {
+        const hx = x + fx * (w / 2 - .6), hz = z + fz2 * (d / 2 - .6), ry = fx ? Math.PI / 2 : 0;
+        prop('box', hx, 2, hz, len - 1.2, 4, .4, HB, ry);
+        glow(hx + fx * .35, 4.1, hz + fz2 * .35, fx ? .1 : len - 2, .15, fx ? len - 2 : .1, dim(WW_GOLD, .55));
+        if (fz2 < 1) textSign('A WATTS-WATSON COMMUNITY', hx + fx * .4, 2.4, hz + fz2 * .4, 18, 1.6, Math.atan2(fx, fz2), dim(WW_GOLD, .8));
+      }
+      const hz = z + d / 2 - .6 + .4;
+      textSign('WATTS-WATSON INDUSTRIAL SOLUTIONS', x - w * .2, 2.6, hz, 26, 2.2, 0, dim(WW_GOLD, .9));
+      textSign('NEO-BROADWAY · OPENING SOON', x + w * .26, 2.6, hz, 18, 1.8, 0, dim(WARM, .9));
+      for (let k = 0; k < 6; k++) glow(x - w / 2 + 4 + k * (w - 8) / 5, 4.6, hz + .15, .5, .5, .5, SODIUM);
+      prop('box', x + w * .05, 1.4, hz + 1.6, 2, 2.8, 2, [.1, .1, .12]);
+      glow(x + w * .05, 1.8, hz + 2.65, 1.4, .8, .1, dim(WARM, .7));
+      prop('box', x + w * .05 + 4, 1.1, hz + 1.2, 6, .2, .2, [.6, .55, .1]);
       WW.yard = sparkFall(sparks);
+      return { face: [0, 1] };
     }, update(t) {
       WW.yard?.(t);
 

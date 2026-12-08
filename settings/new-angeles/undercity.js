@@ -46,7 +46,9 @@ const subareaAt = (x, z, scale = 1) => {
   }
   return best;
 };
-const idAt = (x, z) => styleAt(x, z, 1).id;
+// Outskirt styles have no undercity of their own and take La Costa's root cellars.
+
+const idAt = (x, z) => { const id = styleAt(x, z, 1).id; return UC[id] ? id : 'la-costa'; };
 
 // The undercity builds on first use. It holds about 2 M triangles and takes seconds to build, so page load skips it.
 

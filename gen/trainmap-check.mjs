@@ -6,25 +6,36 @@
 
 import { openMap } from './harness.mjs';
 
+const T0 = Date.now(), secs = t => `${((Date.now() - t) / 1000).toFixed(1)} s`;
+const ONLY = process.argv.find(a => a.startsWith('--only='))?.slice(7).split(','), wanted = name => !ONLY || ONLY.some(w => name.includes(w));
+
+// map-fallback's page loads in its own browser alongside the main one.
+
+const fallback = wanted('map-fallback') ? openMap('', 'emberford.html').catch(e => e) : null;
 const { page, browser, server, errors } = await openMap('');
-const BASE_T = 111.30558546417453;
+console.log(`load ${secs(T0)}`);
+
+// The harness waits without limit. Here a missing element fails its check after 5 s instead of hanging the run.
+
+page.setDefaultTimeout(5000);
+const BASE_T = 137.13776025504936;
 let failed = 0;
-const ONLY = process.argv.find(a => a.startsWith('--only='))?.slice(7).split(',');
 async function check(name, fn) {
-  if (ONLY && !ONLY.some(w => name.includes(w))) return;
+  if (!wanted(name)) return;
   let r;
+  const t = Date.now();
   try { r = await fn(); } catch (e) { r = e.message; }
-  if (r === true) return console.log(`PASS ${name}`);
+  if (r === true) return console.log(`PASS ${name} (${secs(t)})`);
   failed++;
-  console.log(`FAIL ${name}: ${r === false ? 'false' : r}`);
+  console.log(`FAIL ${name} (${secs(t)}): ${r === false ? 'false' : r}`);
 }
 
-// Starts the Grand Loop ride at Rutherford with dir (or none), ticks 1 s and reports the ride state. It stops the ride after.
+// Starts the Grand Loop ride at Rutherford North with dir (or none), ticks 1 s and reports the ride state. It stops the ride after.
 
 const ride = (dir, ticks = 2) => page.evaluate(async ([dir, ticks]) => {
   const { ROUTES } = await import(new URL('engine/transport.js', location.href).href);
   const { startRide, stopRide, rideTick, state } = await import(new URL('engine/ride.js', location.href).href);
-  const R = ROUTES.find(R => R.name === 'Grand Loop'), st = R.stops.find(s => s.name === 'Rutherford');
+  const R = ROUTES.find(R => R.name === 'Grand Loop'), st = R.stops.find(s => s.name === 'Rutherford North');
   dir === undefined ? startRide(st) : startRide(st, dir);
   const t0 = R.t;
   for (let i = 0; i < ticks; i++) rideTick(0.5);
@@ -35,7 +46,7 @@ const ride = (dir, ticks = 2) => page.evaluate(async ([dir, ticks]) => {
 
 await check('ride-reverse', async () => {
   const r = await ride(-1);
-  return r.sign === -1 && r.stop === 'Rutherford' || JSON.stringify(r);
+  return r.sign === -1 && r.stop === 'Rutherford North' || JSON.stringify(r);
 });
 await check('ride-forward', async () => {
   const r = await ride(1);
@@ -66,7 +77,7 @@ await check('schematic-placed', () => inPage(({ sc, RIDES, missingStops }) => {
 await check('schematic-order', () => inPage(({ sc, RIDES, stationOrder }) => {
   const bad = RIDES.flatMap(R => {
     const want = R.stops.map(s => s.name), line = sc.lines[R.name];
-    if (R.tour && want.length > 1 && want[0] === want.at(-1)) want.pop();
+    while (R.tour && want.length > 1 && want.slice(0, -1).includes(want.at(-1))) want.pop();
     const got = line ? stationOrder(line, sc.stations) : [];
     return got.join('|') === want.join('|') ? [] : [`${R.name}: got ${got.join(', ')}; want ${want.join(', ')}`];
   });
@@ -183,7 +194,7 @@ await check('map-pick', async () => {
 });
 await check('map-buttons', async () => {
   await show('Grand Loop');
-  await stn('Rutherford');
+  await stn('Rutherford North');
   const a = await rides();
   return a.join() === 'Ride south to Laguna Velasco,Ride north to Base de Cayambe' || a.join();
 });
@@ -195,7 +206,7 @@ await check('map-tour-buttons', async () => {
 });
 await check('map-ride', async () => {
   await show('Grand Loop');
-  await stn('Rutherford');
+  await stn('Rutherford North');
   await click('#trainmap .ride[aria-label="Ride north to Base de Cayambe"] rect');
   const r = await page.evaluate(async () => {
     const { rideInfo } = await import(new URL('engine/ride.js', location.href).href);
@@ -255,33 +266,33 @@ await check('map-open-preselect', async () => {
   return !bad.length || bad.join('; ');
 });
 
-// A fresh map has The Beanstalk's buttons. A click on Rutherford moves them there, a second click keeps them, and a
+// A fresh map has The Beanstalk's buttons. A click on Rutherford North moves them there, a second click keeps them, and a
 // click on empty map clears them.
 
 await check('map-clicks', async () => {
   await page.keyboard.press('Escape');
   await show();
   const a0 = (await rides()).length;
-  await stn('Rutherford');
-  await stn('Rutherford');
+  await stn('Rutherford North');
+  await stn('Rutherford North');
   const a = (await rides()).length, m = await marked();
   await click('#trainmap svg', { position: { x: 630, y: 390 } });
   const b = (await rides()).length, l = await lit();
-  return a0 === 2 && a === 2 && m.join() === 'Rutherford' && b === 0 && l.join() === 'Grand Loop' || `${a0} ${a} ${m} ${b} ${l}`;
+  return a0 === 2 && a === 2 && m.join() === 'Rutherford North' && b === 0 && l.join() === 'Grand Loop' || `${a0} ${a} ${m} ${b} ${l}`;
 });
 await check('map-offline-station', async () => {
   await show('City Loop');
   await stn('Rutherford');
   await click('#trainmap .stn:not(.on) text', { force: true });
   const a = await rides();
-  return a.join() === 'Ride west to Nihongai,Ride north to Chakana' || a.join();
+  return a.join() === 'Ride west to Nihongai,Ride east to Barrio Nueve' || a.join();
 });
 
 // Enter on a focused ride button starts the ride like a click.
 
 await check('map-button-key', async () => {
   await show('Grand Loop');
-  await stn('Rutherford');
+  await stn('Rutherford North');
   await page.focus('#trainmap .ride[aria-label="Ride south to Laguna Velasco"]');
   await page.keyboard.press('Enter');
   const r = await page.evaluate(async () => {
@@ -300,7 +311,7 @@ await check('map-keyboard', async () => {
   await page.keyboard.press('Escape');
   await show('Grand Loop');
   const f0 = await page.evaluate(() => document.activeElement.className);
-  await page.focus('#trainmap .hit[data-st="Rutherford"]');
+  await page.focus('#trainmap .hit[data-st="Rutherford North"]');
   await page.keyboard.press('Enter');
   const a = (await rides()).length;
   await page.focus('#trainmap .ride[aria-label="Ride south to Laguna Velasco"]');
@@ -316,10 +327,10 @@ await check('ride-change-sign', async () => {
   const r = await page.evaluate(async () => {
     const { ROUTES } = await import(new URL('engine/transport.js', location.href).href);
     const { startRide, stopRide, changesAt, changeLine } = await import(new URL('engine/ride.js', location.href).href);
-    const R = ROUTES.find(R => R.name === 'Grand Loop'), st = R.stops.find(s => s.name === 'Rutherford');
+    const R = ROUTES.find(R => R.name === 'Grand Loop'), st = R.stops.find(s => s.name === 'Base de Cayambe');
     startRide(st, -1);
-    const c = changesAt(st).find(c => c.R.name === 'City Loop');
-    if (!c) { stopRide(); return 'no City Loop change'; }
+    const c = changesAt(st).find(c => c.R.name === 'Center Loop');
+    if (!c) { stopRide(); return 'no Center Loop change'; }
     changeLine(c.st);
     const out = R.sign;
     stopRide();
@@ -357,14 +368,21 @@ await check('style-ticks', async () => {
   await show('Grand Loop');
   return page.evaluate(() => {
     const el = document.getElementById('trainmap'), bad = new Set(), ends = p => p.getAttribute('d').match(/-?[\d.]+/g).map(Number);
+
+    // getPointAtLength is slow, so each path shape is sampled once.
+
     let ticks = 0, caps = 0;
+    const samples = new Map(), sample = line => {
+      const d = line.getAttribute('d');
+      return samples.get(d) ?? samples.set(d, Array.from({ length: Math.floor(line.getTotalLength() * 4) + 1 }, (_, k) => line.getPointAtLength(k / 4))).get(d);
+    };
     for (const name of [...el.querySelectorAll('.row')].map(r => r.dataset.line)) {
       el.querySelector(`.row[data-line="${name}"]`).click();
       for (const t of el.querySelectorAll('path.tick')) {
         ticks++;
-        const [x0, y0, x1, y1] = ends(t), line = el.querySelector(`path.line[data-line="${t.dataset.line}"]`), n = line.getTotalLength();
+        const [x0, y0, x1, y1] = ends(t), line = el.querySelector(`path.line[data-line="${t.dataset.line}"]`), n = line.getTotalLength(), pts = sample(line);
         let best = 0, dist = Infinity;
-        for (let d = 0; d <= n; d += .25) { const q = line.getPointAtLength(d), h = Math.hypot(q.x - x0, q.y - y0); if (h < dist) [best, dist] = [d, h]; }
+        pts.forEach((q, k) => { const h = Math.hypot(q.x - x0, q.y - y0); if (h < dist) [best, dist] = [k / 4, h]; });
         const a = line.getPointAtLength(Math.max(0, best - 2)), b = line.getPointAtLength(Math.min(n, best + 2));
         const cos = ((x1 - x0) * (b.x - a.x) + (y1 - y0) * (b.y - a.y)) / Math.hypot(x1 - x0, y1 - y0) / Math.hypot(b.x - a.x, b.y - a.y);
         if (dist > 1 || Math.abs(cos) > .01) bad.add(`${t.dataset.line} tick ${t.dataset.name}: off ${dist.toFixed(1)}, cos ${cos.toFixed(3)}`);
@@ -424,7 +442,14 @@ await check('style-capsule-cover', async () => {
       const v = [b[0] - a[0], b[1] - a[1]], l2 = v[0] ** 2 + v[1] ** 2, t = l2 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * v[0] + (p[1] - a[1]) * v[1]) / l2)) : 0;
       return Math.hypot(p[0] - a[0] - v[0] * t, p[1] - a[1] - v[1] * t);
     };
+
+    // getPointAtLength is slow, so each path shape is sampled once.
+
     let caps = 0;
+    const samples = new Map(), sample = p => {
+      const d = p.getAttribute('d');
+      return samples.get(d) ?? samples.set(d, Array.from({ length: Math.floor(p.getTotalLength() * 4) + 1 }, (_, k) => p.getPointAtLength(k / 4))).get(d);
+    };
     for (const name of [...el.querySelectorAll('.row')].map(r => r.dataset.line)) {
       el.querySelector(`.row[data-line="${name}"]`).click();
       for (const c of el.querySelectorAll('path.cap-o')) {
@@ -433,12 +458,9 @@ await check('style-capsule-cover', async () => {
         const a = [x0, y0], b = [x1, y1], o = sc.stations[st].slice(0, 2).map(v => v * 40), R = parseFloat(getComputedStyle(c).strokeWidth) / 2;
         for (const [ln, l] of Object.entries(sc.lines)) {
           if (!l.path.some(e => e.replace('|', '') === st)) continue;
-          const p = el.querySelector(`path.line[data-line="${ln}"]`), n = p.getTotalLength(), w = parseFloat(getComputedStyle(p).strokeWidth) / 2;
+          const p = el.querySelector(`path.line[data-line="${ln}"]`), w = parseFloat(getComputedStyle(p).strokeWidth) / 2;
           let worst = 0;
-          for (let s = 0; s <= n; s += .25) {
-            const q = p.getPointAtLength(s);
-            if (Math.hypot(q.x - o[0], q.y - o[1]) <= 6) worst = Math.max(worst, seg([q.x, q.y], a, b) + w);
-          }
+          for (const q of sample(p)) if (Math.hypot(q.x - o[0], q.y - o[1]) <= 6) worst = Math.max(worst, seg([q.x, q.y], a, b) + w);
           if (worst > R + .01) bad.add(`${name} lit: ${st} / ${ln} reaches ${worst.toFixed(2)}, capsule ${R.toFixed(2)}`);
         }
       }
@@ -497,8 +519,8 @@ await check('style-station-cue', async () => {
       const m = await marked();
       await page.keyboard.press('Escape');
       await show();
-      await stn('Rutherford');
-      bad.push(...(await state()).bad.map(b => `${width} Rutherford: ${b}`));
+      await stn('Rutherford North');
+      bad.push(...(await state()).bad.map(b => `${width} Rutherford North: ${b}`));
       if (m.join() !== 'Laguna Velasco') bad.push(`${width}: label tap marked ${m}`);
     }
 
@@ -518,7 +540,7 @@ await check('style-station-cue', async () => {
     await page.mouse.move(0, 0);
     if (!(hover.op > before.op) || hover.op < .9 || hover.cursor !== 'pointer') bad.push(`hover ${JSON.stringify({ before, hover })}`);
 
-    await stn('Rutherford');
+    await stn('Rutherford North');
     await page.focus('#trainmap .stn.mark .hit');
     await page.keyboard.press('Shift');
     const focus = await page.evaluate(() => {
@@ -602,8 +624,9 @@ await check('style-ride-buttons', async () => {
         const meets = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
         const gap = (p, q) => Math.hypot(p.x - q.x, p.y - q.y);
 
-        // Fonts set the pill widths, and a resize redraws a frame later, so each measure waits for both. The harness
-        // queues animation frames on its frozen clock, and __pump(2) runs two of them.
+        // Fonts set the pill widths, and a resize redraws a frame later, so the measures after a resize or a line pick
+        // wait for both. The harness queues animation frames on its frozen clock, and __pump(2) runs two of them. A
+        // station click redraws at once, so its measures need no wait.
 
         const settle = async () => {
           await document.fonts.ready;
@@ -612,6 +635,10 @@ await check('style-ride-buttons', async () => {
         await settle();
         const range = (a, z) => Array.from({ length: Math.abs(z - a) + 1 }, (_, k) => a < z ? a + k : a - k);
         const bad = [], listed = [], held = [];
+
+        // A redraw rebuilds the lit path, so its screen samples are kept by its shape and screen transform.
+
+        const tracks = new Map();
         let n = 0;
         for (const row of [...el.querySelectorAll('.row')].map(r => r.dataset.line)) {
           el.querySelector(`.row[data-line="${row}"]`).click();
@@ -619,9 +646,14 @@ await check('style-ride-buttons', async () => {
           const order = stationOrder(sc.lines[row], sc.stations);
           for (const st of [...el.querySelectorAll('[data-st]')].map(h => h.dataset.st)) {
             el.querySelector(`[data-st="${st}"]`).dispatchEvent(new MouseEvent('click', { bubbles: true }));
-            await settle();
             const M = svg.getScreenCTM(), s = M.a, gap0 = rideGap(svg), i = order.indexOf(st), next = [order.at(i - 1), order[(i + 1) % order.length]];
-            const lit = svg.querySelector('path.line.lit'), track = Array.from({ length: Math.floor(lit.getTotalLength() * 4) + 1 }, (_, i) => lit.getPointAtLength(i / 4).matrixTransform(M));
+
+            // A balloon's last station runs on round to the switch and back down the stem, to the stem's last station.
+
+            const P = sc.lines[row].path.map(e => e.replace('|', '')), k = P.indexOf(P.at(-1));
+            if (k < P.length - 1 && i === order.length - 1) next.push(P.slice(0, k).reverse().find(e => sc.stations[e]));
+            const lit = svg.querySelector('path.line.lit'), key = `${lit.getAttribute('d')} ${M.a} ${M.b} ${M.c} ${M.d} ${M.e} ${M.f}`;
+            const track = tracks.get(key) ?? tracks.set(key, Array.from({ length: Math.floor(lit.getTotalLength() * 4) + 1 }, (_, i) => lit.getPointAtLength(i / 4).matrixTransform(M))).get(key);
             const closed = gap(track[0], track.at(-1)) < 8, j = track.reduce((b, q, k) => k < track.length - 80 && gap(q, track.at(-1)) < 3 && (b < 0 || gap(q, track.at(-1)) < gap(track[b], track.at(-1))) ? k : b, -1);
             const parts = [...svg.querySelectorAll(`.stn.mark text, .ln.lit .tick[data-name="${CSS.escape(st)}"], .stn.mark .ring, .stn.mark .cap-o`)].map(e => ({ e, r: e.getBoundingClientRect() }));
             const near = name => {
@@ -716,6 +748,9 @@ await check('style-label-not-clipped', async () => {
       await show();
       const r = await page.evaluate(async () => {
         const el = document.getElementById('trainmap'), bad = [];
+
+        // A resize or a line pick waits two frames, as in style-ride-buttons. A station click redraws at once.
+
         const settle = async () => { await document.fonts.ready; await window.__pump(2); };
         const meets = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > .5 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > .5;
         const shown = t => { const c = getComputedStyle(t); return c.visibility !== 'hidden' && c.display !== 'none' && +c.opacity > 0; };
@@ -726,7 +761,6 @@ await check('style-label-not-clipped', async () => {
           await settle();
           for (const st of [...el.querySelectorAll('[data-st]')].map(h => h.dataset.st)) {
             el.querySelector(`[data-st="${st}"]`).dispatchEvent(new MouseEvent('click', { bubbles: true }));
-            await settle();
             const pills = [...el.querySelectorAll('.ride .pill')].map(p => p.getBoundingClientRect());
             for (const t of el.querySelectorAll('.stn text')) {
               n++;
@@ -824,7 +858,8 @@ await check('map-cleanup', async () => {
   return open && shut || `card open ${open}, hidden ${shut}`;
 });
 await check('map-fallback', async () => {
-  const f = await openMap('', 'emberford.html');
+  const f = await fallback;
+  if (f instanceof Error) throw f;
   try {
     const b = await f.page.$('[data-tab=ride]');
     if (b && await b.isVisible()) await b.click({ timeout: 3000 });
@@ -833,6 +868,7 @@ await check('map-fallback', async () => {
 });
 
 if (errors.length) console.log(`page errors:\n  ${errors.join('\n  ')}`);
+console.log(`total ${secs(T0)}`);
 await browser.close();
 server.close();
 process.exit(failed ? 1 : 0);

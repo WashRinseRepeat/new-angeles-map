@@ -5,9 +5,10 @@
 import * as THREE from 'three';
 import { CENTRE_API } from './api.js';
 import { CENTRE, STANDALONE } from './core.js';
+import { groundAt } from './relief.js';
 import { SETTING } from './setting.js';
 import { camera, controls } from './render.js';
-import { LOCAL, flying, flyTo, hideCard, tourFade, viewPlace } from './ui.js';
+import { LOCAL, blocked, flying, flyTo, hideCard, tourFade, viewPlace } from './ui.js';
 import { fireworks } from './fireworks.js';
 import { clearStoryFx, storyFx, updateStoryFx } from './storyfx.js';
 
@@ -35,7 +36,7 @@ const bar = $('atour'), sub = $('atSub'), seek = $('atSeek'), speedBtn = $('atSp
 const audio = new Audio();
 audio.preload = 'auto';
 
-let rate = 1, hooks = null, ep = null, cams = [], fxs = [], lines = [], fired = -1, quick = false, follow = true, drift = true, spin = 1, anim = null, raf = 0, last = 0, savedAt = 0, label = '', heard = 0, cut = false;
+let lookedAt = 0, rate = 1, hooks = null, ep = null, cams = [], fxs = [], lines = [], fired = -1, quick = false, follow = true, drift = true, spin = 1, anim = null, raf = 0, last = 0, savedAt = 0, label = '', heard = 0, cut = false;
 // nav.js calls this while it still loads, so the restore waits until every module is ready.
 
 export const initAudioTour = h => { hooks = h; setTimeout(restore); };
@@ -77,7 +78,7 @@ const MOVES = {
   // A quoted name is only the player's label.
 
   sky: c => {
-    const O = V(c.x ?? WIDE_T.x, c.y ?? 0, c.z ?? WIDE_T.z), r0 = c.r ?? 3000;
+    const O = V(c.x ?? WIDE_T.x, c.y ?? WIDE_T.y, c.z ?? WIDE_T.z), r0 = c.r ?? 3000;
     return { blend: c.blend ?? 3, pose(e, C, T) {
       const k = ease(e), a = ((c.az ?? 0) + (c.turn ?? 30) * k) * Math.PI / 180, el = mix(c.el ?? .6, c.el2 ?? c.el ?? .6, k);
       C.copy(V(Math.cos(a), el, Math.sin(a)).normalize().multiplyScalar(mix(r0, c.r2 ?? r0, k)).add(O));
@@ -91,7 +92,7 @@ const MOVES = {
   orbit: c => {
     const p = hooks.find(c.name);
     if (!p) return null;
-    const h = p.top.y, O = V(p.frame?.cx ?? p.top.x, h * .35, p.frame?.cz ?? p.top.z), r = c.r ?? THREE.MathUtils.clamp(h * 2.2, 220, 1400);
+    const h = p.top.y, O = V(p.frame?.cx ?? p.top.x, (p.ground ?? 0) + h * .35, p.frame?.cz ?? p.top.z), r = c.r ?? THREE.MathUtils.clamp(h * 2.2, 220, 1400);
     return { blend: c.blend ?? 3, pose(e, C, T) {
       const k = ease(e), a = (c.az ?? 0) + (c.turn ?? 40) * k, el = mix(c.el ?? .5, c.el2 ?? c.el ?? .5, k);
       C.copy(V(Math.cos(a * Math.PI / 180), el, Math.sin(a * Math.PI / 180)).normalize().multiplyScalar(r).add(O));
@@ -105,7 +106,7 @@ const MOVES = {
   pan: c => {
     const p = hooks.find(c.name);
     if (!p) return null;
-    const h = p.top.y, O = V(p.frame?.cx ?? p.top.x, h * .35, p.frame?.cz ?? p.top.z), r = c.r ?? THREE.MathUtils.clamp(h * 2.2, 220, 1400);
+    const h = p.top.y, O = V(p.frame?.cx ?? p.top.x, (p.ground ?? 0) + h * .35, p.frame?.cz ?? p.top.z), r = c.r ?? THREE.MathUtils.clamp(h * 2.2, 220, 1400);
     const a = (c.az ?? 0) * Math.PI / 180, C0 = V(Math.cos(a), c.el ?? .5, Math.sin(a)).normalize().multiplyScalar(r).add(O);
     const look = O.clone().sub(C0), yaw0 = Math.atan2(look.z, look.x), pitch0 = Math.atan2(look.y, Math.hypot(look.x, look.z));
     return { blend: c.blend ?? 3, pose(e, C, T) {
@@ -121,7 +122,7 @@ const MOVES = {
   dolly: c => {
     const p = hooks.find(c.name);
     if (!p) return null;
-    const h = p.top.y, O = V(p.frame?.cx ?? p.top.x, h * .35, p.frame?.cz ?? p.top.z), r = c.r ?? THREE.MathUtils.clamp(h * 2.2, 220, 1400);
+    const h = p.top.y, O = V(p.frame?.cx ?? p.top.x, (p.ground ?? 0) + h * .35, p.frame?.cz ?? p.top.z), r = c.r ?? THREE.MathUtils.clamp(h * 2.2, 220, 1400);
     const a = (c.az ?? 0) * Math.PI / 180, C0 = V(Math.cos(a), c.el ?? .5, Math.sin(a)).normalize().multiplyScalar(r).add(O);
     const fwd = O.clone().sub(C0).setY(0).normalize(), right = V(-fwd.z, 0, fwd.x);
     const move = fwd.multiplyScalar(c.push ?? 0).add(right.multiplyScalar(c.side ?? 0)).add(V(0, c.rise ?? 0, 0));
@@ -137,18 +138,18 @@ const MOVES = {
   spiral: c => {
     const p = hooks.find(c.name);
     if (!p) return null;
-    const h = p.top.y, cx = p.frame?.cx ?? p.top.x, cz = p.frame?.cz ?? p.top.z, r = c.r ?? 160;
+    const h = p.top.y, g = p.ground ?? 0, cx = p.frame?.cx ?? p.top.x, cz = p.frame?.cz ?? p.top.z, r = c.r ?? 160;
     return { blend: 3, pose(e, C, T) {
-      const k = ease(e), a = ((c.az ?? 0) + (c.turns ?? 1) * 360 * k) * Math.PI / 180, y = mix(h * .25, h + 90, k);
+      const k = ease(e), a = ((c.az ?? 0) + (c.turns ?? 1) * 360 * k) * Math.PI / 180, y = g + mix(h * .25, h + 90, k);
       C.set(cx + Math.cos(a) * r, y, cz + Math.sin(a) * r);
-      T.set(cx, mix(y - 10, h * .6, smooth(.75, 1, e)), cz).lerp(V(cx - Math.cos(a) * r * 4, h * .4, cz - Math.sin(a) * r * 4), smooth(.8, 1, e));
+      T.set(cx, mix(y - 10, g + h * .6, smooth(.75, 1, e)), cz).lerp(V(cx - Math.cos(a) * r * 4, g + h * .4, cz - Math.sin(a) * r * 4), smooth(.8, 1, e));
     } };
   },
 };
 
 // The pack's moves read the centre landmark's api on use, because api.js fills it while it loads.
 
-Object.assign(MOVES, SETTING.audio.moves?.({ V, mix, ease, smooth, CENTRE, WIDE_T, camera, find: name => hooks.find(name),
+Object.assign(MOVES, SETTING.audio.moves?.({ V, mix, ease, smooth, CENTRE, WIDE_T, camera, groundAt, find: name => hooks.find(name),
   get landmark() { return CENTRE_API; } }));
 
 // Moves may tilt past the map's angle limit and fly far out, so the limits relax while one plays.
@@ -156,6 +157,20 @@ Object.assign(MOVES, SETTING.audio.moves?.({ V, mix, ease, smooth, CENTRE, WIDE_
 const LIMITS = { maxPolarAngle: controls.maxPolarAngle, maxDistance: controls.maxDistance };
 const FREE = { maxPolarAngle: Math.PI * .8, maxDistance: SETTING.camera.tourDistance };
 const _C = V(0, 0, 0), _T = V(0, 0, 0), _P = { y: null };
+
+// True when a building stands on the camera's side of the line from C to its target T. The far 40 % is the
+// place's own ground, so its own building does not count.
+
+const walled = (C, T) => { const d = C.distanceTo(T); return d > 1 && blocked(T, C.clone().sub(T).normalize(), d, d * .4); };
+
+// Cues were framed for one city plan. A move whose camera would pass behind a tower rises by the least lift
+// that clears its whole path, and keeps that lift for the whole move.
+
+function liftFor(m) {
+  const C = V(0, 0, 0), T = V(0, 0, 0), P = { y: null };
+  const clear = lift => [0, .2, .4, .6, .8, 1].every(e => { m.pose(e, C, T, P); C.y += lift; return !walled(C, T); });
+  return [0, 25, 50, 100, 150, 200, 300].find(clear) ?? 300;
+}
 
 function apply(c) {
   const dur = quick ? .8 : c.dur / audio.playbackRate;
@@ -165,6 +180,7 @@ function apply(c) {
   const move = MOVES[c.verb]?.(c);
   if (move) {
     anim = { ...move, t0: c.t, dur: c.dur, fromC: camera.position.clone(), fromT: controls.target.clone() };
+    anim.lift = liftFor(anim);
     if (quick) anim.blend = Math.min(anim.blend, .6);
     drift = false;
   }
@@ -190,6 +206,7 @@ function play(t) {
   const since = t - anim.t0, e = THREE.MathUtils.clamp(since / anim.dur, 0, 1);
   _P.y = null;
   anim.pose(e, _C, _T, _P);
+  _C.y += anim.lift;
   if (anim.pod) CENTRE_API.pod?.(_P.y);
   if (!follow) return;
   const w = anim.blend ? smooth(0, anim.blend, since) : 1;
@@ -198,13 +215,13 @@ function play(t) {
 }
 
 // An effect cue reads `fx verb "Place" lx=0 lz=-6 y=3 wait=2`. lx and lz are metres in the place's own frame,
-// so +lz points out of a landmark's front. wait starts it that many seconds into the line that follows.
+// so +lz points out of a landmark's front. y is metres over the place's ground. wait starts it that many seconds into the line that follows.
 
 function fxAt(c) {
   const p = hooks.find(c.name);
   if (!p) return;
   const f = p.frame ?? {}, x0 = f.cx ?? p.top.x, z0 = f.cz ?? p.top.z, cs = f.c ?? 1, sn = f.s ?? 0, lx = c.lx ?? 0, lz = c.lz ?? 0;
-  storyFx(c.verb, V(x0 + lx * cs + lz * sn, c.y ?? 2, z0 - lx * sn + lz * cs), { ...c, t: c.own ? c.dur : undefined });
+  storyFx(c.verb, V(x0 + lx * cs + lz * sn, (p.ground ?? 0) + (c.y ?? 2), z0 - lx * sn + lz * cs), { ...c, t: c.own ? c.dur : undefined });
 }
 
 const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -229,6 +246,14 @@ function tick(now) {
   Object.assign(controls, follow && (anim || flying()) ? FREE : LIMITS);
   if (anim) play(t);
   else if (follow && drift && !audio.paused && !flying()) {
+
+    // The drift turns back before it swings the camera behind a tower.
+
+    if (now - lookedAt > 500) {
+      lookedAt = now;
+      const ahead = camera.position.clone().sub(controls.target).applyAxisAngle(UP, DRIFT * spin * 4 * audio.playbackRate).add(controls.target);
+      if (walled(ahead, controls.target)) spin = -spin;
+    }
     camera.position.sub(controls.target).applyAxisAngle(UP, DRIFT * spin * dt * audio.playbackRate).add(controls.target);
   }
 
@@ -311,7 +336,7 @@ addEventListener('wheel', e => { if (e.target.tagName === 'CANVAS') detach(); },
 function flash() { followBtn.classList.remove('flash'); void followBtn.offsetWidth; followBtn.classList.add('flash'); }
 followBtn.onclick = () => { hideCard(); follow = true; followBtn.hidden = true; quick = true; fired = -2; };
 
-audio.addEventListener('ended', () => { save(); setActive(null); hooks.onStop?.(); fireworks(hooks.find(label)?.top?.y ?? Math.max(0, controls.target.y)); });
+audio.addEventListener('ended', () => { save(); setActive(null); hooks.onStop?.(); fireworks(((pl) => pl?.top ? pl.top.y + (pl.ground ?? 0) : Math.max(0, controls.target.y))(hooks.find(label))); });
 audio.addEventListener('pause', () => { if (ep) save(); });
 $('atPlay').onclick = () => { if (audio.ended) jump(0); audio.paused ? audio.play() : audio.pause(); };
 $('atClose').onclick = stopAudioTour;

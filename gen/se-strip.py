@@ -7,15 +7,22 @@ against the frayed edge. It also moves Guayaquil's outline in design/map-trace.j
 
 Run after gen/gen.ts and gen/stitch.py: python3 -I gen/se-strip.py. A second run changes nothing.
 """
-import json, os, random
+import json, os, random, re
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 MAP = os.path.join(HERE, '..')
-W = lambda u, v: [round((u - 680) * 3.6, 4), round((v - 390) * 3.6, 4)]
 
-X_W, X_E = 1556.0, 2095.2      # strip ends: the estuary bank and the frame edge
-Z_EDGE, Z_S = 4327.2, 4378.0   # the old district edge and the new service street
-Z_DIST = Z_S + 10              # the new district edge, just north of the highway deck
+# Positions follow MAP.scale in settings/new-angeles/map.js. P turns a 1x world position (3.6 m per px) into one
+# at the current scale. Offsets and sizes stay in metres.
+
+SCALE = float(re.search(r'scale:\s*([\d.]+)', open(os.path.join(HERE, '..', 'settings', 'new-angeles', 'map.js')).read()).group(1))
+P = lambda m: round(m * SCALE / 3.6, 4)
+W = lambda u, v: [round((u - 680) * SCALE, 4), round((v - 390) * SCALE, 4)]
+
+X_W, X_E = P(1556.0), P(2095.2)      # strip ends: the estuary bank and the frame edge
+Z_EDGE, Z_S = P(4327.2), P(4378.0)   # the old district edge and the new service street
+Z_DIST = round((1608.89 - 390) * SCALE, 4)  # the new district edge, just north of the highway deck
+KEEP_Z = P(4340)
 OFF = {'main': 8, 'major': 6.5, 'minor': 4.5, 'edge': 0}
 
 # The southern highway from its branch over the bridge to the estuary's east bank, in world metres.
@@ -26,16 +33,17 @@ HW_START = W(810, 1561.33)
 
 
 def strip(city, rng):
-    g = next(d for d in city['districts'] if d['id'] == 'guayaquil')
-    if any(abs(p[1] - Z_DIST) < .1 for p in g['poly']):
+    if any(abs(k[1] - KEEP_Z) < .1 for k in city.get('keep', [])):
         return False
 
     # The outline drops from the frame edge to the new edge between the estuary bank and the east frame edge.
+    # gen.ts already takes it from the patched trace.
 
-    poly = g['poly']
-    i = next(k for k, p in enumerate(poly) if abs(p[0] - X_E) < .5 and abs(p[1] - Z_EDGE) < .5)
-    poly[i] = [X_E, Z_DIST]
-    poly[i + 1:i + 1] = [[X_W, Z_DIST], [X_W, Z_EDGE]]
+    poly = next(d for d in city['districts'] if d['id'] == 'guayaquil')['poly']
+    if not any(abs(p[1] - Z_DIST) < 1 for p in poly):
+        i = next(k for k, p in enumerate(poly) if abs(p[0] - X_E) < .5 and abs(p[1] - Z_EDGE) < .5)
+        poly[i] = [X_E, Z_DIST]
+        poly[i + 1:i + 1] = [[X_W, Z_DIST], [X_W, Z_EDGE]]
 
     # The new blocks start one street's width south of the lowest old lots.
 
@@ -76,16 +84,18 @@ def strip(city, rng):
     # The highway crosses the estuary, runs east along the strip and climbs north over the main street, where it
     # ramps down into the city.
 
-    main = min((c for c in cross if c[1] == 'main' and c[0] > 1900), key=lambda c: abs(c[0] - 1960))
+    # A layout with no main street there climbs over the nearest crossing street instead.
+
+    main = min([c for c in cross if c[1] == 'main' and c[0] > P(1900)] or cross, key=lambda c: abs(c[0] - P(1960)))
     xs, line = main[0], main[2]
-    up = sorted([p for p in line if 4130 <= p[1] <= 4345], key=lambda p: -p[1])[::12]
-    hw = HW_WEST + [[1700, 4402], [1800, 4400], [round(xs - 70, 1), 4398], [round(xs - 20, 1), 4374]] + up
+    up = sorted([p for p in line if P(4130) <= p[1] <= P(4345)], key=lambda p: -p[1])[::12]
+    hw = HW_WEST + [[P(1700), Z_S + 24], [P(1800), Z_S + 22], [round(xs - 70, 1), Z_S + 20], [round(xs - 20, 1), Z_S - 4]] + up
     k = next(k for k, h in enumerate(city['highways']) if abs(h['pts'][0][0] - HW_START[0]) < 1 and abs(h['pts'][0][1] - HW_START[1]) < 1)
     city['highways'][k]['pts'] = hw
 
     # Circles along the strip hold the edge solid, so the new lots build in full.
 
-    city['keep'] = city.get('keep', []) + [[x, 4340, 55] for x in range(1590, 2071, 60)]
+    city['keep'] = city.get('keep', []) + [[x, KEEP_Z, 55] for x in range(round(P(1590)), round(P(2071)), 60)]
     return True
 
 
@@ -101,10 +111,10 @@ for name in ['city.json', 'city-bend.json', 'city-blend.json', 'city-stitch.json
 path = os.path.join(MAP, 'design', 'map-trace.json')
 trace = json.load(open(path))
 g = next(d for d in trace['districts'] if d['id'] == 'guayaquil')
-v = round(Z_DIST / 3.6 + 390, 2)
+v = round(Z_DIST / SCALE + 390, 2)
 if not any(abs(p[1] - v) < .01 for p in g['poly']):
     i = g['poly'].index([1262, 1592])
     g['poly'][i] = [1262, v]
-    g['poly'][i + 1:i + 1] = [[round(X_W / 3.6 + 680, 2), v], [round(X_W / 3.6 + 680, 2), 1592]]
+    g['poly'][i + 1:i + 1] = [[round(X_W / SCALE + 680, 2), v], [round(X_W / SCALE + 680, 2), 1592]]
     open(path, 'w').write(json.dumps(trace, indent=1))
     print('patched map-trace.json')

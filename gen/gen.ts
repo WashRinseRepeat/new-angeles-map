@@ -101,7 +101,7 @@ HIGHWAYS.push({ y: 26, pts: [[810, 1561.33], [810.56, 1584.44], [824.44, 1609.44
 // Maglev loop through the first three districts. The spur runs from the Root plaza edge out to the west.
 // The Grand and Center loops (gen/loops.py) carry the maglev west to the coast and south to Guayaquil.
 
-const MAGLEV = [[650, 150], [800, 180], [780, 330], [700, 450], [650.6, 601.1], [529.4, 656.9], [401.7, 621.9], [361.7, 542.2], [370.6, 413.6], [532.8, 343.1], [570, 250]].map(w);
+const MAGLEV = [[650, 150], [800, 180], [780, 330], [700, 450], [650.6, 601.1], [529.4, 656.9], [401.7, 621.9], [361.7, 542.2], [374.0, 410.3], [532.8, 343.1], [570, 250]].map(w);
 // The Beanstalk Southwest Line runs out from the Root plaza edge, round a loop and back to its own stem.
 
 const SPURS = [
@@ -228,7 +228,9 @@ for (const [name, params] of Object.entries(PARAMS)) {
 field.parks = [];
 const all = Object.values(gens).flatMap(g => g.allStreamlinesSimple);
 const graph = new Graph(all, PARAMS.minor.dstep, true);
-const finder = new PolygonFinder(graph.nodes, { maxLength: 60, minArea: 200, shrinkSpacing: 3, chanceNoDivide: 0.08 }, field);
+// Lots cut to 90 m sides and 450 m², so most lots are wide enough for the district kits.
+
+const finder = new PolygonFinder(graph.nodes, { maxLength: 90, minArea: 450, shrinkSpacing: 3, chanceNoDivide: 0.08 }, field);
 finder.findPolygons();
 await finder.shrink(false);
 const blocks = (finder as any)._shrunkPolygons.map((poly: Vector[]) => poly.map(v => [Math.round(v.x * 10) / 10, Math.round(v.y * 10) / 10]));

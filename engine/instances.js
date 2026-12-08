@@ -5,7 +5,7 @@ import { S, H } from './state.js';
 import { AXIS_HI, AXIS_LO, lerp } from './core.js';
 import { SETTING } from './setting.js';
 import { FOCUS_GLSL, FOG_GLSL, SHADOWS, SHADOW_GLSL, U, scene, shadowUniforms } from './render.js';
-import { RELIEF, groundAt } from './relief.js';
+import { RELIEF, surfaceAt } from './relief.js';
 
 // ---------- buildings: five shapes, procedural windows and wall materials in the shader ----------
 
@@ -46,7 +46,7 @@ export const B_VS = `
     gl_Position = projectionMatrix * viewMatrix * w;
   }`;
 export const B_FS = `
-  uniform float uWin, uEdge; uniform vec3 uLightDir, uLightCol, uLightK;
+  uniform float uWin, uEdge, uSparkle; uniform vec3 uLightDir, uLightCol, uLightK;
   varying vec3 vW, vN, vWN, vL, vS, vBase, vWin; varying vec4 vP; varying float vSkin;
   #ifdef MERGED
     varying float vU, vLen;
@@ -208,12 +208,23 @@ export const B_FS = `
       float lit = step(1. - litP, r) * win * step(1., c.y);
       float lvl = .25 + .55 * h21(c * 1.7 + floor(vP.x));
 
-      // Windows smaller than a pixel fade into their average brightness instead of shimmering.
+      // Windows smaller than a pixel fade into their average brightness instead of shimmering. With uSparkle on,
+      // the average is drawn as cells one to two pixels wide, fixed to the facade, each lit at full window
+      // brightness with the chance that a pixel would land on a lit window. Far towers then keep their lit points
+      // at the same mean light. Two cell sizes blend as the distance changes, so the pattern never pops.
 
       float cover = sk < .5 ? .32 : sk < 1.5 ? .44 : sk < 2.5 ? .23 : sk < 3.5 ? .85 : sk < 4.5 ? .1 : roofS || blind ? 0. : sk > 9.5 ? .1 : .07;
-      float sharp = 1. - smoothstep(.35, .9, max(fwidth(g.x), fwidth(g.y)));
+      float fw = max(fwidth(g.x), fwidth(g.y)), sharp = 1. - smoothstep(.35, .9, fw);
+      float avg = litP * cover * .65;
+      if (uSparkle > .5 && sharp < 1.) {
+        float L = log2(max(fw, .5)), S0 = exp2(floor(L) + 1.), S1 = 2. * S0, p = litP * cover * 1.25;
+        vec2 C0 = floor(g / S0), C1 = floor(g / S1);
+        float f0 = step(1. - p, h21(C0 * 1.31 + salt + S0)) * (.25 + .55 * h21(C0 * 2.7 + salt));
+        float f1 = step(1. - p, h21(C1 * 1.31 + salt + S1)) * (.25 + .55 * h21(C1 * 2.7 + salt));
+        avg = mix(f0, f1, fract(L));
+      }
       if (mat) col *= 1. - .7 * mix(cover, win, sharp);
-      col += vWin * mix(litP * cover * .65, lit * lvl, sharp) * uWin;
+      col += vWin * mix(avg, lit * lvl, sharp) * uWin;
       if (!mat) col += vec3(.015, .02, .03) * mix(cover, win, sharp);
       #if defined(MERGED)
         float edge = exp(-min(vU, vLen - vU) / .45);
@@ -285,13 +296,70 @@ export const helipads = new THREE.InstancedMesh(new THREE.CircleGeometry(.5, 32)
   new THREE.MeshBasicMaterial({ map: helipadTexture(), color: new THREE.Color(.35, .35, .35), transparent: true }), 800);
 
 export const signs = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), 100000);
-export const glows = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial(), 300000);
+export const glows = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), roundGlow(new THREE.MeshBasicMaterial()), 300000);
+
+// A small box glow under 2 m whose sides differ by less than 3x draws as the ellipsoid inside its box, so lamps
+// bloom round. Each pixel casts a ray in the box's unit frame and drops out if it misses the sphere. Strips, panels
+// and boxes under 2 px stay boxes. Only box geometry may use this material.
+
+// Wide strips (tuning panel switch, on by default). A light strip thinner than a screen pixel breaks into dashes that crawl as the
+// camera moves. With the switch on, a line-shaped strip's thin sides widen toward 1.5 device pixels, at most
+// 2.5 times, and its light dims by the square root of the widening, so it stays bright enough to bloom. A side that
+// faces the camera keeps its size, so a strip never grows into the wall behind it. Flat plates keep their size.
+// uPx is one over the drawing buffer's height in pixels.
+
+export const GLOW_U = { uWide: { value: 1 }, uPx: { value: .001 } };
+function roundGlow(m) {
+  m.onBeforeCompile = s => {
+    shadowUniforms(s);
+    Object.assign(s.uniforms, GLOW_U);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uWide, uPx;\nout float vWideDim;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vWideDim = 1.;
+        #ifdef USE_INSTANCING
+          if (uWide > .5) {
+            mat4 wideM = modelMatrix * instanceMatrix;
+            vec3 wideS = vec3(length(wideM[0].xyz), length(wideM[1].xyz), length(wideM[2].xyz));
+            float wideHi = max(wideS.x, max(wideS.y, wideS.z)), wideLo = min(wideS.x, min(wideS.y, wideS.z));
+            float wideMid = wideS.x + wideS.y + wideS.z - wideHi - wideLo;
+            if (wideHi > 4. * wideMid) {
+              float depth = max(1., -(viewMatrix * wideM * vec4(0., 0., 0., 1.)).z);
+              float need = 1.5 * depth * uPx * 2. / projectionMatrix[1][1];
+              vec3 wideV = normalize(cameraPosition - (wideM * vec4(0., 0., 0., 1.)).xyz);
+              vec3 face = abs(vec3(dot(wideM[0].xyz / wideS.x, wideV), dot(wideM[1].xyz / wideS.y, wideV), dot(wideM[2].xyz / wideS.z, wideV)));
+              vec3 k = min(max(vec3(1.), need / wideS), vec3(2.5));
+              k = mix(k, vec3(1.), max(step(wideHi, wideS), step(.7, face)));
+              transformed *= k;
+              vWideDim = inversesqrt(max(k.x, max(k.y, k.z)));
+            }
+          }
+        #endif`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nin float vWideDim;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= vWideDim;');
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nflat out float vRound;\nout vec3 vRoundP, vRoundC;')
+      .replace('#include <project_vertex>', `#include <project_vertex>
+        vRound = 0.; vRoundP = position; vRoundC = vec3(0.);
+        #ifdef USE_INSTANCING
+          mat4 roundM = modelMatrix * instanceMatrix;
+          vec3 roundS = vec3(length(roundM[0].xyz), length(roundM[1].xyz), length(roundM[2].xyz));
+          float roundHi = max(roundS.x, max(roundS.y, roundS.z));
+          if (roundHi < 2. && roundHi < 3. * min(roundS.x, min(roundS.y, roundS.z))) {
+            vRound = 1.; vRoundC = (inverse(roundM) * vec4(cameraPosition, 1.)).xyz;
+          }
+        #endif`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nflat in float vRound;\nin vec3 vRoundP, vRoundC;')
+      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+        vec3 roundW = fwidth(vRoundP), roundD = normalize(vRoundP - vRoundC);
+        float roundB = dot(vRoundC, roundD);
+        if (vRound > .5 && max(roundW.x, max(roundW.y, roundW.z)) < .5 && roundB * roundB - dot(vRoundC, vRoundC) + .25 < 0.) discard;`);
+  };
+  return m;
+}
 
 // Animated holo billboards on towers at the high end of the style axis.
 
 export const bbGeo = new THREE.PlaneGeometry(1, 1);
-export const aSeed = new THREE.InstancedBufferAttribute(new Float32Array(800), 1);
-bbGeo.setAttribute('aSeed', aSeed);
+bbGeo.setAttribute('aSeed', new THREE.InstancedBufferAttribute(new Float32Array(800), 1));
 export const billboards = new THREE.InstancedMesh(bbGeo, new THREE.ShaderMaterial({
   uniforms: U, side: THREE.DoubleSide,
   vertexShader: `
@@ -316,9 +384,13 @@ export const billboards = new THREE.InstancedMesh(bbGeo, new THREE.ShaderMateria
     }`,
 }), 800);
 
+// Shaped glows share the box glows' colour, so one brightness setting drives both.
+
+const shapedGlow = new THREE.MeshBasicMaterial();
+shapedGlow.color = glows.material.color;
 export const GLOWS = {
-  sphere: new THREE.InstancedMesh(new THREE.SphereGeometry(.5, 10, 7), glows.material, 8000),
-  ring: new THREE.InstancedMesh(new THREE.TorusGeometry(.5, .018, 3, 28).rotateX(Math.PI / 2), glows.material, 5000),
+  sphere: new THREE.InstancedMesh(new THREE.SphereGeometry(.5, 10, 7), shapedGlow, 8000),
+  ring: new THREE.InstancedMesh(new THREE.TorusGeometry(.5, .018, 3, 28).rotateX(Math.PI / 2), shapedGlow, 5000),
 };
 // Light pools on the ground under street lights. They show the ground the city stands on.
 
@@ -347,9 +419,19 @@ _o.rotation.order = 'YXZ';
 export const _c = new THREE.Color();
 // Kits build in a lot's local frame. FRAME rotates their output onto the real lot.
 
+// grow doubles a full mesh's per-instance buffers, so a large city never drops parts. Callers read
+// instanceMatrix.array fresh after a put, never across one.
+
+export function grow(mesh) {
+  const resize = at => { const out = new THREE.InstancedBufferAttribute(new at.array.constructor(at.array.length * 2), at.itemSize); out.array.set(at.array); out.setUsage(at.usage); return out; };
+  mesh.instanceMatrix = resize(mesh.instanceMatrix);
+  if (mesh.instanceColor) mesh.instanceColor = resize(mesh.instanceColor);
+  for (const [name, at] of Object.entries(mesh.geometry.attributes)) if (at.isInstancedBufferAttribute) mesh.geometry.setAttribute(name, resize(at));
+}
+
 S.FRAME = null;
 export function put(mesh, x, y, z, sx, sy, sz, ry = 0, rx = 0, rgb) {
-  if (mesh.count >= mesh.instanceMatrix.count) return -1;
+  if (mesh.count >= mesh.instanceMatrix.count) grow(mesh);
   if (S.FRAME) {
     const dx = x - S.FRAME.cx, dz = z - S.FRAME.cz, tx = S.FRAME.tx ?? S.FRAME.cx, tz = S.FRAME.tz ?? S.FRAME.cz;
     x = tx + dx * S.FRAME.c + dz * S.FRAME.s;
@@ -358,13 +440,18 @@ export function put(mesh, x, y, z, sx, sy, sz, ry = 0, rx = 0, rgb) {
     if (S.FRAME.sy) { y *= S.FRAME.sy; sy *= S.FRAME.sy; }
   }
 
-  // On a relief every part stands on the ground at its own spot: a lot's platform or the slope.
+  // On a relief every part stands on the ground at its own spot: a lot's platform, the slope, or the water over a
+  // lake or the sea. Builds at world heights, such as pylons and stations at their deck, set S.ABS.
 
-  if (RELIEF) y += groundAt(x, z);
+  if (RELIEF && !S.ABS) y += surfaceAt(x, z);
   const i = mesh.count++;
   _o.position.set(x, y, z); _o.rotation.set(rx, ry, 0); _o.scale.set(sx, sy, sz); _o.updateMatrix();
   mesh.setMatrixAt(i, _o.matrix);
+  // A part without a colour draws black once its mesh has colours, as a fresh slot does. Writing it keeps a
+  // rebuild from showing a colour left in the slot by an earlier build.
+
   if (rgb) mesh.setColorAt(i, _c.setRGB(...rgb));
+  else if (mesh.instanceColor) mesh.instanceColor.setXYZ(i, 0, 0, 0);
   return i;
 }
 
@@ -502,23 +589,61 @@ export function neon(x, z, w, d, h, st, r) {
   }
 }
 export function holo(x, z, w, d, y, r, face, size = 16) {
-  if (!DECOR.holo || billboards.count >= 800) return;
+  if (!DECOR.holo) return;
   const f = FACES[face ?? Math.floor(r() * 4)];
   const bw = Math.min(size, (f[0] ? d : w) * .8), bh = bw * .6;
   const out = (f[0] ? w : d) / 2 + .4;
-  aSeed.setX(put(billboards, x + f[0] * out, y, z + f[1] * out, bw, bh, 1, Math.atan2(f[0], f[1])), r() * 50);
+  const i = put(billboards, x + f[0] * out, y, z + f[1] * out, bw, bh, 1, Math.atan2(f[0], f[1]));
+  billboards.geometry.attributes.aSeed.setX(i, r() * 50);
 }
 
 // ---------- tiles: engine instances split into square tiles after each build ----------
 // Tiles let frustum culling skip what is off screen. Detail tiles (props, smoke, text) are half a tile wide and
-// hide beyond the quality level's prop range. The source meshes keep the data and stay hidden; tileOf maps a
-// source instance to its tile copy. The pack sets the tile side.
+// hide beyond the quality level's prop range. The source meshes stay hidden. A tile keeps its source and the
+// source index of each instance (idx). A flickering light f gets its tile copy as f.tm, slot f.j.
+// The engine pools (POOLED) give up their buffers once tiled, so each instance lives once in memory. untile()
+// gathers them back from the tiles before a rebuild or a check reads them. The pack sets the tile side.
 
 export const TILE = SETTING.scale.tile;
 export let TILES = [];
-export function tileAll() {
-  for (const t of TILES) { scene.remove(t.mesh); t.mesh.geometry.dispose(); }
-  TILES = [];
+const POOLED = new Set([...Object.values(SHAPES), ...Object.values(PROPS), ...Object.values(GLOWS), helipads, signs, glows]);
+const instanced = m => [['instanceMatrix', m.instanceMatrix], ['instanceColor', m.instanceColor],
+  ...Object.entries(m.geometry.attributes).filter(([, at]) => at.isInstancedBufferAttribute)].filter(([, at]) => at);
+const sized = (at, n) => new THREE.InstancedBufferAttribute(new at.array.constructor(n * at.itemSize), at.itemSize).setUsage(at.usage);
+const setAt = (m, name, at) => { if (name === 'instanceMatrix' || name === 'instanceColor') m[name] = at; else m.geometry.setAttribute(name, at); };
+
+// release keeps one slot, so a stray put still grows from it.
+
+function release(m) {
+  m.userData.cap = m.instanceMatrix.count;
+  for (const [name, at] of instanced(m)) setAt(m, name, sized(at, 1));
+}
+export function untile() {
+  for (const m of POOLED) {
+    if (!m.userData.cap) continue;
+    const parts = new Map(instanced(m).map(([name, at]) => [name, sized(at, Math.max(m.userData.cap, m.count))]));
+    for (const t of TILES) if (t.src === m) {
+      const g = t.mesh.geometry, from = { instanceMatrix: t.mesh.instanceMatrix, instanceColor: t.mesh.instanceColor, ...g.attributes };
+      for (const [name, at] of parts) {
+        const k = at.itemSize, a = from[name].array;
+        t.idx.forEach((i, j) => { for (let c = 0; c < k; c++) at.array[i * k + c] = a[j * k + c]; });
+      }
+    }
+    for (const [name, at] of parts) setAt(m, name, at);
+    m.userData.cap = 0;
+  }
+}
+// tiling(free) builds the new tiles in steps while the old ones still draw. Then it swaps them in about SWAP bytes
+// at a time, each new tile for the old tiles of its source and cell, and yields FRAME between swaps, so the GPU
+// takes the new buffers over several frames. free releases the pool buffers.
+
+export const FRAME = Symbol('frame');
+const SWAP = 16e6, slot = t => `${t.src.id},${t.key}`;
+export function* tiling(free = true) {
+  untile();
+  const next = [];
+  const flicker = new Map();
+  for (const f of S.flicker) { f.tm = f.j = undefined; if (!flicker.has(f[0])) flicker.set(f[0], []); flicker.get(f[0]).push(f); }
   const detail = new Set([...Object.values(PROPS), puffs, texts, helipads]);
   const tiled = [...Object.values(SHAPES), ...Object.values(PROPS), ...Object.values(GLOWS), helipads, signs, glows, billboards, puffs, texts];
   if (POOL_SINK.take) { pools.visible = false; POOL_SINK.take(pools); } else tiled.push(pools);
@@ -534,14 +659,15 @@ export function tileAll() {
   }
   for (const src of tiled) {
     src.visible = false;
-    const n = src.count, a = src.instanceMatrix.array, buckets = new Map();
-    src.userData.tileOf = new Array(n);
+    const n = src.count, a = src.instanceMatrix.array, buckets = new Map(), lights = flicker.get(src);
+    const spot = lights && new Int32Array(n * 2);
 
     // Detail sources, and lights and signs under 1.2 m, go into finer detail tiles. Props of 20 m or more stay with the
     // massing, so fields and plazas read at range. Scale is read from the matrix columns.
 
     const smallOK = src === glows || src === signs;
     for (let i = 0; i < n; i++) {
+      if (!(i & 0xffff)) yield;
       const o = i * 16, size = Math.max(Math.hypot(a[o], a[o + 1], a[o + 2]), Math.hypot(a[o + 4], a[o + 5], a[o + 6]), Math.hypot(a[o + 8], a[o + 9], a[o + 10]));
       const d = (detail.has(src) && size < 20) || (smallOK && size < 1.2), T = d ? TILE / 2 : TILE;
       const key = `${d ? 'd' : 'm'},${Math.floor(a[o + 12] / T)},${Math.floor(a[o + 14] / T)}`;
@@ -560,7 +686,7 @@ export function tileAll() {
       const m = new THREE.InstancedMesh(g, src.material, idx.length);
       idx.forEach((i, j) => {
         for (let c = 0; c < 16; c++) m.instanceMatrix.array[j * 16 + c] = a[i * 16 + c];
-        src.userData.tileOf[i] = [m, j];
+        if (spot) { spot[i * 2] = next.length; spot[i * 2 + 1] = j; }
       });
       if (src.instanceColor) {
         m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(idx.length * 3), 3);
@@ -569,11 +695,38 @@ export function tileAll() {
       m.renderOrder = src.renderOrder;
       m.matrixAutoUpdate = false;
       m.computeBoundingSphere();
-      scene.add(m);
       const [kind, kx, kz] = key.split(','), T = kind === 'd' ? TILE / 2 : TILE;
-      TILES.push({ mesh: m, detail: kind === 'd', x: (+kx + .5) * T, z: (+kz + .5) * T, half: T / 2 });
+      next.push({ mesh: m, src, key, idx: Uint32Array.from(idx), detail: kind === 'd', x: (+kx + .5) * T, z: (+kz + .5) * T, half: T / 2 });
+      if (idx.length > 4096) yield;
     }
+    for (const f of lights ?? []) if (f[1] < n) { f.tm = next[spot[f[1] * 2]].mesh; f.j = spot[f[1] * 2 + 1]; }
+    yield;
   }
+
+  // One pass over the scene's children swaps a batch; scene.remove would search the list once per tile.
+  // ponytail: skips three's added and removed events, which nothing here listens to.
+
+  const old = new Map(), live = new Set(TILES);
+  for (const t of TILES) old.set(slot(t), [...old.get(slot(t)) ?? [], t]);
+  const swap = (adds, drops) => {
+    const gone = new Set(drops.map(t => t.mesh));
+    scene.children = scene.children.filter(o => !gone.has(o));
+    for (const t of drops) { t.mesh.parent = null; t.mesh.geometry.dispose(); live.delete(t); }
+    for (const t of adds) { t.mesh.parent = scene; scene.children.push(t.mesh); live.add(t); }
+    TILES = [...live];
+  };
+  for (let i = 0, bytes = 0, adds = []; i < next.length; i++) {
+    const t = next[i];
+    adds.push(t);
+    bytes += t.mesh.count * 76;
+    if (bytes < SWAP && i < next.length - 1) continue;
+    swap(adds, adds.flatMap(a => { const o = old.get(slot(a)) ?? []; old.delete(slot(a)); return o; }));
+    adds = []; bytes = 0;
+    yield FRAME;
+  }
+  swap([], [...old.values()].flat());
+  TILES = next;
+  if (free) for (const m of tiled) if (POOLED.has(m)) release(m);
 }
 
 // ---------- shared kit helpers: beams, smoke puffs, text signs ----------
@@ -653,6 +806,10 @@ export function laser(a, b, w, rgb, { sweep = [0, 0, 0, 0], blink = 0 } = {}) {
   }
   const L = _a.distanceTo(_b);
   if (L < .01) return -1;
+
+  // On a relief a beam rises from the ground under its start, as put() parts do, and keeps its angle.
+
+  if (RELIEF && !S.ABS) { const g = surfaceAt(_a.x, _a.z); _a.y += g; _b.y += g; }
   const i = lasers.count++;
   _o.position.copy(_a); _o.scale.set(1, 1, 1); _o.lookAt(_b); _o.updateMatrix();
   lasers.setMatrixAt(i, _o.matrix); lasers.setColorAt(i, _c.setRGB(...rgb));
@@ -687,16 +844,22 @@ export const puffs = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(.5, 1
   soften(new THREE.MeshBasicMaterial({ transparent: true, opacity: .3, depthWrite: false })), 20000);
 export const puff = (x, y, z, rad, rgb = [.12, .12, .14]) => put(puffs, x, y, z, rad * 2, rad * 2, rad * 2, 0, 0, rgb);
 
-// Text signs share one 2048 × 4096 atlas of 512 slots, each 256 × 64. Each new text takes a slot; tint above 1 blooms.
+// Text signs share one 4096 × 4096 atlas of 1024 slots, each 256 × 64. Each new text takes a slot; tint above 1 blooms.
+// The last slot stays blank. A full atlas gives it to further texts and warns once, so no sign shows another's text.
 
-export const TEXT = { canvas: document.createElement('canvas'), slots: new Map() };
-TEXT.canvas.width = 2048; TEXT.canvas.height = 4096;
+export const TEXT = { canvas: document.createElement('canvas'), slots: new Map(), max: 1024 };
+TEXT.canvas.width = TEXT.canvas.height = 4096;
 TEXT.tex = new THREE.CanvasTexture(TEXT.canvas);
 TEXT.tex.colorSpace = THREE.SRGBColorSpace;
 TEXT.tex.anisotropy = 8;
 export function textSlot(text) {
   if (TEXT.slots.has(text)) return TEXT.slots.get(text);
-  const i = TEXT.slots.size % 512, g = TEXT.canvas.getContext('2d'), x = (i % 8) * 256, y = Math.floor(i / 8) * 64;
+  if (TEXT.slots.size >= TEXT.max - 1) {
+    if (!TEXT.full) console.warn(`textSlot: the atlas holds ${TEXT.max - 1} texts; "${text}" and later texts are not drawn`);
+    TEXT.full = true;
+    return TEXT.max - 1;
+  }
+  const i = TEXT.slots.size, g = TEXT.canvas.getContext('2d'), x = (i % 16) * 256, y = Math.floor(i / 16) * 64;
   g.clearRect(x, y, 256, 64);
   g.save();
   g.beginPath(); g.rect(x, y, 256, 64); g.clip();
@@ -712,15 +875,19 @@ export function textSlot(text) {
   return i;
 }
 export const textGeo = new THREE.PlaneGeometry(1, 1);
-export const aSlot = new THREE.InstancedBufferAttribute(new Float32Array(20000), 1);
-textGeo.setAttribute('aSlot', aSlot);
+textGeo.setAttribute('aSlot', new THREE.InstancedBufferAttribute(new Float32Array(20000), 1));
 export const texts = new THREE.InstancedMesh(textGeo, new THREE.ShaderMaterial({
   uniforms: { ...U, uMap: { value: TEXT.tex } }, side: THREE.DoubleSide, transparent: true, depthWrite: false,
+
+  // Signs stand a few cm off their wall. On a ride the near plane drops to 0.4 m, and at a few hundred metres that
+  // gap is under the depth step, so the offset keeps the text in front.
+
+  polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -32,
   vertexShader: `
     attribute float aSlot; varying vec2 vUv; varying vec3 vW, vTint;
     void main(){
-      vec2 cell = vec2(mod(aSlot, 8.), floor(aSlot / 8.));
-      vUv = vec2((cell.x + uv.x) / 8., 1. - (cell.y + 1. - uv.y) / 64.);
+      vec2 cell = vec2(mod(aSlot, 16.), floor(aSlot / 16.));
+      vUv = vec2((cell.x + uv.x) / 16., 1. - (cell.y + 1. - uv.y) / 64.);
       vTint = instanceColor; vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.); vW = w.xyz;
       gl_Position = projectionMatrix * viewMatrix * w;
     }`,
@@ -743,7 +910,10 @@ for (const m of [puffs, texts]) { m.frustumCulled = false; m.count = 0; scene.ad
 
 export function textSign(text, x, y, z, w, h, ry, rgb) {
   const i = put(texts, x, y, z, w, h, 1, ry, 0, rgb);
-  if (i >= 0) aSlot.setX(i, textSlot(text));
+
+  // put may grow the mesh, which swaps in a new aSlot, so look it up after.
+
+  if (i >= 0) texts.geometry.attributes.aSlot.setX(i, textSlot(text));
   return i;
 }
 

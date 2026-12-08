@@ -142,9 +142,9 @@ function ship(H) {
   };
 
   return {
-    // Open water in the bay between Base de Cayambe and Esmeraldas, parallel to the Esmeraldas shore, bow east.
+    // Open water off the agriplex shore, just north of Esmeraldas, bow east.
 
-    at: [390, 215], free: [380, 90, .04], label: 'NBN Ascension', labelY: 115,
+    at: [145, 280], free: [380, 90, .04], label: 'NBN Ascension', labelY: 115,
     build(x0, z0, w, d, st, r) {
       const cst = { ...st, base: [.12, .125, .135], win: dim(WARM, .9), lit: .55, grime: 0 };
       const opt = (o = {}) => ({ roof: false, kibble: false, skin: SKINS.grid, ...o });

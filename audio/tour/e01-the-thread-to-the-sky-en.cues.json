@@ -398,19 +398,19 @@
   },
   {
    "t": 13.59,
-   "cue": "sky \"New Angeles\" az=100 turn=60 el=.75 el2=.55 r=3800 r2=3200 t=15.5"
+   "cue": "sky \"New Angeles\" az=100 turn=60 el=.75 el2=.55 r=7600 r2=6400 t=15.5"
   },
   {
    "t": 28.79,
-   "cue": "sky \"The Root\" x=650 y=250 z=-990 az=200 turn=-25 el=.3 el2=.22 r=4200 r2=3000 t=17.5"
+   "cue": "sky \"The Root\" x=1296 y=485 z=-1980 az=200 turn=-25 el=.3 el2=.22 r=8400 r2=6000 t=17.5"
   },
   {
    "t": 46.3,
-   "cue": "sky \"The Root\" x=648 y=150 z=-990 az=210 turn=50 el=.25 r=900 r2=750 t=16.7"
+   "cue": "sky \"The Root\" x=1296 y=385 z=-1980 az=210 turn=50 el=.25 r=900 r2=750 t=16.7"
   },
   {
    "t": 62.97,
-   "cue": "sky \"The Root\" x=648 y=120 z=-990 az=260 turn=35 el=.12 r=650 r2=520 t=16.6"
+   "cue": "sky \"The Root\" x=1296 y=355 z=-1980 az=260 turn=35 el=.12 r=650 r2=520 t=16.6"
   },
   {
    "t": 79.86,
@@ -422,7 +422,7 @@
   },
   {
    "t": 125.58,
-   "cue": "sky \"Volcano Cayambe\" x=1100 y=150 z=-990 az=120 turn=40 el=.35 el2=.28 r=3600 r2=3000 t=25.8"
+   "cue": "sky \"Volcano Cayambe\" x=2200 y=430 z=-1980 az=120 turn=40 el=.35 el2=.28 r=7200 r2=6000 t=25.8"
   },
   {
    "t": 151.4,
@@ -430,7 +430,7 @@
   },
   {
    "t": 163.84,
-   "cue": "sky \"Volcano Cayambe\" x=1662 y=200 z=-994 az=180 turn=40 el=.35 el2=.25 r=1500 r2=1150 t=14.4"
+   "cue": "sky \"Volcano Cayambe\" x=3324 y=577 z=-1988 az=180 turn=40 el=.35 el2=.25 r=3000 r2=2300 t=14.4"
   },
   {
    "t": 178.27,
@@ -450,7 +450,7 @@
   },
   {
    "t": 296.78,
-   "cue": "dolly \"Oldtown Hotel Row\" t=31.5 az=100 el=.45 rise=-80 push=60"
+   "cue": "dolly \"Oldtown Hotel Row\" t=31.5 az=80 el=.45 rise=-80 push=60"
   },
   {
    "t": 328.28,
@@ -474,7 +474,7 @@
   },
   {
    "t": 447.92,
-   "cue": "sky \"Neo-Broadway\" x=-420 y=250 z=223 az=80 turn=35 el=.2 r=230 t=7.2"
+   "cue": "sky \"Neo-Broadway\" x=-840 y=470 z=446 az=80 turn=35 el=.2 r=230 t=7.2"
   },
   {
    "t": 455.25,

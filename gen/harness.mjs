@@ -41,10 +41,20 @@ export async function playwright() {
 // The page runs on a frozen clock. performance.now returns __t, which only the harness moves. requestAnimationFrame
 // queues its callbacks, and __pump(n) runs the queue n times, one browser frame each, with 17 ms timestamps.
 
+// READY holds once the city has built. A sliced first build marks na:sliced at start and na:built at its end;
+// an older tree builds whole before window.spike exists.
+
+export const READY = () => window.spike && (!performance.getEntriesByName('na:sliced').length || performance.getEntriesByName('na:built').length > 0);
+
+// Math.random draws from two seeded streams. Calls with three.js on the stack draw from u, so three's object ids
+// never shift the map's own stream s. three.js itself calls __threeRandom (see routeThree), which draws from u
+// without reading the stack.
+
 export const INIT = () => {
   let s = 12345, u = 999;
   const next = k => { k = (k + 0x6D2B79F5) | 0; let t = Math.imul(k ^ (k >>> 15), 1 | k); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return [k, ((t ^ (t >>> 14)) >>> 0) / 4294967296]; };
   Math.random = () => { let v; if (new Error().stack.includes('three.module')) [u, v] = next(u); else [s, v] = next(s); return v; };
+  window.__threeRandom = () => { let v; [u, v] = next(u); return v; };
   window.__t = 1000;
   performance.now = () => window.__t;
   const real = window.requestAnimationFrame.bind(window), queue = new Map();
@@ -64,12 +74,17 @@ export const INIT = () => {
   try { localStorage.setItem('na-map-quality', 'high'); localStorage.setItem('na-map-welcomed', '1'); } catch {}
 };
 
-// Routes the CDN three.js requests to the local copy.
+// Routes the CDN three.js requests to the local copy. In three.module.js each Math.random() call becomes
+// __threeRandom(), the same stream INIT gives it, since reading the stack on each of its many id draws slows the load.
 
 export async function routeThree(page) {
   const three = join(GEN, 'node_modules/three/');
   if (!existsSync(three)) throw new Error('three.js not found. Run `npm install` in spikes/map/gen.');
-  await page.route(/cdn\.jsdelivr\.net\/npm\/three@[\d.]+\//, r => r.fulfill({ path: three + r.request().url().replace(/^.*three@[\d.]+\//, ''), contentType: 'text/javascript' }));
+  const core = readFileSync(join(three, 'build/three.module.js'), 'utf8').replaceAll('Math.random()', '(self.__threeRandom ?? Math.random)()');
+  await page.route(/cdn\.jsdelivr\.net\/npm\/three@[\d.]+\//, r => {
+    const file = r.request().url().replace(/^.*three@[\d.]+\//, '');
+    r.fulfill(file === 'build/three.module.js' ? { body: core, contentType: 'text/javascript' } : { path: three + file, contentType: 'text/javascript' });
+  });
 }
 
 // MAP_GL picks the renderer: gpu (the machine's GPU, headless, the default and about 10x faster), headed
@@ -81,8 +96,10 @@ export const LAUNCH = GL === 'swiftshader'
   : { headless: GL !== 'headed', args: ['--ignore-gpu-blocklist', '--enable-gpu'] };
 
 // Opens the map folder on a frozen clock, waits for window.spike and pumps 60 frames. The caller closes browser and server.
+// MAP_QUERY adds URL parameters to every page, such as MAP_QUERY=ground=0 for a whole run on flat ground.
 
 export async function openMap(query = '', page = 'index.html') {
+  if (process.env.MAP_QUERY) query = `${query || '?'}${query ? '&' : ''}${process.env.MAP_QUERY}`;
   const { chromium } = await playwright();
   const { server, url } = await serve(MAP);
   const browser = await chromium.launch(LAUNCH);
@@ -94,7 +111,7 @@ export async function openMap(query = '', page = 'index.html') {
   await routeThree(p);
   await p.addInitScript(INIT);
   await p.goto(`${url}${page === 'index.html' ? '' : page}${query}`);
-  await p.waitForFunction(() => window.spike, null, { polling: 250 });
+  await p.waitForFunction(READY, null, { polling: 250 });
   await p.waitForLoadState('networkidle');
   await p.waitForFunction(() => !document.body.classList.contains('busy'), null, { polling: 250 });
   await p.waitForTimeout(2000);

@@ -1,0 +1,18 @@
+{
+  "Quinde General Hospital": {
+    "kicker": "Open all night, running on what's left",
+    "category": "civic",
+    "text": [
+      "Quinde General treats the factory floor of New Angeles on a budget that never grows. Its staff work long shifts with too little of everything. Patients wait on cots in the halls, and a couple of operating rooms stand idle because their surgical bots were stripped for parts. Old Rex-model bioroids sort the arrivals at the emergency doors, and some nurses wonder how long it will be before the machines take their jobs too.",
+      "One floor of the tower has had no power for years. The administration turned it into storage and lit its corridors with strips of fading bioluminescent tape, so at night a black band with a faint green glow runs round the building. People say the managers keep the place open by selling drugs, equipment and biowaste on the grey market."
+    ]
+  },
+  "Yuki Matsuo Memorial Orphanage": {
+    "kicker": "Jinteki raises its own",
+    "category": "civic",
+    "text": [
+      "Jinteki pays for this orphanage, and the company makes sure everyone knows it. Behind a clean white wall stand rows of plain dorms with two beds to a room, classrooms for thirty, and kitchens and dining halls. The children get a first-rate health plan and a corporate education. They wear Jinteki uniforms, help out at community events and smile from the company's press releases.",
+      "Under its cold white lamps, the compound looks spotless next to the soot of Quinde, and that makes people talk. Some say Jinteki is testing how to own human beings. Others say the children are gene stock for future experiments, or that they do not exist at all and the whole place is a long computer-made advertising campaign."
+    ]
+  }
+}

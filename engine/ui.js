@@ -6,8 +6,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { S, H } from './state.js';
 import { CENTRE, CENTRE_PLACE, CENTRE_R, CITY, CORES, DENSITY, PLACES, SITE, STANDALONE, STYLES, centroidOf, density, lerp, styleAt } from './core.js';
 import { SETTING, inPack } from './setting.js';
-import { FOG, FOG_BASE, LOCK, OPT, PICK, QUALITY, QUALITY_LEVELS, SHADOWS, SURFACE, U, aoPass, applyQuality, bloom, camera, composer, controls, fadeTwin, flatGeo, hemi, label, labelRoot, labels, lockCamera, moon, renderer, scene } from './render.js';
-import { SHAPES, TILE, TILES, glows, pools, put, signs, yawAt } from './instances.js';
+import { FOG, FOG_BASE, LOCK, OPT, PICK, QUALITY, QUALITY_LEVELS, SHADOWS, SURFACE, U, STEADY, aoPass, applyQuality, bloom, camera, composer, controls, fadeTwin, flatGeo, hemi, label, labelRoot, labels, lockCamera, moon, renderer, scene } from './render.js';
+import { GLOW_U, SHAPES, TILE, TILES, glows, pools, put, signs, untile, yawAt } from './instances.js';
 import { ARCHETYPES, ARCH_BASE, ARCH_WEIGHTS, MERGED_MAT, TALLY, decor, insidePoly, merged } from './grammar.js';
 import { rideFocus, rideTick, riding } from './ride.js';
 import { RIDE_AUDIO } from './ridesound.js';
@@ -19,7 +19,7 @@ import { DAY, FOG_HOLD, tick } from './daylight.js';
 import { movePeople } from './people.js';
 import { moveBoats } from './boats.js';
 import './groundmap.js';
-import { RELIEF, groundAt } from './relief.js';
+import { RELIEF, softAt } from './relief.js';
 
 // ---------- layers: a horizontal slice through the city ----------
 
@@ -97,6 +97,7 @@ for (const p of [...PLACES, CENTRE_PLACE].filter(p => p?.top)) {
   const pin = new THREE.Object3D();
   pin.userData = { place: p, base: p.top.y + (p === CENTRE_PLACE ? SETTING.centre.pinLift : LABEL.pinLift) };
   pin.position.copy(p.top);
+  pin.position.y += p.ground ?? 0;
   pins.push(pin);
   const el = label(p.title, 'place', new THREE.Vector3(p.top.x, pin.userData.base + 6, p.top.z), p.color);
   el.place = p;
@@ -135,7 +136,7 @@ let home = null;
 // True when a building stands on the line from the camera spot to within r of the target.
 
 const sight = new THREE.Raycaster(), seen = new THREE.Vector3();
-function blocked(at, dir, dist, r) {
+export function blocked(at, dir, dist, r) {
   sight.set(seen.copy(at).addScaledVector(dir, dist), dir.clone().negate());
   sight.far = dist - r;
   const walls = new Set(Object.values(SHAPES).map(s => s.material));
@@ -147,12 +148,12 @@ function blocked(at, dir, dist, r) {
 // place toward the camera, overrides the place's own front.
 
 export function viewPlace(p, dur, face) {
-  const h = p.top.y, f = p.frame;
-  if (!f) return flyTo(new THREE.Vector3(p.top.x, h * .5, p.top.z), THREE.MathUtils.clamp(h * 2.6, 150, 1600), null, dur);
+  const h = p.top.y, f = p.frame, g = p.ground ?? 0;
+  if (!f) return flyTo(new THREE.Vector3(p.top.x, g + h * .5, p.top.z), THREE.MathUtils.clamp(h * 2.6, 150, 1600), null, dur);
   const half = Math.min(camera.fov, 2 * THREE.MathUtils.radToDeg(Math.atan(Math.tan(camera.fov * Math.PI / 360) * (camera.aspect || 1)))) * Math.PI / 360;
   const cap = f.face ? 400 : 120, r = Math.max(Math.hypot(Math.min(f.w, cap), Math.min(f.d, cap)) / 2, h * .6);
   const { x, z } = f.face ? { x: f.face[0], z: f.face[1] } : PLACES.includes(p) ? { x: 0, z: 1 } : frontOf(f), dir = new THREE.Vector3(x * f.c + z * f.s, .75, -x * f.s + z * f.c).normalize();
-  const dist = THREE.MathUtils.clamp(r / Math.sin(half) * 1.1, 60, 1600), at = new THREE.Vector3(f.cx, h * .5, f.cz);
+  const dist = THREE.MathUtils.clamp(r / Math.sin(half) * 1.1, 60, 1600), at = new THREE.Vector3(f.cx, g + h * .5, f.cz);
 
   // A tower between the camera and the place tilts the view steeper, up to almost top-down.
 
@@ -213,7 +214,7 @@ function focusOn(p) {
   const F = U.uFocus.value, B = U.uFocusB.value, K = U.uFocusK.value, C = SETTING.centre.fade;
   if (p === 'centre') { F.set(CENTRE.x, C.y, CENTRE.y, C.edge); B.set(...C.half); K.x = 1; K.y = 0; return; }
   const f = p.frame, h = Math.max(p.top.y, 10);
-  F.set(f?.cx ?? p.top.x, h / 2, f?.cz ?? p.top.z, 12);
+  F.set(f?.cx ?? p.top.x, (p.ground ?? 0) + h / 2, f?.cz ?? p.top.z, 12);
   B.set(f ? Math.min(f.w, BLOCK_MAX) / 2 - 2 : 10, h / 2, f ? Math.min(f.d, BLOCK_MAX) / 2 - 2 : 10);
   K.x = f?.c ?? 1; K.y = f?.s ?? 0;
 }
@@ -263,7 +264,7 @@ let held = VIEW?.length === 6 && VIEW.every(Number.isFinite);
 export const releaseView = () => { held = false; };
 if (held) { camera.position.set(...VIEW.slice(0, 3)); controls.target.set(...VIEW.slice(3)); camera.lookAt(controls.target); }
 
-window.spike = { setLayer, look: (x, y, z, d = 60) => { controls.target.set(x, y, z); camera.position.set(x - d * .5, y + d * .8, z + d * .6); controls.update(); }, H, generate, renderer, composer, TILES: () => TILES, getSites: () => SITES, scene, CITY, density, styleAt, STYLES, getMerged: () => merged, TALLY, ARCHETYPES, SHAPES, select, PLACES, CENTRE_PLACE, camera, controls, track, FRAMES, nearHighway, CENTRE, CENTRE_R, SETTING };
+window.spike = { setLayer, look: (x, y, z, d = 60) => { controls.target.set(x, y, z); camera.position.set(x - d * .5, y + d * .8, z + d * .6); controls.update(); }, H, generate, renderer, composer, TILES: () => TILES, untile, getSites: () => SITES, scene, CITY, density, styleAt, STYLES, getMerged: () => merged, TALLY, ARCHETYPES, SHAPES, select, PLACES, CENTRE_PLACE, camera, controls, track, FRAMES, nearHighway, CENTRE, CENTRE_R, SETTING };
 
 export const ray = new THREE.Raycaster(), ptr = new THREE.Vector2();
 export let down = null;
@@ -282,6 +283,7 @@ renderer.domElement.addEventListener('wheel', () => { fly = null; held = false; 
 let declutterTick = 0;
 const labelCam = new THREE.Matrix4();
 const PLACE_RANGE = LABEL.place, MARK_RANGE = LABEL.landmark, _lp = new THREE.Vector3();
+const RIDE_RANGE = { place: 1400, landmark: 1400, quarter: 1400, ...LABEL.ride };
 // A label's width is read once, because each read after a class change forces a layout. Fonts that finish
 // loading later change the widths, so they are read again then.
 
@@ -296,10 +298,13 @@ function declutter() {
     if (d > range || _lp.z > 1) { el.classList.add('faded'); return; }
     cands.push({ el, rank: el.place && el.place === shownPlace ? -1 : rank, d, x: (_lp.x + 1) / 2 * W, y: (1 - _lp.y) / 2 * Hgt });
   };
-  for (const el of DISTRICT_LABELS.values()) add(el, 0, Infinity);
-  for (const el of QUARTER_LABELS) add(el, 1, LABEL.quarter);
-  for (const pin of pins) add(pin.userData.label, 2, PLACE_RANGE);
-  for (const el of LANDMARK_LABELS) add(el, 3, MARK_RANGE);
+  // On a ride only labels near the line show, and district names hide.
+
+  const R = riding() ? RIDE_RANGE : null;
+  for (const el of DISTRICT_LABELS.values()) add(el, 0, R ? -1 : Infinity);
+  for (const el of QUARTER_LABELS) add(el, 1, R?.quarter ?? LABEL.quarter);
+  for (const pin of pins) add(pin.userData.label, 2, R?.place ?? PLACE_RANGE);
+  for (const el of LANDMARK_LABELS) add(el, 3, R?.landmark ?? MARK_RANGE);
   cands.sort((a, b) => a.rank - b.rank || a.d - b.d);
   const taken = [];
   for (const c of cands) {
@@ -348,6 +353,7 @@ export const TUNE = {
     ['sky', 'Sky light', 0, 4, .1, T.sky, 'Soft light from the sky on every surface.', v => { hemi.intensity = v; }],
     ['moon', 'Moonlight', 0, 3, .1, T.moon, 'Light from one direction. It shades the sides of buildings.', v => { moon.intensity = v; }],
     ['windows', 'Window light', 0, 3, .05, T.windows, 'Brightness of lit windows.', v => { U.uWin.value = v; }],
+    ['sparkle', 'Far window sparkle', 0, 1, 1, T.sparkle ?? 1, '1 keeps far windows as lit points. 0 fades them into an even glow.', v => { U.uSparkle.value = v; }],
     ['edges', 'Tower edge glow', 0, 3, .05, T.edges, 'Glow along tower edges and roof lines.', v => { U.uEdge.value = v; }],
     ['neon', 'Neon signs', 0, 3, .05, T.neon, 'Brightness of neon signs.', v => { signs.material.color.setScalar(v); }],
     ['glows', 'Street and roof lights', 0, 3, .05, T.glows, 'Brightness of street lamps and roof lights.', v => { glows.material.color.setScalar(v); }],
@@ -355,6 +361,8 @@ export const TUNE = {
     ['bloomStrength', 'Bloom strength', 0, 2, .05, T.bloomStrength, 'How strongly bright lights bleed into a glow.', v => { bloom.strength = v; }],
     ['bloomThreshold', 'Bloom threshold', .2, 2, .05, T.bloomThreshold, 'How bright a pixel must be before it glows. Lower makes more of the city glow.', v => { bloom.threshold = v; }],
     ['bloomRadius', 'Bloom radius', 0, 1, .05, T.bloomRadius, 'How far the glow spreads.', v => { bloom.radius = v; }],
+    ['steadyBloom', 'Steady bloom', 0, 1, 1, T.steadyBloom ?? 1, '1 samples each bloom pixel nine times, so thin lights glow evenly as the camera moves.', v => { STEADY.value = v; }],
+    ['wideStrips', 'Wide light strips', 0, 1, 1, T.wideStrips ?? 1, '1 widens thin light strips across the screen, up to 2.5 times, and dims them to match, so they break into fewer dashes.', v => { GLOW_U.uWide.value = v; }],
   ],
   Air: [
     ['fogNear', 'Fog start (m)', 0, 3000, 50, T.fogNear, 'Distance from the camera where the fog begins.', v => { FOG_BASE.near = v; }],
@@ -562,7 +570,7 @@ addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight); labels.setSize(innerWidth, innerHeight);
   labelCam.identity();
-  if (OPT.budget) applyQuality(QUALITY.level);
+  if (OPT.budget || QUALITY.ss > 1) applyQuality(QUALITY.level);
 });
 
 // ---------- loop ----------
@@ -633,8 +641,8 @@ performance.mark('na:compile1');
 // Frames are capped at 60 per second. On faster screens the loop skips a refresh until a 60 Hz slot has passed;
 // carrying the remainder keeps 120 and 144 Hz screens near 60 instead of dropping to 48.
 
-const SLOT = 1000 / 60, flickered = new Map(), FLICKER = SETTING.look.flicker, FOG_ZOOM = SETTING.scale.fogZoom;
-let lastFrame = 0, lift = 0, settled = false;
+const SLOT = 1000 / 60, flickered = new Map(), flickerOf = {}, FLICKER = SETTING.look.flicker, FOG_ZOOM = SETTING.scale.fogZoom;
+let lastFrame = 0, lift = 0, settled = false, landY = null, landLayer = null;
 renderer.setAnimationLoop(now => {
 
   // The opaque train map covers the 3D map, so the 3D map rests while it is open. The clock keeps ticking, so the
@@ -686,15 +694,17 @@ renderer.setAnimationLoop(now => {
   thin(k.z > 0);
   turnCompass(dt);
 
-  // On a relief the orbit's target rides on the ground, so the camera climbs and falls with the town. A layer's floor
-  // sets the target's height instead, or with follow its depth below the ground. It settles at
-  // once on the first frame and eases after that. A ride, a tour or an open card's lock steers the camera itself.
+  // On a relief the orbit's target rides on the smooth ground, so the camera climbs and falls with the town. A layer's
+  // floor sets the target's height instead, or with follow its depth below the ground. The target moves with the
+  // ground at once, so a drag leaves nothing to settle. Any other gap, as after a flight or a layer switch, settles
+  // at once on the first frame and eases after that. A ride, a tour or an open card's lock steers the camera itself.
 
   if (RELIEF && !held && !fly && !riding() && !tourFocus && !locked) {
-    const L = PACK_LAYERS[layer], g = L?.floor == null || L.follow ? groundAt(controls.target.x, controls.target.z) : 0;
-    const dy = (g + (L?.floor ?? 0) - controls.target.y) * (settled ? Math.min(1, dt * 4) : 1);
-    controls.target.y += dy; camera.position.y += dy; settled = true;
-  }
+    const L = PACK_LAYERS[layer], g = L?.floor == null || L.follow ? softAt(controls.target.x, controls.target.z) : 0;
+    const step = landY == null || layer !== landLayer ? 0 : g - landY;
+    const dy = step + (g + (L?.floor ?? 0) - controls.target.y - step) * (settled ? Math.min(1, dt * 4) : 1);
+    controls.target.y += dy; camera.position.y += dy; settled = true; landY = g; landLayer = layer;
+  } else landY = null;
   if (held) held = !fly && !riding() && !tourFocus;
   if (!held) controls.update();
   clipTop += (LAYERS[layer] - clipTop) * Math.min(1, dt * 3);
@@ -745,25 +755,41 @@ renderer.setAnimationLoop(now => {
   if (++declutterTick % 6 === 0) declutter();
   U.uFogNear.value = scene.fog.near = (FOG_BASE.near + away * FOG_ZOOM.near) * QUALITY.fog;
   U.uFogFar.value = scene.fog.far = (FOG_BASE.far + away * FOG_ZOOM.far) * QUALITY.fog;
+  GLOW_U.uPx.value = 1 / renderer.domElement.height;
   const beat = (t * FLICKER.beat) % 1 < FLICKER.on;
-  for (const f of S.flicker) {
 
-    // Beacons blink together on one city-wide beat. Broken neon keeps its own random stutter. A lantern stutters
-    // the same way but only dims to its own level, f[5].
-    // Only lights that switched get written, and each tile uploads one range that spans them.
-    // A light on a tile that is not drawing waits; its stored state still matches its colour. Neon stutter
-    // updates half the lights each frame, alternating.
+  // Lights group by the mesh that draws them, so a hidden tile skips all its lights at once once they are in step.
 
-    const m = f[0], i = f[1], rgb = f[2], ph = f[3], tile = m.userData.tileOf?.[i], tm = tile ? tile[0] : m, j = tile ? tile[1] : i;
-    if (!tm.visible && f.tiles === TILES) continue;
-    if (!f[4] && ((i + declutterTick) & 1) && f.tiles === TILES) continue;
-    const on = f[4] ? beat : Math.sin(t * 13 + ph) + Math.sin(t * 7.3 + ph * 2) > FLICKER.stutter;
-    if (f.on === on && f.tiles === TILES) continue;
-    f.on = on; f.tiles = TILES;
-    const at = tm.instanceColor, k = on ? 1 : f[5] ?? FLICKER.dim;
-    at.array[j * 3] = rgb[0] * k; at.array[j * 3 + 1] = rgb[1] * k; at.array[j * 3 + 2] = rgb[2] * k;
-    const js = flickered.get(at);
-    if (js) js.push(j); else flickered.set(at, [j]);
+  if (flickerOf.list !== S.flicker || flickerOf.n !== S.flicker.length || flickerOf.tiles !== TILES) {
+    flickerOf.groups = new Map(); Object.assign(flickerOf, { list: S.flicker, n: S.flicker.length, tiles: TILES });
+    for (const f of S.flicker) {
+      const tm = f.tm ?? f[0];
+      if (!flickerOf.groups.has(tm)) flickerOf.groups.set(tm, { lights: [], synced: false });
+      flickerOf.groups.get(tm).lights.push(f);
+    }
+  }
+  for (const [tm0, g] of flickerOf.groups) {
+    if (!tm0.visible && g.synced) continue;
+    g.synced = true;
+    for (const f of g.lights) {
+
+      // Beacons blink together on one city-wide beat. Broken neon keeps its own random stutter. A lantern stutters
+      // the same way but only dims to its own level, f[5].
+      // Only lights that switched get written, and each tile uploads one range that spans them.
+      // A light on a tile that is not drawing waits; its stored state still matches its colour. Neon stutter
+      // updates half the lights each frame, alternating.
+
+      const i = f[1], rgb = f[2], ph = f[3], tm = f.tm ?? f[0], j = f.tm ? f.j : i;
+      if (!tm.visible && f.tiles === TILES) continue;
+      if (!f[4] && ((i + declutterTick) & 1) && f.tiles === TILES) continue;
+      const on = f[4] ? beat : Math.sin(t * 13 + ph) + Math.sin(t * 7.3 + ph * 2) > FLICKER.stutter;
+      if (f.on === on && f.tiles === TILES) continue;
+      f.on = on; f.tiles = TILES;
+      const at = tm.instanceColor, k = on ? 1 : f[5] ?? FLICKER.dim;
+      at.array[j * 3] = rgb[0] * k; at.array[j * 3 + 1] = rgb[1] * k; at.array[j * 3 + 2] = rgb[2] * k;
+      const js = flickered.get(at);
+      if (js) js.push(j); else flickered.set(at, [j]);
+    }
   }
 
   // Lights within 64 slots of each other share one upload range. A hidden tile keeps its ranges until it draws;

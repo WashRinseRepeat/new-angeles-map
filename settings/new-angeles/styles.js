@@ -1,5 +1,7 @@
 // New Angeles district styles. Kits read these dials through the blended style st.
 
+import { K } from './ground.js';
+
 // Base de Cayambe (BDC) and Rutherford (RUT) are the two ends of the style axis. st.w places a style on it,
 // 0 for Base de Cayambe and 1 for Rutherford, and kits read it for palettes and massing.
 
@@ -40,9 +42,9 @@ export const STYLES = {
   esmeraldas: STYLE({ w: .35, h0: 10, h1: 40, density: .72, lotMax: 40, neon: .45, lit: .32, grime: .45, base: [.13, .11, .1], win: [1, .76, .45],
     signs: [[.3, .8, 1.8], [1.6, .55, .15], [.4, 1.5, .5], [1.5, .3, .9]], street: [1, .58, .25], zones: ['industry'],
     tiers: [['block', 'tenement', 'park'], ['block', 'stack', 'tenement'], ['tower', 'block', 'stack']] }),
-  nihongai: STYLE({ w: .85, h0: 12, h1: 55, density: .68, neon: .35, lit: .17, grime: .08, base: [.08, .085, .08], win: [1, .74, .44],
+  nihongai: STYLE({ w: .85, h0: 18, h1: 75, density: .9, neon: .35, lit: .17, grime: .08, base: [.08, .085, .08], win: [1, .74, .44],
     signs: [[1.8, .18, .22], [1.6, .4, 1], [.3, 1.5, .8], [1.7, 1.2, .4]], street: [.95, .86, .72],
-    tiers: [['park', 'stack', 'block'], ['stack', 'tower', 'block'], ['tower', 'twin', 'stack'], ['tower', 'twin']] }),
+    tiers: [['park', 'stack', 'block'], ['stack', 'tower', 'block'], ['tower', 'twin', 'stack'], ['tower', 'twin']], fillKit: 'nih_fill' }),
   manta: STYLE({ w: .7, h0: 6, h1: 45, density: .55, neon: .95, lit: .35, grime: .12, base: [.17, .18, .2], win: [.85, .95, 1],
     signs: [[1.8, .2, 1.3], [.2, 1.6, 1.5], [.4, .9, 1.8], [1.8, .6, .6]], street: [.9, .9, .85], zones: ['industry'],
     tiers: [['park', 'block', 'stack'], ['stack', 'tower', 'block'], ['tower', 'twin', 'stack'], ['tower', 'twin']] }),
@@ -62,6 +64,11 @@ export const STYLES = {
 
   'ec-suburbs': STYLE({ w: .3, h0: 6, h1: 12, density: .9, neon: .1, lit: .3, grime: .4, base: [.13, .11, .09], win: [1, .74, .44],
     signs: [[1.5, .3, 1.2], [.2, 1.3, 1.1]], street: [1, .7, .4], tiers: [['park', 'warehouse', 'block']], plotKit: 'ec_house', infill: true }),
+  // The Ecuadorian agriplexes north of Esmeraldas are outskirts too. Their plots are fields and glass houses
+  // (ec_field), their tall blocks vertical farms (ec_agritower).
+
+  'ec-agriplex': STYLE({ w: .3, h0: 6, h1: 12, density: .9, neon: .04, lit: .15, grime: .3, base: [.1, .095, .085], win: [.9, .7, .45],
+    signs: [[.6, .45, .3], [.4, .5, .5]], street: [.7, .5, .3], tiers: [['park', 'warehouse', 'block']], plotKit: 'ec_field', infill: true }),
   quinde: STYLE({ w: .25, h0: 7, h1: 30, density: .82, neon: .25, lit: .35, grime: .9, base: [.12, .1, .08], win: [1, .78, .45],
     signs: [[1.6, 1.1, .1], [1.5, .45, .08], [1.4, 1.4, 1.5], [.4, 1.4, .3]], street: [1, .55, .15], zones: ['industry'],
     tiers: [['warehouse', 'cargo', 'tenement'], ['warehouse', 'tenement', 'block'], ['block', 'tower', 'tenement']] }),
@@ -96,6 +103,7 @@ export const QUARTER_STYLES = {
   },
 };
 
-// Density cores give the skyline clusters.
+// Density cores give the skyline clusters. Positions and radii are 1× world metres times K.
 
-export const CORES = [{ x: -600, z: 640, r: 220, s: .95 }, { x: -380, z: 900, r: 150, s: .6 }, { x: -420, z: 80, r: 160, s: .45 }, { x: 300, z: -300, r: 150, s: .3 }, { x: 560, z: -820, r: 260, s: .5 }];
+export const CORES = [{ x: -600, z: 640, r: 220, s: .95 }, { x: -380, z: 900, r: 150, s: .6 }, { x: -420, z: 80, r: 160, s: .45 }, { x: 300, z: -300, r: 150, s: .3 }, { x: 560, z: -820, r: 260, s: .5 }]
+  .map(c => ({ ...c, x: c.x * K, z: c.z * K, r: c.r * K }));

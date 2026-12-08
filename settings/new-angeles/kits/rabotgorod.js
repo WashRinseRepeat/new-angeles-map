@@ -4,10 +4,11 @@
 
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { MAP } from '../map.js';
 
 export function kits(H) {
-  const { SKINS, beacon, beam, bld, glow, pool, prop, puff, stringLights, textSign } = H;
-  const { pick, dims, look, hgt, area, PALE, WARM, BLUE, RED, MERC, LIME, BOXES } = common(H);
+  const { SKINS, GLOWS, beacon, beam, bld, glow, pool, prop, puff, put, stringLights, textSign } = H;
+  const { pick, dims, look, hgt, area, PALE, WARM, BLUE, RED, MURAL, MERC, LIME, BOXES } = common(H);
 
   // Mercury lamp over a door, with its green-white pool.
 
@@ -38,6 +39,45 @@ export function kits(H) {
     tanks(x, z, w, d, h, r);
   };
 
+  // Mosaic: a Soviet mural of coloured tiles on a wall, lit like a floodlit painting. (cx, cy, cz) is its centre
+  // 0.3 m in front of the wall. ry turns it: 0 faces +z, π / 2 faces +x. The pattern is a sun, a star, stripes or an orbit.
+
+  const MOSAIC = [RED.map(c => c * .32), MURAL.map(c => c * .4), BLUE.map(c => c * .3), [.42, .4, .36], [.12, .32, .16]];
+  const mosaic = (cx, cy, cz, w, h, ry, r) => {
+    const nu = Math.max(4, Math.round(w / 1.6)), nv = Math.max(3, Math.round(h / 1.6)), cw = w / nu, ch = h / nv;
+    const kind = Math.floor(r() * 4), A = pick(r, MOSAIC), B = pick(r, MOSAIC), c = Math.cos(ry), s = Math.sin(ry), m = Math.min(w, h);
+    const at = (u, y, k, sx, sy, rgb) => glow(cx + u * c + k * s, y, cz - u * s + k * c, sx, sy, .08, rgb, ry);
+    at(0, cy, -.18, w + .6, h + .6, [.05, .046, .04]);
+    for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) {
+      const u = ((i + .5) / nu - .5) * w, v = ((j + .5) / nv - .5) * h, q = Math.hypot(u, v) / m, a = Math.atan2(v, u);
+      const col = kind === 0 ? (q < .2 ? A : q < .55 && Math.floor((a + 7) / (Math.PI / 6)) % 2 ? B : null)
+        : kind === 1 ? (q < .14 + .3 * Math.abs(Math.cos(2.5 * (a - Math.PI / 2))) ** 4 ? RED.map(v => v * .35) : j < 2 ? B : null)
+        : kind === 2 ? [A, B, null][Math.floor((u + v + w + h) / (m / 2.5)) % 3]
+        : Math.abs(q - .36) < .09 ? A : q < .13 ? B : Math.abs(u - v) < cw * .6 && v > 0 ? MOSAIC[3] : null;
+      if (col) at(u, cy + v, 0, cw - .18, ch - .18, col);
+    }
+  };
+
+  // Ground-floor life: shop words, a kiosk and a shopfront with its awning and sign.
+
+  const SHOPS = ['ПРОДУКТЫ', 'АПТЕКА', 'ПИВО', '24 ЧАСА', 'РЕМОНТ', 'ПИРОЖКИ', 'CHUGCHUCARAS', 'БАО', 'ЛОМБАРД', 'ТАБАК'];
+  const TARP = [[.3, .06, .05], [.06, .16, .1], [.28, .22, .05], [.07, .09, .2], [.2, .2, .19], [.25, .12, .04]];
+  const shopLight = r => pick(r, [WARM, WARM, PALE, MERC, [1, .45, .55]]).map(c => c * (.28 + .22 * r()));
+  const kiosk = (cx, cz, r) => {
+    const w = 2.6 + r() * 1.4, col = pick(r, TARP);
+    prop('box', cx, 1.3, cz, w, 2.6, 2.2, col);
+    prop('box', cx, 2.75, cz + .2, w + .5, .3, 2.8, col.map(c => c * .6));
+    glow(cx, 1.5, cz + 1.24, w - .6, 1.2, .08, shopLight(r));
+    if (r() < .6) textSign(pick(r, SHOPS), cx, 3.3, cz + 1.3, w, .7, 0, pick(r, [RED, MURAL, BLUE]).map(c => c * .8));
+    pool(cx, cz + 2.6, 3, WARM.map(c => c * .08));
+  };
+  const shopfront = (cx, zf, seg, r) => {
+    if (r() < .25) { prop('box', cx, 1.2, zf + .1, 1.4, 2.4, .2, [.05, .05, .055]); return; }
+    glow(cx, 1.7, zf + .14, seg - .6, 2.4, .08, shopLight(r));
+    prop('box', cx, 3.25, zf + .9, seg - .3, .15, 1.6, pick(r, TARP));
+    if (r() < .6) textSign(pick(r, SHOPS), cx, 3.85, zf + .22, Math.min(seg - .5, 4.5), .9, 0, pick(r, [RED, MURAL, BLUE, PALE]).map(c => c * .9));
+  };
+
   const K = {
     // Soviet panel slab, one or two in parallel, with a stair core and a painted block number.
 
@@ -50,6 +90,10 @@ export function kits(H) {
         const side = k ? 1 : -1, fx = along ? px : px + side * (t / 2 + .3), fz = along ? pz + side * (t / 2 + .3) : pz;
         if (r() < .55) glow(fx, h / 2, fz, along ? 1.4 : .2, h - 6, along ? .2 : 1.4, PALE.map(c => c * .22));
         lamp(fx, fz);
+
+        // About a third of first slabs carry a mosaic on the end wall.
+
+        if (!k && r() < .35 && t > 8) mosaic(along ? px - L / 2 - .3 : px, h * .42, along ? pz : pz - L / 2 - .3, t - 2.5, h * .5, along ? -Math.PI / 2 : Math.PI, r);
       }
       if (r() < .35) {
         const e = L / 2 + .3, ex = along ? x + e : x, ez = along ? z : z + e;
@@ -320,12 +364,299 @@ export function kits(H) {
       if (r() < .5) textSign('GREEN VALLEY', x, deck + 3, z + D / 2 - .8, 12, 3, 0, LIME);
       pool(x, z + D / 2 + 3, 8, [.08, .14, .06]);
     },
+    // Vysotka: a Stalinist wedding-cake tower in pale stone. Wings, two or three setback tiers with corner pinnacles,
+    // a lantern and a spire with a red star. Some carry clocks; some lost the star to a mafiya radio mast.
+    // Warm pilaster lights mark it at night. A narrow lot drops the wings and keeps a slimmer, lower tower.
+
+    rab_vysotka(x, z, s, st, b, r) {
+      const [W, D] = dims(s), c = Math.min(W, D, 46) - 2, small = c < 22, pk = Math.min(1, c / 20);
+      if (c < 7) return K.rab_stacktower(x, z, s, st, b, r);
+      const Ht = hgt(92, 128, b, r) * Math.min(1, .4 + c / 36), STONE = pick(r, [[.17, .15, .12], [.13, .12, .105], [.16, .13, .115], [.11, .1, .095]]);
+      const ls = { ...look(st, r, .12), base: STONE, win: r() < .7 ? WARM : PALE, grime: .5 }, o = { roof: false, kibble: false, skin: SKINS.grid };
+      const GOLD = [1.5, 1.05, .4], FLOOD = WARM.map(v => v * .45);
+      const band = (bx, bz, w, d, y) => prop('box', bx, y - .5, bz, w + .8, .7, d + .8, STONE.map(v => v * 1.3));
+      const pin = (px, pz, y, k = 1) => (k *= pk, bld(px, pz, 1.8 * k, 1.8 * k, (4 + r() * 3) * k, ls, r, { y0: y, shape: 'pyr', roof: false }));
+      const wings = !small && r() < .65, pw = wings ? c * .7 : c, pd = small ? c : c * .8, h0 = Ht * (.15 + .06 * r());
+      bld(x, z, pw, pd, h0, ls, r, o);
+      band(x, z, pw, pd, h0);
+      if (wings) {
+        const wh = Ht * (.28 + .1 * r());
+        for (const g of [-1, 1]) {
+          bld(x + g * c * .35, z, c * .3, c * .66, wh, ls, r, o);
+          band(x + g * c * .35, z, c * .3, c * .66, wh);
+          for (const q of [-1, 1]) pin(x + g * (c * .5 - 1.4), z + q * (c * .33 - 1.4), wh);
+        }
+      }
+
+      // Setback tiers. The shaft carries warm pilaster lights up its front and back.
+
+      const nT = r() < .5 ? 2 : 3, ks = small ? (nT === 2 ? [.86, .58] : [.86, .66, .48]) : nT === 2 ? [.52, .34] : [.52, .4, .28], fr = nT === 2 ? [.66, .82] : [.6, .74, .85];
+      let y = h0, tw = 0;
+      for (let i = 0; i < nT; i++) {
+        tw = c * ks[i];
+        const top = Ht * (fr[i] + .03 * r());
+        bld(x, z, tw, tw, top - y, ls, r, o);
+        band(x, z, tw, tw, top);
+        for (const [px, pz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) pin(x + px * (tw / 2 - 1.2 * pk), z + pz * (tw / 2 - 1.2 * pk), top, i ? .8 : 1);
+        if (!i) for (const g of [-1, 1]) for (const u of [-.3, 0, .3]) glow(x + u * tw, (y + top) / 2, z + g * (tw / 2 + .15), .35, top - y - 4, .1, FLOOD);
+        else for (const [px, pz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) glow(x + px * (tw / 2 + .12), (y + top) / 2, z + pz * (tw / 2 + .12), .3, top - y - 2, .3, FLOOD);
+        y = top;
+      }
+
+      // Lantern and crown.
+
+      const lw = Math.max(2.5, tw * .62), lh = 6 + Ht * .05;
+      bld(x, z, lw, lw, lh, { ...ls, lit: .45 }, r, { y0: y, shape: 'oct', roof: false, skin: SKINS.fins });
+      put(GLOWS.ring, x, y + .4, z, lw * 1.25, 1, lw * 1.25, 0, 0, FLOOD);
+      y += lh;
+      const kind = r();
+      if (kind < .75) {
+        const sh = Ht * (.16 + .1 * r());
+        bld(x, z, lw * .8, lw * .8, sh, { ...ls, lit: 0 }, r, { y0: y, shape: 'pyr', roof: false });
+        glow(x, y + sh + 2.2, z, .35, 4.4, .35, GOLD.map(v => v * .7));
+        put(GLOWS.sphere, x, y + sh + 5.6, z, 2.8, 2.8, 2.8, 0, 0, [1.8, .16, .1]);
+        if (kind < .3) for (const [nx, nz] of [[0, 1], [1, 0], [0, -1], [-1, 0]]) glow(x + nx * (tw / 2 + .16), y - lh - 4, z + nz * (tw / 2 + .16), nz ? Math.min(4, tw * .4) : .1, Math.min(4, tw * .4), nx ? Math.min(4, tw * .4) : .1, [.7, .62, .42]);
+      } else {
+        const mh = 22 + r() * 14;
+        prop('cyl', x, y + mh / 2, z, .7, mh, .7, [.1, .1, .1]);
+        for (let k = 1; k <= 3; k++) put(GLOWS.ring, x, y + mh * k / 3.4, z, 5 - k, 1, 5 - k, 0, 0, RED.map(v => v * .9));
+        prop('dish', x + 1.2, y + mh * .5, z, 2.4, 2.4, 2.4, [.2, .2, .2]);
+        beacon(x, y + mh + .6, z, r);
+      }
+
+      // Portal, sign and lamps on the street side.
+
+      glow(x, 3.2, z + pd / 2 + .14, Math.min(10, pw * .35), 6, .1, WARM.map(v => v * .55));
+      textSign(pick(r, ['БИРЖА ТРУДА', 'ГОСТИНИЦА УРАЛ', 'ДОМ СВЯЗИ', 'ДОМ СОВЕТОВ']), x, 8, z + pd / 2 + .2, Math.min(16, pw * .6), 2, 0, GOLD.map(v => v * .55));
+      for (const g of [-1, 1]) lamp(x + g * Math.min(8, c / 2), z + pd / 2 + 2);
+    },
+
+    // Stacktower: the "children's blocks" of the sourcebook art. Mismatched slabs stacked round a stair core and offset
+    // every few floors, cubes cantilevered on struts, a steel exoskeleton, rooftop drum tanks and a mast with red rings.
+    // A blade sign on one corner glows red at night. A lot under 8 m gets a monobloc.
+
+    rab_stacktower(x, z, s, st, b, r) {
+      const [W, D] = dims(s), cw = Math.min(W, 34) - 2, cd = Math.min(D, 34) - 2, c = Math.min(cw, cd), Ht = hgt(58, 92, b, r) * Math.min(1, .5 + c / 40), core = c * .5;
+      if (c < 6) return K.rab_monobloc(x, z, s, st, b, r);
+      const STEEL = [.07, .065, .06];
+      bld(x, z, core, core, Ht - 2, look(st, r, .04), r, { roof: false, kibble: false, skin: SKINS.sparse });
+      const bl = [];
+      let y = 0;
+      const PAINT = [[.15, .08, .06], [.07, .1, .1], [.13, .12, .07], [.16, .15, .14]];
+      while (y < Ht - 8) {
+        const bh = Math.min(Ht - y, 8 + r() * 14), wide = r() < .5, bw = cw * (wide ? .8 + .2 * r() : .5 + .3 * r()), bd = cd * (wide ? .5 + .3 * r() : .8 + .2 * r());
+        const bx = x + (r() - .5) * (cw - bw), bz = z + (r() - .5) * (cd - bd), bs = look(st, r, .13);
+        if (r() < .3) bs.base = pick(r, PAINT);
+        bld(bx, bz, bw, bd, bh, bs, r, { y0: y, roof: false, kibble: false, skin: r() < .65 ? SKINS.grid : SKINS.sparse });
+        bl.push({ bx, bz, bw, bd, y, bh });
+        y += bh;
+
+        // An open floor between blocks bares the core, with a rail of bulbs.
+
+        if (y < Ht - 14 && y > 10 && r() < .45) {
+          glow(x, y + 1.6, z + core / 2 + .12, core - 1, .5, .08, WARM.map(v => v * .55));
+          beam([x - core / 2 - .6, y + 1.1, z + core / 2 + .6], [x + core / 2 + .6, y + 1.1, z + core / 2 + .6], .1, STEEL);
+          y += 3.4;
+        }
+      }
+
+      // A wide hat block on top, the full lot width, with a lit band under its soffit.
+
+      { const hh = 7 + r() * 5, hw = cw * (.9 + .1 * r()), hd = cd * (.75 + .25 * r());
+        bld(x, z, hw, hd, hh, look(st, r, .2), r, { y0: y, roof: false, kibble: false, skin: SKINS.bands });
+        glow(x, y + .6, z + hd / 2 + .12, hw - 1, .4, .08, pick(r, [RED, MURAL, PALE]).map(v => v * .5));
+        bl.push({ bx: x, bz: z, bw: hw, bd: hd, y, bh: hh });
+        y += hh; }
+
+      // Cantilevered cubes on diagonal struts.
+
+      for (let k = 2 + Math.floor(r() * 3); k > 0 && bl.length > 1; k--) {
+        const q = bl[1 + Math.floor(r() * (bl.length - 1))], cs = Math.min(5 + r() * 4, c * .7), g = r() < .5 ? -1 : 1, onX = r() < .5;
+        const cx = onX ? q.bx + g * (q.bw / 2 + cs / 2 - 1.5) : q.bx + (r() - .5) * (q.bw - cs);
+        const cz = onX ? q.bz + (r() - .5) * (q.bd - cs) : q.bz + g * (q.bd / 2 + cs / 2 - 1.5), cy = q.y + 1 + r() * Math.max(0, q.bh - cs - 1);
+        bld(cx, cz, cs, cs, cs, look(st, r, .2), r, { y0: cy, roof: false, kibble: false, skin: SKINS.grid });
+        const ox = onX ? g * (cs - 1.5) : 0, oz = onX ? 0 : g * (cs - 1.5);
+        beam([cx + ox / 2, cy, cz + oz / 2], [cx - ox * .4, cy - 6, cz - oz * .4], .35, STEEL);
+      }
+
+      // Exoskeleton on one side: two columns with rungs and cross braces.
+
+      if (r() < .6) {
+        const g = r() < .5 ? -1 : 1, ex = x + g * (cw / 2 + 1), top = Ht * (.55 + .35 * r());
+        for (const v of [-cd * .3, cd * .3]) beam([ex, 0, z + v], [ex, top, z + v], .45, STEEL);
+        for (let yy = 8; yy < top; yy += 8) {
+          beam([ex, yy, z - cd * .3], [ex, yy, z + cd * .3], .3, STEEL);
+          beam([ex, yy - 8, z + (yy / 8 % 2 ? -1 : 1) * cd * .3], [ex, yy, z - (yy / 8 % 2 ? -1 : 1) * cd * .3], .2, STEEL);
+          if (r() < .3) glow(ex, yy - .3, z, .3, .2, cd * .5, WARM.map(v => v * .5));
+        }
+      }
+
+      // Roof: drum tanks, a mast with red rings and the aviation light.
+
+      const tq = bl[bl.length - 1], ty = tq.y + tq.bh;
+      for (let k = 1 + Math.floor(r() * 2); k > 0; k--) {
+        const td = Math.min(4 + r() * 4, c * .6);
+        bld(tq.bx + (r() - .5) * Math.max(0, tq.bw - td - 2), tq.bz + (r() - .5) * Math.max(0, tq.bd - td - 2), td, td, 3 + r() * 4, { ...st, base: [.12, .08, .05], lit: 0, grime: 1 }, r, { y0: ty, shape: 'cyl', roof: false, kibble: false });
+      }
+      const mh = 18 + r() * 16, mx = x + core * .25, mz = z - core * .25, my = Math.max(ty, Ht - 2);
+      prop('cyl', mx, my + mh / 2, mz, .6, mh, .6, [.1, .1, .1]);
+      for (let k = 1; k <= 2; k++) put(GLOWS.ring, mx, my + mh * k / 2.6, mz, 4.5 - k, 1, 4.5 - k, 0, 0, RED.map(v => v * .8));
+      beacon(mx, my + mh + .5, mz, r);
+
+      // Blade sign: a dark fin off the front corner of a high block, letters down both sides, red edge light.
+
+      const q = bl[Math.max(1, bl.length - 2)] ?? tq, word = pick(r, ['КАЗИНО', 'ОТЕЛЬ', 'БАР', 'ЛОМБАРД', 'ДАЧА']), n = [...word].length, bh = n * 2.6 + 1.2;
+      const fx = q.bx + q.bw / 2 - 1.5, fz = q.bz + q.bd / 2 + 1.6, fy = q.y + Math.max(bh / 2 + 1, q.bh - bh / 2 - 1), SC = pick(r, [RED, RED, MURAL, BLUE]);
+      prop('box', fx, fy, fz, .5, bh, 3, [.04, .04, .045]);
+      [...word].forEach((ch, i) => { for (const g of [-1, 1]) textSign(ch, fx + g * .4, fy + bh / 2 - 1.9 - i * 2.6, fz, 2.4, 2.4, g * Math.PI / 2, SC.map(v => v * .9)); });
+      for (const g of [-1, 1]) glow(fx, fy, fz + g * 1.55, .6, bh, .1, SC.map(v => v * .5));
+      lamp(x, z + cd / 2 + 2);
+    },
+
+    // Khrushchyovka: a five-storey panel walk-up along the street. Shops in the ground floor under awnings and signs,
+    // balconies glazed by each family in its own colour, a pitched or flat roof, entrance canopies at the back,
+    // kiosks out front and sometimes a makeshift steel stair up the end wall. A deep lot gets a second slab behind.
+
+    rab_khrushch(x, z, s, st, b, r) {
+      const [W, D] = dims(s), front = D >= 18 ? 5 : 1.6, L = W - 2, t = Math.min(12, D - 2 - front), F = 2.8, G = 3.6, h = G + 4 * F;
+      if (t < 5 || L < 9) return K.rab_monobloc(x, z, s, st, b, r);
+      const brick = r() < .3, base = brick ? pick(r, [[.16, .08, .06], [.13, .07, .05]]) : pick(r, [[.15, .145, .13], [.13, .13, .125], [.16, .15, .12], [.12, .13, .14]]);
+      const ls = { ...look(st, r, .16), base, grime: .7 };
+      const BAL = [[.22, .22, .21], [.15, .16, .17], [.07, .14, .09], [.07, .1, .17], [.16, .1, .05], [.16, .07, .04], [.2, .19, .14]];
+      const zs = z + D / 2 - front - t / 2, zf = zs + t / 2, zb = zs - t / 2;
+      bld(x, zs, L, t, h, ls, r, { roof: false, kibble: false, skin: brick ? SKINS.sparse : SKINS.grid });
+      if (r() < .5) bld(x, zs, L + .6, t + .8, 2.6, { ...ls, base: pick(r, [[.07, .07, .075], [.1, .06, .045], [.06, .08, .07]]), lit: 0 }, r, { y0: h, shape: 'gable', roof: false, skin: SKINS.slate });
+      else {
+        for (let k = Math.floor(L / 16) + 1; k > 0; k--) prop('box', x + (r() - .5) * (L - 6), h + 1.2, zs + (r() - .5) * (t - 5), 3, 2.4, 3, ls.base.map(v => v * .8));
+        if (r() < .5) prop('dish', x + (r() - .5) * (L - 4), h + .6, zs, 2.2, 2.2, 2.2, [.2, .2, .2]);
+      }
+
+      // Ground floor: a run of shopfronts and doors.
+
+      for (let u = -L / 2 + 1; u < L / 2 - 4; ) {
+        const seg = Math.min(L / 2 - 1 - u, 4 + r() * 3);
+        shopfront(x + u + seg / 2, zf, seg, r);
+        u += seg + .6;
+      }
+
+      // Balconies in columns, each glazed in its own colour, a few lit.
+
+      for (let u = -L / 2 + 2.6; u < L / 2 - 2; u += 3.6) {
+        if (r() < .4) continue;
+        for (let k = 0; k < 4; k++) {
+          if (r() < .2) continue;
+          const yb = G + k * F, col = pick(r, BAL);
+          prop('box', x + u, yb + F / 2 - .1, zf + .65, 2.6, F - .4, 1.3, col);
+          if (r() < .35) glow(x + u, yb + F * .55, zf + 1.42, 2.1, .9, .06, (r() < .7 ? WARM : PALE).map(v => v * .55));
+          else if (r() < .15) prop('dish', x + u + .8, yb + F - .6, zf + 1.6, .9, .9, .9, [.22, .22, .22]);
+        }
+      }
+
+      // Entrance canopies and lamps at the back, a stair up the end wall, kiosks on the front strip.
+
+      for (let u = -L / 3; u <= L / 3 + .1; u += L / 3) {
+        prop('box', x + u, 2.7, zb - .75, 2.8, .25, 1.5, ls.base.map(v => v * .7));
+        glow(x + u, 2.4, zb - .6, .5, .2, .5, MERC);
+        pool(x + u, zb - 3, 4, MERC.map(v => v * .09));
+      }
+      if (t >= 7 && r() < .4) {
+        const g = r() < .5 ? -1 : 1, sx = x + g * (L / 2 + 1.2), STEEL = [.08, .07, .06];
+        for (let k = 0; k < 5; k++) beam([sx, k * F + (k ? G - F : 0), zs + (k % 2 ? 3 : -3)], [sx, (k + 1) * F + G - F, zs + (k % 2 ? -3 : 3)], .5, STEEL);
+        for (const v of [-3, 3]) beam([sx, 0, zs + v], [sx, h + 1, zs + v], .2, STEEL);
+      }
+      if (front > 2) for (let u = -L / 2 + 3; u < L / 2 - 3; u += 5 + r() * 6) if (r() < .35) kiosk(x + u, z + D / 2 - 2.4, r);
+      if (D > 2 * t + 14) slab(x, z - D / 2 + 1 + t / 2, L, t, h + (r() < .5 ? 0 : F * 4), st, r, { lit: .12 });
+    },
+
+    // Rynok: a covered market hall with one to three pitched bays and roof letters, a row of kiosks and tarp stalls
+    // on the street, and string lights over the lane. A shallow lot or one in four becomes an open flea market.
+
+    rab_rynok(x, z, s, st, b, r) {
+      const [W, D] = dims(s), L = W - 3, front = D >= 20 ? 6 : 0, dh = Math.min(D - 2 - front, 30), hall = W >= 12 && dh >= 8 && r() < .75;
+      prop('box', x, .1, z, W - 1, .2, D - 1, [.05, .047, .045]);
+      const stall = (cx, cz) => {
+        const w = 2.8 + r(), col = pick(r, TARP);
+        prop('box', cx, .5, cz, w, 1, 1.4, [.08, .07, .06]);
+        prop('box', cx, 2.45, cz - .2, w + .4, .12, 2.6, col);
+        for (const g of [-1, 1]) prop('cyl', cx + g * (w / 2), 1.2, cz + .9, .1, 2.4, .1, [.1, .1, .1]);
+        glow(cx, 2.1, cz, .4, .4, .4, WARM.map(v => v * (.8 + .5 * r())));
+        glow(cx, 1.1, cz + .82, w - .4, .35, .08, pick(r, TARP).map(v => v * 2.5));
+        if (r() < .3) puff(cx, 4, cz, 1.6, [.1, .1, .1]);
+      };
+      if (hall) {
+        const zh = z - D / 2 + 1 + dh / 2, zf = zh + dh / 2, wh = 5.5 + r() * 2, bays = 1 + Math.floor(r() * 3);
+        const ROOF = pick(r, [[.12, .13, .13], [.16, .09, .05], [.07, .13, .11]]);
+        bld(x, zh, L, dh, wh, { ...look(st, r, .3), win: WARM }, r, { roof: false, kibble: false, skin: SKINS.bands });
+        for (let k = 0; k < bays; k++) bld(x, zh - dh / 2 + (k + .5) * dh / bays, L + .6, dh / bays + .4, Math.min(8, dh / bays * .45 + 1), { ...st, base: ROOF, lit: 0 }, r, { y0: wh, shape: 'gable', roof: false, skin: SKINS.slate });
+        glow(x, wh - .7, zf + .12, L - 2, .6, .08, WARM.map(v => v * .5));
+        glow(x, 1.8, zf + .12, 4, 3.4, .08, WARM.map(v => v * .7));
+        const ry = wh + Math.min(8, dh / bays * .45 + 1) + 2.2, sw = Math.min(L * .6, 16);
+        for (const g of [-1, 1]) prop('cyl', x + g * sw * .4, ry - 1.2, zf - dh / bays / 2, .15, 2.6, .15, [.1, .1, .1]);
+        textSign(pick(r, ['РЫНОК', 'БАЗАР', 'РЫНОК 24']), x, ry, zf - dh / bays / 2, sw, sw / 4, 0, pick(r, [RED, MURAL]).map(v => v * .8));
+        lamp(x - 4, zf + 1.5); lamp(x + 4, zf + 1.5);
+        const zk = z + D / 2 - 2.6;
+        if (front) for (let u = -L / 2 + 2.5; u < L / 2 - 2; u += 4.2 + r() * 2) if (r() < .8) (r() < .5 ? kiosk(x + u, zk - .2, r) : stall(x + u, zk));
+        if (front) for (let u = -L / 2 + 4; u < L / 2 - 3; u += 7) if (r() < .6) stringLights([x + u, wh - .2, zf + .3], [x + u + (r() - .5) * 4, 3.4, zk - 1.2], .4, 5, pick(r, [WARM, [1, .5, .3], PALE]).map(v => v * .6));
+        return;
+      }
+      for (let v = Math.min(-D / 2 + 3, 0); v < D / 2 - 2; v += 6.5) {
+        for (let u = -L / 2 + 2; u < L / 2 - 2; u += 3.8 + r()) if (r() < .8) stall(x + u, z + v);
+        if (r() < .7) stringLights([x - L / 2 + 1, 3.6, z + v + 2.6], [x + L / 2 - 1, 3.6, z + v + 2.6], .5, Math.round(L / 3), pick(r, [WARM, [1, .5, .3]]).map(v => v * .6));
+      }
+      lamp(x - L / 2 + 2, z + D / 2 - 1, 4); lamp(x + L / 2 - 2, z + D / 2 - 1, 4);
+    },
+
+    // Dom Kultury: the house of culture every Soviet mikrorayon got. A pale hall behind a portico of columns,
+    // a mosaic over the canopy, a fly tower or a round auditorium drum, roof letters and a worker on a plinth.
+    // Some now host the Order of Sol. A small lot gets a khrushchyovka.
+
+    rab_dk(x, z, s, st, b, r) {
+      const [W, D] = dims(s), w = Math.min(W - 2, 50), d = Math.min(D - 8, 34);
+      if (d < 7 || w < 11) return K.rab_khrushch(x, z, s, st, b, r);
+      const STONE = pick(r, [[.2, .19, .17], [.17, .16, .15], [.19, .16, .12], [.15, .16, .17]]), hh = 12 + r() * 6;
+      const ls = { ...look(st, r, .06), base: STONE, grime: .55 }, zc = z - D / 2 + 1 + d / 2, zf = zc + d / 2;
+      bld(x, zc, w, d, hh, ls, r, { roof: false, kibble: false, skin: SKINS.sparse });
+      if (r() < .45) {
+        const dd = Math.min(d * .7, w * .5);
+        bld(x + (r() - .5) * w * .3, zc - d * .15, dd, dd, hh + 8 + r() * 6, ls, r, { shape: 'cyl', roof: false, kibble: false, skin: SKINS.fins });
+      } else bld(x, zc - d * .2, w * .45, d * .45, hh + 9 + r() * 5, ls, r, { roof: false, kibble: false, skin: SKINS.sparse });
+
+      // Portico: plinth, columns, canopy, lit lobby glass, and the mosaic above.
+
+      const pw = w * .8;
+      prop('box', x, .2, zf + 3, pw + 1, .4, 6, STONE.map(v => v * 1.1));
+      prop('box', x, 8.4, zf + 2.6, pw, .8, 5, STONE.map(v => v * 1.25));
+      for (let k = 0, nc = Math.max(4, Math.floor(pw / 3.4)); k < nc; k++) prop('cyl', x - pw / 2 + 1 + k * (pw - 2) / (nc - 1), 4, zf + 4.4, .9, 8, .9, STONE.map(v => v * 1.4));
+      glow(x, 4, zf + .14, pw * .9, 7, .08, WARM.map(v => v * .45));
+      glow(x, 7.85, zf + 2.6, pw * .8, .1, .3, MERC.map(v => v * .7));
+      if (hh > 12.5) mosaic(x, (9.4 + hh - .8) / 2, zf + .3, pw * .9, hh - 10.2, 0, r);
+
+      // Roof letters on a frame, and a banner for the Order of Sol on some.
+
+      const lw = Math.min(w * .7, 22);
+      textSign(pick(r, ['ДОМ КУЛЬТУРЫ', 'ДК ТРУД', 'КИНОТЕАТР', 'ДК СТРОИТЕЛЬ']), x, hh + 2.3, zf - 1.5, lw, lw / 6, 0, RED.map(v => v * .75));
+      for (const g of [-1, 1]) prop('cyl', x + g * lw * .4, hh + 1, zf - 1.6, .15, 2, .15, [.1, .1, .1]);
+      if (r() < .3) textSign('ORDER OF SOL', x + w / 2 + .2, hh * .55, zc, Math.min(d * .7, 14), 2.4, Math.PI / 2, MURAL.map(v => v * .7));
+
+      // Plaza: a worker on a plinth, lamps and their pools.
+
+      const zp = (zf + 6 + z + D / 2) / 2;
+      if (r() < .6 && D / 2 + z - zf > 9) {
+        prop('box', x, 1.5, zp, 2.2, 3, 2.2, STONE.map(v => v * .9));
+        prop('cyl', x, 4.2, zp, .9, 2.4, .9, [.12, .1, .08]);
+        prop('box', x, 5.7, zp, .55, .6, .55, [.12, .1, .08]);
+        beam([x + .3, 4.6, zp], [x + 1.2, 6.6, zp + .3], .25, [.12, .1, .08]);
+        glow(x, .3, zp + 1.3, 1.6, .2, .2, WARM.map(v => v * .8));
+      }
+      for (const g of [-1, 1]) lamp(x + g * pw * .45, zf + 7.5, 4);
+    },
   };
 
   // Barracks kits give way to the sub-area's own kit in Chone and Stalingrad.
 
   const route = { Chone: K.rab_greenvalley, Stalingrad: K.rab_warehouse };
-  for (const name of ['rab_monobloc', 'rab_fortcube', 'rab_bridgeweb', 'rab_husk', 'rab_clonetel', 'rab_podstore', 'rab_podtower']) {
+  for (const name of ['rab_monobloc', 'rab_fortcube', 'rab_bridgeweb', 'rab_husk', 'rab_clonetel', 'rab_podstore', 'rab_podtower', 'rab_vysotka',
+    'rab_stacktower', 'rab_khrushch', 'rab_rynok', 'rab_dk']) {
     const f = K[name];
     K[name] = (x, z, s, st, b, r) => {
       const g = route[area(x, z)];
@@ -381,7 +712,7 @@ function common(H) {
 // SafePod 9's canon point. Generic pod towers keep 170 m clear of it, so the landmark stays the only clone-tel there.
 
 const SP9 = [597, 973];
-const nearNine = (x, z) => Math.hypot(x - (SP9[0] - 680) * 3.6, z - (SP9[1] - 390) * 3.6) < 170;
+const nearNine = (x, z) => Math.hypot(x - (SP9[0] - 680) * MAP.scale, z - (SP9[1] - 390) * MAP.scale) < 170;
 
 // A view of H that turns everything it places by angle a round (x0, z0), so a kit built facing +z can face any way.
 // A quarter turn swaps a building's width and depth.
@@ -504,12 +835,14 @@ function podtower(H, x, z, st, r, W = 32, a = 0) {
 
 export const tiers = {
   rabotgorod: {
-    0: ['rab_monobloc', 'rab_monobloc', 'rab_monobloc', 'rab_fortcube', 'rab_fortcube', 'rab_husk', 'rab_husk', 'rab_clonetel', 'rab_podstore', 'rab_bridgeweb', 'rab_bentslab',
-      'rab_pointblock', 'rab_podtower'],
-    1: ['rab_monobloc', 'rab_monobloc', 'rab_monobloc', 'rab_bridgeweb', 'rab_bridgeweb', 'rab_fortcube', 'rab_fortcube', 'rab_clonetel', 'rab_clonetel', 'rab_husk', 'rab_podstore',
-      'rab_bentslab', 'rab_bentslab', 'rab_pointblock', 'rab_podtower'],
-    2: ['rab_monobloc', 'rab_monobloc', 'rab_bridgeweb', 'rab_bridgeweb', 'rab_bridgeweb', 'rab_fortcube', 'rab_fortcube', 'rab_clonetel', 'rab_husk',
-      'rab_bentslab', 'rab_bentslab', 'rab_pointblock', 'rab_pointblock', 'rab_podtower'],
+    0: ['rab_monobloc', 'rab_monobloc', 'rab_monobloc', 'rab_khrushch', 'rab_khrushch', 'rab_khrushch', 'rab_fortcube', 'rab_fortcube', 'rab_husk', 'rab_husk',
+      'rab_clonetel', 'rab_podstore', 'rab_bridgeweb', 'rab_bentslab', 'rab_pointblock', 'rab_podtower', 'rab_rynok', 'rab_rynok', 'rab_dk', 'rab_stacktower',
+      'rab_stacktower', 'rab_vysotka'],
+    1: ['rab_monobloc', 'rab_monobloc', 'rab_monobloc', 'rab_khrushch', 'rab_khrushch', 'rab_bridgeweb', 'rab_bridgeweb', 'rab_fortcube', 'rab_fortcube', 'rab_clonetel',
+      'rab_clonetel', 'rab_husk', 'rab_podstore', 'rab_bentslab', 'rab_bentslab', 'rab_pointblock', 'rab_podtower', 'rab_rynok', 'rab_dk', 'rab_dk', 'rab_stacktower',
+      'rab_vysotka'],
+    2: ['rab_monobloc', 'rab_monobloc', 'rab_bridgeweb', 'rab_bridgeweb', 'rab_bridgeweb', 'rab_fortcube', 'rab_fortcube', 'rab_clonetel', 'rab_husk', 'rab_khrushch',
+      'rab_bentslab', 'rab_bentslab', 'rab_pointblock', 'rab_pointblock', 'rab_podtower', 'rab_rynok', 'rab_dk', 'rab_stacktower', 'rab_stacktower', 'rab_vysotka'],
   },
 };
 

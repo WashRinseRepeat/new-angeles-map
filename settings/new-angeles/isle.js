@@ -1,9 +1,12 @@
-// Jinteki's island off the Nihongai shore, in world metres: its centre, the shore direction t, and its size.
+// Jinteki's island off the Nihongai shore: the shore direction t and its size in metres. Its centre stands OFF
+// metres out to sea from the shore point SHORE (map px), so it keeps its gap to the seawall at any map scale.
 // n = [-t.z, t.x] points out to sea. The kit builds it (kits/nihongai.js), and the sea keeps its water clear.
 
-export const ISLE = { at: [-1600, 1193], t: [.421, .907], L: 470, B: 300, road: null };
+import { MAP } from './map.js';
 
-const n = [-ISLE.t[1], ISLE.t[0]];
+const T = [.421, .907], n = [-T[1], T[0]], SHORE = [274.74, 704.41], OFF = 154;
+export const ISLE = { at: [(SHORE[0] - MAP.cx) * MAP.scale + n[0] * OFF, (SHORE[1] - MAP.cy) * MAP.scale + n[1] * OFF], t: T, L: 470, B: 300, road: null };
+
 const ab = ([x, z]) => {
   const dx = x - ISLE.at[0], dz = z - ISLE.at[1];
   return [dx * ISLE.t[0] + dz * ISLE.t[1], dx * n[0] + dz * n[1]];

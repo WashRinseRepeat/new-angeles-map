@@ -5,6 +5,7 @@ import { S, H } from './state.js';
 import { AXIS_HI, AXIS_LO, BLOCK, STYLES, lerp } from './core.js';
 import { SETTING } from './setting.js';
 import { U, scene } from './render.js';
+import { RELIEF, surfaceAt } from './relief.js';
 import { B_FS, B_VS, FACES, GLOWS, SKINS, beacon, bld, glow, glows, grey, helipad, holo, neon, prop, put, roof, sign } from './instances.js';
 
 // ---------- lot prisms: buildings that follow a lot's real outline, merged into one mesh ----------
@@ -27,9 +28,14 @@ export const scalePoly = (poly, k) => {
 };
 
 // Extrudes a world-space polygon. Walls carry their own u coordinate so the window shader works at any angle.
+// On a relief it stands on the ground under its centre, as put() parts and its roof decor do.
 
 export function prism(poly, y0, h, st, r, { lit = st.lit, glow = 0, skin = SKINS.grid } = {}) {
   const v = .7 + .6 * r(), base = st.base.map(c => c * v), P = [r() * 100, lit, st.grime, glow];
+  if (RELIEF && !S.ABS) {
+    const c = poly.reduce((a, q) => [a[0] + q[0] / poly.length, a[1] + q[1] / poly.length], [0, 0]);
+    y0 += surfaceAt(c[0], c[1]);
+  }
   const push = (x, y, z, n, u, len) => {
     M.pos.push(x, y, z); M.nrm.push(...n); M.base.push(...base); M.win.push(...st.win);
     M.p.push(...P); M.skin.push(skin); M.u.push(u); M.len.push(len);
@@ -56,7 +62,10 @@ export function prism(poly, y0, h, st, r, { lit = st.lit, glow = 0, skin = SKINS
     for (const k of [a, b, c]) push(poly[k][0], y1, poly[k][1], [0, 1, 0], 0, 1);
   }
 }
-export function flushMerged() {
+// flushMerged(done) draws the prisms built so far as one mesh. done clears them; a flush mid-build keeps them,
+// so the next flush draws them again with the rest.
+
+export function flushMerged(done = true) {
   if (merged) { scene.remove(merged); merged.geometry.dispose(); }
   const g = new THREE.BufferGeometry(), A = (a, n) => new THREE.Float32BufferAttribute(a, n);
   g.setAttribute('position', A(M.pos, 3)); g.setAttribute('normal', A(M.nrm, 3));
@@ -65,7 +74,7 @@ export function flushMerged() {
   merged = new THREE.Mesh(g, MERGED_MAT);
   merged.frustumCulled = false;
   scene.add(merged);
-  resetMerged();
+  if (done) resetMerged();
 }
 
 // Lot-shaped tower: one to three tiers of the lot outline, each scaled toward the centre.

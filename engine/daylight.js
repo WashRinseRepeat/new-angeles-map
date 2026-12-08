@@ -23,7 +23,7 @@
 
 import * as THREE from 'three';
 import { CLOCK, SETTING } from './setting.js';
-import { FOG, FOG_BASE, SHADOWS, U, bloom, camera, hemi, moon, renderer, scene } from './render.js';
+import { CLEAR, FOG, FOG_BASE, SHADOWS, U, bloom, camera, hemi, moon, renderer, scene } from './render.js';
 import { glows, pools } from './instances.js';
 
 const LOOK = SETTING.look, T = LOOK.tune ?? {}, BL = { dir: [.4, .8, .3], colour: [1, 1, 1], base: .45, up: .25, sun: .4, ...LOOK.buildingLight };
@@ -176,7 +176,7 @@ export function lightAt(h) {
   moonOrb.material.color.setRGB(.9, .95, 1.1).multiplyScalar(.9 * fade);
   SKY_U.uSunCol.value.copy(moon.color).multiplyScalar(fade * (day ? 1 : .15));
   const t = Object.fromEntries(TUNES.map(k => [k, mix(a.tune[k], b.tune[k], f)]));
-  U.uWin.value = t.windows; U.uMist.value = t.mist; U.uCloudGlow.value = t.windows / maxWindows;
+  U.uWin.value = t.windows; U.uMist.value = CLEAR ? 0 : t.mist; U.uCloudGlow.value = t.windows / maxWindows;
   glows.material.color.setScalar(t.glows); pools.material.color.setScalar(t.pools);
   renderer.toneMappingExposure = t.exposure;
   bloom.strength = t.bloomStrength; bloom.threshold = t.bloomThreshold;

@@ -4,6 +4,7 @@
 
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ISLE } from '../isle.js';
+import { MAP } from '../map.js';
 
 const WARM = [1.4, .9, .45], WHITE = [1.6, 1.6, 1.5], RED = [1.8, .12, .08], GREEN = [.15, 1.6, .3], CYAN = [.3, 1.3, 1.6];
 const SODIUM = [1.6, .8, .3], BLUE = [.25, .5, 1.8];
@@ -18,8 +19,10 @@ export function sea(H, land, SEA) {
   // Places the sea keeps clear: the cruise ship's bay, Puerto Maritimo and the prison, Undertow, White Beach's
   // filter ring, the Pisces ranch with Mama Qucha, and Jinteki's island.
 
-  const CLEAR = [[-1044, -630, 520], [-2050, 250, 520], [-1300, 1836, 350], [-1050, 2390, 420], [-850, 3650, 900],
-    [...ISLE.at, Math.hypot(ISLE.L, ISLE.B) / 2 + 40]];
+  // Centres in map px, radii in metres.
+
+  const CLEAR = [[145, 280, 520], [110.56, 459.44, 520], [318.89, 900, 350], [388.33, 1053.89, 420], [443.89, 1403.89, 900]]
+    .map(([u, v, r]) => [(u - MAP.cx) * MAP.scale, (v - MAP.cy) * MAP.scale, r]).concat([[...ISLE.at, Math.hypot(ISLE.L, ISLE.B) / 2 + 40]]);
   const clear = (x, z, m = 0) => CLEAR.every(([cx, cz, cr]) => Math.hypot(x - cx, z - cz) > cr + m);
 
   // Every ship's patch, farm and anchorage claims a disc of water. Nothing new may touch a claimed disc. Anchored

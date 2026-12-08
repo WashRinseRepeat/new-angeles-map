@@ -1,6 +1,8 @@
 // Esmeraldas: even 30-storey condo rows over an old plaza deck, pastel row shops, a shabby beach strip,
 // the Malecón docks and pier, and Blue Sun Stadium. Lot kits read H.frame() and fall back to an s × s square.
 
+import { K } from '../ground.js';
+
 const ESM = { base: [.13, .11, .1], win: [1, .76, .45], street: [1, .58, .25],
   signs: [[.3, .8, 1.8], [1.6, .55, .15], [.4, 1.5, .5], [1.5, .3, .9]] };
 
@@ -19,6 +21,18 @@ const SHOP = [...FOOD, 'KARAOKE', 'DISCOS', 'BINGO', 'FARMACIA', 'BARBERIA', 'LA
 const CLUB = ['SALSA', 'KARAOKE', "ROXY HT'S", "SUNNY BLU'S", 'THE BARN', 'DISCOS'];
 const HOTEL = ['HOTEL', 'VACANCY', 'SUITES', 'MAR AZUL', 'OCEAN VIEW'];
 const CALLE = ['CALLE 9', 'CALLE 73', 'CALLE 150', 'CALLE 151', 'CALLE 212', 'CALLE 327'];
+
+// Coastal Ecuador: saturated house paint, plastic roof tanks, rust and bare rebar. Team colours for the fan towers.
+
+const BRIGHT = [[.3, .07, .05], [.05, .16, .3], [.32, .25, .04], [.06, .24, .12], [.26, .08, .22], [.3, .15, .05], [.07, .22, .25], [.28, .26, .22]];
+const TANK = [[.03, .08, .2], [.04, .04, .045], [.03, .11, .19]], RUST = [.13, .055, .03];
+const TIENDA = ['TIENDA', 'CEDRON KOLA', 'BOLONES', 'MARIMBA', 'CYBER', 'PAN', 'ENCEBOLLADO'];
+const TEAMS = [
+  { name: 'GIANTS', a: [.3, .8, 1.8], b: [1.2, 1.25, 1.4], paint: [.03, .08, .22] },
+  { name: 'YELLOWJACKETS', a: [1.8, 1.25, .1], b: [1.3, 1, .4], paint: [.24, .18, .02] },
+  { name: 'SWORDFISH', a: [.2, 1.4, 1.3], b: [1.1, 1.2, 1.3], paint: [.03, .16, .16] },
+  { name: 'LA JEFA', a: [1.5, .3, .9], b: [1.6, .9, .2], paint: [.2, .04, .12] },
+];
 
 export function kits(H) {
   const { SKINS, beacon, bld, flickerGlow, glow, lerp, prop, sign, stringLights, textSign } = H;
@@ -85,6 +99,40 @@ export function kits(H) {
     if (r() < .6) glow(x, y + .9, z, Math.min(w * .3, 6), .1, Math.min(d * .3, 4), [.12, .4, .14]);
   };
 
+  // A plastic water tank on a steel stand.
+
+  const tank = (px, y, pz, r) => {
+    prop('box', px, y + .4, pz, 2.2, .8, 2.2, [.14, .14, .15]);
+    prop('cyl', px, y + 1.9, pz, 2, 2.2, 2, pick(r, TANK));
+  };
+
+  // Rooftop of a low or mid block centred at (u, v) in the lot frame: tanks, an unfinished floor of bare columns
+  // and rebar, a terraza bar, or plain clutter.
+
+  const rooftop = (o, u, v, l, d, y, st, r) => {
+    const k = r();
+    if (k < .35) for (let q = 1 + Math.floor(r() * Math.min(3, l / 5)); q > 0; q--) {
+      const [px, pz] = o.at(u + (r() - .5) * (l - 3), v + (r() - .5) * (d - 3));
+      tank(px, y, pz, r);
+    } else if (k < .6) {
+      const nu = Math.max(2, Math.round(l / 5)), nv = Math.max(2, Math.round(d / 5)), up = 1 + r() * .7;
+      for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) {
+        const [px, pz] = o.at(u - l / 2 + .5 + i * (l - 1) / (nu - 1), v - d / 2 + .5 + j * (d - 1) / (nv - 1));
+        prop('box', px, y + up / 2, pz, .45, up, .45, [.17, .16, .15]);
+        prop('cyl', px, y + up + .45, pz, .08, .9, .08, RUST);
+      }
+    } else if (k < .8) {
+      const a = o.p3(u - l / 2 + 1, v, y + 3), c = o.p3(u + l / 2 - 1, v, y + 3);
+      for (const p of [a, c]) prop('cyl', p[0], y + 1.5, p[2], .15, 3, .15, DARK);
+      stringLights(a, c, .5, Math.max(3, Math.round(l / 2)), r() < .6 ? WARM : [1.4, .4, .8]);
+      for (let q = Math.min(3, Math.floor(l / 6)); q > 0; q--) {
+        const [px, pz] = o.at(u + (r() - .5) * (l - 4), v + (r() - .5) * (d - 4));
+        prop('cyl', px, y + 1.1, pz, .1, 2.2, .1, DARK);
+        prop('cone', px, y + 2.45, pz, 2.8, .6, 2.8, pick(r, AWN));
+      }
+    } else H.roof(...o.at(u, v), ...o.box(l, d), y, st, r);
+  };
+
   // Lot kits that change with the shore: Malecón lots turn to docks and stilt blocs, beach lots to holiday flats.
 
   const zoned = fn => (x, z, s, st, b, r) => {
@@ -112,7 +160,24 @@ export function kits(H) {
           const bw = len * (.35 + .55 * r()), [px, pz] = o.at((r() - .5) * (len - bw), v + side * (dep / 2 + .3)), [bx, bz] = o.box(bw, .25);
           glow(px, y, pz, bx, .16, bz, dim(WARM, .14 + .1 * r()));
         }
-        garden(cx, cz, sx, sz, deck + h, r);
+
+        // Crown: roof garden, a cluster of water tanks, the street number on a roof frame, or a low pitched cap.
+
+        const top = deck + h, crown = r();
+        if (crown < .4) garden(cx, cz, sx, sz, top, r);
+        else if (crown < .65) for (let q = 2 + Math.floor(r() * 3); q > 0; q--) { const [px, pz] = o.at((r() - .5) * (len - 6), v + (r() - .5) * (dep - 5)); tank(px, top, pz, r); }
+        else if (crown < .85) {
+          const tw = Math.min(len * .6, 20), fv = v - dep / 2 + 1.5, [px, pz] = o.at(0, fv - .45);
+          for (const su of [-1, 1]) { const [qx, qz] = o.at(su * tw * .4, fv); prop('box', qx, top + 2, qz, .4, 4, .4, DARK); }
+          textSign(pick(r, CALLE), px, top + 4 + tw / 8, pz, tw, tw / 4, o.ry, dim(pick(r, st.signs), .9));
+        } else bld(cx, cz, sx * .97, sz * .97, 4 + dep * .15, cs, r, { y0: top, shape: 'gable', lit: 0, roof: false });
+
+        // Some rows paint a full-height colour band on both end walls.
+
+        if (r() < .45) {
+          const paint = pick(r, BRIGHT);
+          for (const su of [-1, 1]) { const [px, pz] = o.at(su * (len / 2 + .2), v), [bx, bz] = o.box(.3, dep * (.3 + .3 * r())); prop('box', px, deck + h / 2, pz, bx, h - 1, bz, paint); }
+        }
         if (r() < .7) sign(cx, cz, sx, sz, deck + h, st, r, dim(pick(r, st.signs), .7 + .4 * r()), { face: pick(r, o.ends), blade: true, y: deck + 14 + r() * (h - 34), sh: 8 + r() * 10, sw: 2.2 });
       }
       for (let k = 0; k < 3; k++) { const [px, pz] = o.at((k - 1) * len * .35, rows > 1 ? o.S / 2 : o.S * .08); H.put(H.GLOWS.sphere, px, deck + 4, pz, .7, .7, .7, 0, 0, dim(SODIUM, .8)); }
@@ -303,6 +368,260 @@ export function kits(H) {
         stringLights(o.p3(-len / 2, o.S - dep - .5, 5), o.p3(len / 2, o.S - dep - .5, 5), .8, 8, WARM);
       }
     },
+
+    // Needle tower: a dark Historic starscraper of offset shafts, steps or a blade fin, carrying a telescoping
+    // broadcast needle with red beacons. A coloured light seam climbs one corner of each shaft.
+
+    esm_needleTower: zoned((x, z, s, st0, b, r, zone) => {
+      const st = own(st0), o = lot(x, z, s);
+
+      // Starscrapers belong to Historic Esmeraldas. In the Streets most of them stay condo towers.
+
+      if (Math.min(o.W, o.D) < 24 || (zone !== 'historic' && r() < .8)) return K.esm_fanTower(x, z, s, st0, b, r);
+      const ph = 9 + r() * 6;
+      bld(x, z, o.W, o.D, ph, look(st, r, .2, .4), r, { skin: SKINS.bands, roof: false });
+      shops(o, st, r);
+      curb(o, r, 2);
+      const th = (170 + 110 * r()) * clamp(b, .8, 1.25) * (zone === 'historic' ? 1.2 : 1);
+      const ts = { ...st, base: dim(st.base, .5 + .25 * r()), lit: .2 + .12 * r() };
+      const tl = Math.min(o.L - 4, 46) * (.62 + .2 * r()), td = Math.min(o.S - 4, 34) * (.6 + .2 * r()), vc = o.S / 2;
+      const skin = pick(r, [SKINS.fins, SKINS.curtain, SKINS.grid]), form = pick(r, ['pair', 'pair', 'step', 'blade']);
+
+      // Parts as [u, v, length, depth, y0, height].
+
+      const parts = [];
+      if (form === 'pair') parts.push([-tl * .2, vc, tl * .6, td, ph, th * (.62 + .14 * r())], [tl * .27, vc + td * .05, tl * .46, td * .8, ph, th]);
+      else if (form === 'step') { let y = ph; for (const [k, f] of [.5, .3, .2].entries()) { parts.push([k * tl * .06, vc + k * td * .08, tl * (1 - .2 * k), td * (1 - .22 * k), y, th * f]); y += th * f; } }
+      else parts.push([0, vc, tl, td, ph, th * (.8 + .08 * r())], [tl / 2 - .9, vc, 2.4, td * .7, ph, th]);
+      const seam = dim(pick(r, [BLUE, [1.5, .3, .9], COLD, [1.6, .55, .15]]), 1.1), side = r() < .5 ? -1 : 1;
+      for (const [u, v, l, d, y0, h] of parts) {
+        const [cx, cz] = o.at(u, v), [sx, sz] = o.box(l, d);
+        bld(cx, cz, sx, sz, h, ts, r, { y0, skin, roof: false });
+        if (l > 4) { const [gx, gz] = o.at(u + side * (l / 2 + .45), v - d / 2 - .45); glow(gx, y0 + h / 2, gz, .5, h, .5, seam); }
+      }
+
+      // Crown on the tallest part: a pyramid cap, a dark cap ringed with cold light, or plain roof clutter.
+
+      const top = parts.reduce((a, p) => p[4] + p[5] > a[4] + a[5] ? p : a), [tx, tz] = o.at(top[0], top[1]), yt = top[4] + top[5];
+      const [csx, csz] = o.box(top[2], top[3]), m = Math.min(top[2], top[3]), crown = form === 'blade' ? 1 : r();
+      let my = yt;
+      if (crown < .35) { bld(tx, tz, csx, csz, m * .9, ts, r, { y0: yt, shape: 'pyr', lit: 0 }); my = yt + m * .5; }
+      else if (crown < .7) {
+        prop('box', tx, yt + 2.5, tz, csx * .9, 5, csz * .9, DARK);
+        for (const y of [yt - 2.5, yt - 7]) for (const [dx, dz] of FACES4) glow(tx + dx * (csx / 2 + .25), y, tz + dz * (csz / 2 + .25), dx ? .2 : csx, .5, dz ? .2 : csz, dim(COLD, .6));
+        my = yt + 5;
+      } else H.roof(tx, tz, csx, csz, yt, st, r);
+
+      // Telescoping needle, and on some pairs a shorter second one.
+
+      const needle = (nx, ny, nz, h) => {
+        prop('box', nx, ny + 1.5, nz, 4, 3, 4, DARK);
+        let y = ny + 3;
+        for (const [f, w] of [[.42, 1.5], [.33, .8], [.25, .35]]) { prop('cyl', nx, y + h * f / 2, nz, w, h * f, w, [.16, .16, .17]); y += h * f; beacon(nx, y + .5, nz, r); }
+      };
+      needle(tx, my, tz, th * (.28 + .22 * r()));
+      if (form === 'pair' && r() < .45) { const p = parts[0], [px, pz] = o.at(p[0], p[1]); needle(px, p[4] + p[5], pz, th * .15); }
+      if (r() < .5) H.holo(x, z, o.W, o.D, ph + 18, r, o.face, Math.min(o.L * .5, 20));
+      sign(x, z, o.W, o.D, ph, st, r, dim(pick(r, st.signs), .8), { face: o.face, blade: false, y: ph - 2.5, sw: Math.min(o.L * .5, 16), sh: 2.4 });
+    }),
+
+    // Fan tower: a 35-storey condo slab, or a twin pair on a skybridge, with balcony ribbons, end walls painted
+    // in a home team's colours and a team crown: a scoreboard sign, a painted tank drum or a pennant mast.
+
+    esm_fanTower: zoned((x, z, s, st0, b, r, zone) => {
+      const st = own(st0), o = lot(x, z, s);
+      if (Math.min(o.W, o.D) < 20) return K.esm_portales(x, z, s, st0, b, r);
+      const team = pick(r, TEAMS), deck = 12 + r() * 5;
+      bld(x, z, o.W, o.D, deck, look(st, r, .3, .4), r, { skin: SKINS.bands, roof: false });
+      shops(o, st, r);
+      curb(o, r);
+      const twin = o.L > 34 && r() < .5, h = (105 + 40 * r()) * clamp(b, .85, 1.2) * (zone === 'historic' ? 1.2 : 1);
+      const len = twin ? (o.L - 12) / 2 : Math.min(o.L - 6, 40), dep = Math.min(o.S - 8, 16 + r() * 4), vc = o.S / 2;
+      const us = twin ? [-(len / 2 + 2.5), len / 2 + 2.5] : [0], cs = look(st, r, .3), rail = pick(r, [[.16, .16, .15], [.1, .1, .1], team.paint]);
+      const ribbon = 3.2 * (1 + Math.floor(r() * 2)), crown = pick(r, ['board', 'board', 'drum', 'pennant']);
+      for (const u of us) {
+        const [cx, cz] = o.at(u, vc), [sx, sz] = o.box(len, dep), hk = h * (twin ? .92 + .08 * r() : 1), top = deck + hk;
+        bld(cx, cz, sx, sz, hk, cs, r, { y0: deck, skin: SKINS.grid, roof: crown !== 'board' });
+        for (const fv of [-1, 1]) for (let y = deck + 5; y < top - 3; y += ribbon) {
+          const [px, pz] = o.at(u, vc + fv * (dep / 2 + .6)), [bx, bz] = o.box(len + .6, 1.4);
+          prop('box', px, y, pz, bx, .3, bz, rail);
+        }
+
+        // Team colours: a painted band and a light seam on each end wall.
+
+        for (const su of [-1, 1]) {
+          const [px, pz] = o.at(u + su * (len / 2 + .2), vc), [bx, bz] = o.box(.3, dep * .4);
+          prop('box', px, deck + hk / 2, pz, bx, hk - 2, bz, team.paint);
+          const [gx, gz] = o.at(u + su * (len / 2 + .7), vc);
+          glow(gx, deck + hk / 2, gz, ...o.bar(.3, .7, hk - 4), dim(team.a, .9));
+        }
+        if (crown === 'board') {
+          const bw = len * .85, by = top + 9, [bx, bz] = o.at(u, vc);
+          for (const su of [-1, 1]) { const [qx, qz] = o.at(u + su * bw * .35, vc); prop('box', qx, top + 2.5, qz, .6, 5, .6, DARK); }
+          prop('box', bx, by, bz, ...o.bar(bw, 1, 8), team.paint);
+          for (const fv of [-1, 1]) {
+            const [tx, tz] = o.at(u, vc + fv * .7);
+            textSign(team.name, tx, by, tz, bw * .9, Math.min(bw * .9 / 4, 7), o.ry + (fv > 0 ? Math.PI : 0), team.a);
+          }
+          for (const y of [by - 4.4, by + 4.4]) glow(bx, y, bz, ...o.bar(bw, 1.2, .4), dim(team.b, .7));
+        } else if (crown === 'drum') {
+          const [bx, bz] = o.at(u, vc), dr = Math.min(len, dep) * .7;
+          prop('cyl', bx, top + 1.5 + 4, bz, dr, 8, dr, team.paint);
+          H.put(H.GLOWS.ring, bx, top + 5.5, bz, dr * 1.04, 1, dr * 1.04, 0, 0, dim(team.a, .8));
+          H.put(H.GLOWS.ring, bx, top + 1.5, bz, dr * 1.04, 1, dr * 1.04, 0, 0, dim(team.b, .4));
+        } else {
+          const [bx, bz] = o.at(u + len * .3, vc);
+          prop('cyl', bx, top + 14, bz, .5, 28, .5, [.15, .15, .15]);
+          glow(bx + 3.2, top + 24, bz, 6, 3.5, .2, dim(team.a, .7));
+          beacon(bx, top + 28.5, bz, r);
+        }
+      }
+      if (twin) {
+        const by = deck + h * (.45 + .25 * r()), [bx, bz] = o.at(0, vc), [sx, sz] = o.box(5.2, dep * .4);
+        bld(bx, bz, sx, sz, 5, cs, r, { y0: by, roof: false, kibble: false, skin: SKINS.curtain, lit: .6 });
+        glow(bx, by - .25, bz, sx * .98, .15, sz * .98, dim(team.a, .5));
+      }
+    }),
+
+    // Terrace row: a condo block stepping back from the street, or from both sides, with a roof garden, string
+    // lights and umbrellas on every step and a painted stair core at one end.
+
+    esm_terraceRow: zoned((x, z, s, st0, b, r, zone) => {
+      const st = own(st0), o = lot(x, z, s);
+      if (o.L < 22 || o.S < 16) return K.esm_casas(x, z, s, st0, b, r);
+      const n = 3 + Math.floor(r() * 3), both = o.S > 28 && r() < .45;
+      const L = o.L - 9, th = (10 + 5 * r()) * clamp(b, .85, 1.2) * (zone === 'historic' ? 1.2 : 1);
+      const step = Math.min((o.S - 2) * (both ? .4 : .7) / n, 6.5), cs = look(st, r, .45), cu = (r() < .5 ? -1 : 1) * (L / 2 + 2.2);
+      shops(o, st, r);
+      curb(o, r);
+      for (let k = 0; k < n; k++) {
+        const vf = 1 + k * step, vb = o.S - 1 - (both ? k * step : 0), y0 = k * th, yt = y0 + th, [cx, cz] = o.at(0, (vf + vb) / 2), [sx, sz] = o.box(L, vb - vf);
+        bld(cx, cz, sx, sz, th, k ? cs : { ...cs, lit: .45 }, r, { y0, skin: k ? SKINS.grid : SKINS.bands, roof: false });
+        if (k === n - 1) { rooftop(o, 0, (vf + vb) / 2, L, vb - vf, yt, st, r); break; }
+
+        // The exposed step: a planter along the edge with a grow light, then lights or umbrellas.
+
+        for (const [ev, dir] of both ? [[vf, 1], [vb, -1]] : [[vf, 1]]) {
+          const [px, pz] = o.at(0, ev + dir * .75), [bx, bz] = o.box(L * .94, 1.1);
+          prop('box', px, yt + .45, pz, bx, .9, bz, LEAF.map(c => c * (.8 + .5 * r())));
+          glow(px, yt + 1.05, pz, bx * .97, .08, bz * .97, [.1, .34, .12]);
+          const vm = ev + dir * step / 2;
+          if (r() < .6) stringLights(o.p3(-L / 2 + .5, vm, yt + 3), o.p3(L / 2 - .5, vm, yt + 3), .5, Math.round(L / 2.5), r() < .7 ? WARM : dim(pick(r, st.signs), .7));
+          else for (let q = Math.floor(L / 9); q > 0; q--) {
+            const [ux, uz] = o.at((r() - .5) * (L - 4), vm + dir * .6);
+            prop('cyl', ux, yt + 1.1, uz, .1, 2.2, .1, DARK);
+            prop('cone', ux, yt + 2.45, uz, 2.8, .6, 2.8, pick(r, AWN));
+          }
+        }
+      }
+
+      // Stair core: a painted tower with a lit slot window, standing above the top step.
+
+      const ch = n * th + 5, [kx, kz] = o.at(cu, o.S / 2), [ksx, ksz] = o.box(4, Math.min(8, o.S - 4)), paint = pick(r, BRIGHT);
+      bld(kx, kz, ksx, ksz, ch, { ...st, base: paint, lit: .1 }, r, { skin: SKINS.sparse, kibble: false });
+      const [gx, gz] = o.at(cu, o.S / 2 - Math.min(8, o.S - 4) / 2 - .25), [gsx, gsz] = o.box(.7, .2);
+      glow(gx, ch / 2 + 2, gz, gsx, ch - 8, gsz, dim(pick(r, st.signs), .45));
+    }),
+
+    // Portales: a Guayaquil-style arcade block. Upper floors ride over the sidewalk on columns; the shops sit
+    // back in a lit gallery with hanging signs. Ledges or balconettes, a cornice, and a busy roof.
+
+    esm_portales: zoned((x, z, s, st0, b, r) => {
+      const st = own(st0), o = lot(x, z, s), floors = 2 + Math.floor(r() * 4 * clamp(b, .7, 1.3)), ah = 4.4 + r() * .8, fh = 3.3;
+      const L = o.L - 1, dep = Math.min(o.S - 2, 11 + r() * 7), arc = 2.8 + r() * .6, top = ah + floors * fh;
+      const cs = look(st, r, .85, .3 + .2 * r()), trim = cs.base.map(c => Math.min(.45, c * 1.7 + .06));
+      const [gx, gz] = o.at(0, arc + (dep - arc) / 2), [gsx, gsz] = o.box(L, dep - arc);
+      bld(gx, gz, gsx, gsz, ah, { ...st, lit: .55 }, r, { skin: SKINS.bands, roof: false, kibble: false });
+      const [ux, uz] = o.at(0, dep / 2), [usx, usz] = o.box(L, dep);
+      bld(ux, uz, usx, usz, top - ah, cs, r, { y0: ah, skin: r() < .6 ? SKINS.grid : SKINS.sparse, roof: false });
+
+      // Columns and lintel, a lit soffit, and the shop fronts in the gallery.
+
+      const nc = Math.max(3, Math.round(L / 3.8)), bay = (L - 1) / (nc - 1);
+      for (let i = 0; i < nc; i++) { const [px, pz] = o.at(-L / 2 + .5 + i * bay, .5); prop('box', px, ah / 2, pz, .7, ah, .7, trim); }
+      const [lx, lz] = o.at(0, .5);
+      prop('box', lx, ah - .35, lz, ...o.bar(L, .8, .7), trim);
+      const [sx, sz] = o.at(0, arc / 2 + .7), [ssx, ssz] = o.box(L * .94, arc * .6);
+      glow(sx, ah - .3, sz, ssx, .08, ssz, dim(WARM, .35));
+      for (let i = 0; i + 1 < nc; i++) {
+        const c = -L / 2 + .5 + (i + .5) * bay;
+        if (r() < .8) { const [px, pz] = o.at(c, arc - .25), [bx, bz] = o.box(bay * .75, .2); glow(px, 1.6, pz, bx, 2.6, bz, dim(r() < .65 ? WARM : pick(r, st.signs), .3 + .4 * r())); }
+        if (r() < .45 + st.neon * .5) { const [px, pz] = o.at(c, .5), tw = Math.min(bay * .8, 3.2); textSign(pick(r, SHOP), px, ah - 1.3, pz, tw, tw / 4, o.ry, dim(pick(r, st.signs), .8)); }
+      }
+
+      // Upper facade: floor ledges or balconettes on alternate bays, a painted band, a cornice and blade signs.
+
+      const balc = r() < .5;
+      for (let f = 1; f < floors; f++) {
+        const y = ah + f * fh - .1;
+        if (!balc) { const [px, pz] = o.at(0, -.25); prop('box', px, y, pz, ...o.bar(L + .2, .5, .18), trim); continue; }
+        for (let i = f % 2; i + 1 < nc; i += 2) {
+          const c = -L / 2 + .5 + (i + .5) * bay, [px, pz] = o.at(c, -.45), [rx, rz] = o.at(c, -.85);
+          prop('box', px, y, pz, ...o.bar(bay * .6, 1, .2), trim);
+          prop('box', rx, y + .5, rz, ...o.bar(bay * .6, .06, .8), [.22, .22, .21]);
+          if (r() < st.lit * 1.5) { const [dx, dz] = o.at(c, -.12); glow(dx, y + 1.2, dz, ...o.bar(1.1, .1, 2), dim(WARM, .3)); }
+        }
+      }
+      const [kx, kz] = o.at(0, -.3);
+      prop('box', kx, top - .2, kz, ...o.bar(L + .6, .9, .7), trim);
+      if (r() < .6) sign(ux, uz, usx, usz, top, st, r, dim(pick(r, st.signs), .9), { face: o.face, blade: true, y: ah + 1.5 + (top - ah) / 2, sh: Math.max(3, top - ah - 3), sw: 1.3 });
+      rooftop(o, 0, dep / 2, L, dep, top, st, r);
+      curb(o, r, 2);
+
+      // Behind: a yard, or a taller walk-up on deep lots.
+
+      if (o.S - dep > 10) {
+        const bd = Math.min(16, o.S - dep - 3), [bx, bz] = o.at(0, o.S - bd / 2), [bsx, bsz] = o.box(L - 2, bd);
+        if (r() < .6) bld(bx, bz, bsx, bsz, top + 3 + r() * 9, look(st, r, .6), r, { skin: SKINS.grid });
+        else prop('box', bx, .1, bz, bsx, .2, bsz, CONC);
+      }
+    }),
+
+    // Casas: self-built coastal houses in loud paint, two to four floors, each different. Roll-up shutters or a
+    // lit tienda below, cantilevered balconies, and roofs of tanks, rebar for the next floor, or a terraza.
+
+    esm_casas: zoned((x, z, s, st0, b, r) => {
+      const st = own(st0), o = lot(x, z, s), dep = Math.min(o.S * .6, 9 + r() * 5);
+      for (let u = -o.L / 2 + .4; u < o.L / 2 - 3;) {
+        const uw = Math.min(o.L / 2 - .4 - u, 5 + r() * 3.5), c = u + uw / 2, fl = 2 + Math.floor(r() * 3 * clamp(b, .8, 1.3)), h = fl * 3.1;
+        const cs = { ...st, base: pick(r, BRIGHT).map(q => q * (.75 + .4 * r())), lit: st.lit * (.7 + .6 * r()) };
+        const [bx, bz] = o.at(c, dep / 2), [sx, sz] = o.box(uw - .3, dep);
+        bld(bx, bz, sx, sz, h, cs, r, { skin: r() < .5 ? SKINS.sparse : SKINS.grid, roof: false, kibble: false });
+        const [fx, fz] = o.at(c, -.12), [fsx, fsz] = o.box(uw * .7, .2);
+        if (r() < .45) {
+          prop('box', fx, 1.35, fz, fsx, 2.7, fsz, [.1, .1, .11]);
+          if (r() < .6) { const [lx, lz] = o.at(c, -.35); glow(lx, .4, lz, fsx * .9, .5, fsz, dim(WARM, .4)); }
+        } else {
+          const [gx, gz] = o.at(c, -.15);
+          glow(gx, 1.4, gz, fsx, 2.4, fsz, dim(r() < .7 ? WARM : pick(r, st.signs), .35 + .3 * r()));
+          if (r() < .55) { const [tx, tz] = o.at(c, -.4), tw = Math.min(uw * .8, 4.5); textSign(pick(r, TIENDA), tx, 3.1, tz, tw, tw / 4, o.ry, dim(pick(r, st.signs), .8)); }
+        }
+        if (fl > 1 && r() < .75) {
+          const y = 3.1 * (1 + Math.floor(r() * (fl - 1))), [px, pz] = o.at(c, -.6), [rx, rz] = o.at(c, -1.2), bw = uw * .75;
+          prop('box', px, y, pz, ...o.bar(bw, 1.3, .22), [.1, .095, .09]);
+          prop('box', rx, y + .56, rz, ...o.bar(bw, .06, .9), pick(r, [DARK, [.2, .2, .2], RUST]));
+          if (r() < .6) { const [dx, dz] = o.at(c, -.12); glow(dx, y + 1.2, dz, ...o.bar(1.2, .1, 2), dim(WARM, .3)); }
+        }
+        rooftop(o, c, dep / 2, uw - .3, dep, h, st, r);
+        u += uw;
+      }
+
+      // A painted mural on the exposed end wall, a street cart, and a washing line in the back yard.
+
+      if (r() < .4) { const [mx, mz] = o.at(-o.L / 2 + .2, dep / 2), [msx, msz] = o.box(.2, dep * .7); prop('box', mx, 3.5, mz, msx, 5, msz, pick(r, BRIGHT).map(q => q * 1.6)); }
+      if (r() < .5) {
+        const [px, pz] = o.at((r() - .5) * (o.L - 6), -2.2);
+        prop('box', px, .6, pz, 1.8, 1, 1, [.14, .1, .07]);
+        prop('cone', px, 2.4, pz, 2.6, .6, 2.6, pick(r, AWN));
+        glow(px, 1.7, pz, .3, .3, .3, [1.8, 1.1, .5]);
+      }
+      curb(o, r, 2);
+      if (o.S - dep > 8) {
+        const lv = dep + (o.S - dep) / 2, a = o.p3(-o.L / 2 + 3, lv, 2.6), e = o.p3(o.L / 2 - 3, lv, 2.6);
+        for (const p of [a, e]) prop('cyl', p[0], 1.3, p[2], .12, 2.6, .12, DARK);
+        for (let k = 1; k < 8; k++) if (r() < .7) { const t = k / 8; prop('box', lerp(a[0], e[0], t), 2.1 - .3 * 4 * t * (1 - t), lerp(a[2], e[2], t), .6, .8, .6, pick(r, BRIGHT).map(q => q * 1.8)); }
+      }
+    }),
   };
 
   return K;
@@ -310,9 +629,10 @@ export function kits(H) {
 
 export const tiers = {
   esmeraldas: {
-    0: ['esm_rowShops', 'esm_rowShops', 'esm_rowShops', 'esm_condoRow', 'esm_condoRow', 'esm_eatRow', 'esm_eatRow', 'esm_schoolBlock', 'park'],
-    1: ['esm_condoRow', 'esm_condoRow', 'esm_condoRow', 'esm_condoRow', 'esm_condoRow', 'esm_rowShops', 'esm_rowShops', 'esm_eatRow', 'esm_schoolBlock'],
-    2: ['esm_condoRow', 'esm_condoRow', 'esm_condoRow', 'esm_condoRow', 'esm_condoRow', 'esm_radialTower', 'esm_rowShops'],
+    0: ['esm_rowShops', 'esm_rowShops', 'esm_casas', 'esm_casas', 'esm_portales', 'esm_portales', 'esm_eatRow', 'esm_schoolBlock', 'park',
+      'esm_condoRow', 'esm_condoRow', 'esm_terraceRow', 'esm_fanTower', 'esm_needleTower'],
+    1: ['esm_condoRow', 'esm_condoRow', 'esm_condoRow', 'esm_terraceRow', 'esm_terraceRow', 'esm_portales', 'esm_portales', 'esm_fanTower', 'esm_rowShops', 'esm_casas', 'esm_eatRow', 'esm_schoolBlock'],
+    2: ['esm_condoRow', 'esm_condoRow', 'esm_condoRow', 'esm_fanTower', 'esm_fanTower', 'esm_needleTower', 'esm_needleTower', 'esm_radialTower', 'esm_terraceRow', 'esm_terraceRow', 'esm_rowShops'],
   },
 };
 
@@ -351,8 +671,8 @@ function geo(H) {
   const zoneAt = (X, Z) => {
     if (!H.frame()) return 'streets';
     const sub = H.subareaAt(X, Z), d = coastNear(X, Z).d;
-    if (sub === 'The Malecon' || (d < 260 && Z < 110 && X < -1500 && X > -2150)) return 'malecon';
-    if (d < 140) return 'shore';
+    if (sub === 'The Malecon' || (d < 260 * K && Z < 110 * K && X < -1500 * K && X > -2150 * K)) return 'malecon';
+    if (d < 140 * K) return 'shore';
     if (sub === 'Historic Esmeraldas') return 'historic';
     return 'streets';
   };
@@ -368,6 +688,7 @@ export function blocks(H) {
   const G = geo(H);
   const own = st => st.signs ? st : { ...st, ...ESM };
   const lamp = (x, y, z, rgb = SODIUM) => put(GLOWS.sphere, x, y, z, .8, .8, .8, 0, 0, dim(rgb, .8));
+  const tank = (px, y, pz, r) => { prop('box', px, y + .4, pz, 2.2, .8, 2.2, [.14, .14, .15]); prop('cyl', px, y + 1.9, pz, 2, 2.2, 2, pick(r, TANK)); };
 
   // Plaza deck: one old deck over the whole block, shops beneath, three or four even condo rows on top.
 
@@ -398,13 +719,28 @@ export function blocks(H) {
     for (let k = 0; k < n; k++) {
       const v = -S / 2 + S * (k + .5) / n, cx = along ? x : x + v, cz = along ? z + v : z, sx = along ? L : dep, sz = along ? dep : L;
       const cs = { ...st, base: pick(r, PASTEL).map((c, i) => lerp(st.base[i], c, .35)) };
-      const hk = h * (.94 + .1 * r());
-      bld(cx, cz, sx, sz, hk, cs, r, { y0: deck + .7, skin: SKINS.grid });
+      const hk = h * (.94 + .1 * r()), top = deck + .7 + hk, cr = r();
+      bld(cx, cz, sx, sz, hk, cs, r, { y0: deck + .7, skin: SKINS.grid, roof: cr < .6 });
       for (const side of [-1, 1]) for (let y = deck + 8; y < deck + hk - 4; y += 12.8) if (r() < .7) {
         const bw = L * (.3 + .6 * r()), o = (r() - .5) * (L - bw);
         glow(along ? cx + o : cx + side * (dep / 2 + .3), y, along ? cz + side * (dep / 2 + .3) : cz + o, along ? bw : .25, .16, along ? .25 : bw, dim(WARM, .16));
       }
-      for (let q = 3; q > 0; q--) prop('box', cx + (r() - .5) * sx * .7, deck + hk + 1.1, cz + (r() - .5) * sz * .7, 3 + r() * 3, .8, 2 + r() * 2, LEAF);
+
+      // Row crown: roof garden, water tanks, a team scoreboard on posts, or a low pitched cap. Some rows carry
+      // balcony ribbons on the long faces, some a painted band on the end walls.
+
+      if (cr < .35) for (let q = 3; q > 0; q--) prop('box', cx + (r() - .5) * sx * .7, top + .4, cz + (r() - .5) * sz * .7, 3 + r() * 3, .8, 2 + r() * 2, LEAF);
+      else if (cr < .6) for (let q = 2 + Math.floor(r() * 3); q > 0; q--) tank(cx + (r() - .5) * (sx - 5), top, cz + (r() - .5) * (sz - 5), r);
+      else if (cr < .8) {
+        const t = pick(r, TEAMS), bw = Math.min(L * .6, 30);
+        for (const su of [-1, 1]) prop('box', along ? cx + su * bw * .35 : cx, top + 2.5, along ? cz : cz + su * bw * .35, .6, 5, .6, DARK);
+        prop('box', cx, top + 8.5, cz, along ? bw : 1, 7, along ? 1 : bw, t.paint);
+        for (const fs of [-1, 1]) textSign(t.name, along ? cx : cx + fs * .7, top + 8.5, along ? cz + fs * .7 : cz, bw * .9, Math.min(bw * .9 / 4, 6), along ? (fs > 0 ? 0 : Math.PI) : fs * Math.PI / 2, t.a);
+        for (const y of [top + 4.7, top + 12.3]) glow(cx, y, cz, along ? bw : 1.2, .4, along ? 1.2 : bw, dim(t.b, .6));
+      } else bld(cx, cz, along ? sx * .97 : sz * .97, along ? sz * .97 : sx * .97, 4 + dep * .15, cs, r, { y0: top, shape: 'gable', lit: 0, roof: false, ry: along ? 0 : Math.PI / 2 });
+      if (r() < .3) for (const side of [-1, 1]) for (let y = deck + 6; y < top - 3; y += 6.4)
+        prop('box', along ? cx : cx + side * (dep / 2 + .6), y, along ? cz + side * (dep / 2 + .6) : cz, along ? L + .6 : 1.4, .3, along ? 1.4 : L + .6, [.15, .15, .14]);
+      if (r() < .4) { const paint = pick(r, BRIGHT); for (const side of [-1, 1]) prop('box', along ? cx + side * (L / 2 + .2) : cx, deck + .7 + hk / 2, along ? cz : cz + side * (L / 2 + .2), along ? .3 : dep * .45, hk - 1, along ? dep * .45 : .3, paint); }
       sign(cx, cz, sx, sz, deck + hk, st, r, dim(pick(r, st.signs), .8 + .4 * r()), { face: along ? (r() < .5 ? 0 : 1) : (r() < .5 ? 2 : 3), blade: true, y: deck + 16 + r() * (hk - 36), sh: 10 + r() * 8, sw: 2.4 });
       if (k + 1 < n) {
 
@@ -462,7 +798,7 @@ export function blocks(H) {
   // Harbour yard: container stacks in bays, two rail gantries and floodlight masts. Inland blocks get a deck block.
 
   function harbour(x, z, w, d, st, r) {
-    if (H.frame() && G.coastNear(...G.world(x, z)).d > 320 || G.zoneAt(...G.world(x, z)) === 'historic') return deckBlock(x, z, w, d, st, r);
+    if (H.frame() && G.coastNear(...G.world(x, z)).d > 320 * K || G.zoneAt(...G.world(x, z)) === 'historic') return deckBlock(x, z, w, d, st, r);
     prop('box', x, .1, z, w, .2, d, [.045, .045, .05]);
     const cols = Math.floor((w - 8) / 6.8), rows = Math.floor((d - 16) / 3);
     for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
@@ -510,9 +846,15 @@ export function landmarks(H) {
   const lamp = (x, z, h, rgb) => { prop('cyl', x, h / 2, z, .35, h, .35, DARK); put(GLOWS.sphere, x, h + .3, z, .9, .9, .9, 0, 0, dim(rgb, .9)); pool(x, z, h * .9, dim(rgb, .07)); };
 
   // Moving parts get their own meshes in the landmark group, because shared instances are frozen into tiles after the build.
+  // They serve the offshore prison. On a relief the group stands at the shore block's ground, so they drop back to the sea's level.
 
   const _o = new THREE.Object3D(), _v = new THREE.Vector3(), _c = new THREE.Color(), _y = new THREE.Vector3(0, 1, 0);
-  const mover = (geo, mat, n) => { const m = new THREE.InstancedMesh(geo, mat, n); m.userData.noTile = true; m.frustumCulled = false; H.decor.add(m); return m; };
+  const mover = (geo, mat, n) => {
+    const m = new THREE.InstancedMesh(geo, mat, n);
+    m.userData.noTile = true; m.frustumCulled = false; m.position.y = -H.decor.position.y;
+    H.decor.add(m);
+    return m;
+  };
   const additive = (rgb, map = null) => new THREE.MeshBasicMaterial({ color: new THREE.Color(...rgb), map, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
   const SWEEP = { lights: [] };
 

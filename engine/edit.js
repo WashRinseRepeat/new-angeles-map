@@ -1,17 +1,20 @@
-// GM edit mode: ?edit=1 on localhost. Move, size and rotate campaign places, move landmarks, and mark change requests.
+// GM edit mode: ?edit=1 on localhost. Move, size and rotate campaign places, move and turn landmarks, check a moved
+// landmark, and mark change requests.
 // ui.js imports this module only in edit mode. It injects its own HTML and CSS and draws on an SVG overlay.
-// Writes go to the dev server (gen/serve.mjs): POST /api/places and POST /api/requests.
+// Writes go to the dev server (gen/serve.mjs): POST /api/places, POST /api/requests and POST /api/check.
 // Without the server it offers Copy patch and Download.
 
 import * as THREE from 'three';
 import { H } from './state.js';
 import { SETTING, atRoot } from './setting.js';
-import { CITY, PLACES } from './core.js';
+import { CITY, PLACES, mapToWorld, sdPoly } from './core.js';
 import { camera, composer, controls, renderer } from './render.js';
 import { insidePoly } from './grammar.js';
-import { ALL_BLOCK_FRAMES, SC } from './generator.js';
+import { ALL_BLOCK_FRAMES, BLOCK_MAX, FRAMES, LANDMARKS_KITS, SC, SITES } from './generator.js';
 import { LANDMARK_SITES } from './api.js';
+import { BUNDLES, FOOTPRINTS, PILLARS, PORTALS, corridorIn } from './transport.js';
 import { ray as pickRay, releaseView } from './ui.js';
+import { RELIEF, groundAt as landAt, softAt, terrainAt } from './relief.js';
 
 const KEY = `${SETTING.storage}-map-edit`;
 const DEG = 180 / Math.PI;
@@ -24,13 +27,21 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;',
 // ---------- data ----------
 
 // ORIG is the seat each place was built with. DATA is the edited copy that places.json receives.
-// Landmarks join as `lm:<name>`. They only move: each takes the size and turn of the block it lands on.
+// Landmarks join as `lm:<name>` with { at, rot }. A block landmark takes the block it lands on, with its size and
+// turn, and its rot stays null. A free landmark keeps its own footprint and turns by rot. CANON is a landmark's
+// kit spot; a save leaves out every landmark that stands there. built is the footprint the page built.
 
-const LMS = LANDMARK_SITES.filter(s => s.block).map(s => ({ slug: `lm:${s.key}`, title: s.name, lm: true, minSide: s.minSide,
-  seat: { at: s.at, size: [s.block.w, s.block.d].map(Math.round), rot: null, snap: true, block: s.block } }));
-const EDITABLE = [...PLACES.filter(p => p.seat), ...LMS];
 const SAVED = await fetch(atRoot(SETTING.data.seats), { cache: 'no-store' }).then(r => r.json()).catch(() => ({}));
-const ORIG = Object.fromEntries(EDITABLE.map(p => [p.slug, { at: p.seat.at.map(r1), size: p.seat.size, rot: p.seat.rot, snap: p.seat.snap }]));
+const KIT = Object.fromEntries(LANDMARKS_KITS.map(l => [l.name, l])), FOOT = Object.fromEntries(FOOTPRINTS.map(f => [f.name, f]));
+const LMS = LANDMARK_SITES.map(s => {
+  const k = KIT[s.key], f = FOOT[s.key], free = !!k.free, canon = mapToWorld(k.at ?? [0, 0]).map(r1), rot = free ? k.free[2] ?? 0 : null;
+  return { slug: `lm:${s.key}`, key: s.key, title: s.name, lm: true, free, minSide: s.minSide, block: s.block,
+    home: CITY.districts.find(d => sdPoly(...canon, d.poly) > 0) ?? null, canon: { at: canon, rot },
+    built: { x: f.cx, z: f.cz, a: Math.atan2(f.s, f.c), w: f.w, d: f.d, block: s.block },
+    seat: { at: s.at.map(r1), rot: free ? SAVED[`lm:${s.key}`]?.rot ?? rot : null } };
+});
+const EDITABLE = [...PLACES.filter(p => p.seat), ...LMS];
+const ORIG = Object.fromEntries(EDITABLE.map(p => [p.slug, p.lm ? clone(p.seat) : { at: p.seat.at.map(r1), size: p.seat.size, rot: p.seat.rot, snap: p.seat.snap }]));
 let DATA = clone(ORIG);
 const history = [];
 const bySlug = Object.fromEntries(EDITABLE.map(p => [p.slug, p]));
@@ -50,15 +61,152 @@ function snapBlock(p, [x, z]) {
   return out;
 }
 
-// Where the engine would seat a place from its edited data.
+// The block a landmark lands on: the one under its point, else the nearest within reach. Seats of places are not
+// blocks. Size and owner do not count here; the rules below name them.
 
+const inFrame = (f, x, z, pad = 0) => { const X = x - f.cx, Z = z - f.cz; return Math.abs(X * f.c - Z * f.s) < f.w / 2 + pad && Math.abs(X * f.s + Z * f.c) < f.d / 2 + pad; };
+function blockAt([x, z]) {
+  let best = SC.seatReach, out = null;
+  for (const b of ALL_BLOCK_FRAMES) {
+    if (b.seat) continue;
+    if (inFrame(b, x, z)) return b;
+    const d = Math.hypot(b.cx - x, b.cz - z);
+    if (d < best) { best = d; out = b; }
+  }
+  return out;
+}
+
+// Where the engine would seat a place or landmark from its edited data. An unchanged landmark stands where it was built.
+
+let SEATS = null;
 function seatOf(slug) {
-  const q = DATA[slug], b = q.snap ? snapBlock(bySlug[slug], q.at) : null, lm = bySlug[slug].lm && b;
-  return { x: b?.cx ?? q.at[0], z: b?.cz ?? q.at[1], a: q.rot ?? b?.a ?? 0, w: lm ? b.w : q.size[0], d: lm ? b.d : q.size[1], block: b };
+  if (SEATS?.[slug]) return SEATS[slug];
+  const p = bySlug[slug], q = DATA[slug];
+  if (p.lm) {
+    if (!changed(slug)) return p.built;
+    if (p.free) return { x: q.at[0], z: q.at[1], a: q.rot, w: p.built.w, d: p.built.d, block: null };
+    const b = blockAt(q.at);
+    return b ? { x: b.cx, z: b.cz, a: b.a, w: Math.min(b.w, BLOCK_MAX), d: Math.min(b.d, BLOCK_MAX), block: b } : { x: q.at[0], z: q.at[1], a: 0, w: p.minSide, d: p.minSide, block: null };
+  }
+  const b = q.snap ? snapBlock(p, q.at) : null;
+  return { x: b?.cx ?? q.at[0], z: b?.cz ?? q.at[1], a: q.rot ?? b?.a ?? 0, w: q.size[0], d: q.size[1], block: b };
 }
 const changed = slug => JSON.stringify(DATA[slug]) !== JSON.stringify(ORIG[slug]);
+const offKit = slug => JSON.stringify(DATA[slug]) !== JSON.stringify(bySlug[slug].canon);
 const local = (s, x, z) => [s.x + x * Math.cos(s.a) + z * Math.sin(s.a), s.z - x * Math.sin(s.a) + z * Math.cos(s.a)];
 const corners = s => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => local(s, i * s.w / 2, j * s.d / 2));
+
+// ---------- landmark rules ----------
+
+// Two footprints overlap when no side of either separates them by half a metre or more.
+
+function overlaps(A, B) {
+  const ca = corners(A), cb = corners(B);
+  for (const r of [A, B]) for (const [ax, az] of [[Math.cos(r.a), -Math.sin(r.a)], [Math.sin(r.a), Math.cos(r.a)]]) {
+    const pa = ca.map(([x, z]) => x * ax + z * az), pb = cb.map(([x, z]) => x * ax + z * az);
+    if (Math.max(...pa) <= Math.min(...pb) + .5 || Math.max(...pb) <= Math.min(...pa) + .5) return false;
+  }
+  return true;
+}
+
+// Each broken rule as { k, text } for a landmark standing at seat s: its home district, the block's size and owner,
+// the clear bands round tracks, highways and stations, tunnel hoods and portals, pylons and piers, the footprints
+// of the other landmarks and places, water or sea under it, and for a free landmark that does not claim its ground,
+// the lots and block buildings under it.
+
+const WATER = (CITY.water ?? []).map(w => ({ poly: w.poly, box: [Math.min(...w.poly.map(q => q[0])), Math.min(...w.poly.map(q => q[1])), Math.max(...w.poly.map(q => q[0])), Math.max(...w.poly.map(q => q[1]))] }));
+const GRID = [-.5, -.25, 0, .25, .5].flatMap(u => [-.5, -.25, 0, .25, .5].map(v => [u, v]));
+const wetAt = (x, z) => terrainAt(x, z) < -.5 || WATER.some(({ poly, box }) => x > box[0] && z > box[1] && x < box[2] && z < box[3] && insidePoly(x, z, poly));
+
+const PILLAR_TEXT = { pylon: 'on a maglev pylon', cap: 'on a maglev pylon', sea: 'on a maglev pylon', stilt: 'on a station stilt', pier: 'on a highway pier' };
+function rules(slug, s = seatOf(slug)) {
+  const p = bySlug[slug], f = { cx: s.x, cz: s.z, c: Math.cos(s.a), s: Math.sin(s.a), w: s.w, d: s.d }, out = [];
+  const say = (k, text) => { if (!out.some(r => r.k === k)) out.push({ k, text }); };
+  if (p.home && sdPoly(s.x, s.z, p.home.poly) <= 0) say('district', `outside its district, ${p.home.id}`);
+  if (!p.free && !s.block) say('block', 'no block within reach');
+  else if (!p.free && Math.min(s.block.w, s.block.d) < p.minSide) say('small', `block ${Math.round(s.block.w)} × ${Math.round(s.block.d)} m, needs ${p.minSide} m a side`);
+  for (const { q } of corridorIn(f, 4)) say(q.line.kind, { maglev: 'on or by a maglev line', highway: 'on or by a highway', station: 'on a station' }[q.line.kind] ?? `on a ${q.line.kind}`);
+  if (BUNDLES.some(b => b.line.some(q => inFrame(f, q.x, q.z, b.hw + 4)))) say('hood', 'over a tunnel hood');
+  if (PORTALS.some(q => inFrame(f, q.x, q.z, 12))) say('portal', 'at a tunnel portal');
+  for (const q of PILLARS) if (inFrame(f, q.x, q.z, q.r + 2)) say(PILLAR_TEXT[q.kind] ?? q.kind, PILLAR_TEXT[q.kind] ?? `on a ${q.kind}`);
+  if (GRID.some(([u, v]) => wetAt(...local(s, u * s.w, v * s.d)))) say('water', 'over water');
+  const R = Math.hypot(s.w, s.d) / 2;
+  for (const o of EDITABLE) {
+    if (o === p) continue;
+    const t = seatOf(o.slug);
+    if (Math.hypot(t.x - s.x, t.z - s.z) < R + Math.hypot(t.w, t.d) / 2 && overlaps(s, t)) say(`on:${o.slug}`, `overlaps ${o.title}`);
+  }
+  if (!p.free && s.block?.used && s.block !== p.block && !out.some(r => r.k.startsWith('on:'))) say('taken', 'block already taken');
+  if (p.free && !KIT[p.key].claim) {
+    if (FRAMES.some(l => !l.taken && Math.abs(l.cx - s.x) < R && Math.abs(l.cz - s.z) < R && inFrame(f, l.cx, l.cz))) say('lots', 'on built lots: it does not claim its ground');
+    const R2 = R + BLOCK_MAX * .71;
+    if (SITES.some(({ f: b }) => Math.hypot(b.cx - s.x, b.cz - s.z) < R2 && overlaps(s, { x: b.cx, z: b.cz, a: b.a, w: Math.min(b.w, BLOCK_MAX), d: Math.min(b.d, BLOCK_MAX) }))) say('site', 'on a block building');
+  }
+  return out;
+}
+
+// A rule that also breaks where the landmark was built stays a note; only new ones turn its footprint red.
+// Verdicts cover the selected landmark and every changed one, and refresh with the panel.
+
+const BUILT_RULES = {}, VERDICT = {};
+function judge() {
+  for (const k of Object.keys(VERDICT)) delete VERDICT[k];
+  for (const p of LMS) {
+    if (p.slug !== sel && !changed(p.slug)) continue;
+    const was = BUILT_RULES[p.slug] ??= new Set(rules(p.slug, p.built).map(r => r.k)), now = rules(p.slug);
+    VERDICT[p.slug] = { bad: now.filter(r => !was.has(r.k)), old: now.filter(r => was.has(r.k)) };
+  }
+}
+// The spots a dragged landmark may land on: every block, or for a free landmark every 24 m grid point at its turn,
+// where it breaks no rule its built spot did not. The sweep runs nearest first, about 8 ms a frame, so the drag
+// starts at once and the green fills in. Seats of the others stay cached while it runs.
+
+const STEP = 24;
+function candidates(p, s0) {
+  const out = [];
+  if (!p.free) {
+    for (const b of ALL_BLOCK_FRAMES) {
+      if (b.seat || (b.used && b !== p.block) || Math.min(b.w, b.d) < p.minSide) continue;
+      if (p.home && sdPoly(b.cx, b.cz, p.home.poly) <= 0) continue;
+      out.push({ seat: { x: b.cx, z: b.cz, a: b.a, w: Math.min(b.w, BLOCK_MAX), d: Math.min(b.d, BLOCK_MAX), block: b }, show: { x: b.cx, z: b.cz, a: b.a, w: b.w, d: b.d } });
+    }
+  } else {
+    const xs = (p.home?.poly ?? []).map(q => q[0]), zs = (p.home?.poly ?? []).map(q => q[1]);
+    const [x0, x1, z0, z1] = xs.length ? [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)] : [s0.x - 800, s0.x + 800, s0.z - 800, s0.z + 800];
+    for (let x = Math.ceil(x0 / STEP) * STEP; x <= x1; x += STEP) for (let z = Math.ceil(z0 / STEP) * STEP; z <= z1; z += STEP) {
+      if (p.home && sdPoly(x, z, p.home.poly) <= 0) continue;
+      out.push({ seat: { ...s0, x, z, block: null }, show: { x, z, a: 0, w: STEP + 1, d: STEP + 1, cell: true } });
+    }
+  }
+  return out.sort((A, B) => Math.hypot(A.seat.x - s0.x, A.seat.z - s0.z) - Math.hypot(B.seat.x - s0.x, B.seat.z - s0.z));
+}
+let SPOTS = [], sweep = 0;
+function startSweep(slug) {
+  const p = bySlug[slug], was = BUILT_RULES[slug], todo = candidates(p, seatOf(slug)), id = ++sweep;
+  SEATS = Object.fromEntries(EDITABLE.filter(o => o !== p).map(o => [o.slug, seatOf(o.slug)]));
+  SPOTS = [];
+  let i = 0;
+  const step = () => {
+    if (id !== sweep) return;
+    const t = performance.now();
+    while (i < todo.length && performance.now() - t < 8) { const c = todo[i++]; if (rules(slug, c.seat).every(r => was.has(r.k))) SPOTS.push(c.show); }
+    if (i < todo.length) requestAnimationFrame(step);
+  };
+  step();
+}
+const stopSweep = () => { sweep++; SPOTS = []; SEATS = null; };
+
+// Every spot at once, for checks in the console.
+
+function freeSpots(slug) {
+  const p = bySlug[slug], was = BUILT_RULES[slug], s0 = seatOf(slug);
+  SEATS = Object.fromEntries(EDITABLE.filter(o => o !== p).map(o => [o.slug, seatOf(o.slug)]));
+  const out = candidates(p, s0).filter(c => rules(slug, c.seat).every(r => was.has(r.k))).map(c => c.show);
+  SEATS = null;
+  return out;
+}
+
+const blocked = () => LMS.filter(p => changed(p.slug) && offKit(p.slug) && VERDICT[p.slug]?.bad.length);
 
 // ---------- page ----------
 
@@ -71,6 +219,10 @@ document.head.insertAdjacentHTML('beforeend', `<style>
   #eov .fp.lm { stroke: #d59cff; fill: rgba(213, 156, 255, .05); }
   #eov .fp.chg { stroke: #ffd9a0; }
   #eov .fp.sel { fill: rgba(127, 243, 255, .16); stroke-dasharray: none; }
+  #eov .fp.ok { stroke: #6fe08a; fill: rgba(111, 224, 138, .12); }
+  #eov .fp.bad { stroke: #ff5a5a; fill: rgba(255, 90, 90, .2); stroke-dasharray: none; }
+  #eov .spot { fill: rgba(111, 224, 138, .16); stroke: rgba(111, 224, 138, .45); stroke-width: 1; pointer-events: none; }
+  #eov .spot.cell { stroke: none; fill: rgba(111, 224, 138, .13); }
   #eov .ghost { fill: none; stroke: #8fa; stroke-width: 1.2; stroke-dasharray: 2 3; opacity: .8; }
   #eov .at { fill: #ffd9a0; }
   #eov .h { fill: #07131c; stroke: #7ff3ff; stroke-width: 2; pointer-events: all; cursor: nwse-resize; }
@@ -97,6 +249,14 @@ document.head.insertAdjacentHTML('beforeend', `<style>
   #eside .chg { font-size: 12px; padding: 4px 0; display: flex; justify-content: space-between; gap: 6px; border-bottom: 1px solid #12222e; cursor: pointer; }
   #eside .chg code { color: #ffd9a0; }
   #eside .row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+  #eside .rules div { font-size: 12px; margin-top: 2px; }
+  #eside .rules .ok { color: #6fe08a; }
+  #eside .rules .bad { color: #ff7a7a; }
+  #eside .note { color: #ffd9a0; font-size: 12px; margin-top: 6px; }
+  #echkOut { margin: 6px 0 0; max-height: 220px; overflow: auto; font: 11px ui-monospace, monospace; white-space: pre-wrap; color: #b8c8d4; }
+  #echkOut .pass { color: #6fe08a; }
+  #echkOut .fail { color: #ff7a7a; }
+  #echkOut .head { color: #7ff3ff; }
   #etoast { left: 50%; top: 60px; transform: translateX(-50%); padding: 6px 14px; border-radius: 20px; color: #7ff3ff; font-size: 13px; z-index: 9; display: none; }
 </style>`);
 
@@ -117,6 +277,8 @@ document.body.insertAdjacentHTML('beforeend', `
   <div class="sec">
     <div class="kicker">Selected</div>
     <div id="esel" class="mute" style="margin-top:4px">Click a footprint. Drag it to move, a corner to resize, the amber knob to rotate.</div>
+    <div id="erules" class="rules" hidden></div>
+    <div class="row" id="elmRow" hidden><button id="elmRevert" title="Remove its places.json entry: it goes back to its kit spot">Revert to kit spot</button></div>
     <div class="kv" id="ekv" hidden>
       <span>world m</span><span id="kWorld"></span>
       <span>map px</span><span id="kMap"></span>
@@ -131,6 +293,13 @@ document.body.insertAdjacentHTML('beforeend', `
     <div class="row">
       <button id="esave" class="on" ${API ? '' : 'disabled'}>Save to repo</button><button id="ecopy">Copy patch</button><button id="edl">Download</button><button id="eundo">Undo</button>
     </div>
+    <div id="eeffects" class="note" hidden></div>
+  </div>
+  <div class="sec" id="echk" ${API ? '' : 'hidden'}>
+    <div class="kicker">Check a landmark</div>
+    <div class="mute" id="echkWhat" style="margin-top:4px">Select a landmark after Apply. Check runs protect, the network checks near landmarks and the audio tours that visit it, in 3–5 minutes.</div>
+    <div class="row"><button id="echeck" disabled>Check</button></div>
+    <pre id="echkOut"></pre>
   </div>
   <div class="sec" id="ereqForm" hidden>
     <div class="kicker">New change request</div>
@@ -157,22 +326,30 @@ const toast = msg => { const t = $('etoast'); t.textContent = msg; t.style.displ
 // ---------- camera and picking ----------
 
 const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), ray = new THREE.Raycaster(), _v = new THREE.Vector3();
+// On a relief the ray meets the plane at the land's height under its last hit, four times, so it settles on the land.
+
 function groundAt(e) {
   ray.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, -e.clientY / innerHeight * 2 + 1), camera);
-  return ray.ray.intersectPlane(ground, _v) ? [_v.x, _v.z] : null;
+  ground.constant = 0;
+  if (!ray.ray.intersectPlane(ground, _v)) return null;
+  for (let k = 0; RELIEF && k < 4; k++) { ground.constant = -landAt(_v.x, _v.z); if (!ray.ray.intersectPlane(ground, _v)) return null; }
+  return [_v.x, _v.z];
 }
 const screen = ([x, z]) => {
-  _v.set(x, 0, z).project(camera);
+  _v.set(x, RELIEF ? landAt(x, z) : 0, z).project(camera);
   return _v.z < 1 ? [(_v.x + 1) / 2 * innerWidth, (1 - _v.y) / 2 * innerHeight] : null;
 };
+
+// Top-down puts the target on the ground and the camera 300 to 1400 m over it. On a relief the ground stands up to
+// 400 m high, so a camera at that height over sea level would sit under the hills.
 
 let top = null;
 function topDown(on) {
   releaseView();
   if (on && !top) {
     top = { pos: camera.position.clone(), target: controls.target.clone() };
-    const t = controls.target.setY(0), h = THREE.MathUtils.clamp(camera.position.distanceTo(t), 300, 1400);
-    camera.position.set(t.x, h, t.z + .01);
+    const t = controls.target.setY(RELIEF ? softAt(controls.target.x, controls.target.z) : 0), h = THREE.MathUtils.clamp(camera.position.distanceTo(t), 300, 1400);
+    camera.position.set(t.x, t.y + h, t.z + .01);
   } else if (!on && top) {
     camera.position.copy(top.pos); controls.target.copy(top.target); top = null;
   }
@@ -184,30 +361,47 @@ $('etop').onclick = () => topDown(!top);
 
 let sel = null, tool = 'move', drag = null, draft = [];
 const push = () => { history.push(clone(DATA)); if (history.length > 100) history.shift(); };
+const HINT = { place: '', block: ' · landmark: drag it onto another block', free: ' · free landmark: drag to move, the amber knob turns it' };
 function select(slug) {
   sel = slug;
+  const p = slug && bySlug[slug];
   $('ekv').hidden = !slug;
-  $('esel').textContent = slug ? bySlug[slug].title + (bySlug[slug].lm ? ' · landmark: drag it onto another block' : '') : 'Click a footprint. Drag it to move, a corner to resize, the amber knob to rotate.';
+  $('esel').textContent = p ? p.title + HINT[p.lm ? p.free ? 'free' : 'block' : 'place'] : 'Click a footprint. Drag it to move, a corner to resize, the amber knob to rotate.';
   panel();
 }
 function panel() {
-  if (sel) {
+  judge();
+  const p = sel && bySlug[sel];
+  if (p) {
     const q = DATA[sel], s = seatOf(sel);
     $('kWorld').textContent = `${r1(s.x)}, ${r1(s.z)}`;
     $('kMap').textContent = toMap([s.x, s.z]).join(', ');
-    if (document.activeElement !== $('kW')) $('kW').value = q.size[0];
-    if (document.activeElement !== $('kD')) $('kD').value = q.size[1];
+    if (document.activeElement !== $('kW')) $('kW').value = p.lm ? Math.round(s.w) : q.size[0];
+    if (document.activeElement !== $('kD')) $('kD').value = p.lm ? Math.round(s.d) : q.size[1];
     if (document.activeElement !== $('kR')) $('kR').value = q.rot === null ? '' : Math.round(q.rot * DEG);
-    $('kSnap').checked = q.snap;
-    for (const id of ['kW', 'kD', 'kR', 'kRnull', 'kSnap']) $(id).disabled = !!bySlug[sel].lm;
+    $('kSnap').checked = !!q.snap;
+    for (const id of ['kW', 'kD', 'kRnull', 'kSnap']) $(id).disabled = p.lm;
+    $('kR').disabled = p.lm && !p.free;
   }
+
+  // A landmark's rules: green when its spot is clear, red with each new reason, notes for those it had before.
+
+  const v = p?.lm && VERDICT[sel];
+  $('erules').hidden = $('elmRow').hidden = !p?.lm;
+  if (v) $('erules').innerHTML = (v.bad.length ? v.bad.map(r => `<div class="bad">✕ ${esc(r.text)}</div>`).join('') : `<div class="ok">✓ Clear here</div>`)
+    + v.old.map(r => `<div class="mute">· ${esc(r.text)} (as where it was built)</div>`).join('')
+    + (p.lm && !offKit(sel) && changed(sel) ? '<div class="mute">Back at its kit spot: the rebuild picks its block.</div>' : '');
+  if (p?.lm) $('elmRevert').disabled = !offKit(sel);
+  checkState();
   const rows = EDITABLE.filter(p => changed(p.slug)).map(p => {
     const a = ORIG[p.slug], b = DATA[p.slug], d = [];
-    if (`${a.at}` !== `${b.at}`) d.push(`at <code>${b.at.map(Math.round).join(', ')}</code>`);
-    if (`${a.size}` !== `${b.size}`) d.push(`size <code>${b.size.join(' × ')}</code>`);
+    if (p.lm && !offKit(p.slug)) d.push('back to its kit spot');
+    else if (`${a.at}` !== `${b.at}`) d.push(`at <code>${b.at.map(Math.round).join(', ')}</code>`);
+    if (!p.lm && `${a.size}` !== `${b.size}`) d.push(`size <code>${b.size.join(' × ')}</code>`);
     if (a.rot !== b.rot) d.push(`rot <code>${b.rot === null ? 'block' : Math.round(b.rot * DEG) + '°'}</code>`);
-    if (a.snap !== b.snap) d.push(`snap <code>${b.snap ? 'on' : 'off'}</code>`);
-    return `<div class="chg" data-s="${p.slug}"><span><b>${esc(p.title)}</b><br>${d.join(' · ')}</span><button data-revert="${p.slug}">↺</button></div>`;
+    if (!p.lm && a.snap !== b.snap) d.push(`snap <code>${b.snap ? 'on' : 'off'}</code>`);
+    if (VERDICT[p.slug]?.bad.length) d.push(`<span style="color:#ff7a7a">${VERDICT[p.slug].bad.map(r => esc(r.text)).join(', ')}</span>`);
+    return `<div class="chg" data-s="${p.slug}"><span><b>${esc(p.title)}</b><br>${d.join(' · ')}</span><button data-revert="${p.slug}" title="Undo this session's change">↺</button></div>`;
   });
   $('echgs').innerHTML = rows.join('') || 'None yet.';
 }
@@ -219,7 +413,7 @@ $('echgs').onclick = e => {
 const edit = f => { if (!sel) return; push(); f(DATA[sel]); panel(); };
 $('kW').onchange = () => edit(q => { q.size[0] = THREE.MathUtils.clamp(Math.round(+$('kW').value), 8, 600); });
 $('kD').onchange = () => edit(q => { q.size[1] = THREE.MathUtils.clamp(Math.round(+$('kD').value), 8, 600); });
-$('kR').onchange = () => edit(q => { q.rot = $('kR').value === '' ? null : +(+$('kR').value / DEG).toFixed(4); });
+$('kR').onchange = () => edit(q => { q.rot = $('kR').value === '' ? bySlug[sel].lm ? bySlug[sel].canon.rot : null : +(+$('kR').value / DEG).toFixed(4); });
 $('kRnull').onclick = () => edit(q => { q.rot = null; });
 $('kSnap').onchange = () => edit(q => {
 
@@ -230,20 +424,24 @@ $('kSnap').onchange = () => edit(q => {
 });
 $('eundo').onclick = () => { if (history.length) { DATA = history.pop(); panel(); } };
 
+// Revert sends a landmark back to its kit spot. Its places.json entry goes on the next save.
+
+$('elmRevert').onclick = () => edit(q => Object.assign(q, clone(bySlug[sel].canon)));
+
 // ---------- drawing ----------
 
 const pts = list => list.map(screen).filter(Boolean).map(p => p.map(Math.round).join(',')).join(' ');
 function draw() {
-  let fp = '';
+  let fp = SPOTS.map(s => `<polygon class="spot${s.cell ? ' cell' : ''}" points="${pts(corners(s))}"/>`).join('');
   for (const p of EDITABLE) {
-    const s = seatOf(p.slug), on = p.slug === sel;
-    fp += `<polygon class="fp${p.lm ? ' lm' : ''}${on ? ' sel' : ''}${changed(p.slug) ? ' chg' : ''}" data-s="${p.slug}" data-h="move" points="${pts(corners(s))}"/>`;
+    const s = seatOf(p.slug), on = p.slug === sel, v = VERDICT[p.slug];
+    fp += `<polygon class="fp${p.lm ? ' lm' : ''}${on ? ' sel' : ''}${changed(p.slug) ? ' chg' : ''}${v ? v.bad.length ? ' bad' : ' ok' : ''}" data-s="${p.slug}" data-h="move" points="${pts(corners(s))}"/>`;
     if (!on) continue;
     if (s.block) fp += `<polygon class="ghost" points="${pts(corners({ x: s.block.cx, z: s.block.cz, a: s.block.a, w: s.block.w, d: s.block.d }))}"/>`;
     const at = screen(DATA[p.slug].at);
     if (at) fp += `<circle class="at" cx="${at[0]}" cy="${at[1]}" r="3"/>`;
-    if (p.lm) continue;
-    corners(s).forEach((c, i) => { const q = screen(c); if (q) fp += `<rect class="h" data-h="size" x="${q[0] - 5}" y="${q[1] - 5}" width="10" height="10"/>`; });
+    if (p.lm && !p.free) continue;
+    if (!p.lm) corners(s).forEach(c => { const q = screen(c); if (q) fp += `<rect class="h" data-h="size" x="${q[0] - 5}" y="${q[1] - 5}" width="10" height="10"/>`; });
     const k0 = screen(local(s, 0, s.d / 2)), k = screen(local(s, 0, s.d / 2 + Math.max(14, s.d * .25)));
     if (k0 && k) fp += `<line class="rl" x1="${k0[0]}" y1="${k0[1]}" x2="${k[0]}" y2="${k[1]}"/><circle class="rot" data-h="rot" cx="${k[0]}" cy="${k[1]}" r="7"/>`;
   }
@@ -269,6 +467,7 @@ svg.addEventListener('pointerdown', e => {
   push();
   const q = DATA[sel], s = seatOf(sel);
   drag = { h, off: [q.at[0] - g[0], q.at[1] - g[1]], s };
+  if (h === 'move' && bySlug[sel].lm) startSweep(sel);
   controls.enabled = false;
   e.preventDefault();
 });
@@ -294,26 +493,46 @@ addEventListener('pointermove', e => {
 });
 addEventListener('pointerup', () => {
   if (!drag) return;
+
+  // A block landmark's seat pins to its block's centre, so the rebuild finds that block first. Its own block undoes the move.
+
+  const p = bySlug[sel];
+  if (p.lm && !p.free && changed(sel)) {
+    const b = seatOf(sel).block;
+    if (b === p.block) DATA[sel] = clone(ORIG[sel]);
+    else if (b) DATA[sel].at = [r1(b.cx), r1(b.cz)];
+  }
   if (JSON.stringify(history.at(-1)) === JSON.stringify(DATA)) history.pop();
-  drag = null; controls.enabled = true; panel();
+  drag = null; stopSweep(); controls.enabled = true; panel();
 });
 
 // ---------- save, copy, download ----------
 
-// A landmark entry holds only its world point, and only moved landmarks are written.
+// A landmark entry holds its world point, and a free landmark's also its turn. Only landmarks off their kit spot are
+// written. A patch shows a landmark sent back to its kit spot as null: delete that key.
 
-const entry = k => k.startsWith('lm:') ? { at: DATA[k].at } : DATA[k];
+const entry = k => !k.startsWith('lm:') ? DATA[k] : !offKit(k) ? null : bySlug[k].free ? { at: DATA[k].at, rot: DATA[k].rot } : { at: DATA[k].at };
 const patch = () => JSON.stringify(Object.fromEntries(EDITABLE.filter(p => changed(p.slug)).map(p => [p.slug, entry(p.slug)])), null, 2);
-const full = () => Object.fromEntries(Object.keys(DATA).filter(k => !k.startsWith('lm:') || changed(k) || SAVED[k]).map(k => [k, entry(k)]));
+const full = () => Object.fromEntries(Object.keys(DATA).filter(k => !k.startsWith('lm:') || offKit(k)).map(k => [k, entry(k)]));
 const download = (name, href) => { const a = document.createElement('a'); a.href = href; a.download = name; a.click(); };
 const post = (url, body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
   .then(async r => { const j = await r.json(); if (!r.ok) throw new Error(j.error); return j; });
-const remember = () => sessionStorage.setItem(KEY, JSON.stringify({ pos: camera.position.toArray(), target: controls.target.toArray(), top, sel, tool }));
+
+// The view, and where every landmark stood, survive the reload, so the rebuilt page can name landmarks that moved
+// without an edit: a freed block can draw another landmark to it.
+
+const remember = () => sessionStorage.setItem(KEY, JSON.stringify({ pos: camera.position.toArray(), target: controls.target.toArray(), top, sel, tool,
+  stood: Object.fromEntries(LMS.map(p => [p.slug, [r1(p.built.x), r1(p.built.z)]])), edited: LMS.filter(p => changed(p.slug)).map(p => p.slug) }));
 
 $('ecopy').onclick = () => navigator.clipboard.writeText(patch()).then(() => toast('Patch copied: the changed places.json entries'));
 $('edl').onclick = () => download('places.json', URL.createObjectURL(new Blob([JSON.stringify(full(), null, 2) + '\n'], { type: 'application/json' })));
+
+// A landmark that breaks a rule blocks the save until it moves, or Undo or ↺ takes it back.
+
 async function save() {
   if (!API) return toast('No dev server: use Copy patch or Download');
+  const bad = blocked();
+  if (bad.length) return toast(`Not saved: ${bad.map(p => `${p.title}: ${VERDICT[p.slug].bad[0].text}`).join('; ')}`);
   try { await post('/api/places', full()); toast('Saved spikes/map/places.json'); return true; } catch (e) { toast(`Save failed: ${e.message}`); }
 }
 $('esave').onclick = save;
@@ -433,6 +652,35 @@ $('ereqList').onclick = e => {
   if (r) { camera.position.fromArray(r.camera.pos); controls.target.fromArray(r.camera.target); top = null; $('etop').classList.remove('on'); }
 };
 
+// ---------- landmark check ----------
+// The dev server runs the checks on the saved files, so Check needs a landmark with no unsaved change. Its report
+// outlives a reload: the page asks for it on start and polls while it runs.
+
+let RUN = null;
+function checkState() {
+  const p = sel && bySlug[sel], busy = RUN?.running;
+  $('echeck').disabled = !API || busy || !p?.lm || changed(sel);
+  $('echeck').textContent = busy ? `Checking ${RUN.label}…` : p?.lm ? `Check ${p.title}` : 'Check';
+}
+function showRun() {
+  const cls = l => /^(PASS|DONE: all)/.test(l) ? 'pass' : /^(FAIL|DONE: failed)/.test(l) ? 'fail' : /^==/.test(l) ? 'head' : '';
+  const secs = RUN?.started && Math.round(((RUN.ended ?? Date.now()) - RUN.started) / 1000);
+  $('echkOut').innerHTML = !RUN?.lines?.length ? '' : `<span class="head">${esc(RUN.label)} · ${secs} s${RUN.running ? ' so far' : ''}</span>\n`
+    + RUN.lines.slice(-200).map(l => `<span class="${cls(l)}">${esc(l)}</span>`).join('\n');
+  $('echkOut').scrollTop = 1e6;
+  checkState();
+}
+async function poll() {
+  RUN = await fetch('/api/check', { cache: 'no-store' }).then(r => r.json()).catch(() => null);
+  showRun();
+  if (RUN?.running) setTimeout(poll, 2000);
+}
+$('echeck').onclick = async () => {
+  const p = bySlug[sel];
+  try { await post('/api/check', { key: p.key, label: p.title }); toast(`Checking ${p.title}: 3–5 minutes`); poll(); }
+  catch (e) { toast(`Check refused: ${e.message}`); }
+};
+
 // ---------- start: restore the view after Apply, else go top-down ----------
 
 let back = null;
@@ -443,6 +691,9 @@ if (back) {
   $('etop').classList.toggle('on', !!top);
   if (back.sel && DATA[back.sel]) select(back.sel);
   toast('Rebuilt from places.json');
+  const drift = LMS.filter(p => back.stood?.[p.slug] && !back.edited.includes(p.slug) && Math.hypot(p.built.x - back.stood[p.slug][0], p.built.z - back.stood[p.slug][1]) > 1);
+  $('eeffects').hidden = !drift.length;
+  $('eeffects').textContent = `The rebuild also moved ${drift.map(p => p.title).join(', ')}.`;
 } else {
 
   // First entry looks straight down from the pack's edit view.
@@ -451,7 +702,9 @@ if (back) {
   camera.position.set(...SETTING.camera.edit.position);
   topDown(true);
 }
+for (const p of LMS) BUILT_RULES[p.slug] = new Set(rules(p.slug, p.built).map(r => r.k));
 listRequests();
 panel();
 draw();
-window.spike.edit = { DATA: () => DATA, seatOf, select, setTool, save, screen };
+if (API) poll();
+window.spike.edit = { DATA: () => DATA, seatOf, freeSpots, select, setTool, save, screen, rules, VERDICT, LMS };

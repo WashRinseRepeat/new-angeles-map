@@ -10,12 +10,15 @@ import { SETTING } from './setting.js';
 export const EDGE = SETTING.look.edge ?? 0;
 
 // Distance to the nearest zero cell, in thirds of a raster cell (3-4 chamfer). Two passes, so it stays fast on
-// the whole city raster.
+// the whole city raster. chamferSteps yields after each row, so a sliced build can pause in it.
 
-export function chamfer(m, W, D) {
+export const finish = it => { let r; while (!(r = it.next()).done); return r.value; };
+export const chamfer = (m, W, D) => finish(chamferSteps(m, W, D));
+export function* chamferSteps(m, W, D) {
   const d = new Uint16Array(W * D);
   for (let i = 0; i < W * D; i++) d[i] = m[i] ? 65000 : 0;
-  for (let j = 0; j < D; j++) for (let i = 0; i < W; i++) {
+  yield;
+  for (let j = 0; j < D; j++, yield) for (let i = 0; i < W; i++) {
     const k = j * W + i;
     if (!d[k]) continue;
     let v = d[k];
@@ -27,7 +30,7 @@ export function chamfer(m, W, D) {
     }
     d[k] = v;
   }
-  for (let j = D - 1; j >= 0; j--) for (let i = W - 1; i >= 0; i--) {
+  for (let j = D - 1; j >= 0; j--, yield) for (let i = W - 1; i >= 0; i--) {
     const k = j * W + i;
     if (!d[k]) continue;
     let v = d[k];

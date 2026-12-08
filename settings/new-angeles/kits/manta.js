@@ -2,6 +2,8 @@
 // Lot kits read H.frame() and fall back to an s × s square. In the city a kit swaps itself for the kit of the same rank in its shore band.
 
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { MAP } from '../map.js';
+import { K } from '../ground.js';
 
 const MAN_SIGNS = [[1.8, .2, 1.3], [.2, 1.6, 1.5], [.4, .9, 1.8], [1.8, .6, .6]];
 const HOTELS = ['PACIFICA', 'SOLARA', 'MAR AZUL', 'THE PEARL', 'OCEANO', 'LA PERLA', 'HALCYON', 'SPONDYLUS', 'MANTARAYA', 'CORAL BAY'];
@@ -63,15 +65,16 @@ export function kits(H) {
   const ryOf = f => Math.atan2(f.x, f.z);
 
   // Shore band of a world point: named sub-areas first, then distance from the coast. Docks hold both ends.
+  // Band depths are 1× metres times K.
 
   const band = (wx, wz) => {
-    const d = shore(wx, wz).d, py = wz / 3.6 + 390;
-    if ((py < 860 || py > 1268) && d < 110) return 'docks';
+    const d = shore(wx, wz).d, py = wz / MAP.scale + 390;
+    if ((py < 860 || py > 1268) && d < 110 * K) return 'docks';
     const sub = H.subareaAt(wx, wz);
     if (sub === 'The Strip' || sub === 'Sunken City') return 'strip';
-    if (sub === 'Business Subdistrict') return d < 120 ? 'wall' : 'business';
+    if (sub === 'Business Subdistrict') return d < 120 * K ? 'wall' : 'business';
     if (sub === 'Warehouse Subdistrict') return 'warehouse';
-    return d < 75 ? 'strip' : d < 120 ? 'wall' : d < 200 ? 'business' : 'warehouse';
+    return d < 75 * K ? 'strip' : d < 120 * K ? 'wall' : d < 200 * K ? 'business' : 'warehouse';
   };
 
   // Shop fronts: lit glass with a small neon sign, on face f of a w × d box.
@@ -142,6 +145,97 @@ export function kits(H) {
     glow(x, y + 1.9, z, w * .78, .35, len * .3, r() < .7 ? [1.2, 1.15, 1] : [.4, .9, 1.4]);
     if (r() < .4) { prop('cyl', x, y + 8, z, .15, 12, .15, [.4, .4, .4]); glow(x, y + 14, z, .3, .3, .3, [1.6, .2, .2]); }
     if (r() < .35) put(GLOWS.sphere, x, y + .2, z, w * 3, .2, len * 1.2, ry, 0, [.02, .1, .14]);
+  };
+
+  // Lot axes facing f: at(u, v) puts a point u across and v toward f. wh(across, forward[, h]) gives a box's w, (h,) d.
+
+  const axes = (x, z, f) => (u, v) => [x + f.x * v - f.z * u, z + f.z * v + f.x * u];
+  const whOf = f => (du, dv, h) => { const [w, d] = f.x ? [dv, du] : [du, dv]; return h === undefined ? [w, d] : [w, h, d]; };
+  const PASTEL = [[.42, .4, .34], [.3, .4, .36], [.44, .3, .27], [.3, .36, .44], [.44, .32, .36], [.4, .4, .41], [.42, .36, .26]];
+  const BONE = [.42, .43, .46];
+
+  // Sail hotel body from y0: a thin white sail on a mast, its curved front edge lit along the sea face. One sail,
+  // a convex wing, or twin sails joined by sky decks. Crowned by a spire, a sky pool or a cantilevered pad.
+
+  const sail = (x, z, W, D, h, f, st, r, y0 = 6) => {
+    const at = axes(x, z, f), wh = whOf(f), accent = pick(r, pal(st)), n = 16, sh = h / n;
+    const fwd = (f.x ? W : D) * .86, wide = f.x ? D : W, mode = r(), twin = mode > .72, th = wide * (twin ? .24 : .4), back = -fwd / 2;
+    const curve = t => mode < .4 ? Math.sqrt(1 - t * t) : mode < .72 ? 1 - t ** 1.7 : Math.cos(t * 1.35);
+    const S = look(st, { base: BONE.map(c => c * (.9 + .2 * r())), win: [.92, .97, 1], lit: .3 });
+    const edge = r() < .5 ? dim(accent, 1.1) : [1.1, 1.15, 1.2];
+    for (const side of twin ? [-1, 1] : [0]) {
+      const u0 = side * wide * .24;
+      let prev = null;
+      for (let k = 0; k < n; k++) {
+        const dep = Math.max(fwd * curve((k + .5) / n), fwd * .14), [px, pz] = at(u0, back + dep / 2), [bw, bd] = wh(th, dep);
+        bld(px, pz, bw, bd, sh, S, r, { y0: y0 + k * sh, skin: SKINS.bands, roof: false, glow: .06 });
+        const tip = at(u0, back + dep + .6), p = [tip[0], y0 + (k + .5) * sh, tip[1]];
+        if (prev) beam(prev, p, .5, edge, 'glow');
+        prev = p;
+      }
+      const mh = h * (1.12 + .12 * r()), [mx, mz] = at(u0, back - 1.6), [sw, sd] = wh(th * .35, 3);
+      prop('box', mx, y0 + mh / 2, mz, sw, mh, sd, [.4, .41, .44]);
+      prop('cone', mx, y0 + mh + 7, mz, 1.6, 14, 1.6, [.4, .41, .44]);
+      beacon(mx, y0 + mh + 14.5, mz, r);
+      const sy = y0 + h * .62, sdep = fwd * curve(.62), sgn = side || 1, [tx, tz] = at(u0 + sgn * (th / 2 + .4), back + sdep * .45);
+      if (!twin || side > 0) textSign(pick(r, HOTELS), tx, sy, tz, Math.min(sdep * .7, 30), Math.min(sdep * .7, 30) * .2, ryOf({ x: -f.z * sgn, z: f.x * sgn }), dim(accent, 1.1));
+    }
+    if (twin) for (let k = 1; k < 4; k++) {
+      const y = y0 + h * k / 4.2, dep = fwd * curve(k / 4.2) * .5, [px, pz] = at(0, back + dep / 2), [bw, bd] = wh(wide * .24, dep);
+      prop('box', px, y, pz, bw, 1.2, bd, [.36, .37, .4]);
+      glow(px, y + 1.6, pz, bw * .96, 2, bd * .9, [.55, .7, .8]);
+    }
+    const crown = r(), ty = y0 + h;
+    if (crown < .35) {
+      const [ox, oz] = at(0, back + fwd * .3), [bw, bd] = wh(th * 1.6 + (twin ? wide * .5 : 0), fwd * .55);
+      prop('box', ox, ty - 4, oz, bw, 3, bd, [.38, .39, .42]);
+      glow(ox, ty - 2.35, oz, bw * .9, .2, bd * .85, dim(POOLC, .8));
+    } else if (crown < .7) {
+      const u = (twin ? wide * .24 : 0) + th / 2 + 9, [hx, hz] = at(u, back + fwd * .12), [ax, az] = at(u / 2, back + fwd * .12), [aw, ad] = wh(u, 2.4);
+      prop('box', ax, ty - 9, az, aw, 1.6, ad, [.36, .37, .4]);
+      helipad(hx, hz, 16, ty - 9, r);
+    }
+    return { top: ty, accent };
+  };
+
+  // Balcony tower body from y0: a white elliptical condo tower of the Manta seafront, a curved balcony on every
+  // floor that juts further on the sea side. It steps back at the top under a visor fin, a pool deck, a spire or a sky lounge.
+
+  const balconies = (x, z, W, D, h, f, st, r, y0 = 7) => {
+    const P = pal(st), accent = pick(r, P), ry = ryOf(f) + (r() - .5) * .6;
+    const A = Math.min(W, D) * (.72 + .14 * r()), C = A * (.48 + .22 * r()), step = r() < .6 ? 3.4 : 6.8;
+    const S = look(st, { base: r() < .55 ? BONE : pick(r, PASTEL), win: r() < .5 ? [1, .9, .75] : [.88, .96, 1], lit: .42 });
+    const rail = r() < .6 ? [.5, .51, .53] : pick(r, PASTEL).map(c => c * 1.2), ox = f.x * .9, oz = f.z * .9;
+    const tiers = [[1, h * (.72 + .1 * r())], [.78, h * .9], [.56, h]];
+    let y = y0;
+    for (const [k, top] of tiers) {
+      const a = A * k, c = C * k;
+      bld(x, z, a, c, top - y, S, r, { y0: y, shape: 'cyl', ry, skin: SKINS.bands, roof: false, glow: .2 });
+      for (let by = y + step; by < top - 1; by += step) prop('cyl', x + ox, by, z + oz, a + 2.6, .35, c + 2.6, rail, ry);
+      put(GLOWS.ring, x, top + .4, z, a + 1.2, 6, c + 1.2, ry, 0, dim(accent, .9));
+      prop('cyl', x, top + .25, z, a * .96, .5, c * .96, [.3, .3, .32], ry);
+      y = top;
+    }
+    const crown = r(), a = A * .56, c = C * .56;
+    if (crown < .3) {
+      for (let k = 0; k < 7; k++) {
+        const t = (k / 6 - .5) * 2.4, lx = Math.sin(t) * a * .46, lz = -Math.cos(t) * c * .46, fh = 10 + 10 * Math.cos(t * .9);
+        const px = x + lx * Math.cos(ry) + lz * Math.sin(ry), pz = z - lx * Math.sin(ry) + lz * Math.cos(ry);
+        prop('box', px, h + fh / 2, pz, a * .2, fh, .8, [.45, .46, .48], ry + t * .3);
+        glow(px, h + fh + .3, pz, a * .2, .3, .5, dim(accent, 1.2), ry + t * .3);
+      }
+    } else if (crown < .6) {
+      glow(x, h + .75, z, a * .45, .15, c * .45, dim(POOLC, .9), ry);
+      for (let k = 0; k < 4; k++) prop('cone', x + (r() - .5) * a * .6, h + 2.6, z + (r() - .5) * c * .6, 2.6, .6, 2.6, dim(pick(r, P), .3));
+      stringLights([x - a * .4, h + 3, z], [x + a * .4, h + 3, z], .6, 8, WARM);
+    } else if (crown < .8) {
+      prop('cone', x, h + 14, z, 2, 28, 2, [.42, .43, .46]);
+      beacon(x, h + 28.5, z, r);
+    } else {
+      bld(x, z, a * .5, a * .5, 6, look(S, { lit: .8 }), r, { y0: h + .5, shape: 'cyl', skin: SKINS.curtain, roof: false, glow: 1 });
+      put(GLOWS.ring, x, h + 6.8, z, a * .58, 4, a * .58, 0, 0, dim(accent, 1.2));
+    }
+    return { top: h, accent, A, C, ry };
   };
 
   const raw = {
@@ -245,11 +339,26 @@ export function kits(H) {
       const w = W * (.7 + .2 * r()), d = D * (.7 + .2 * r()), skin = r() < .6 ? SKINS.curtain : SKINS.fins;
       const S = look(st, { base: [.12, .14, .17], win: [.85, .95, 1], lit: .3 });
       bld(x, z, w, d, h * .78, S, r, { skin, roof: false, glow: .3 });
-      bld(x, z, w * .82, d * .82, h * .22, look(S, { lit: .45 }), r, { y0: h * .78, skin: SKINS.curtain, glow: .3 });
-      const out = (f.x ? w : d) / 2 + .2;
-      glow(x + f.x * out * .82, h * .89, z + f.z * out * .82, f.x ? .2 : w * .78, h * .2, f.x ? d * .78 : .2, [.2, .23, .26]);
-      textSign(pick(r, CORPS), x + f.x * (out * .82 + .3), h * .97 - 3, z + f.z * (out * .82 + .3), Math.min(w, d) * .75, Math.min(w, d) * .19, ryOf(f), dim(pick(r, pal(st)), 1));
-      if (r() < .5) helipad(x, z, Math.min(w, d) * .5, h, r); else { put(GLOWS.ring, x, h + .5, z, w * .7, w * .7, w * .7, 0, 0, [.5, .8, 1]); beacon(x, h + 1, z, r); }
+      const out = (f.x ? w : d) / 2 + .2, acc = pick(r, pal(st));
+
+      // Crown: a lit glass top with a pad or ring, or terraces that step back from the sea for the view.
+
+      if (r() < .45) {
+        const at = axes(x, z, f), wh = whOf(f), dw = f.x ? d : w, dd = f.x ? w : d, n = 5, sh = h * .22 / n;
+        for (let k = 0; k < n; k++) {
+          const dep = dd * (1 - k * .17), [px, pz] = at(0, -dd / 2 + dep / 2), [ex, ez] = at(0, -dd / 2 + dep + .15);
+          bld(px, pz, ...wh(dw, dep), sh, look(S, { lit: .5 }), r, { y0: h * .78 + k * sh, skin: SKINS.curtain, roof: false, glow: .3 });
+          glow(ex, h * .78 + (k + 1) * sh - .4, ez, ...wh(dw * .96, .15, .25), dim(acc, .9));
+        }
+        textSign(pick(r, CORPS), x + f.x * (out + .3), h * .74, z + f.z * (out + .3), Math.min(w, d) * .75, Math.min(w, d) * .19, ryOf(f), dim(acc, 1));
+        const [bx, bz] = at(0, -dd / 2 + dd * .16);
+        beacon(bx, h + 1, bz, r);
+      } else {
+        bld(x, z, w * .82, d * .82, h * .22, look(S, { lit: .45 }), r, { y0: h * .78, skin: SKINS.curtain, glow: .3 });
+        glow(x + f.x * out * .82, h * .89, z + f.z * out * .82, f.x ? .2 : w * .78, h * .2, f.x ? d * .78 : .2, [.2, .23, .26]);
+        textSign(pick(r, CORPS), x + f.x * (out * .82 + .3), h * .97 - 3, z + f.z * (out * .82 + .3), Math.min(w, d) * .75, Math.min(w, d) * .19, ryOf(f), dim(acc, 1));
+        if (r() < .5) helipad(x, z, Math.min(w, d) * .5, h, r); else { put(GLOWS.ring, x, h + .5, z, w * .7, w * .7, w * .7, 0, 0, [.5, .8, 1]); beacon(x, h + 1, z, r); }
+      }
       const fr = H.frame()?.front ?? f;
       shopfront(x, z, w, d, fr, st, r, 2);
       for (let k = -1; k <= 1; k += 2) palm(x + fr.x * (W / 2 - 1) - fr.z * k * W * .35, z + fr.z * (D / 2 - 1) + fr.x * k * D * .35, 10 + r() * 4, r);
@@ -375,17 +484,274 @@ export function kits(H) {
       textSign('PARTY ROW', kx, 6.4, kz, 12, 3, ryOf(f), dim(pick(r, P), 1.2));
       pool(mx, mz, L * .45, [.05, .06, .08]);
     },
+
+    // Sail hotel: a sail tower on a lit podium, a pool deck and palms on the sea side.
+
+    man_sail(x, z, s, st, b, r) {
+      const [W, D] = dims(s), f = snap(sea(x, z)), at = axes(x, z, f), wh = whOf(f), wide = f.x ? D : W, fwd = (f.x ? W : D) * .86;
+      const [pw, pd] = wh(wide - 2, fwd + 4), [cx, cz] = at(0, 0);
+      bld(cx, cz, pw, pd, 6, look(st, { base: [.26, .26, .28], lit: .55 }), r, { skin: SKINS.curtain, roof: false, glow: .5 });
+      const { accent } = sail(x, z, W, D, lerp(85, 175, r() ** 1.2) * Math.min(b, 1.3), f, st, r);
+      const [qx, qz] = at(0, fwd / 2 - 1);
+      glow(qx, 6.2, qz, f.x ? 3 : wide * .6, .15, f.x ? wide * .6 : 3, dim(POOLC, .4));
+      for (let k = -1; k <= 1; k++) { const [px, pz] = at(k * wide * .32, fwd / 2 + 1); palm(px, pz, 10 + r() * 5, r); }
+      pool(cx, cz, Math.max(W, D) * .7, dim(accent, .08));
+    },
+
+    // Balcony tower: a Manta seafront condo tower on a round glass podium with its name, palms on the sea side.
+
+    man_terrace(x, z, s, st, b, r) {
+      const [W, D] = dims(s), f = snap(sea(x, z));
+      const { accent, A, C, ry } = balconies(x, z, W, D, lerp(55, 140, r() ** 1.1) * Math.min(b, 1.3), f, st, r);
+      bld(x, z, A + 6, C + 6, 7, look(st, { base: [.25, .25, .27], lit: .55 }), r, { shape: 'cyl', ry, skin: SKINS.curtain, roof: false, glow: .4 });
+      const fr = H.frame()?.front ?? f;
+      textSign(pick(r, HOTELS), x + fr.x * ((fr.x ? A : C) / 2 + 3.4), 4.5, z + fr.z * ((fr.x ? A : C) / 2 + 3.4), Math.min(A, 18), Math.min(A, 18) * .2, ryOf(fr), dim(accent, 1));
+      for (let k = -1; k <= 1; k += 2) palm(x + f.x * (W / 2 - 2) - f.z * k * W * .36, z + f.z * (D / 2 - 2) + f.x * k * D * .36, 11 + r() * 4, r);
+      pool(x, z, Math.max(W, D) * .6, dim(accent, .07));
+    },
+
+    // Biotech towers: twin lab towers round a dark glass core with a lit DNA helix climbing it. Sky bridges join
+    // them. Each tower ends in a sloped cut, lit fins or a rooftop greenhouse.
+
+    man_helix(x, z, s, st, b, r) {
+      const [W, D] = dims(s), P = pal(st), long = W >= D, L = long ? W : D, T = long ? D : W;
+      const fr = H.frame()?.front ?? { x: 0, z: 1 }, ax = u => long ? [x + u, z] : [x, z + u];
+      const h = lerp(75, 155, r() ** 1.2) * Math.min(b, 1.3), tw = Math.min(L * .3, T * .9), gap = Math.max(10, L - 2 * tw - 4);
+      const td = T * (.6 + .25 * r()), rc = Math.min(gap * .45, 7), c1 = pick(r, P), c2 = r() < .5 ? [.3, 1.6, .8] : pick(r, P);
+      const S = look(st, { base: [.07, .09, .12].map(c => c * (.9 + .4 * r())), win: [.75, .95, 1], lit: .22 });
+      bld(x, z, long ? L - 2 : T - 2, long ? T - 2 : L - 2, 7, look(S, { lit: .6 }), r, { skin: SKINS.curtain, roof: false, glow: .5 });
+      const tops = [];
+      for (const side of [-1, 1]) {
+        const th = side < 0 ? h : h * (.68 + .22 * r()), [px, pz] = ax(side * (gap / 2 + tw / 2)), skin = r() < .5 ? SKINS.fins : SKINS.curtain;
+        const [bw, bd] = long ? [tw, td] : [td, tw];
+        bld(px, pz, bw, bd, th - 7, S, r, { y0: 7, skin, roof: false, glow: .3 });
+        tops.push(th);
+        const crown = r();
+        if (crown < .4) {
+          for (let k = 0; k < 4; k++) {
+            const sh = 3.4, cut = 1 - (k + 1) * .2, [qx, qz] = ax(side * (gap / 2 + tw * (1 - cut / 2)));
+            bld(qx, qz, long ? tw * cut : bd, long ? bd : tw * cut, sh, look(S, { lit: .5 }), r, { y0: th + k * sh, skin: SKINS.curtain, roof: false, glow: .4 });
+          }
+        } else if (crown < .75) {
+          for (let k = -2; k <= 2; k++) {
+            const o = k * td * .2, [qx, qz] = long ? [px, pz + o] : [px + o, pz], fh = 8 + 6 * r();
+            prop('box', qx, th + fh / 2, qz, long ? tw * .8 : .6, fh, long ? .6 : tw * .8, [.2, .22, .25]);
+            glow(qx, th + fh + .3, qz, long ? tw * .8 : .5, .3, long ? .5 : tw * .8, dim(c1, 1));
+          }
+        } else {
+          bld(px, pz, bw * .7, bd * .7, 5, look(S, { lit: .9, win: [.5, 1.2, .6] }), r, { y0: th, skin: SKINS.curtain, roof: false, glow: 1 });
+          glow(px, th + 5.3, pz, bw * .72, .2, bd * .72, [.2, .6, .25]);
+        }
+        if (side > 0 && r() < .6) helipad(px, pz, Math.min(bw, bd) * .7, th, r);
+      }
+      const ch = h * 1.08;
+      bld(x, z, rc * 2, rc * 2, ch - 7, look(S, { base: [.06, .07, .09], lit: .15 }), r, { y0: 7, shape: 'cyl', skin: SKINS.curtain, roof: false, glow: .2 });
+      prop('cone', x, ch + 6, z, 1.4, 12, 1.4, [.3, .3, .33]);
+      beacon(x, ch + 12.5, z, r);
+      const R = rc + .7, spin = (r() < .5 ? 1 : -1) * .42;
+      let prev = [null, null];
+      for (let k = 0, y = 9; y < ch - 1; k++, y += 2.4) {
+        const pts = [0, 1].map(q => { const a = k * spin + q * Math.PI; return [x + Math.cos(a) * R, y, z + Math.sin(a) * R]; });
+        pts.forEach((p, q) => { if (prev[q]) beam(prev[q], p, .45, dim(q ? c2 : c1, 1.2), 'glow'); });
+        if (k % 3 === 0) beam(pts[0], pts[1], .22, [.9, .95, 1], 'glow');
+        prev = pts;
+      }
+      const lo = Math.min(...tops);
+      for (let k = 1, n = 2 + Math.floor(r() * 2); k <= n; k++) {
+        const y = 7 + (lo - 7) * k / (n + 1), bw = gap + 1, [bx, bz] = ax(0);
+        prop('box', bx, y - .3, bz, long ? bw : td * .45, .6, long ? td * .45 : bw, [.2, .22, .25]);
+        glow(bx, y + 1.6, bz, long ? bw - .2 : td * .42, 3, long ? td * .42 : bw - .2, [.45, .65, .75]);
+      }
+      const nf = long ? { x: 0, z: Math.sign(fr.z) || 1 } : { x: Math.sign(fr.x) || 1, z: 0 }, ly = 7 + (lo - 7) * .78;
+      textSign(pick(r, CORPS), x + nf.x * (td * .25 + .6), ly + 6, z + nf.z * (td * .25 + .6), Math.min(gap + 8, 24), Math.min(gap + 8, 24) * .2, ryOf(nf), dim(c1, 1.1));
+      shopfront(x, z, long ? L - 2 : T - 2, long ? T - 2 : L - 2, fr, st, r, 3);
+      for (let k = -1; k <= 1; k += 2) palm(x + fr.x * (W / 2 + .5) - fr.z * k * W * .4, z + fr.z * (D / 2 + .5) + fr.x * k * D * .4, 10 + r() * 4, r);
+    },
+
+    // Malecón row: three to five pastel hotel and flat fronts on the seafront promenade, with arcades or awnings,
+    // eyebrow balconies, café umbrellas, blade signs and roof bars. A corner unit may carry a round deco tower.
+
+    man_malecon(x, z, s, st, b, r) {
+      const [W, D] = dims(s), fr = H.frame()?.front ?? { x: 0, z: 1 }, at = axes(x, z, fr), wh = whOf(fr), P = pal(st), ry = ryOf(fr);
+      const span = (fr.x ? D : W) - 2, depth = (fr.x ? W : D), vF = depth / 2 - 4, deep = Math.min(depth - 6, 22);
+      const n = Math.max(2, Math.min(5, Math.round(span / (9 + r() * 7)))), uw = span / n, arcade = r() < .45;
+      for (let k = 0; k < n; k++) {
+        const u = -span / 2 + (k + .5) * uw, hh = (9 + r() * 15) * Math.min(b, 1.2), col = pick(r, PASTEL), acc = pick(r, P);
+        const S = look(st, { base: col, win: r() < .6 ? [1, .88, .7] : [.88, .95, 1], lit: .4 + .2 * r(), grime: .1 });
+        const [bx, bz] = at(u, vF - deep / 2), [bw, bd] = wh(uw - .5, deep);
+        bld(bx, bz, bw, bd, hh, S, r, { skin: r() < .5 ? SKINS.bands : SKINS.grid, roof: false, kibble: false });
+        const eyebrow = col.map(c => Math.min(.6, c * 1.25));
+        for (let y = 7.2; y < hh - 1; y += r() < .3 ? 6.8 : 3.4) {
+          const [ex, ez] = at(u, vF + .8);
+          prop('box', ex, y, ez, ...wh(uw - 1.2, 1.6, .25), eyebrow);
+        }
+        const [gx, gz] = at(u, vF + .2);
+        glow(gx, 1.8, gz, ...wh(uw * .8, .2, 3), r() < .6 ? WARM : [.95, .95, 1]);
+        if (!arcade) {
+          const [ax2, az2] = at(u, vF + 1.6);
+          prop('box', ax2, 3.9, az2, uw * .86, .15, 3, dim(acc, .3), ry, -.32);
+        }
+        if (r() < .55) { const [sx, sz] = at(u + uw * .36, vF + 1.4); textSign(pick(r, [...CLUBS, ...HOTELS]), sx, 6.5, sz, 4.5, 1.2, ry + Math.PI / 2, dim(acc, 1.1)); }
+        const roofMode = r();
+        if (roofMode < .35) {
+          for (let q = 0; q < 3; q++) { const [cx, cz] = at(u + (q - 1) * uw * .28, vF - deep * .3); prop('cone', cx, hh + 2.4, cz, 2.6, .5, 2.6, dim(pick(r, P), .3)); prop('cyl', cx, hh + 1.2, cz, .1, 2.4, .1, [.3, .3, .3]); }
+          const a = at(u - uw * .42, vF - .5), e = at(u + uw * .42, vF - .5);
+          stringLights([a[0], hh + 2.8, a[1]], [e[0], hh + 2.8, e[1]], .5, 6, WARM);
+        } else if (roofMode < .6) {
+          const [tx, tz] = at(u, vF - .3);
+          textSign(pick(r, HOTELS), tx, hh + 1.6, tz, Math.min(uw * .8, 12), Math.min(uw * .8, 12) * .22, ry, dim(acc, 1.1));
+        } else if (roofMode < .8) {
+          const [px, pz] = at(u, vF - deep * .4), [pw, pd] = wh(uw * .6, deep * .4);
+          for (let q = -1; q <= 1; q++) { const [lx, lz] = at(u + q * uw * .25, vF - deep * .4); prop('box', lx, hh + 2.4, lz, ...wh(.3, deep * .4, .3), [.4, .38, .34]); }
+          prop('box', px, hh + 1.2, pz, pw * .9, 2.4, pd * .9, [.12, .1, .08]);
+        }
+      }
+      if (arcade) {
+        const [ax2, az2] = at(0, vF + 1.6), [aw, ad] = wh(span, 3.4);
+        prop('box', ax2, 4.2, az2, aw, .5, ad, [.4, .39, .36]);
+        for (let u = -span / 2 + 1; u <= span / 2 - 1; u += 3.2) { const [cx, cz] = at(u, vF + 3); prop('cyl', cx, 2, cz, .5, 4, .5, [.42, .41, .38]); }
+        const [lx, lz] = at(0, vF + 2.7);
+        glow(lx, 3.85, lz, ...wh(span * .96, .3, .12), [1.1, .85, .55]);
+      }
+      if (r() < .45) {
+        const end = r() < .5 ? -1 : 1, u = end * (span / 2 - 3.5), [tx, tz] = at(u, vF - 2.5), th = 16 + r() * 14;
+        bld(tx, tz, 7, 7, th, look(st, { base: pick(r, PASTEL), lit: .55 }), r, { shape: 'cyl', skin: SKINS.bands, roof: false });
+        prop('cone', tx, th + 2.5, tz, 7.6, 5, 7.6, [.32, .33, .36]);
+        put(GLOWS.ring, tx, th + .3, tz, 7.8, 4, 7.8, 0, 0, dim(pick(r, P), .9));
+      }
+      for (let k = 0; k < 2 + Math.floor(r() * 3); k++) {
+        const [cx, cz] = at((r() - .5) * span * .8, vF + 6.5);
+        prop('cone', cx, 2.5, cz, 2.8, .5, 2.8, dim(pick(r, P), .3));
+        prop('cyl', cx, 1.2, cz, .1, 2.4, .1, [.3, .3, .3]);
+        prop('cyl', cx, .4, cz, 1.4, .8, 1.4, [.35, .35, .36]);
+      }
+      for (let k = -1; k <= 1; k += 2) { const [px, pz] = at(k * span * .42, vF + 8.5); palm(px, pz, 9 + r() * 4, r); }
+    },
+
+    // Tuna cannery: Manta's fish plant, a hall under a sawtooth or barrel roof, a tall white cold store with its
+    // brand, steaming stacks, reefer trucks at lit bays.
+
+    man_cannery(x, z, s, st, b, r) {
+      const [W, D] = dims(s, 80), fr = H.frame()?.front ?? { x: 0, z: 1 }, long = W >= D, L = (long ? W : D) - 4, T = (long ? D : W) - 8;
+      const ax = (u, v = 0) => long ? [x + u, z + v] : [x + v, z + u], sz = (du, dv) => long ? [du, dv] : [dv, du];
+      const S = look(st, { base: [.3, .31, .33], lit: .1, grime: .35, win: [.75, .9, 1] }), P = pal(st), band = r() < .5 ? [.2, .6, 1.2] : dim(pick(r, P), .8);
+      const csW = Math.min(L * .32, 22), hallL = L - csW - 1, hh = 9 + r() * 4, hu = -L / 2 + hallL / 2;
+      const [hx, hz] = ax(hu), [hw, hd] = sz(hallL, T);
+      bld(hx, hz, hw, hd, hh, S, r, { skin: SKINS.sparse, roof: false });
+      const ryT = long ? Math.PI / 2 : 0;
+      if (r() < .55) {
+        const m = Math.max(3, Math.floor(hallL / 7)), tl = hallL / m;
+        for (let k = 0; k < m; k++) {
+          const u = hu - hallL / 2 + (k + .5) * tl, [px, pz] = ax(u), rise = 3.2, sl = Math.hypot(tl, rise), tilt = Math.atan2(rise, tl);
+          prop('box', px, hh + rise / 2, pz, T * .98, .3, sl, [.22, .23, .25], ryT, tilt);
+          const [gx, gz] = ax(u - tl / 2 + .25), [gw, gd] = sz(.15, T * .94);
+          glow(gx, hh + rise / 2, gz, gw, rise * .8, gd, [.5, .75, .85]);
+        }
+      } else {
+        const [vx, vz] = ax(hu);
+        prop('cyl', vx, hh, vz, T * .98, hallL, 7, [.24, .25, .27], long ? Math.PI / 2 : 0, Math.PI / 2);
+        const [gx, gz] = ax(hu - hallL / 2 - .2), [gw, gd] = sz(.15, T * .5);
+        glow(gx, hh + 1.2, gz, gw, 2, gd, [.5, .75, .85]);
+      }
+      const ch = 18 + r() * 12, [cx, cz] = ax(L / 2 - csW / 2), [cw, cd] = sz(csW, T * .9);
+      bld(cx, cz, cw, cd, ch, look(S, { base: [.42, .43, .45], lit: .02, grime: .2 }), r, { skin: SKINS.sparse, roof: false });
+      for (const q of [-1, 1]) {
+        const [ex, ez] = long ? [cx, cz + q * (cd / 2 + .15)] : [cx + q * (cw / 2 + .15), cz];
+        glow(ex, ch - 1.2, ez, long ? cw : .15, .6, long ? .15 : cd, band);
+      }
+      const nf = long ? { x: 0, z: Math.sign(fr.z) || 1 } : { x: Math.sign(fr.x) || 1, z: 0 };
+      textSign(pick(r, ['ATUN MANTA', 'PACIFIC TUNA', 'SPONDYLUS SEAFOOD', 'TIDELINE COLD STORE', 'MARBELLA FOODS', 'AZUL CANNING']),
+        cx + nf.x * ((long ? cd : cw) / 2 + .35), ch * .62, cz + nf.z * ((long ? cd : cw) / 2 + .35), csW * .85, csW * .2, ryOf(nf), dim(band, 1.1));
+      for (let k = 0; k < 4; k++) { const [px, pz] = ax(L / 2 - csW / 2 + (k - 1.5) * csW * .2, (r() - .5) * T * .4); prop('box', px, ch + 1.1, pz, 2.6, 2.2, 2.6, [.25, .26, .28]); }
+      for (let k = 0, nS = 1 + Math.floor(r() * 3); k < nS; k++) {
+        const [px, pz] = ax(hu + (k - (nS - 1) / 2) * 8, -T * .3), sh = hh + 10 + r() * 10;
+        prop('cyl', px, sh / 2, pz, 1.6, sh, 1.6, [.32, .3, .28]);
+        glow(px, sh - 1.5, pz, 1.75, .4, 1.75, [1.4, .3, .2]);
+        for (let q = 0; q < 3; q++) puff(px + (r() - .5) * 2, sh + 2 + q * 3, pz + (r() - .5) * 2, 1.6 + q * 1.1, [.3, .31, .33]);
+      }
+      if (r() < .6) { const [tx, tz] = ax(-L / 2 + 6, T * .25); prop('cyl', tx, hh + 2, tz, 3, 9, 3, [.4, .4, .42], long ? 0 : Math.PI / 2, Math.PI / 2); }
+      const fside = long ? fr.z || 1 : fr.x || 1, bays = Math.max(2, Math.floor(hallL / 9));
+      for (let k = 0; k < bays; k++) {
+        const u = hu - hallL / 2 + (k + .5) * hallL / bays, [bx, bz] = ax(u, fside * (T / 2 + .2)), [gw, gd] = sz(3.6, .2);
+        glow(bx, 2.4, bz, gw, 4, gd, k % 2 ? [.9, .95, 1] : [.35, .6, .8]);
+        if (r() < .6) {
+          const [tx, tz] = ax(u, fside * (T / 2 + 7.5)), [tw2, td2] = sz(2.6, 12);
+          prop('box', tx, 2.1, tz, tw2, 3, td2, [.45, .46, .48]);
+          glow(tx, 3.7, tz, ...(long ? [2.7, .2, 11.5] : [11.5, .2, 2.7]), band.map(c => c * .25));
+        }
+      }
+      for (const q of [-1, 1]) { const [px, pz] = ax(q * (L / 2), fside * (T / 2 + 3)); prop('cyl', px, 7, pz, .3, 14, .3, [.2, .2, .2]); glow(px, 14.2, pz, 1.2, .4, 1.2, [1.2, 1.2, 1.1]); pool(px, pz, 12, [.1, .11, .12]); }
+    },
+
+    // Little Bollywood studio: faded soundstages wrapped in giant lit film posters ringed with marquee bulbs,
+    // a gate arch, a rooftop water tower or film billboard, and painted street flats on the backlot.
+
+    man_studio(x, z, s, st, b, r) {
+      const [W, D] = dims(s), fr = H.frame()?.front ?? { x: 0, z: 1 }, at = axes(x, z, fr), wh = whOf(fr), ry = ryOf(fr), P = pal(st);
+      const span = (fr.x ? D : W) - 4, depth = (fr.x ? W : D) - 4, n = span > 40 && r() < .6 ? 2 : 1, FADE = [[.3, .22, .18], [.22, .26, .3], [.3, .28, .2], [.26, .2, .26]];
+      const FILMS = ['MANTA MASALA', 'TIDE OF HEARTS', 'KISMET', 'PITAL NIGHTS', 'DIL DE MAR', 'STAGE 4', 'GOLDEN SURF', 'SAMUDRA'];
+      const POST = [[1.8, .5, .15], [1.6, .2, .9], [.2, 1.2, 1.6], [1.7, 1.1, .2], [1, .2, 1.7]];
+      let roofAt = [x, 15, z];
+      for (let k = 0; k < n; k++) {
+        const u = -span / 2 + (k + .5) * span / n, sw = span / n - 3, sd = depth * (.55 + .15 * r()), hh = 13 + r() * 9;
+        const [bx, bz] = at(u, depth / 2 - sd / 2 - 6), [bw, bd] = wh(sw, sd);
+        bld(bx, bz, bw, bd, hh, look(st, { base: pick(r, FADE), lit: .05, grime: .55 }), r, { skin: SKINS.sparse, roof: false });
+        const pc = pick(r, POST), pw = sw * .7, ph = hh * .62, [px, pz] = at(u, depth / 2 - 6 + .2), py = hh * .52;
+        glow(px, py, pz, ...wh(pw, .15, ph), dim(pc, .28));
+        const [tx, tz] = at(u, depth / 2 - 6 + .45);
+        textSign(pick(r, FILMS), tx, py + ph * .18, tz, pw * .9, pw * .18, ry, dim(pc, 1.3));
+        for (let q = 0, m = Math.floor(pw / 1.6); q <= m; q++) for (const yy of [py - ph / 2 - .4, py + ph / 2 + .4]) {
+          const [qx, qz] = at(u - pw / 2 + q * pw / m, depth / 2 - 6 + .4);
+          glow(qx, yy, qz, .35, .35, .35, [1.8, 1.4, .8]);
+        }
+        bld(bx, bz, sw * .98, sd * .98, 4, look(st, { base: [.14, .13, .12] }), r, { y0: hh, shape: 'gable', ry: fr.x ? Math.PI / 2 : 0, lit: 0, roof: false });
+        const side = r() < .5 ? -1 : 1, [dx, dz] = at(u + side * (sw / 2 + .2), depth / 2 - 6 - sd * .5);
+        prop('box', dx, 4.5, dz, ...wh(.3, sd * .35, 9), [.1, .1, .11]);
+        glow(dx + (fr.x ? 0 : side * .3), 9.4, dz + (fr.x ? side * .3 : 0), ...wh(.15, sd * .35, .3), [1.4, .6, .2]);
+        roofAt = [bx, hh + 4, bz];
+      }
+      if (r() < .55) {
+        const [gx, gz] = at(span / 2 - 6, depth / 2 - 1);
+        for (const q of [-1, 1]) { const [px, pz] = at(span / 2 - 6 + q * 5, depth / 2 - 1); prop('box', px, 4, pz, 1.2, 8, 1.2, [.35, .3, .25], ry); }
+        prop('box', gx, 8.6, gz, 12, 1.4, 1.2, [.35, .3, .25], ry);
+        textSign(pick(r, ['PITAL STUDIOS', 'LITTLE BOLLYWOOD', 'KISMET PICTURES']), gx, 10.4, gz + 0, 11, 2.2, ry, dim(pick(r, P), 1.2));
+      }
+      const [wx, wy, wz] = roofAt;
+      if (r() < .85) {
+        const tx = wx + (fr.x ? 0 : 6), tz = wz + (fr.x ? 6 : 0), y0 = wy - 2;
+        for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) prop('cyl', tx + dx * 2, y0 + 4, tz + dz * 2, .3, 8, .3, [.25, .22, .2]);
+        prop('cyl', tx, y0 + 11, tz, 6.5, 6, 6.5, [.32, .26, .2]);
+        prop('cone', tx, y0 + 15.2, tz, 7, 2.4, 7, [.25, .2, .16]);
+        textSign('PITAL', tx + fr.x * 3.4, y0 + 11, tz + fr.z * 3.4, 5, 1.4, ry, [1.6, 1.2, .5]);
+      } else {
+        const pc = pick(r, POST), y0 = wy - 2;
+        for (const q of [-1, 1]) prop('box', wx - fr.z * q * 6, y0 + 4, wz + fr.x * q * 6, .5, 8, .5, [.25, .22, .2]);
+        glow(wx, y0 + 11, wz, ...wh(16, .2, 6), dim(pc, .3));
+        textSign(pick(r, FILMS), wx + fr.x * .3, y0 + 11, wz + fr.z * .3, 14, 2.8, ry, dim(pc, 1.4));
+      }
+      for (let q = 0; q < 3 + Math.floor(r() * 3); q++) {
+        const u = (r() - .5) * span * .7, v = -depth / 2 + 3 + r() * 5, [fx, fz] = at(u, v), fh = 6 + r() * 5, fw = 5 + r() * 6;
+        prop('box', fx, fh / 2, fz, fw, fh, .3, pick(r, PASTEL), ry);
+        beam([fx - fr.x * 2.5, 0, fz - fr.z * 2.5], [fx - fr.x * .2, fh * .7, fz - fr.z * .2], .2, [.25, .2, .15]);
+      }
+    },
   };
 
   // In the city each lot kit gives way to the kit of the same rank in its shore band.
 
-  const RANK = { man_beachclub: 0, man_holopark: 0, man_yacht: 0, man_shed: 0, man_midmaze: 1, man_skidome: 1, man_worker: 1, man_dock: 1, man_sculpt: 2, man_officewall: 2 };
+  const RANK = { man_beachclub: 0, man_holopark: 0, man_yacht: 0, man_shed: 0, man_cannery: 0, man_midmaze: 1, man_skidome: 1, man_worker: 1, man_dock: 1,
+    man_malecon: 1, man_studio: 1, man_sculpt: 2, man_officewall: 2, man_sail: 2, man_terrace: 2, man_helix: 2 };
   const BANDS = {
-    strip: [['man_beachclub', 'man_beachclub', 'man_holopark', 'man_yacht'], ['man_beachclub', 'man_skidome', 'man_sculpt', 'man_holopark'], ['man_sculpt', 'man_sculpt', 'man_skidome']],
-    wall: [['man_holopark', 'man_midmaze'], ['man_officewall', 'man_midmaze'], ['man_officewall']],
-    business: [['man_midmaze', 'man_midmaze', 'man_holopark'], ['man_midmaze', 'man_midmaze', 'man_officewall'], ['man_officewall', 'man_midmaze']],
-    warehouse: [['man_shed', 'man_shed', 'man_worker'], ['man_worker', 'man_shed'], ['man_worker', 'man_worker', 'man_shed']],
-    docks: [['man_dock', 'man_yacht'], ['man_dock', 'man_shed'], ['man_dock', 'man_worker']],
+    strip: [['man_beachclub', 'man_beachclub', 'man_holopark', 'man_yacht', 'man_malecon', 'man_malecon', 'man_holopark'],
+      ['man_beachclub', 'man_skidome', 'man_sculpt', 'man_holopark', 'man_malecon', 'man_sail', 'man_terrace'],
+      ['man_sculpt', 'man_sculpt', 'man_sail', 'man_sail', 'man_terrace', 'man_terrace', 'man_skidome']],
+    wall: [['man_holopark', 'man_midmaze', 'man_malecon'], ['man_officewall', 'man_midmaze', 'man_malecon', 'man_terrace'],
+      ['man_officewall', 'man_officewall', 'man_helix', 'man_helix', 'man_terrace', 'man_terrace', 'man_sail']],
+    business: [['man_midmaze', 'man_malecon', 'man_holopark'], ['man_midmaze', 'man_midmaze', 'man_malecon', 'man_officewall', 'man_helix', 'man_terrace'],
+      ['man_officewall', 'man_helix', 'man_midmaze', 'man_terrace']],
+    warehouse: [['man_shed', 'man_shed', 'man_cannery', 'man_cannery', 'man_worker', 'man_studio'], ['man_worker', 'man_shed', 'man_studio', 'man_cannery'],
+      ['man_worker', 'man_worker', 'man_studio', 'man_studio', 'man_shed', 'man_cannery']],
+    docks: [['man_dock', 'man_yacht', 'man_cannery'], ['man_dock', 'man_shed', 'man_cannery'], ['man_dock', 'man_worker', 'man_cannery']],
   };
   const out = {};
   for (const [name, kit] of Object.entries(raw)) out[name] = (x, z, s, st, b, r) => {
@@ -393,24 +759,25 @@ export function kits(H) {
     const [wx, wz] = toW(x, z), k = pick(r, BANDS[band(wx, wz)][RANK[name]]);
     return raw[k](x, z, s, st, b, r);
   };
-  M = { raw, sculpture, palm, yacht, lasers, sea, snap, shore, toW, toL, band, pal, dim, look, pick, ryOf, shopfront, PEARL, SAND, WARM, WHITE, POOLC };
+  M = { raw, sculpture, sail, balconies, palm, yacht, lasers, sea, snap, shore, toW, toL, band, pal, dim, look, pick, ryOf, shopfront, PEARL, SAND, WARM, WHITE, POOLC };
   return out;
 }
 
 export const tiers = {
   manta: {
-    0: ['man_beachclub', 'man_holopark', 'man_yacht', 'man_shed'],
-    1: ['man_beachclub', 'man_holopark', 'man_midmaze', 'man_skidome', 'man_worker', 'man_dock'],
-    2: ['man_midmaze', 'man_skidome', 'man_worker', 'man_sculpt', 'man_officewall'],
-    3: ['man_sculpt', 'man_officewall'],
+    0: ['man_beachclub', 'man_holopark', 'man_yacht', 'man_shed', 'man_cannery'],
+    1: ['man_beachclub', 'man_holopark', 'man_cannery', 'man_midmaze', 'man_skidome', 'man_worker', 'man_dock', 'man_malecon', 'man_studio'],
+    2: ['man_midmaze', 'man_skidome', 'man_worker', 'man_malecon', 'man_studio', 'man_sculpt', 'man_officewall', 'man_sail', 'man_helix', 'man_terrace'],
+    3: ['man_sculpt', 'man_officewall', 'man_sail', 'man_helix', 'man_terrace'],
   },
 };
 
 export function blocks(H) {
   const { GLOWS, SKINS, beacon, beam, bld, glow, helipad, lerp, pool, prop, put, stringLights, textSign } = H;
-  const { sculpture, palm, sea, snap, toW, band, pal, dim, look, pick, ryOf, lasers, raw, SAND, WARM, POOLC } = M;
+  const { sculpture, sail, balconies, palm, sea, snap, toW, band, pal, dim, look, pick, ryOf, lasers, raw, SAND, WARM, POOLC } = M;
 
-  // Strip resort: two or three sculpture hotels on a pool podium, cabanas, and a beach plaza strung with lights.
+  // Strip resort: two or three hotels on a pool podium (sculptures, sails or balcony towers), cabanas, and a beach
+  // plaza strung with lights.
 
   function resort(x, z, w, d, st, r) {
     const sv = sea(x, z), f = snap(sv), P = pal(st);
@@ -419,8 +786,13 @@ export function blocks(H) {
     const n = 2 + Math.floor(r() * 2), along = f.x ? d : w;
     for (let k = 0; k < n; k++) {
       const u = ((k + .5) / n - .5) * along * .8, v = -.25 * (f.x ? w : d), tx = x + f.x * v - f.z * u, tz = z + f.z * v + f.x * u;
-      const { top, accent } = sculpture(tx, tz, along / n * .75, along / n * .75, lerp(60, 150, r()) * (k === 1 ? 1.2 : 1), st, r);
-      textSign(pick(r, HOTELS), tx + f.x * along / n * .4, top * .85, tz + f.z * along / n * .4, along / n * .6, along / n * .15, ryOf(f), dim(accent, 1.1));
+      const tw = along / n * .75, th = lerp(60, 150, r()) * (k === 1 ? 1.2 : 1), kind = r();
+      if (kind < .3) sail(tx, tz, tw, tw * 1.2, th, f, st, r);
+      else if (kind < .55) balconies(tx, tz, tw, tw, th, f, st, r, 6);
+      else {
+        const { top, accent } = sculpture(tx, tz, tw, tw, th, st, r);
+        textSign(pick(r, HOTELS), tx + f.x * along / n * .4, top * .85, tz + f.z * along / n * .4, along / n * .6, along / n * .15, ryOf(f), dim(accent, 1.1));
+      }
     }
     for (let k = 0; k < 3; k++) {
       const u = (k - 1) * along * .28, px = x + f.x * (f.x ? w : d) * .12 - f.z * u, pz = z + f.z * (f.x ? w : d) * .12 + f.x * u;
@@ -1038,12 +1410,15 @@ export function landmarks(H) {
 
         // Sand: the top from the edge outward, then a front face down to the water.
 
+        // On a relief the group stands at the block's ground. The beach, the surf and the surfer keep the sea's level.
+
+        const sea = SURF.sea = -H.decor.position.y;
         const sand = ribbon(3), sp = sand.attributes.position.array;
         shore.forEach(([lx, lz, su, sv, , edge], i) => {
           [[edge, .05], [edge + SAND, .05], [edge + SAND, -2.2]].forEach(([o, y], k) => sp.set([lx + su * o, y, lz + sv * o], (i * 3 + k) * 3));
         });
         sand.computeVertexNormals();
-        add(sand, new THREE.MeshStandardMaterial({ color: new THREE.Color(.55, .4, .22), roughness: 1, side: THREE.DoubleSide }));
+        add(sand, new THREE.MeshStandardMaterial({ color: new THREE.Color(.55, .4, .22), roughness: 1, side: THREE.DoubleSide }), 0, sea);
         shore.forEach(q => { q[5] += SAND; });
 
         // Surf: three foam ribbons a third of a cycle apart, just above the sea. update() rolls each one in from
@@ -1057,7 +1432,7 @@ export function landmarks(H) {
         SURF.waves = [0, 1, 2].map(() => {
           const g = ribbon(2);
           g.setAttribute('color', new THREE.Float32BufferAttribute(fade, 3));
-          const m = add(g, new THREE.MeshBasicMaterial({ color: new THREE.Color(), vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+          const m = add(g, new THREE.MeshBasicMaterial({ color: new THREE.Color(), vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }), 0, sea);
           m.frustumCulled = false;
           return m;
         });
@@ -1096,7 +1471,7 @@ export function landmarks(H) {
         });
         if (SURF.surfer) {
           const { g, i } = SURF.surfer, ph = (t * .11) % 1, out = 22 - ph * 24 - 1.2, [lx, lz, su, sv, , edge] = SURF.shore[i], al = (ph - .5) * 40;
-          g.position.set(lx + su * (edge + out) - sv * al, -1.6 + Math.sin(t * 1.9) * .12, lz + sv * (edge + out) + su * al);
+          g.position.set(lx + su * (edge + out) - sv * al, SURF.sea - 1.6 + Math.sin(t * 1.9) * .12, lz + sv * (edge + out) + su * al);
           g.rotation.set(Math.sin(t * 1.3) * .08, Math.atan2(-sv, su), Math.sin(t * 1.9) * .1);
           g.visible = ph > .05 && ph < .8;
         }

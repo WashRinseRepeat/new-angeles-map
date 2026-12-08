@@ -5,11 +5,12 @@ import { SOIL, buildSoil } from './soil.js';
 import { S, H } from './state.js';
 import { AREAS, AXIS_LO, BLOCK, CENTRE, CENTRE_R, CITY, STYLES, density, hash, lerp, mapToWorld, mixStyle, pickStyle, quarterAt, rng, sdPoly, smooth, styleAt, vnoise } from './core.js';
 import { SETTING, inPack } from './setting.js';
-import { chamfer, edgeAt } from './edge.js';
+import { chamferSteps, edgeAt, finish } from './edge.js';
 import { camera, controls, label } from './render.js';
-import { DECOR, INSTANCED, PROPS, SHAPES, SKINS, beacon, bld, glow, glows, holo, neon, pool, pools, prop, puffs, put, roof, sign, signs, tileAll } from './instances.js';
+import { DECOR, INSTANCED, PROPS, SHAPES, SKINS, beacon, bld, glow, glows, holo, neon, pool, pools, prop, puffs, put, roof, sign, signs, tiling, untile, FRAME } from './instances.js';
 import { KITS, M, buildTall, flushMerged, pick, prism, resetMerged, scalePoly, yard } from './grammar.js';
 import { CORRIDORS, HIGHWAYS, PILLARS, STREETS, corridorIn, traffic } from './transport.js';
+import { RELIEF, surfaceAt } from './relief.js';
 
 // ---------- preview modes: ?showcase=<family> lays out one kit family, ?focus=<slug> flies to a place ----------
 
@@ -188,8 +189,19 @@ export const toCentre = b => Math.hypot(b.cx - CENTRE.x, b.cz - CENTRE.y);
 // Centre blocks rank nearest-first within each of eight sectors round the centre, so the ring closes on every side.
 
 export const sectorOf = b => Math.floor((Math.atan2(b.cz - CENTRE.y, b.cx - CENTRE.x) + Math.PI) / (Math.PI / 4)) % 8;
-export const ringRank = b => b.ring ??= -1000 * ALL_BLOCK_FRAMES.filter(o => o !== b && Math.min(o.w, o.d) >= SC.blockMin && sectorOf(o) === sectorOf(b)
-  && sdPoly(o.cx, o.cz, CENTRE_POLY) > 0 && toCentre(o) < toCentre(b)).length - toCentre(b);
+// RINGS holds each sector's sorted centre distances. It rebuilds when ALL_BLOCK_FRAMES grows.
+
+let RINGS = null, RINGS_N = -1;
+const nearer = (a, d) => { let lo = 0, hi = a.length; while (lo < hi) { const m = (lo + hi) >> 1; if (a[m] < d) lo = m + 1; else hi = m; } return lo; };
+export const ringRank = b => {
+  if (b.ring != null) return b.ring;
+  if (RINGS_N !== ALL_BLOCK_FRAMES.length) {
+    RINGS = Array.from({ length: 8 }, () => []); RINGS_N = ALL_BLOCK_FRAMES.length;
+    for (const o of ALL_BLOCK_FRAMES) if (Math.min(o.w, o.d) >= SC.blockMin && sdPoly(o.cx, o.cz, CENTRE_POLY) > 0) RINGS[sectorOf(o)].push(toCentre(o));
+    for (const r of RINGS) r.sort((a, c) => a - c);
+  }
+  return b.ring = -1000 * nearer(RINGS[sectorOf(b)], toCentre(b)) - toCentre(b);
+};
 export const allows = (b, zone, blend) => STYLES[styleAt(b.cx, b.cz, blend).id].zones.includes(zone);
 // Each district zone takes up to 16 of its own blocks, 140 m apart, for that district's block kits.
 // A style can change these with blockCap, blockGap and blockMin.
@@ -254,7 +266,24 @@ export const inRect = (f, x, z, pad = 0, max = BLOCK_MAX) => {
   const X = x - f.cx, Z = z - f.cz;
   return Math.abs(X * f.c - Z * f.s) < Math.min(f.w, max) / 2 + pad && Math.abs(X * f.s + Z * f.c) < Math.min(f.d, max) / 2 + pad;
 };
-export const inSite = (x, z, pad) => SITES.some(s => inRect(s.f, x, z, pad));
+// SITE_GRID buckets SITES in 100 m cells, with room for a pad up to 8 m. It rebuilds when SITES changes.
+
+let SITE_GRID = null, SITE_OF = null;
+export const inSite = (x, z, pad) => {
+  if (SITE_OF !== SITES) {
+    SITE_GRID = new Map(); SITE_OF = SITES;
+    for (const s of SITES) {
+      const r = Math.hypot(Math.min(s.f.w, BLOCK_MAX), Math.min(s.f.d, BLOCK_MAX)) / 2 + 8;
+      for (let u = Math.floor((s.f.cx - r) / 100); u <= Math.floor((s.f.cx + r) / 100); u++)
+        for (let v = Math.floor((s.f.cz - r) / 100); v <= Math.floor((s.f.cz + r) / 100); v++) {
+          const c = `${u},${v}`;
+          if (!SITE_GRID.has(c)) SITE_GRID.set(c, []);
+          SITE_GRID.get(c).push(s);
+        }
+    }
+  }
+  return (SITE_GRID.get(`${Math.floor(x / 100)},${Math.floor(z / 100)}`) ?? []).some(s => inRect(s.f, x, z, pad));
+};
 
 // Land-use zones from the pack group each kit family into patches instead of scattering it.
 
@@ -294,20 +323,37 @@ export function frontOf(f) {
   return Math.abs(u) / f.w > Math.abs(v) / f.d ? { x: Math.sign(u), z: 0 } : { x: 0, z: Math.sign(v) || 1 };
 }
 
-export function fillCells() {
+// Image rows come back in bands, so a sliced build can pause between them.
+
+function* readPx(g, W, D) {
+  const out = new Uint8ClampedArray(W * D * 4), B = 128;
+  for (let y = 0; y < D; y += B, yield) out.set(g.getImageData(0, y, W, Math.min(B, D - y)).data, y * W * 4);
+  return out;
+}
+const PAUSE = 0x7ffff;
+
+export function* fillCells() {
   const S = 2, [ox, oz] = CITY.origin, W = Math.ceil(CITY.dims[0] / S), D = Math.ceil(CITY.dims[1] / S);
   const g = new OffscreenCanvas(W, D).getContext('2d', { willReadFrequently: true });
   g.setTransform(1 / S, 0, 0, 1 / S, -ox / S, -oz / S);
   const path = poly => { g.beginPath(); poly.forEach(([x, z], i) => i ? g.lineTo(x, z) : g.moveTo(x, z)); };
+
+  // The canvas draws its queued paths at the next read. Reading one pixel before each pause draws them in parts.
+
+  const drawn = () => g.getImageData(0, 0, 1, 1);
   g.fillStyle = '#f00';
   for (const d of AREAS) { path(d.poly); g.fill(); }
-  const land = g.getImageData(0, 0, W, D).data;
+  const land = yield* readPx(g, W, D);
   g.fillStyle = g.strokeStyle = '#000';
   for (const x of [...(CITY.water ?? []), ...(CITY.parks ?? [])]) { path(x.poly); g.fill(); }
+  drawn();
+  yield;
   g.lineWidth = 3;
-  for (const l of CITY.lots) { path(l); g.closePath(); g.fill(); g.stroke(); }
+  for (const [i, l] of CITY.lots.entries()) { path(l); g.closePath(); g.fill(); g.stroke(); if (i % 200 === 199) { drawn(); yield; } }
   g.lineWidth = 26;
   for (const h of HIGHWAYS) { path(h.path.map(p => [p.x, p.z])); g.stroke(); }
+  drawn();
+  yield;
   for (const b of ALL_BLOCK_FRAMES) if (b.used) {
     const [w, d] = b.size ?? [BLOCK, BLOCK];
     g.save(); g.translate(b.cx, b.cz); g.rotate(-b.a); g.fillRect(-w / 2 - 4, -d / 2 - 4, w + 8, d + 8); g.restore();
@@ -324,19 +370,28 @@ export function fillCells() {
   // Infill sites keep off a 4 m street band and grow in 1 m steps, so their front sits 2–3 m from the centreline,
   // as lots do. Fill cells keep off a wider band per street kind.
 
-  const streets = widths => { for (const [kind, lw] of widths) { g.lineWidth = lw; for (const l of CITY.streets[kind]) { path(l); g.stroke(); } } };
-  streets([['main', 4], ['major', 4], ['minor', 4]]);
+  const streets = function* (widths) {
+    for (const [kind, lw] of widths) {
+      g.lineWidth = lw;
+      for (const [i, l] of CITY.streets[kind].entries()) { path(l); g.stroke(); if (i % 200 === 199) { drawn(); yield; } }
+      drawn();
+      yield;
+    }
+  };
+  yield* streets([['main', 4], ['major', 4], ['minor', 4]]);
 
   // The maglev band keeps lots and fill off. Infill sites may stand under the deck later, clear of each pylon.
 
   for (const p of PILLARS) if (p.kind === 'pylon') { g.beginPath(); g.arc(p.x, p.z, 4, 0, 7); g.fill(); }
-  const underPx = g.getImageData(0, 0, W, D).data;
+  const underPx = yield* readPx(g, W, D);
   g.lineWidth = 18;
   for (const L of CORRIDORS) if (L.kind === 'maglev') { path(L.p.map(p => [p.x, p.z])); g.stroke(); }
-  const sitePx = g.getImageData(0, 0, W, D).data;
-  streets([['main', 12], ['major', 9], ['minor', 7]]);
-  const px = g.getImageData(0, 0, W, D).data, open = new Uint8Array(W * D), siteOpen = new Uint8Array(W * D), city = new Uint8Array(W * D);
-  for (let i = 0; i < W * D; i++) { open[i] = px[i * 4] > 128; siteOpen[i] = sitePx[i * 4] > 128; city[i] = land[i * 4] > 128; }
+  drawn();
+  yield;
+  const sitePx = yield* readPx(g, W, D);
+  yield* streets([['main', 12], ['major', 9], ['minor', 7]]);
+  const px = yield* readPx(g, W, D), open = new Uint8Array(W * D), siteOpen = new Uint8Array(W * D), city = new Uint8Array(W * D);
+  for (let i = 0; i < W * D; i++) { open[i] = px[i * 4] > 128; siteOpen[i] = sitePx[i * 4] > 128; city[i] = land[i * 4] > 128; if (!(i & PAUSE)) yield; }
   const at = (x, z) => {
     const i = Math.floor((x - ox) / S), j = Math.floor((z - oz) / S);
     return i >= 0 && j >= 0 && i < W && j < D ? j * W + i : -1;
@@ -345,26 +400,27 @@ export function fillCells() {
   const siteFree = (x, z) => { const k = at(x, z); return k >= 0 && siteOpen[k] === 1; };
   INFILL = [];
   if (!NO_INFILL && Object.values(STYLES).some(st => st.infill)) {
-    const edge = chamfer(city, W, D);
+    const edge = yield* chamferSteps(city, W, D);
 
     // Outskirts take lane plots, and infill sites keep out of them.
 
     for (const o of CITY.outskirts ?? []) {
-      INFILL.push(...lanePlots(o, siteOpen, at, k => edge[k] * S / 3));
+      for (const [i, grain] of [o.grain ?? 1, ...(o.refill ?? [])].entries())
+        INFILL.push(...yield* lanePlots(i ? { ...o, grain, tallShare: 0 } : o, siteOpen, at, k => edge[k] * S / 3));
       const [x0, z0, x1, z1] = o.poly.reduce((b, [x, z]) => [Math.min(b[0], x), Math.min(b[1], z), Math.max(b[2], x), Math.max(b[3], z)], [Infinity, Infinity, -Infinity, -Infinity]);
-      for (let z = z0; z <= z1; z += S) for (let x = x0; x <= x1; x += S) {
+      for (let z = z0; z <= z1; z += S, yield) for (let x = x0; x <= x1; x += S) {
         const k = at(x, z);
         if (k >= 0 && sdPoly(x, z, o.poly, .01) > 0) siteOpen[k] = 0;
       }
     }
-    INFILL.push(...infillSites(siteOpen, edge, W, D, S, at, siteFree));
+    INFILL.push(...yield* infillSites(siteOpen, edge, W, D, S, at, siteFree));
 
     // Then the ground under the maglev deck opens, and sites there build low enough to clear it.
 
-    for (let i = 0; i < W * D; i++) if (underPx[i * 4] > 128 && sitePx[i * 4] <= 128) siteOpen[i] = 1;
-    INFILL.push(...infillSites(siteOpen, edge, W, D, S, at, siteFree, [4]));
+    for (let i = 0; i < W * D; i++) { if (underPx[i * 4] > 128 && sitePx[i * 4] <= 128) siteOpen[i] = 1; if (!(i & PAUSE)) yield; }
+    INFILL.push(...yield* infillSites(siteOpen, edge, W, D, S, at, siteFree, [4]));
   }
-  for (let i = 0; i < W * D; i++) open[i] &= siteOpen[i];
+  for (let i = 0; i < W * D; i++) { open[i] &= siteOpen[i]; if (!(i & PAUSE)) yield; }
 
   // Band: open land up to 40 m outside the districts, where the ground is still flat, gets grove cells that
   // thicken outward, so the city fades into the jungle. Pixels painted for roads or water stay bare.
@@ -372,9 +428,9 @@ export function fillCells() {
   BAND = [];
   if (!NO_INFILL && KITS.grove) {
     const out = new Uint8Array(W * D);
-    for (let i = 0; i < W * D; i++) out[i] = city[i] ? 0 : 1;
-    const od = chamfer(out, W, D), bare = (x, z) => { const k = at(x, z); return k >= 0 && !city[k] && !px[k * 4 + 3]; };
-    for (let z = oz; z < oz + CITY.dims[1]; z += 10) for (let x = ox; x < ox + CITY.dims[0]; x += 10) {
+    for (let i = 0; i < W * D; i++) { out[i] = city[i] ? 0 : 1; if (!(i & PAUSE)) yield; }
+    const od = yield* chamferSteps(out, W, D), bare = (x, z) => { const k = at(x, z); return k >= 0 && !city[k] && !px[k * 4 + 3]; };
+    for (let z = oz; z < oz + CITY.dims[1]; z += 10, yield) for (let x = ox; x < ox + CITY.dims[0]; x += 10) {
       const k = at(x, z), d = k < 0 ? Infinity : od[k] * S / 3;
       if (d > 40 || ![[-4, -4], [4, -4], [-4, 4], [4, 4]].every(([a, b]) => bare(x + a, z + b))) continue;
       if (rng(hash(x, z + 5))() > .3 + .65 * d / 40 || shore(x, z) < 60) continue;
@@ -383,7 +439,7 @@ export function fillCells() {
   }
 
   const cells = [], STEP = SC.fillStep;
-  for (let z = oz; z < oz + CITY.dims[1]; z += STEP) for (let x = ox; x < ox + CITY.dims[0]; x += STEP) {
+  for (let z = oz; z < oz + CITY.dims[1]; z += STEP, yield) for (let x = ox; x < ox + CITY.dims[0]; x += STEP) {
     let ok = true;
     for (let a = -STEP / 2; a <= STEP / 2 && ok; a += STEP / 4) for (let b = -STEP / 2; b <= STEP / 2 && ok; b += STEP / 4) ok = free(x + a, z + b);
     if (!ok) continue;
@@ -427,7 +483,7 @@ function nearestParkEdge(x, z) {
   return best;
 }
 
-function infillSites(open, edge, W, D, S, at, free, sides = SIDES) {
+function* infillSites(open, edge, W, D, S, at, free, sides = SIDES) {
   const t0 = performance.now(), [ox, oz] = CITY.origin, out = [];
   for (let pass = 0, n = -1; pass < sides.length; pass++) {
 
@@ -436,15 +492,17 @@ function infillSites(open, edge, W, D, S, at, free, sides = SIDES) {
     if (n === out.length && sides[pass] === sides[pass - 1]) continue;
     n = out.length;
     const min = sides[pass];
-    const dist = chamfer(open, W, D), seeds = [];
-    for (let j = 1; j < D - 1; j++) for (let i = 1; i < W - 1; i++) {
+    const dist = yield* chamferSteps(open, W, D), seeds = [];
+    for (let j = 1; j < D - 1; j++, yield) for (let i = 1; i < W - 1; i++) {
       const k = j * W + i, v = dist[k];
       if (v * S / 3 < min / 2) continue;
       if (v < dist[k - 1] || v < dist[k + 1] || v < dist[k - W] || v < dist[k + W]) continue;
       seeds.push(k);
     }
     seeds.sort((a, b) => dist[b] - dist[a]);
-    for (const k of seeds) {
+    yield;
+    for (const [n, k] of seeds.entries()) {
+      if (n % 256 === 255) yield;
       if (!open[k]) continue;
       const x = ox + (k % W + .5) * S, z = oz + (Math.floor(k / W) + .5) * S;
       if (!STYLES[styleAt(x, z, 0).id].infill) continue;
@@ -484,53 +542,65 @@ function infillSites(open, edge, W, D, S, at, free, sides = SIDES) {
 // lanes cut each strip into blocks of 20–60 m. Each block shifts and turns a little, so lanes kink and narrow.
 // Plots take 4.5–9 m of frontage, face their lane (front) and tilt a little more. Some stay empty, and some
 // blocks hold an old walk-up (kit ec_flats) over the strip's full depth. Near the outskirt's posh district
-// (posh 1 at its edge, 0 at reach) plots widen and walk-ups grow more common. A plot builds only where all its
+// (posh 1 at its edge, 0 at reach) plots widen and walk-ups grow more common. Near its urban district (urban 1
+// at its edge, 0 at reach) walk-ups grow more common and the kits build higher. A plot builds only where all its
 // ground is open. Each block then closes its ground and a 0.5 m margin, so later blocks keep off it.
+// An outskirt's grain scales every size but the lanes, plot backs and block shifts, which grow at most 1.5x, or by its
+// lane. Turns shrink with the grain, so big blocks stay square to their neighbours. Its tall kit replaces ec_flats, and
+// tallShare sets how many blocks get one. Each refill grain runs again, with no tall buildings, over the ground
+// left open. With refills each plot closes only its own ground and a margin, so edge blocks that
+// build in part leave the rest for the finer passes.
 
-function lanePlots(o, open, at, edgeOf) {
+function* lanePlots(o, open, at, edgeOf) {
   const r = rng(hash(Math.round(o.poly[0][0]), Math.round(o.poly[0][1]) + 1301)), c0 = Math.cos(o.a), s0 = Math.sin(o.a);
   const [x0, z0] = o.poly[0], local = ([x, z]) => [(x - x0) * c0 - (z - z0) * s0, (x - x0) * s0 + (z - z0) * c0];
   const us = o.poly.map(p => local(p)[0]), vs = o.poly.map(p => local(p)[1]), out = [];
   const free = (x, z) => { const k = at(x, z); return k >= 0 && open[k] === 1; };
+  const shut = (x, z) => { const k = at(x, z); if (k >= 0) open[k] = 0; };
+  const g = o.grain ?? 1, gl = o.lane ?? Math.min(g, 1.5), step = Math.min(g, 2), tall = o.tall ?? 'ec_flats';
   const rich = o.posh && CITY.districts.find(d => d.id === o.posh.id)?.poly;
   const poshAt = (x, z) => rich ? 1 - smooth(0, o.posh.reach, -sdPoly(x, z, rich, o.posh.reach)) : 0;
+  const town = o.urban && CITY.districts.find(d => d.id === o.urban.id)?.poly;
+  const urbanAt = (x, z) => town ? 1 - smooth(0, o.urban.reach, -sdPoly(x, z, town, o.urban.reach)) : 0;
 
   // A rectangle of half sides hw, hd round (cx, cz) at angle a: test or close its cells on a 1 m grid.
 
   const cells = (cx, cz, hw, hd, a, fn) => {
     const c = Math.cos(a), s = Math.sin(a);
-    for (let u = -hw; u <= hw; u += 1) for (let v = -hd; v <= hd; v += 1) if (fn(cx + u * c + v * s, cz - u * s + v * c) === false) return false;
+    for (let u = -hw; u <= hw; u += step) for (let v = -hd; v <= hd; v += step) if (fn(cx + u * c + v * s, cz - u * s + v * c) === false) return false;
     return true;
   };
-  const place = (cx, cz, w, d, a, front, posh, kit) => {
-    if (!cells(cx, cz, w / 2 - .5, d / 2 - .5, a, free)) return;
+  const place = (cx, cz, w, d, a, front, posh, kit, urban = 0) => {
+    if (!cells(cx, cz, w / 2 - .5 * g, d / 2 - .5 * g, a, free)) return;
     const c = Math.cos(a), s = Math.sin(a), hw = w / 2, hd = d / 2;
     const poly = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([p, q]) => [cx + p * hw * c + q * hd * s, cz - p * hw * s + q * hd * c]);
-    out.push({ cx, cz, w, d, a, c, s, poly, area: w * d, edge: edgeOf(at(cx, cz)), front: { x: 0, z: front }, posh, kit });
+    out.push({ cx, cz, w, d, a, c, s, poly, area: w * d, edge: edgeOf(at(cx, cz)), front: { x: 0, z: front }, posh, urban, kit });
+    if (o.refill) cells(cx, cz, w / 2 + Math.max(0, .5 * g - 1), d / 2 + Math.max(0, .5 * g - 1), a, shut);
   };
   for (let v = Math.min(...vs); v < Math.max(...vs); ) {
-    const deep = 9 + r() * 4, v0 = v + 2.5 + r() * 1.5, v1 = v0 + 2 * deep;
-    for (let u = Math.min(...us) - r() * 60; u < Math.max(...us); ) {
-      const len = 20 + r() * 40, bu = u + len / 2, bv = (v0 + v1) / 2 + (r() - .5) * 3, ba = o.a + (r() - .5) * .1;
+    const deep = (9 + r() * 4) * g, v0 = v + (2.5 + r() * 1.5) * gl, v1 = v0 + 2 * deep;
+    for (let u = Math.min(...us) - r() * 60 * g; u < Math.max(...us); ) {
+      const len = (20 + r() * 40) * g, bu = u + len / 2, bv = (v0 + v1) / 2 + (r() - .5) * 3 * gl, ba = o.a + (r() - .5) * .1 / g;
       const c = Math.cos(ba), s = Math.sin(ba), bx = x0 + bu * c0 + bv * s0, bz = z0 - bu * s0 + bv * c0;
-      const at2 = (p, q) => [bx + p * c + q * s, bz - p * s + q * c], posh = poshAt(bx, bz);
+      const at2 = (p, q) => [bx + p * c + q * s, bz - p * s + q * c], posh = poshAt(bx, bz), urban = urbanAt(bx, bz);
       let flats = null;
-      if (len > 26 && r() < .1 + .3 * posh) {
-        const L = 18 + r() * 8, p0 = -len / 2 + r() * (len - L);
+      if (len > 26 * g && r() < (o.tallShare ?? .1) + .3 * posh + .55 * urban) {
+        const L = (18 + r() * 8) * g, p0 = -len / 2 + r() * (len - L);
         flats = [p0, p0 + L];
-        place(...at2(p0 + L / 2, 0), L, 2 * deep, ba, -1, posh, 'ec_flats');
+        place(...at2(p0 + L / 2, 0), L, 2 * deep, ba, -1, posh, tall, urban);
       }
-      for (const [q0, front] of [[-deep, -1], [0, 1]]) for (let p = -len / 2; p < len / 2 - 4; ) {
-        const q = len / 2 - p < 12 + 4 * posh ? len / 2 : p + 4.5 + r() * 4.5 + 4 * posh;
+      for (const [q0, front] of [[-deep, -1], [0, 1]]) for (let p = -len / 2; p < len / 2 - 4 * g; ) {
+        const q = len / 2 - p < (12 + 4 * posh) * g ? len / 2 : p + (4.5 + r() * 4.5 + 4 * posh) * g;
         if (flats && q > flats[0] && p < flats[1]) { p = Math.max(q, flats[1]); continue; }
-        const back = r() * 1.2, d = deep - back, mq = front < 0 ? q0 + d / 2 : q0 + back + d / 2;
-        if (r() > .03) place(...at2((p + q) / 2, mq), q - p, d, ba + (r() - .5) * .06, front, posh);
+        const back = r() * 1.2 * gl, d = deep - back, mq = front < 0 ? q0 + d / 2 : q0 + back + d / 2;
+        if (r() > .03) place(...at2((p + q) / 2, mq), q - p, d, ba + (r() - .5) * .06 / g, front, posh, undefined, urban);
         p = q;
       }
-      cells(bx, bz, len / 2 + .5, deep + .5, ba, (x, z) => { const k = at(x, z); if (k >= 0) open[k] = 0; });
-      u += len + 2.5 + r() * 1.5;
+      if (!o.refill) cells(bx, bz, len / 2 + .5 * g, deep + .5 * g, ba, shut);
+      u += len + (2.5 + r() * 1.5) * gl;
     }
     v = v1;
+    yield;
   }
   return out;
 }
@@ -547,6 +617,12 @@ export let FILL = null;
 export const HUSH = [];
 const hushAt = (x, z) => HUSH.reduce((m, h) => m * lerp(.35, 1, smooth(h.r * .3, h.r, Math.hypot(x - h.x, z - h.z))), 1);
 
+// An outskirt with urban fades its district into it: that district's lots within urban.inner metres of the outskirt
+// build lower, from 45 % of their height at the edge to full height at inner.
+
+const FRINGES = (CITY.outskirts ?? []).filter(o => o.urban?.inner).map(o => ({ poly: o.poly, id: o.urban.id, inner: o.urban.inner }));
+const fringeAt = (x, z, id) => FRINGES.reduce((m, o) => o.id !== id ? m : m * lerp(.45, 1, smooth(0, o.inner, -sdPoly(x, z, o.poly, o.inner))), 1);
+
 const BOOST = SETTING.centre.boost;
 function buildLot(f, g, blend, k = 1, bare = false, slab = 0) {
   k *= hushAt(f.cx, f.cz);
@@ -554,6 +630,7 @@ function buildLot(f, g, blend, k = 1, bare = false, slab = 0) {
   const r = rng(hash(Math.round(f.cx * 10), Math.round(f.cz * 10)));
   const dS = Math.hypot(f.cx - CENTRE.x, f.cz - CENTRE.y);
   const st = styleAt(f.cx, f.cz, blend);
+  if (FRINGES.length) k *= fringeAt(f.cx, f.cz, st.id);
   const roll = r(), kitRoll = r(), kitPick = r(), Q = quarterAt(f.cx, f.cz);
   S.FRAME = g;
   if (slab) {
@@ -636,10 +713,11 @@ function buildLot(f, g, blend, k = 1, bare = false, slab = 0) {
 
 const mark = () => ({ n: INSTANCED.map(m => m.count), v: M.skin.length, fl: S.flicker.length, dc: S.DECOR.children.length, sl: SOIL.length });
 function undo(k) {
+  const n0 = (k.n[INSTANCED.indexOf(SHAPES.box)] ?? 0) * 4, n1 = SHAPES.box.count * 4;
   INSTANCED.forEach((m, j) => { m.count = k.n[j] ?? 0; });
   for (const [a, n] of [['pos', 3], ['nrm', 3], ['base', 3], ['win', 3], ['p', 4], ['skin', 1], ['u', 1], ['len', 1]]) M[a].length = k.v * n;
   S.flicker.length = k.fl;
-  for (const a of ['aMouth0', 'aMouth1']) SHAPES.box.geometry.attributes[a]?.array.fill(0, (k.n[INSTANCED.indexOf(SHAPES.box)] ?? 0) * 4);
+  for (const a of ['aMouth0', 'aMouth1']) SHAPES.box.geometry.attributes[a]?.array.fill(0, n0, n1);
   SOIL.length = k.sl;
   while (S.DECOR.children.length > k.dc) S.DECOR.remove(S.DECOR.children[S.DECOR.children.length - 1]);
 }
@@ -899,7 +977,15 @@ function tunnel(k, hits, st, { site = false, stand = false, minCos = stand ? .4 
 // It adds a lintel and two jambs that stand out of the facade in the pierced box's colour (frame), with strips lit in lit.
 
 const portalWidth = (cos, kind) => (kind === 'maglev' ? 7.2 : 18) / Math.max(cos, .25);
-function portal({ x, y, z, nx, nz, w: W, kind, look, frame, lit }) {
+
+// y is the deck's world height, so the frame builds at world heights, not on the ground.
+
+function portal(p) {
+  const abs = S.ABS;
+  S.ABS = true;
+  try { framePortal(p); } finally { S.ABS = abs; }
+}
+function framePortal({ x, y, z, nx, nz, w: W, kind, look, frame, lit }) {
   const mag = kind === 'maglev';
   const y0 = y - (mag ? 3.6 : 2.4), y1 = y + (mag ? 6.2 : 3.4), H = y1 - y0, yc = (y0 + y1) / 2, ry = Math.atan2(nx, nz);
   const rgb = mag ? [.4, 1.3, 1.8] : [1.6, .9, .35], ex = nz, ez = -nx;
@@ -972,8 +1058,11 @@ function major(k, f, hits, st, r) {
     const top = a[i * 16 + 13] + Math.abs(a[i * 16 + 5]) / 2;
     if (top <= H && corners(i).every(([u, v]) => u >= u0 - .5 && u <= u1 + .5 && v >= v0 - .5 && v <= v1 + .5)) SHAPES.box.setMatrixAt(i, ZERO);
   }
+  // H is a world height, and bld stands on the ground, so the ground comes off.
+
   S.FRAME = f;
-  bld(f.cx + (u0 + u1) / 2, f.cz + (v0 + v1) / 2, u1 - u0, v1 - v0, H, st, r, { skin: SKINS.grid, lit: .3 });
+  const bx = f.cx + (u0 + u1) / 2, bz = f.cz + (v0 + v1) / 2;
+  bld(bx, bz, u1 - u0, v1 - v0, H - (RELIEF && !S.ABS ? surfaceAt(bx, bz) : 0), st, r, { skin: SKINS.grid, lit: .3 });
   S.FRAME = null;
   return true;
 }
@@ -983,20 +1072,48 @@ function major(k, f, hits, st, r) {
 // as one tower over the whole lot so the line can tunnel through its middle, the frame trimmed off the corridor,
 // the full frame kept under the deck, then a bare yard. A lot that fits none of them stays empty.
 
+// A lot that crowds a tunnelled building's tall boxes, and does not tunnel itself, is built again under 30 m.
+
 function clearOf(f, build, st) {
+  const k = mark(), t0 = TUNNELS.length;
+  place(f, build, st, k);
+  if (TUNNELS.length > t0 || !nearBore(k)) return;
+  const top = topSince(k);
+  undo(k);
+  build(f, Math.min(1, 29 / top), false);
+}
+
+// Tall boxes of tunnelled buildings, by box index. bore() tunnels only a building clear of its built neighbours
+// and records its tall boxes. nearBore(k) is true when a box above 30 m added since k comes within 1 m of one.
+
+const BORED = [];
+const tallOf = i => SHAPES.box.instanceMatrix.array[i * 16 + 13] + Math.abs(SHAPES.box.instanceMatrix.array[i * 16 + 5]) / 2 > 30;
+function bore(k, hits, st, opts) {
+  if (crowds(k) || !tunnel(k, hits, st, opts)) return false;
+  for (let i = k.n[INSTANCED.indexOf(SHAPES.box)]; i < SHAPES.box.count; i++) if (tallOf(i)) BORED.push(i);
+  return true;
+}
+function nearBore(k) {
+  if (!BORED.length) return false;
+  const a = SHAPES.box.instanceMatrix.array;
+  for (let i = k.n[INSTANCED.indexOf(SHAPES.box)]; i < SHAPES.box.count; i++) if (tallOf(i))
+    for (const j of BORED) if (Math.hypot(a[i * 16 + 12] - a[j * 16 + 12], a[i * 16 + 14] - a[j * 16 + 14]) < 200 && boxGap(i, j) < 1) return true;
+  return false;
+}
+
+function place(f, build, st, k) {
   const qs = corridorIn(f, 30).map(h => h.q);
   if (!qs.length) return build(f, 1, false);
-  const k = mark();
   build(f, 1, false);
   let hit = clash(k, qs);
-  if (!hit.length || tunnel(k, hit, st) || STYLES[st.id].tunnel && !crowds(k) && tunnel(k, hit, st, { stand: true }) || beside(k, hit)) return;
+  if (!hit.length || bore(k, hit, st) || STYLES[st.id].tunnel && bore(k, hit, st, { stand: true }) || beside(k, hit)) return;
   const near = corridorIn(f, 2), top = topSince(k), g = near.length ? trim(f, near) : null;
   const yMax = Math.max(...hit.map(h => h.q.y)), wide = hit.every(h => h.q.line.kind === 'maglev') ? 16 : 40;
   if (top >= Math.max(2 * yMax, yMax + 40) && Math.min(f.w, f.d) >= wide) {
     undo(k);
     build(f, 1, false, top);
     hit = clash(k, qs);
-    if (!hit.length || tunnel(k, hit, st)) return;
+    if (!hit.length || bore(k, hit, st)) return;
   }
   const low = Math.min(...[...hit.map(h => h.q), ...near.map(h => h.q)].map(q => q.y - q.line.lo)) - 1;
   const tries = [];
@@ -1015,9 +1132,9 @@ function clearOf(f, build, st) {
 // OWNER holds a building id for each box, so the checks can tell two buildings apart. own(n0) gives the
 // boxes added since box count n0 a fresh id.
 
-export const OWNER = new Int32Array(SHAPES.box.instanceMatrix.count);
+export let OWNER = new Int32Array(SHAPES.box.instanceMatrix.count);
 let owners = 0;
-export const own = n0 => { owners++; for (let i = n0; i < SHAPES.box.count; i++) OWNER[i] = owners; };
+export const own = n0 => { owners++; if (SHAPES.box.count > OWNER.length) { const o = OWNER; OWNER = new Int32Array(SHAPES.box.instanceMatrix.count); OWNER.set(o); } for (let i = n0; i < SHAPES.box.count; i++) OWNER[i] = owners; };
 
 // The clear space between boxes i and j, in metres. It is negative where they overlap.
 
@@ -1033,22 +1150,98 @@ export function boxGap(i, j) {
 
 // True when a box above 30 m added since k comes within 1 m of a box above 30 m that stood before k.
 
+// TALL grids the tall boxes below index TALL_N in 200 m cells. It rebuilds when the box count falls below TALL_N.
+
+const TALL = new Map();
+let TALL_N = 0;
+const cell = (x, z) => `${Math.floor(x / 200)},${Math.floor(z / 200)}`;
 function crowds(k) {
   const a = SHAPES.box.instanceMatrix.array, j0 = k.n[INSTANCED.indexOf(SHAPES.box)];
   const tall = i => a[i * 16 + 13] + Math.abs(a[i * 16 + 5]) / 2 > 30;
-  for (let i = j0; i < SHAPES.box.count; i++) if (tall(i))
-    for (let j = 0; j < j0; j++) if (tall(j) && Math.hypot(a[i * 16 + 12] - a[j * 16 + 12], a[i * 16 + 14] - a[j * 16 + 14]) < 200 && boxGap(i, j) < 1) return true;
+  if (j0 < TALL_N) { TALL.clear(); TALL_N = 0; }
+  for (; TALL_N < j0; TALL_N++) if (tall(TALL_N)) {
+    const c = cell(a[TALL_N * 16 + 12], a[TALL_N * 16 + 14]);
+    if (!TALL.has(c)) TALL.set(c, []);
+    TALL.get(c).push(TALL_N);
+  }
+  for (let i = j0; i < SHAPES.box.count; i++) if (tall(i)) {
+    const cx = Math.floor(a[i * 16 + 12] / 200), cz = Math.floor(a[i * 16 + 14] / 200);
+    for (let u = cx - 1; u <= cx + 1; u++) for (let v = cz - 1; v <= cz + 1; v++) for (const j of TALL.get(`${u},${v}`) ?? [])
+      if (tall(j) && Math.hypot(a[i * 16 + 12] - a[j * 16 + 12], a[i * 16 + 14] - a[j * 16 + 14]) < 200 && boxGap(i, j) < 1) return true;
+  }
   return false;
 }
 
 S.BASE = new Map();
+
+// generate(blend) builds the city in one go. building(blend, near) does the same work in steps that yield between
+// units. Given near(x, z), it builds the block sites, then the lots and street lights near the view, and yields
+// PAINT. The rest follows: far lots, fill and infill, far lights, then the final tiling.
+// startBuild runs those steps up to PAINT at once and the rest through slices(). A new build stops it.
+
+export const PAINT = Symbol('paint');
+const SLICE = 8, BUILD = { token: 0 };
+
+// slices(it, stop) runs a step iterator in tasks of about SLICE ms, so frames keep drawing between them. A step that
+// yields FRAME ends its task, and the next task waits a frame. It resolves true when the steps end, false when
+// stop() turns true first.
+
+export function slices(it, stop = () => false) {
+  const ch = new MessageChannel();
+  return new Promise(done => {
+    ch.port1.onmessage = () => {
+      if (stop()) return done(false);
+      for (const t = Date.now(); Date.now() - t < SLICE;) {
+        const r = it.next();
+        if (r.done) return done(true);
+        if (r.value === FRAME) return setTimeout(() => ch.port2.postMessage(0), 16);
+      }
+      ch.port2.postMessage(0);
+    };
+    ch.port2.postMessage(0);
+  });
+}
 export function generate(blend) {
+  BUILD.token++;
+  finish(building(blend));
+}
+export function startBuild(blend, near) {
+  const token = ++BUILD.token, it = building(blend, near);
+  performance.mark('na:sliced');
+  for (let r = it.next(); !r.done && r.value !== PAINT; r = it.next());
+  settle(false);
+  return slices(it, () => BUILD.token !== token);
+}
+
+// settle uploads the build, merges the prisms, lays the soil and tiles the instances. A final settle releases the
+// pool buffers; one before PAINT keeps them, because the build goes on into them.
+
+function* settling(final) {
+  for (const m of INSTANCED) {
+    m.instanceMatrix.needsUpdate = true;
+    if (m.instanceColor) m.instanceColor.needsUpdate = true;
+    for (const a of ['aBase', 'aWin', 'aP', 'aSkin', 'aSeed', 'aSlot', 'aMouth0', 'aMouth1']) if (m.geometry.attributes[a]) m.geometry.attributes[a].needsUpdate = true;
+  }
+  flushMerged(final);
+  buildSoil();
+  yield* tiling(final);
+  const nb = Object.values(SHAPES).reduce((s, m) => s + m.count, 0);
+  const np = Object.values(PROPS).reduce((s, m) => s + m.count, 0);
+  document.getElementById('stats').textContent = `${nb} building parts · ${np} props · ${signs.count} signs · ${traffic.length} vehicles`;
+  if (final) performance.mark('na:built');
+}
+const settle = final => finish(settling(final));
+
+export function* building(blend, near = null) {
+  untile();
+  S.build = (S.build ?? 0) + 1;
   for (const m of INSTANCED) m.count = S.BASE.get(m) ?? 0;
   SOIL.length = S.BASE.get(SOIL) ?? 0;
   resetMerged();
   S.flicker = S.flicker.filter(f => f[1] < (S.BASE.get(f[0]) ?? 0));
   if (!FRAMES[0]?.front) for (const f of [...FRAMES, ...ALL_BLOCK_FRAMES]) f.front = frontOf(f);
   TUNNELS.length = 0;
+  BORED.length = 0;
   for (const k of [0, 1]) SHAPES.box.geometry.attributes[`aMouth${k}`]?.array.fill(0, (S.BASE.get(SHAPES.box) ?? 0) * 4);
 
   // A block kit that spills into a corridor gives its block back to the lots. A maglev may tunnel through the
@@ -1070,8 +1263,8 @@ export function generate(blend) {
     const hit = kit(f);
     if (!hit.length) return true;
     if (hit.every(h => h.q.line.kind === 'maglev')) {
-      if (tunnel(k, hit, st, { site: true })) return s.tunnel = 'kit';
-      if (major(k, f, hit, st, r) && tunnel(k, clash(k, qs), st, { site: true })) return s.tunnel = 'block';
+      if (bore(k, hit, st, { site: true })) return s.tunnel = 'kit';
+      if (major(k, f, hit, st, r) && bore(k, clash(k, qs), st, { site: true })) return s.tunnel = 'block';
       undo(k);
       const g = trim({ ...f, w, d }, corridorIn(f, 2, w, d));
       if (g && Math.min(g.w, g.d) >= min && !kit(g).length) return s.trim = g;
@@ -1079,20 +1272,27 @@ export function generate(blend) {
     undo(k);
     return false;
   }).filter(s => !s.lost);
-  for (const f of FRAMES) {
-    if (Math.min(f.w, f.d) - 2 < 4 || Math.hypot(f.cx - CENTRE.x, f.cz - CENTRE.y) < CENTRE_R) continue;
-    if (f.taken || inSite(f.cx, f.cz, 2)) continue;
+  const lots = f => {
+    if (Math.min(f.w, f.d) - 2 < 4 || Math.hypot(f.cx - CENTRE.x, f.cz - CENTRE.y) < CENTRE_R) return;
+    if (f.taken || inSite(f.cx, f.cz, 2)) return;
 
     // Lots thin out toward the frayed edge, so the city ends in scattered buildings.
 
-    if (edgeAt(f.cx, f.cz) < .08 + .3 * rng(hash(Math.round(f.cx), Math.round(f.cz) + 41))()) continue;
+    if (edgeAt(f.cx, f.cz) < .08 + .3 * rng(hash(Math.round(f.cx), Math.round(f.cz) + 41))()) return;
     for (const p of lotPieces(f, STYLES[styleAt(f.cx, f.cz, blend).id])) {
       const n0 = SHAPES.box.count;
       clearOf(p, (g, k, bare, slab) => buildLot(p, g, blend, k, bare, slab), styleAt(p.cx, p.cz, blend));
       own(n0);
     }
+  };
+  const far = near ? (x, z) => !near(x, z) : () => true;
+  if (near) {
+    for (const f of FRAMES) if (near(f.cx, f.cz)) lots(f);
+    finish(lights(blend, near));
+    yield PAINT;
   }
-  FILL ??= fillCells();
+  for (const f of FRAMES) if (far(f.cx, f.cz)) { lots(f); yield; }
+  if (!FILL) FILL = yield* fillCells();
 
   // Infill sites build as lots, cut to the style's lotMax or lotCut like real lots. Sites within 30 m of the district edge
   // grow the style's edge kit, by default a grove. A style's plotKit builds each of its sites whole.
@@ -1115,6 +1315,7 @@ export function generate(blend) {
       S.FRAME = null;
     } else for (const p of lotPieces(f, STYLES[st.id])) clearOf(p, (g, k, bare, slab) => buildLot(p, g, blend, k, bare, slab), styleAt(p.cx, p.cz, blend));
     own(n0);
+    yield;
   }
   for (const c of BAND) {
     const st = styleAt(c.x, c.z, blend);
@@ -1123,6 +1324,7 @@ export function generate(blend) {
     KITS[STYLES[st.id].edgeKit ?? 'grove'](0, 0, 10, st, 1, rng(hash(c.x, c.z + 11)));
     own(n0);
     S.FRAME = null;
+    yield;
   }
 
   // A style with yardBlocks builds its yard kit on every block that holds no lots, in pieces up to 40 m long, so no
@@ -1158,13 +1360,19 @@ export function generate(blend) {
     else bld(0, 0, SC.fill + r() * SC.fill / 2, SC.fill + r() * SC.fill / 2, lerp(st.h0 * .5, st.h1 * .6, r() ** 2), st, r, { skin: SKINS[pick('skin', st.w, r)] });
     own(n0);
     S.FRAME = null;
+    yield;
   }
+  yield* lights(blend, far);
+  yield* settling(true);
+}
 
-  // Street lights along main and major streets, one pair every 24 m. A quarter's street colour beats its district's.
-  // The pack's look.lamps sets the lamp heights on main and minor streets, and a post colour to stand each lamp
-  // on a post, such as a lantern post. flicker makes each lamp waver like a flame, down to that share of its light.
-  // townOnly keeps lamps inside the wards, so roads out across the country stay dark.
+// Street lights along main and major streets, one pair every 24 m. A quarter's street colour beats its district's.
+// The pack's look.lamps sets the lamp heights on main and minor streets, and a post colour to stand each lamp
+// on a post, such as a lantern post. flicker makes each lamp waver like a flame, down to that share of its light.
+// townOnly keeps lamps inside the wards, so roads out across the country stay dark. lights builds those for which
+// at(x, z) holds. It yields after each kind of light.
 
+function* lights(blend, at) {
   const LAMP = { main: 7, minor: 5, townOnly: false, ...SETTING.look.lamps };
   const dark = (x, z) => LAMP.townOnly && !CITY.districts.some(d => sdPoly(x, z, d.poly) > 0);
   const post = (x, z, y) => { if (LAMP.post) prop('cyl', x, y / 2, z, .18, y, .18, LAMP.post); };
@@ -1174,7 +1382,7 @@ export function generate(blend) {
   };
   const streetAt = (x, z) => quarterAt(x, z)?.style.street ?? styleAt(x, z, blend).street;
   for (const st of STREETS) if (st.kind !== 'minor') for (let k = 0; k < st.path.length; k += Math.max(2, Math.round(SC.lampStep.main / 4 / CITYTUNE.lights))) {
-    if (st.block?.[k] || dark(st.path[k].x, st.path[k].z)) continue;
+    if (st.block?.[k] || !at(st.path[k].x, st.path[k].z) || dark(st.path[k].x, st.path[k].z)) continue;
     const p = st.path[k], sd = st.side[k], sc = streetAt(p.x, p.z);
     for (const o of [-SC.lampOffset.main, SC.lampOffset.main]) {
       lamp(p.x + sd.x * o, LAMP.main, p.z + sd.z * o, .5, .3, sc);
@@ -1182,36 +1390,27 @@ export function generate(blend) {
       pool(p.x + sd.x * o * .7, p.z + sd.z * o * .7, 16, sc.map(v => v * .07));
     }
   }
+  yield;
 
   // Faded centre dashes on main and major streets, one every 8 m, unless the pack's look.decor turns markings off.
 
   if (DECOR.markings) for (const st of STREETS) if (st.kind !== 'minor') for (let k = 0; k < st.path.length - 1; k += 2) {
-    if (st.block?.[k]) continue;
+    if (st.block?.[k] || !at(st.path[k].x, st.path[k].z)) continue;
     const a = st.path[k], b = st.path[k + 1];
     put(glows, (a.x + b.x) / 2, .12, (a.z + b.z) / 2, .25, .05, 2.6, Math.atan2(b.x - a.x, b.z - a.z), 0, [.16, .13, .06]);
   }
+  yield;
 
   // Minor streets get one dimmer light every 28 m, alternating sides.
 
   for (const st of STREETS) if (st.kind === 'minor') for (let k = 3, n = 0, step = Math.max(2, Math.round(SC.lampStep.minor / 4 / CITYTUNE.lights)); k < st.path.length; k += step, n++) {
-    if (st.block?.[k] || dark(st.path[k].x, st.path[k].z)) continue;
+    if (st.block?.[k] || !at(st.path[k].x, st.path[k].z) || dark(st.path[k].x, st.path[k].z)) continue;
     const p = st.path[k], sd = st.side[k], o = n % 2 ? SC.lampOffset.minor : -SC.lampOffset.minor;
     const sc = streetAt(p.x, p.z).map(v => v * .6);
     lamp(p.x + sd.x * o, LAMP.minor, p.z + sd.z * o, .4, .25, sc);
     post(p.x + sd.x * o, p.z + sd.z * o, LAMP.minor - .2);
     pool(p.x + sd.x * o * .6, p.z + sd.z * o * .6, 13, sc.map(v => v * .08));
   }
-  for (const m of INSTANCED) {
-    m.instanceMatrix.needsUpdate = true;
-    if (m.instanceColor) m.instanceColor.needsUpdate = true;
-    for (const a of ['aBase', 'aWin', 'aP', 'aSkin', 'aSeed', 'aSlot', 'aMouth0', 'aMouth1']) if (m.geometry.attributes[a]) m.geometry.attributes[a].needsUpdate = true;
-  }
-  flushMerged();
-  buildSoil();
-  tileAll();
-  const nb = Object.values(SHAPES).reduce((s, m) => s + m.count, 0);
-  const np = Object.values(PROPS).reduce((s, m) => s + m.count, 0);
-  document.getElementById('stats').textContent = `${nb} building parts · ${np} props · ${signs.count} signs · ${traffic.length} vehicles`;
 }
 
 

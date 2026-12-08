@@ -17,7 +17,7 @@ const wrap = a => ((a + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) 
 
 const A = { car: null, lamp: null, gond: null, gring: null, mascot: null, SP: null, N: 0, L: 1, top: 0, s: 0, ff: [0, 0], ffTop: 0, face: 0, i: 0, j: 0, u: 0, wheel: null, spoke: null, cab: null };
 const CARS = 7, GAP = 5.5, SPOKES = 12, SPIN = Math.PI * 2 / 90;
-let _o = null, _q = null;
+let _o = null, _q = null, SEA = 0;
 
 // Arc position s in metres to the sample pair A.i, A.j and the blend A.u.
 
@@ -26,7 +26,11 @@ const seek = s => { const f = (((s / A.L) % 1) + 1) % 1 * A.N, i = Math.floor(f)
 export function landmarks(H) {
   const { THREE, SKINS, PROPS, GLOWS, beacon, beam, bld, glow, prop, put, textSign, flickerGlow, stringLights, canvasTexture, lerp } = H;
   const pool = (x, z, rad, rgb) => H.pool?.(x, z, rad, rgb);
-  const own = m => { m.userData.noTile = true; m.frustumCulled = false; H.decor.add(m); return m; };
+
+  // On a relief the landmark group stands at the shore block's ground. Island meshes drop back to the sea's level.
+
+  const isle = m => { m.position.y += SEA; H.decor.add(m); return m; };
+  const own = m => { m.userData.noTile = true; m.frustumCulled = false; return isle(m); };
 
   // Unit vector from the block centre to the nearest coast point, in local metres, and the distance.
 
@@ -90,7 +94,7 @@ export function landmarks(H) {
         const goldSt = { ...st, base: [.15, .11, .04], win: [1.2, .85, .4], lit: .4 };
         const steel = [.09, .09, .1], stone = [.05, .048, .045];
         const darkSt = { ...st, base: [.07, .06, .05], win: [1, .8, .5], lit: .25 };
-        _o = new THREE.Object3D(); _q = new THREE.Vector3();
+        _o = new THREE.Object3D(); _q = new THREE.Vector3(); SEA = -H.decor.position.y;
 
         // Shore pavilion: the ticket hall on the block, and the causeway out to the island.
 
@@ -202,7 +206,7 @@ export function landmarks(H) {
         const jewel = new THREE.Mesh(new THREE.OctahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ color: new THREE.Color(.05, .04, .025), metalness: .9, roughness: .25 }));
         const jy = y + 22, JR = 10, JH = 24;
         jewel.position.set(sx, jy, sz); jewel.scale.set(JR, JH, JR); jewel.rotation.y = ang;
-        H.decor.add(jewel);
+        isle(jewel);
         const eq = [[1, 0], [0, 1], [-1, 0], [0, -1]].map(([a, b]) => { const [px, pz] = P(a * JR, b * JR); return [px, jy, pz]; });
         for (let k = 0; k < 4; k++) {
           beam(eq[k], eq[(k + 1) % 4], .4, dim(GOLD, 1.1), 'glow');
@@ -219,7 +223,7 @@ export function landmarks(H) {
         const board = (bx, by, bz, bw, ry) => {
           const m = new THREE.Mesh(plane, screen);
           m.position.set(bx, by, bz); m.scale.set(bw, bw * 1.5, 1); m.rotation.y = ry;
-          H.decor.add(m);
+          isle(m);
         };
         {
           const tw = dia(2), by = 10 + TH * 2 + 11;
@@ -245,7 +249,7 @@ export function landmarks(H) {
         for (const [a, b, dr] of [[-52, 72, 24], [22, 88, 20], [72, 42, 27]]) {
           const [px, pz] = P(a, b), m = new THREE.Mesh(domeGeo, domeMat);
           m.position.set(px, .5, pz); m.scale.set(dr, dr * .75, dr);
-          H.decor.add(m);
+          isle(m);
           for (const f of [0, .4, .7, .9]) { const rr = dr * 2 * Math.sqrt(1 - f * f) * 1.005; put(GLOWS.ring, px, .5 + dr * .75 * f, pz, rr, f ? .5 : 1, rr, 0, 0, dim(GOLD, f ? .5 : .7)); }
           for (let q = 0; q < 8; q++) {
             const t = q / 8 * Math.PI, c = Math.cos(t), sn = Math.sin(t);
@@ -365,9 +369,9 @@ export function landmarks(H) {
         }
         const curve = new THREE.CatmullRomCurve3(pts, true, 'centripetal');
         curve.arcLengthDivisions = 16000;
-        H.decor.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 4000, .75, 6, true), new THREE.MeshStandardMaterial({ color: 0x1c1d22, metalness: .8, roughness: .35 })));
+        isle(new THREE.Mesh(new THREE.TubeGeometry(curve, 4000, .75, 6, true), new THREE.MeshStandardMaterial({ color: 0x1c1d22, metalness: .8, roughness: .35 })));
         const lit = new THREE.CatmullRomCurve3(pts.map(p => p.clone().setY(p.y + .95)), true, 'centripetal');
-        H.decor.add(new THREE.Mesh(new THREE.TubeGeometry(lit, 4000, .2, 4, true), new THREE.MeshBasicMaterial({ color: new THREE.Color(...dim(PINK, .9)) })));
+        isle(new THREE.Mesh(new THREE.TubeGeometry(lit, 4000, .2, 4, true), new THREE.MeshBasicMaterial({ color: new THREE.Color(...dim(PINK, .9)) })));
         for (let i = 0; i < M; i += 80) {
           const p = pts[i];
           if (p.y > 5) prop('lattice', p.x, (p.y - 1.2) / 2, p.z, 1.6, p.y - 1.2, 1.6, steel);
@@ -404,7 +408,7 @@ export function landmarks(H) {
         A.mascot = own(new THREE.Mesh(new THREE.PlaneGeometry(44, 44), new THREE.MeshBasicMaterial({
           map: mascotTex(), color: new THREE.Color().setScalar(1.6), transparent: true, opacity: .8,
           blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })));
-        A.mascot.position.set(mx, 54, mz); A.face = shoreAng; A.mascot.rotation.y = shoreAng;
+        A.mascot.position.set(mx, SEA + 54, mz); A.face = shoreAng; A.mascot.rotation.y = shoreAng;
         put(GLOWS.ring, mx, 1, mz, 18, 1, 18, 0, 0, CYAN);
         beam([mx, .5, mz], [mx, 30, mz], 2.5, dim(CYAN, .25), 'glow');
         pool(mx, mz, 22, dim(CYAN, .1));
@@ -457,7 +461,7 @@ export function landmarks(H) {
 
         // Bullion bobs and turns from side to side.
 
-        A.mascot.position.y = 54 + Math.sin(t * .9) * 3;
+        A.mascot.position.y = SEA + 54 + Math.sin(t * .9) * 3;
         A.mascot.rotation.y = A.face + Math.sin(t * .35) * .55;
       },
     },

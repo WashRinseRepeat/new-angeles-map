@@ -4,7 +4,7 @@
 export function kits(H) { return {}; }
 
 export function blocks(H) {
-  const { BDC, GLOWS, SKINS, beacon, bld, flickerGlow, glow, lerp, prop, put, sign } = H;
+  const { BDC, GLOWS, SKINS, beacon, bld, flickerGlow, glow, lerp, prop, put, puff, sign } = H;
 
   const SODIUM = [1.3, .6, .15], FLAME = [2.6, 1.0, .2], RED = [1.4, .12, .06], MOLTEN = [2.4, .8, .15];
   const DARK = [.05, .05, .05], CONCRETE = [.11, .105, .1], YEL = [.3, .2, .04];
@@ -37,8 +37,8 @@ export function blocks(H) {
   const plume = (x, y, z, rad, n, r, rgb) => {
     const wx = .5 + r() * .5, wz = (r() - .5) * .6;
     for (let k = 0; k < n; k++) {
-      const t = k / n, sz = rad * (1 + k * .6), f = .7 * (1 - t) ** 1.5;
-      put(GLOWS.sphere, x + wx * k * rad * 1.2, y + rad * .6 + k * rad * 1.1, z + wz * k * rad * 1.2, sz, sz * .7, sz, 0, 0, dim(rgb, f));
+      const t = k / n, sz = rad * (1 + k * .6);
+      puff(x + wx * k * rad * 1.2, y + rad * .6 + k * rad * 1.1, z + wz * k * rad * 1.2, sz * .6, rgb.map((c, j) => c + [.12, .12, .15][j] * (1 - .4 * t)));
     }
   };
 

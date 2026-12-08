@@ -5,6 +5,7 @@
 import { trees } from './nature.js';
 import { sdPoly, vnoise } from '../../../engine/core.js';
 import { KITS } from '../../../engine/grammar.js';
+import { MAP } from '../map.js';
 
 const MAG = [1.5, .3, 1.2], SEC = [.9, 1.2, 1.3], TEAL = [.2, 1.3, 1.1], WARM = [1, .7, .4];
 const SOIL = [.022, .017, .011], MARSH = [.012, .02, .015], DIRT = [.04, .032, .022], WATER = [.006, .014, .02];
@@ -16,18 +17,36 @@ const TILE = [.16, .06, .04], PANEL = [.36, .37, .39], METAL = [.13, .13, .14], 
 const CONC = [.24, .23, .21], REBAR = [.12, .06, .03], TANK = [.03, .03, .035];
 const PLASTER = [[.42, .4, .36], [.38, .35, .3], [.34, .37, .39], [.4, .35, .31]];
 const HEDGE = [.02, .045, .018], BLOCKWALL = [.2, .19, .17];
+const AGRICORPS = ['NUTRI-VISTA', 'AGINFUSION', 'POLYMORE', 'KERNEL BIOTECH'];
 const CRATES = [[.2, .13, .06], [.1, .14, .2], [.25, .22, .18], [.18, .05, .04]];
+
+// The agriplexes stay dull: mostly dark glass, a few houses under dim warm or pale light, grey farm towers.
+
+const AG_GLASS = [[.012, .014, .013], [.012, .014, .013], [.016, .015, .013], [.03, .023, .014], [.022, .025, .025]];
+const AG_TOWER = { base: [.14, .14, .14], win: [.8, .62, .4], band: [.09, .06, .05], foot: [.35, .32, .28], lit: .35, gap: 14 };
+
+// Manabí coast town colours: turquoise, ochre, coral, lime, pink, sky blue, whitewash.
+
+const COAST = [[.12, .3, .3], [.4, .3, .1], [.4, .16, .12], [.22, .32, .12], [.36, .2, .28], [.16, .24, .38], [.42, .4, .36]];
+const CANE = [[.3, .24, .13], [.26, .2, .11], [.34, .28, .16]], ZINC = [[.2, .21, .22], [.22, .13, .08], [.16, .17, .17]];
+const PRODUCE = [[.5, .08, .04], [.55, .45, .06], [.12, .3, .06], [.55, .25, .04], [.2, .06, .18]];
+const SIGNS = [[1.3, .9, .3], [.4, 1.3, .5], [1.2, .35, .25], [.9, 1.2, 1.3], [1.4, .5, 1.1]];
+const LANTERNS = [MAG, MAG, [.55, 1.3, .6], [1.4, .75, .3]];
 const dim = (rgb, f) => rgb.map(c => c * f);
 const pick = (r, a) => a[Math.floor(r() * a.length)];
 
 // Town lots pick from these lists by tier. Favela kits build the worker housing in La Costa's palette; warrens,
-// slabs and roof villages raise towers among the houses.
+// slabs and roof villages raise towers among the houses. Portal rows, cane houses and markets give the streets a
+// Manabí town front; water-tank and garden towers mark the skyline. Nearly every La Costa lot is under the
+// engine's small-lot size, so tier 0 builds almost the whole district.
 
 const TOWN = [
   ['shophouse', 'shophouse', 'shophouse', 'boxhomes', 'boxhomes', 'boxhomes', 'shacks', 'shacks', 'warren', 'warren', 'warren', 'warren',
-    'rooftop', 'rooftop', 'lc_village', 'lc_village', 'slab', 'slab', 'walkup', 'bodega', 'lc_agrimart', 'lc_frontier', 'lc_workhouse'],
+    'rooftop', 'rooftop', 'lc_village', 'lc_village', 'slab', 'slab', 'walkup', 'bodega', 'lc_agrimart', 'lc_frontier', 'lc_workhouse',
+    'lc_portal', 'lc_portal', 'lc_portal', 'lc_cana', 'lc_cana', 'lc_cana', 'lc_mercado', 'lc_tanktower', 'lc_lantern'],
   ['warren', 'warren', 'warren', 'slab', 'slab', 'slab', 'rooftop', 'rooftop', 'shophouse', 'shophouse', 'boxhomes', 'boxhomes',
-    'lc_village', 'lc_workhouse', 'lc_agrimart', 'lc_frontier', 'lc_cannery', 'lc_agroplex', 'lc_cropstack', 'lc_silo', 'lc_greenhouse'],
+    'lc_village', 'lc_workhouse', 'lc_agrimart', 'lc_frontier', 'lc_cannery', 'lc_agroplex', 'lc_cropstack', 'lc_silo', 'lc_greenhouse',
+    'lc_tanktower', 'lc_lantern', 'lc_lantern', 'lc_lantern', 'lc_portal', 'lc_portal', 'lc_mercado'],
 ];
 
 export function kits(H) {
@@ -36,6 +55,10 @@ export function kits(H) {
   const { dims, toWorld, toLocalDir, coast, tree, lamp, combine, house, agroplex, greenhouse, field, plotAt, toPlot, blockhouse, pickup, facing, xyz } = K;
 
   // Near a plot a town lot is often the fringe or the growth front.
+
+  // The lot frame, or an s × s stand-in in the showcase.
+
+  const frameOf = s => H.frame() ?? { w: s, d: s, front: { x: 0, z: 1 }, posh: 0 };
 
   const town = t => (x, z, s, st, b, r) => {
     const [wx, wz] = toWorld(x, z);
@@ -152,16 +175,17 @@ export function kits(H) {
     // Sliver of an infill site, by a plot edge or a slanted street: one shack that fills it.
 
     lc_shack(x, z, s, st, b, r) {
-      const f = H.frame();
+      const f = frameOf(s);
       blockhouse(x, z, f.w - 1, f.d - 1, 1 + Math.floor(r() * 3), st, r);
     },
 
     // Suburb plot on a lane: a block house of 1–3 floors at the lane and a yard behind, often walled, with a back
     // shed, a tree or crates, now and then a pickup in the lane. Toward a posh district (f.posh) more plots build
     // a finished house instead: pale plaster, 2–3 floors, a roof slab, lit windows, a hedge and a garden tree.
+    // Toward an urban district (f.urban) block houses gain up to two floors.
 
     ec_house(x, z, s, st, b, r) {
-      const f = H.frame(), deep = f.d * (.55 + r() * .4), front = f.front.z, zc = z + front * (f.d - deep) / 2;
+      const f = frameOf(s), deep = f.d * (.55 + r() * .4), front = f.front.z, zc = z + front * (f.d - deep) / 2;
       const yd = f.d - deep, yz = z - front * (f.d - yd) / 2, posh = r() < f.posh;
       if (posh) {
         const h = (2 + Math.floor(r() * 2)) * 3;
@@ -173,7 +197,7 @@ export function kits(H) {
         }
         return;
       }
-      blockhouse(x, zc, f.w - .8, deep - .8, 1 + Math.floor(r() * 2.6), st, r);
+      blockhouse(x, zc, f.w - .8, deep - .8, 1 + Math.floor(r() * 2.6 + 2 * (f.urban ?? 0)), st, r);
       if (yd > 3 && r() < .6) {
         prop('box', x, .8, z - front * (f.d / 2 - .1), f.w - .2, 1.6, .2, BLOCKWALL);
         for (const su of [-1, 1]) prop('box', x + su * (f.w / 2 - .1), .8, yz, .2, 1.6, yd - .4, BLOCKWALL);
@@ -185,16 +209,45 @@ export function kits(H) {
     },
 
     // Old suburb walk-up of 4–6 floors on a strip's full depth: balcony slabs on the lane side, a stair head and
-    // tanks on the roof. Toward a posh district it rises to 8 floors in pale plaster.
+    // tanks on the roof. Toward a posh district it rises to 8 floors in pale plaster, toward an urban one to 12.
 
     ec_flats(x, z, s, st, b, r) {
-      const f = H.frame(), w = f.w - 2, d = Math.min(f.d - 3, 11 + r() * 4), n = 4 + Math.floor(r() * 3 + 2.5 * f.posh), h = n * 2.9;
+      const f = frameOf(s), w = f.w - 2, d = Math.min(f.d - 3, 11 + r() * 4), n = 4 + Math.floor(r() * 3 + 2.5 * f.posh + 6 * (f.urban ?? 0)), h = n * 2.9;
       const zc = z + f.front.z * (f.d - d) / 2, fz = zc + f.front.z * (d / 2 + .5);
       const base = r() < f.posh ? pick(r, PLASTER) : pick(r, [CONC, CONC, ...PAINT]);
       bld(x, zc, w, d, h, { ...st, base, win: [1, .76, .48] }, r, { lit: .4 + .2 * r(), roof: false, skin: SKINS.grid });
       for (let k = 1; k < n; k++) prop('box', x, k * 2.9, fz, w - 2, .2, 1, CONC);
       prop('box', x + (r() - .5) * w * .5, h + 1.4, zc, 3, 2.8, 4, CONC);
       for (let i = 2 + Math.floor(r() * 3); i > 0; i--) prop('cyl', x + (r() - .5) * (w - 3), h + .85, zc + (r() - .5) * (d - 3), 1.3, 1.7, 1.3, TANK);
+    },
+
+    // Agriplex field: glass-house rows, mostly dark, or open crop strips, now and then with a combine at work or
+    // a row of dim lamp posts.
+
+    ec_field(x, z, s, st, b, r) {
+      const f = frameOf(s), m = Math.min(1, f.w * .1), W = f.w - m, D = f.d - m, k = r();
+      if (k < .75) {
+        const n = Math.max(1, Math.floor(D / 10)), gd = D / n, gap = Math.min(.8, gd * .1), tint = pick(r, AG_GLASS);
+        for (let i = 0; i < n; i++) greenhouse(x, z - D / 2 + gd * (i + .5), W, gd - gap, Math.min(4 + r() * 2, 1 + W * .3), tint, r);
+        if (W > 20) bld(x + W / 2 - 2, z + D / 2 + 1, 3, 3, 3, st, r, { lit: .3, roof: false, skin: SKINS.sparse });
+        return;
+      }
+      field(x, z, W, D, r, true, FILL_CROPS);
+      if (r() < .15) combine(x + (r() - .5) * W * .5, z + (r() - .5) * D * .4, Math.PI / 2, r);
+      if (k > .92) for (let u = -W / 2 + 4; u < W / 2; u += 12) {
+        prop('cyl', x + u, 2.5, z, .12, 5, .12, DARK);
+        glow(x + u, 5.1, z, .8, .2, .8, dim(WARM, .3));
+      }
+    },
+
+    // Agriplex tower: a vertical farm on its block with glass houses along its foot and its agricorp's name
+    // over the door.
+
+    ec_agritower(x, z, s, st, b, r) {
+      const f = frameOf(s), w = f.w - 6, d = f.d - 6, fp = Math.max(8, Math.min(Math.min(w, d) * .4, 24));
+      agroplex(x, z - d * .1, fp, 30 + 35 * r(), st, r, false, AG_TOWER);
+      textSign(pick(r, AGRICORPS), x, 8.6, z - d * .1 + fp * .75 + .3, fp * 1.3, fp * .22, 0, [.15, .45, .2]);
+      greenhouse(x, z + d / 2 - 6, w, 8, 5, AG_GLASS[0], r);
     },
 
     // Lot backing onto a plot: block houses face away from the field, back gardens, a shack and a tank run
@@ -462,6 +515,233 @@ export function kits(H) {
       }
       for (let k = Math.floor(r() * 5); k > 0; k--) prop('box', x + (r() - .5) * (W - 3), .8, z + D * .1 + r() * D * .3, 2.4, 1.2, 1.4, pick(r, [[.2, .06, .04], [.05, .1, .18], [.12, .12, .12]]), r() * 3);
       glow(x - W / 2 + 1, 6, z + D / 2 - 1, .5, .3, .5, [1.3, .6, .15]);
+    },
+
+    // Water-tank tower: a co-op housing shaft on a shop podium, crowned by an elevated water tank wider than the
+    // shaft, like the town tanks of the Ecuadorian coast. Tank shape, shaft plan and paint vary. A light ring under
+    // the tank and a lit stair core mark it by night.
+
+    lc_tanktower(x, z, s, st, b, r) {
+      const [W, D] = dims(s), { P, ry, U, V } = facing(x, z, W, D);
+      if (Math.min(U, V) < 8.5) return KITS.warren(x, z, s, st, b, r);
+      const fw = Math.max(8, Math.min(U - 1.5, 18)), fd = Math.max(8, Math.min(V - 3, 18)), plan = pick(r, ['box', 'box', 'oct', 'cyl']);
+      const sw = plan === 'box' ? fw * .8 : Math.min(fw, fd) * .8, sd = plan === 'box' ? fd * .8 : sw;
+      const ph = 6.5, h = (46 + 34 * r()) * Math.min(1.3, b), paint = pick(r, COAST), [cx, cz] = P(0, -.5);
+      H.soil(x, z, W, D, [.05, .045, .04]);
+      bld(cx, cz, fw, fd, ph, { ...st, base: pick(r, COAST), win: [1, .78, .5] }, r, { lit: .7, roof: false, skin: SKINS.bands, ry });
+      prop('box', ...xyz(P(0, -.5 + fd / 2 + .9), 3.6), fw - 1, .15, 1.8, dim(paint, .8), ry);
+      glow(...xyz(P(0, -.5 + fd / 2 + .15), 1.7), fw - 2, 1.8, .1, dim(WARM, .45), ry);
+      textSign(pick(r, ['FARMACIA', 'TIENDA', 'COMISARIATO', 'PANADERÍA', 'BAZAR']), ...xyz(P(0, -.5 + fd / 2 + 1.85), 4.6), Math.min(fw - 2, 8), 1, ry, pick(r, SIGNS));
+      bld(cx, cz, sw, sd, h - ph, { ...st, base: paint, win: [1, .76, .46] }, r, { y0: ph, lit: .4 + .25 * r(), roof: false, shape: plan, skin: SKINS.grid, ry });
+
+      // Balcony slabs on the street face, or a lit stair core on one flank.
+
+      if (plan === 'box' && r() < .6) for (let y = ph + 3; y < h - 2; y += 3) prop('box', ...xyz(P(0, -.5 + sd / 2 + .55), y), sw * .75, .2, 1.1, CONC, ry);
+      if (r() < .7) {
+        const su = r() < .5 ? -1 : 1, [kx, kz] = P(su * (sw / 2 + 1.6), -.5);
+        bld(kx, kz, 3.2, 3.2, h + 3 - ph, { ...st, base: CONC, win: WARM }, r, { y0: ph, lit: .1, roof: false, skin: SKINS.sparse, ry });
+        glow(...xyz(P(su * (sw / 2 + 1.6), -.5 + 1.7), ph + (h + 3 - ph) / 2), .7, h - ph - 2, .1, dim(SEC, .22), ry);
+      }
+
+      // Neck and tank. Mushroom: a funnel under a drum. Drum: a tall drum with a cone cap. Twin: two drums on a bridge.
+
+      const kind = pick(r, ['mush', 'mush', 'drum', 'twin']), nh = 3 + r() * 5, T = Math.min(kind === 'twin' ? 11 : 20, Math.max(sw * (kind === 'drum' ? 1.1 : 1.45), 9));
+      const tc = pick(r, [[.42, .42, .4], [.18, .28, .36], [.36, .16, .1], [.3, .34, .14], [.08, .08, .09]]), band = pick(r, COAST.slice(0, 6));
+      const ring = pick(r, [TEAL, SEC, WARM, MAG]);
+      prop('cyl', cx, h + nh / 2, cz, sw * .4, nh + .4, sw * .4, CONC);
+      const tank = (tx, tz, y, Tw) => {
+        const th = kind === 'drum' ? Tw * .9 : Tw * .45;
+        if (kind === 'mush') prop('cone', tx, y + Tw * .17, tz, Tw * .97, Tw * .34 + .1, Tw * .97, tc, 0, Math.PI);
+        const y1 = kind === 'mush' ? y + Tw * .34 : y;
+        bld(tx, tz, Tw, Tw, th, { ...st, base: tc, grime: .5 }, r, { y0: y1, lit: 0, roof: false, shape: 'cyl', skin: SKINS.plaster });
+        bld(tx, tz, Tw * 1.03, Tw * 1.03, th * .22, { ...st, base: band }, r, { y0: y1 + th * .55, lit: 0, roof: false, shape: 'cyl', skin: SKINS.plaster });
+        prop('cone', tx, y1 + th + .7, tz, Tw * .9, 1.6, Tw * .9, dim(tc, .7));
+        put(GLOWS.ring, tx, y1 - .6, tz, Tw * 1.08, 30, Tw * 1.08, 0, 0, dim(ring, .9));
+        put(GLOWS.ring, tx, y1 + th + .3, tz, Tw * 1.06, 12, Tw * 1.06, 0, 0, dim(ring, .6));
+        return y1 + th;
+      };
+      let top;
+      if (kind === 'twin') {
+        const o = T * .55;
+        prop('box', cx, h + nh - .4, cz, o * 2 + T * .6, .8, 3, CONC, ry);
+        top = Math.max(...[-1, 1].map(su => tank(...P(su * o, -.5), h + nh + .1, T)));
+      } else top = tank(cx, cz, h + nh, T);
+      textSign(pick(r, ['JUNTA DE AGUA', 'COOP. MANABÍ', 'AGUAS DE LA COSTA', 'EL CARMEN', 'AGUA POTABLE']),
+        ...xyz(P(0, -.5 + T * .55 + .2), top - T * (kind === 'drum' ? .45 : .26)), T * .7, T * .14, ry, dim(WARM, 1.2));
+      prop('box', cx, top + 5, cz, .4, 8, .4, DARK);
+      beacon(cx, top + 9.3, cz, r);
+      pool(...P(0, V / 2 - 1), 8, dim(WARM, .12));
+    },
+
+    // Garden tower: a worker tower in setbacks that step back from the street, each terrace a hanging garden
+    // edged with a grow-light strip, crowned by a glowing glasshouse. Its stacked light lines and lit crown read
+    // from across the plots.
+
+    lc_lantern(x, z, s, st, b, r) {
+      const [W, D] = dims(s), { P, ry, U, V } = facing(x, z, W, D);
+      if (Math.min(U, V) < 8.5) return KITS.warren(x, z, s, st, b, r);
+      const w0 = Math.max(9, Math.min(U - 1.5, 22)), d0 = Math.max(9, Math.min(V - 1.5, 20)), H0 = (58 + 42 * r()) * Math.min(1.3, b);
+      const n = 2 + Math.floor(r() * 3), sum = n * (n + 1) / 2, paint = pick(r, [...PAINT, CONC, COAST[0], COAST[6]]), lamp = pick(r, LANTERNS);
+      const green = r() < .55, core = r() < .5 ? (r() < .5 ? -1 : 1) : 0;
+      H.soil(x, z, W, D, [.05, .045, .04]);
+      let y = 0, w = w0, d = d0, v = 0;
+      for (let i = 0; i < n; i++) {
+        const h = H0 * (n - i) / sum, [cx, cz] = P(0, v);
+        bld(cx, cz, w, d, h, { ...st, base: paint, win: [1, .76, .46] }, r, { y0: y, lit: .4 + .25 * r(), roof: false, skin: i ? SKINS.grid : SKINS.bands, ry });
+        if (green) for (let u = -w / 2 + 2; u < w / 2 - 1; u += 4) prop('box', ...xyz(P(u, v + d / 2 + .3), y + h / 2 + 1), .9, h - 3, .5, HEDGE, ry);
+        y += h;
+        if (i === n - 1) break;
+        const nw = w * (.8 + .06 * r()), nd = d * (.68 + .1 * r()), nv = v - (d - nd) / 2, tv = v + d / 2 - (d - nd) / 2;
+        prop('box', ...xyz(P(0, tv), y + .27), w - .6, .3, d - nd - .6, [.03, .055, .025], ry);
+        glow(...xyz(P(0, v + d / 2 - .25), y + 1), w - .8, .22, .18, dim(lamp, .6), ry);
+        for (let k = Math.min(5, Math.floor(w / 4)); k > 0; k--)
+          tree(pick(r, ['broad', 'shrub', 'palm']), ...xyz(P((r() - .5) * (w - 3), tv + (r() - .5) * Math.max(0, d - nd - 3)), y + .4), 2 + r() * 3, 2.5, r);
+        w = nw; d = nd; v = nv;
+      }
+      if (core) {
+        const [kx, kz] = P(core * (w0 / 2 + 1.5), -d0 * .2);
+        bld(kx, kz, 3, 3, y + 4, { ...st, base: CONC, win: WARM }, r, { lit: .1, roof: false, skin: SKINS.sparse, ry });
+        glow(...xyz(P(core * (w0 / 2 + 1.5), -d0 * .2 + 1.62), (y + 4) / 2 + 1), .6, y, .1, dim(lamp, .28), ry);
+      }
+
+      // Crown: a stepped glass lantern or a glass gable, both lit from inside.
+
+      const [cx, cz] = P(0, v);
+      if (r() < .55) {
+        let gw = w * .8, gd = d * .8, gy = y + .4;
+        prop('box', cx, y + .2, cz, w * .9, .4, d * .9, DARK, ry);
+        for (let k = 0; k < 3; k++) {
+          const gh = 3.4 - k * .6;
+          glow(cx, gy + gh / 2, cz, gw, gh, gd, dim(lamp, .45 - k * .05), ry);
+          for (let u = -gw / 2; u <= gw / 2 + .01; u += Math.max(2.5, gw / 5)) prop('box', ...xyz(P(u, v), gy + gh / 2), .2, gh + .2, gd + .2, DARK, ry);
+          gy += gh + .15; gw *= .7; gd *= .7;
+        }
+        prop('box', cx, gy + 4, cz, .4, 8, .4, DARK);
+        beacon(cx, gy + 8.3, cz, r);
+      } else {
+        const gh = Math.min(w, d) * .45;
+        bld(cx, cz, w * .9, d * .85, 2.4, { ...st, base: DARK, win: lamp }, r, { y0: y, lit: .9, roof: false, skin: SKINS.curtain, ry });
+        bld(cx, cz, w * .9 + .4, d * .85 + .4, gh, { ...st, base: dim(lamp, .25), win: lamp }, r, { y0: y + 2.4, lit: 1, roof: false, shape: 'gable', skin: SKINS.curtain, ry });
+        glow(cx, y + 2.4 + gh + .3, cz, w * .9, .25, .3, dim(lamp, 1.2), ry);
+        beacon(cx, y + gh + 3, cz, r);
+      }
+      pool(...P(0, V / 2 - 1), 10, dim(lamp, .08));
+    },
+
+    // Portal row: two- to four-storey shophouses over a shaded arcade on the street, as in the old centres of
+    // Portoviejo and Manta. Each bay has its own paint, height, shop sign and balconies; some shops are shuttered.
+
+    lc_portal(x, z, s, st, b, r) {
+      const [W, D] = dims(s), { P, ry, U, V } = facing(x, z, W, D);
+      const n = Math.max(1, Math.round(U / (4.5 + 2 * r()))), bw = U / n, dep = Math.min(V - 1, 10 + 6 * r()), v0 = V / 2 - dep / 2 - .4;
+      const arc = 2.6, gh = 3.6, vf = v0 + dep / 2;
+      H.soil(x, z, W, D, [.05, .048, .045]);
+      prop('box', ...xyz(P(0, vf - arc / 2), .08), U - .4, .16, arc, [.12, .11, .1], ry);
+      const shops = ['FERRETERÍA', 'PANADERÍA', 'BAZAR', 'COMEDOR', 'FARMACIA', 'CYBER', 'AGROQUÍMICOS', 'BOTICA', 'MARISCOS', 'CEVICHERÍA', 'LICORERÍA', 'ABARROTES'];
+      for (let k = 0; k < n; k++) {
+        const u = -U / 2 + (k + .5) * bw, col = pick(r, COAST), fl = 1 + Math.floor(r() * (2.4 + .6 * b)), up = fl * 3;
+        bld(...P(u, v0 - arc / 2), bw - .1, dep - arc, gh - .1, { ...st, base: dim(col, .75), win: [1, .8, .55] }, r, { lit: .8, roof: false, skin: SKINS.bands, ry });
+        bld(...P(u, v0), bw - .1, dep, up, { ...st, base: col, win: [1, .76, .46] }, r, { y0: gh, lit: .3 + .35 * r(), roof: false, skin: SKINS.sparse, ry });
+        prop('box', ...xyz(P(u - bw / 2 + .15, vf - .3), (gh - .05) / 2), .45, gh - .05, .45, dim(col, .9), ry);
+        if (r() < .3) prop('box', ...xyz(P(u, vf - arc + .15), gh * .62), bw - 1.2, gh * .7, .12, [.12, .12, .13], ry);
+        else glow(...xyz(P(u, vf - arc + .15), 1.4), bw - 1.4, 2.2, .1, dim(WARM, .45 + .3 * r()), ry);
+        textSign(pick(r, shops), ...xyz(P(u, vf + .14), gh + .55), Math.min(bw - .8, 5), .75, ry, pick(r, SIGNS));
+        if (fl > 1 || r() < .5) for (let f = 1; f <= fl; f++) if (r() < .65) {
+          const by = gh + (f - 1) * 3 + .2;
+          prop('box', ...xyz(P(u, vf + .6), by), bw - 1.2, .18, 1.2, CONC, ry);
+          prop('box', ...xyz(P(u, vf + 1.15), by + .55), bw - 1.2, .9, .06, DARK, ry);
+          if (r() < .3) glow(...xyz(P(u, vf + .12), by + 1.3), 1.2, 1.9, .08, dim(WARM, .55), ry);
+        }
+        const top = gh + up;
+        prop('box', ...xyz(P(u, v0 + .15), top + .1), bw + .2, .4, dep + .3, dim(col, .6), ry);
+        if (r() < .3) bld(...P(u, v0), bw, dep + .3, 1.4 + r(), { ...st, base: pick(r, ZINC) }, r, { y0: top + .3, lit: 0, roof: false, shape: 'gable', skin: SKINS.slate, ry });
+        else if (r() < .5) prop('cyl', ...xyz(P(u + (r() - .5) * (bw - 2), v0 - dep * .2), top + .85), 1.3, 1.7, 1.3, TANK);
+        else if (r() < .5) for (const su of [-1, 1]) {
+          prop('box', ...xyz(P(u + su * (bw / 2 - .4), vf - .4), top + .6), .3, 1.2, .3, CONC, ry);
+          prop('box', ...xyz(P(u + su * (bw / 2 - .4), vf - .4), top + 1.65), .07, .9, .07, REBAR, ry);
+        }
+        if (k > 0 && r() < .35) textSign(pick(r, shops), ...xyz(P(u - bw / 2 + .15, vf + .45), 3.1), 1.8, .5, ry + Math.PI / 2, pick(r, SIGNS));
+      }
+      prop('box', ...xyz(P(U / 2 - .4, vf - .3), (gh - .05) / 2), .45, gh - .05, .45, CONC, ry);
+      if (r() < .35) stringLights(xyz(P(-U / 2 + .5, vf + .3), gh - .4), xyz(P(U / 2 - .5, vf + .3), gh - .4), .3, Math.max(3, n * 2), dim(WARM, .7));
+      const yd = V / 2 - dep - .4 + V / 2;
+      if (yd > 4) {
+        if (r() < .5) tree(pick(r, ['palm', 'broad']), ...xyz(P((r() - .5) * (U - 3), -V / 2 + yd / 2), .2), 4 + r() * 3, 3, r);
+        else blockhouse(...P((r() - .5) * Math.max(0, U - 6), -V / 2 + yd / 2), Math.min(U - 2, 5), Math.min(yd - 1.5, 4), 1, st, r, ry);
+      }
+    },
+
+    // Cane houses: Manabí montubio homes of guadua cane on stilts under zinc or palm roofs, a veranda with a
+    // hammock, a stair, crates and a bike under the floor, bananas and palms round them.
+
+    lc_cana(x, z, s, st, b, r) {
+      const [W, D] = dims(s), { P, ry, U, V } = facing(x, z, W, D);
+      H.soil(x, z, W, D, [.04, .042, .028]);
+      const n = Math.max(1, Math.min(3, Math.floor(U / 7.5))), hw = U / n;
+      if (r() < .5) prop('box', ...xyz(P(0, V / 2 - .3), .5), U - .6, 1, .08, pick(r, CANE), ry);
+      for (let k = 0; k < n; k++) {
+        const u = -U / 2 + (k + .5) * hw, w = Math.max(4, Math.min(hw - 1.4, 6.5 + 2 * r())), d = Math.max(4, Math.min(V - 5, 5.5 + 3 * r()));
+        const raise = 1.8 + r(), h = r() < .25 ? 5.2 : 2.7, vd = V / 2 - 1.5 - (d + 1.8) / 2 - r() * Math.max(0, V - d - 6), vh = vd - .9;
+        const cane = pick(r, CANE), palm = r() < .3, rh = 1.6 + r() * (palm ? 1.6 : .8);
+        for (const su of [-1, 0, 1]) for (const sv of [-1, 1])
+          prop('cyl', ...xyz(P(u + su * (w / 2 - .3), vd + sv * ((d + 1.8) / 2 - .3)), (raise + .2) / 2), .22, raise + .2, .22, [.12, .09, .05], ry);
+        prop('box', ...xyz(P(u, vd), raise - .1), w + .4, .2, d + 1.8, dim(cane, .7), ry);
+        bld(...P(u, vh), w, d, h, { ...st, base: cane, win: [1, .72, .4] }, r, { y0: raise, lit: .3 + .3 * r(), roof: false, skin: SKINS.timber, ry });
+        bld(...P(u, vd), w + 1.2, d + 2.6, rh, { ...st, base: palm ? [.2, .15, .07] : pick(r, ZINC) }, r,
+          { y0: raise + h, lit: 0, roof: false, shape: 'gable', skin: palm ? SKINS.thatch : SKINS.slate, ry });
+        const vf = vd + (d + 1.8) / 2;
+        prop('box', ...xyz(P(u, vf - .1), raise + .5), w + .2, .8, .06, dim(cane, .8), ry);
+        H.beam(xyz(P(u + w / 2 + .9, vf + 1.2), .1), xyz(P(u + w / 2 - .2, vf - .4), raise), .9, dim(cane, .6));
+        if (r() < .6) prop('box', ...xyz(P(u - w * .2, vf - .9), raise + .9), 2, .12, .5, pick(r, [[.5, .08, .05], [.08, .2, .45], [.45, .4, .08]]), ry);
+        glow(...xyz(P(u + (r() - .5) * w * .5, vf - .9), raise + h - .4), .25, .25, .25, dim(WARM, .9));
+        if (r() < .6) prop('box', ...xyz(P(u + (r() - .5) * (w - 2), vh), .45), 1.2, .9, 1.2, pick(r, CRATES), ry + r());
+        if (r() < .35) prop('box', ...xyz(P(u - w * .25, vh + 1), .55), .4, .7, 1.8, [.15, .03, .03], ry + .3);
+        for (let t = 1 + Math.floor(r() * 2); t > 0; t--)
+          tree(pick(r, ['palm', 'palm', 'broad', 'fern']), ...xyz(P(u + (r() < .5 ? -1 : 1) * (w / 2 + .8), vd - d / 2 + r() * d), .2), 3 + r() * 4, 2.5 + r() * 1.5, r);
+      }
+    },
+
+    // Farmers' market: a long hall roof on columns open to the street, stall rows heaped with produce under lamp
+    // strips, a fascia sign, trucks unloading. Half of them have a whitewashed clock tower at the front corner.
+
+    lc_mercado(x, z, s, st, b, r) {
+      const [W, D] = dims(s), { P, ry, U, V } = facing(x, z, W, D);
+      if (Math.min(U, V) < 11) return kits.lc_portal(x, z, s, st, b, r);
+      const mw = U - 2, md = Math.min(V - 5.5, 40), ch = 5 + 1.5 * r(), vf = V / 2 - 4.5, mv = vf - md / 2;
+      H.soil(x, z, W, D, [.06, .055, .05]);
+      prop('box', ...xyz(P(0, mv), .15), mw, .3, md, [.14, .13, .12], ry);
+      const cu = Math.max(2, Math.round(mw / 6)), cv = Math.max(2, Math.round(md / 6));
+      for (let i = 0; i <= cu; i++) for (let j = 0; j <= cv; j++) if (!i || !j || i === cu || j === cv)
+        prop('box', ...xyz(P(-mw / 2 + .3 + i * (mw - .6) / cu, mv - md / 2 + .3 + j * (md - .6) / cv), (ch + .3) / 2), .4, ch - .35, .4, [.25, .24, .22], ry);
+      const rc = pick(r, ZINC), saw = r() < .4, bays = saw ? Math.max(2, Math.round(md / 9)) : 1, bd = (md + 1.6) / bays;
+      for (let k = 0; k < bays; k++)
+        bld(...P(0, mv - (md + 1.6) / 2 + (k + .5) * bd), mw + 1.6, bd, Math.min(saw ? 3.5 : 7, bd * .35), { ...st, base: rc }, r,
+          { y0: ch, lit: 0, roof: false, shape: 'gable', skin: SKINS.slate, ry });
+      prop('box', ...xyz(P(0, mv), ch - .05), mw - .2, .1, md - .2, [.06, .06, .06], ry);
+      let nst = 0;
+      for (let j = 0; j < Math.floor((md - 3) / 5.5) && nst < 40; j++) {
+        const sv = mv - md / 2 + 3 + j * 5.5;
+        glow(...xyz(P(0, sv), ch - .5), mw - 3, .12, .25, dim(WARM, .55), ry);
+        for (let u = -mw / 2 + 2.2; u < mw / 2 - 2 && nst < 40; u += 3.6, nst++) {
+          prop('box', ...xyz(P(u, sv), .45 + .3), 3, .9, 1.4, [.16, .1, .05], ry);
+          prop('box', ...xyz(P(u, sv), 1.22 + .15), 2.8, .3, 1.2, pick(r, PRODUCE), ry);
+        }
+      }
+      const name = coast(...toWorld(x, z)).d < 450 ? pick(r, ['MERCADO DE MARISCOS', 'PLAYITA MIA']) : pick(r, ['MERCADO MUNICIPAL', 'FERIA AGRÍCOLA', 'MERCADO 24 DE MAYO', 'MERCADO CENTRAL']);
+      prop('box', ...xyz(P(0, vf + .9), ch - .5), Math.min(mw * .6, 18), 1.4, .2, dim(rc, .6), ry);
+      textSign(name, ...xyz(P(0, vf + 1.15), ch - .5), Math.min(mw * .55, 16), 1.1, ry, pick(r, [dim(WARM, 1.2), [.4, 1.3, .5], [1.3, .9, .3]]));
+      pickup(...P(-mw * .25, V / 2 - 1.8), ry + Math.PI / 2, r);
+      for (let k = 0; k < 5; k++) prop('box', ...xyz(P(-mw * .25 + 4 + k * 1.3, V / 2 - 2), .4), 1, .8, 1, pick(r, PRODUCE.concat(CRATES)), ry);
+      pool(...P(0, vf + 1), 14, dim(WARM, .1));
+      if (r() < .5) {
+        const su = r() < .5 ? -1 : 1, [tx, tz] = P(su * (mw / 2 - 1.5), vf + 2.6), th = 16 + 6 * r();
+        bld(tx, tz, 3.6, 3.6, th, { ...st, base: [.42, .4, .36], win: WARM }, r, { lit: .15, roof: false, skin: SKINS.plaster, ry });
+        prop('box', tx, th + .15, tz, 4.2, .3, 4.2, [.3, .29, .27], ry);
+        for (const [a, c] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) prop('box', ...xyz(P(su * (mw / 2 - 1.5) + a * 1.6, vf + 2.6 + c * 1.6), th + 1.6), .4, 2.6, .4, [.42, .4, .36], ry);
+        glow(tx, th + 1.5, tz, 2.4, 1.8, 2.4, dim(WARM, .25), ry);
+        bld(tx, tz, 4.2, 4.2, 2.6, { ...st, base: TILE }, r, { y0: th + 2.95, lit: 0, roof: false, shape: 'pyr', ry });
+        glow(...xyz(P(su * (mw / 2 - 1.5), vf + 2.6 + 1.92), th - 2.5), 1.6, 1.6, .1, [.7, .66, .55], ry);
+      }
     },
   };
   return kits;
@@ -993,7 +1273,7 @@ function shared(H) {
     return [f.cx + dx * f.c - dz * f.s, f.cz + dx * f.s + dz * f.c];
   };
   const toLocalDir = (wx, wz) => { const f = H.frame(); return f ? [wx * f.c - wz * f.s, wx * f.s + wz * f.c] : [wx, wz]; };
-  const mapWorld = ([u, v]) => [(u - 680) * 3.6, (v - 390) * 3.6];
+  const mapWorld = ([u, v]) => [(u - 680) * MAP.scale, (v - 390) * MAP.scale];
 
   // Nearest coast point: distance and unit direction toward it (seaward from land).
 
@@ -1033,12 +1313,12 @@ function shared(H) {
 
   // Crop patchwork in strips along the longer side, with a track and an irrigation line.
 
-  const field = (x, z, W, D, r, cheap = false) => {
+  const field = (x, z, W, D, r, cheap = false, crops = CROPS) => {
     if (!cheap) H.soil(x, z, W, D, SOIL);
     const along = W >= D, L = along ? W : D, S = along ? D : W;
     const n = Math.max(1, Math.min(4, Math.floor(S / 9))), sw = (S - 2) / n;
     for (let k = 0; k < n; k++) {
-      const o = -S / 2 + 1 + sw * (k + .5), c = pick(r, CROPS), h = .25 + r() * .7;
+      const o = -S / 2 + 1 + sw * (k + .5), c = pick(r, crops), h = .25 + r() * .7;
       const fx = along ? x : x + o, fz = along ? z + o : z;
       prop('box', fx, .16 + h / 2, fz, along ? L - 2 : sw - 1.2, h, along ? sw - 1.2 : L - 2, c);
       if (!cheap && r() < .5) for (let j = 1; j < 4; j++) {
@@ -1070,17 +1350,20 @@ function shared(H) {
 
   // Agroplex tower: pale panel body, magenta grow-light bands, a lit crown, floods and a fence at the base.
 
-  const agroplex = (x, z, fp, h, st, r, hero = false) => {
+  // A quiet tone (the agriplexes) swaps the pale panels and magenta bands for dull ones.
+
+  const agroplex = (x, z, fp, h, st, r, hero = false, tone = null) => {
     fp = Math.max(8, Math.min(fp, hero ? 48 : 24));
-    const ps = { ...st, base: PANEL, win: [.9, .2, .75], grime: .15 };
+    const t = tone ?? { base: PANEL, win: [.9, .2, .75], band: MAG, foot: SEC, lit: 1, gap: 0 };
+    const ps = { ...st, base: t.base, win: t.win, grime: .15 };
     const cyl = !hero && r() < .4, shape = cyl ? 'cyl' : 'box';
-    bld(x, z, fp * 1.5, fp * 1.5, 7, { ...ps, win: SEC }, r, { lit: .5, roof: false, skin: SKINS.bands });
-    bld(x, z, fp, fp, h, ps, r, { y0: 7, lit: .3, roof: false, shape, skin: SKINS.fins });
-    const gap = hero ? 14 : 11 + r() * 6;
+    bld(x, z, fp * 1.5, fp * 1.5, 7, { ...ps, win: t.foot }, r, { lit: .5 * t.lit, roof: false, skin: SKINS.bands });
+    bld(x, z, fp, fp, h, ps, r, { y0: 7, lit: .3 * t.lit, roof: false, shape, skin: SKINS.fins });
+    const gap = (hero ? 14 : 11 + r() * 6) + t.gap;
     for (let y = 7 + gap; y < h; y += gap) {
-      if (cyl) put(GLOWS.ring, x, y, z, fp * 1.04, 1, fp * 1.04, 0, 0, dim(MAG, .7));
+      if (cyl) put(GLOWS.ring, x, y, z, fp * 1.04, 1, fp * 1.04, 0, 0, dim(t.band, .7));
       else for (const [sx, sz] of [[1, 0], [-1, 0], [0, 1], [0, -1]])
-        glow(x + sx * (fp / 2 + .15), y, z + sz * (fp / 2 + .15), sx ? .2 : fp, 1.1, sx ? fp : .2, dim(MAG, .55));
+        glow(x + sx * (fp / 2 + .15), y, z + sz * (fp / 2 + .15), sx ? .2 : fp, 1.1, sx ? fp : .2, dim(t.band, .55));
     }
 
     // Stepped sky-farm terraces on the hero tower.
@@ -1092,12 +1375,12 @@ function shared(H) {
       for (let j = 0; j < 6; j++) tree('broad', x + (r() - .5) * (tw + 4), y + .5, z + (r() < .5 ? -1 : 1) * (tw / 2 + 2), 3 + r() * 2, 3, r);
     }
     const top = 7 + h;
-    glow(x, top + 1.5, z, fp * .8, 3, fp * .8, dim(MAG, cyl ? .7 : .5));
+    glow(x, top + 1.5, z, fp * .8, 3, fp * .8, dim(t.band, cyl ? .7 : .5));
     prop(cyl ? 'cyl' : 'box', x, top + .5, z, fp * 1.05, 1, fp * 1.05, [.2, .2, .21]);
     prop('box', x, top + 7, z, .6, 10, .6, DARK);
     beacon(x, top + 12.4, z, r);
     for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-      glow(x + sx * fp * .8, 7.6, z + sz * fp * .8, 1, .4, 1, SEC);
+      glow(x + sx * fp * .8, 7.6, z + sz * fp * .8, 1, .4, 1, t.foot);
       pool(x + sx * fp * 1.1, z + sz * fp * 1.1, 18, [.07, .09, .1]);
     }
   };

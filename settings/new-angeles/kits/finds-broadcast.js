@@ -15,11 +15,11 @@ export function landmarks(H) {
   // Points share one additive material. Colours above 1 bloom.
 
   const ptsMat = new THREE.PointsMaterial({ size: 2.4, sizeAttenuation: false, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
-  const points = (xyz, rgb) => {
+  const points = (xyz, rgb, mat = ptsMat) => {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(xyz, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(rgb, 3));
-    const p = new THREE.Points(g, ptsMat);
+    const p = new THREE.Points(g, mat);
     p.frustumCulled = false;
     H.decor.add(p);
     return p;
@@ -506,7 +506,14 @@ export function landmarks(H) {
           col.push(1.3 * b, .95 * b, .25 * b);
         }
       }
-      A.fall = points(xyz, col);
+      // The points keep their pixel size, so from far they pile into one blob. Past 350 m each dims with the
+      // square of the distance, which keeps the stream's light per pixel about even.
+
+      const fallMat = ptsMat.clone();
+      fallMat.onBeforeCompile = s => {
+        s.vertexShader = s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  vColor *= clamp(pow(350. / max(-mvPosition.z, 1.), 2.), .06, 1.);');
+      };
+      A.fall = points(xyz, col, fallMat);
       A.fallSp = sp;
       pool(x, z + S / 2, S * .4, dim(GOLD, .08));
     }, update(t) {

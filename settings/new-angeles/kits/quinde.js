@@ -238,12 +238,345 @@ function lotKits(H) {
     if (r() < .5) truck(...T.P((r() - .5) * T.U * .3, T.V / 2 - 3), T.ry + Math.PI / 2, r);
   };
 
+  // The colour that bands a sub-area's work: Jinteki red, HB blue, Colonche rust orange, else hazard or sodium.
+
+  const bandOf = (fl, r) => fl === PLAIN ? pick(r, [HAZARD, ORANGE, SODIUM]) : fl.trim;
+
+  // Words painted on Quinde's plants and shops. A short fixed list keeps the shared text atlas small.
+
+  const MAKERS = {
+    'The Meat Market': ['JINTEKI', 'COPY CENTER', 'NUTRIENT'],
+    'Golem Grove': ['HAAS-BIOROID', 'HB HARDTECH', 'SYNC NETWORK'],
+    Colonche: ['EL PEON', 'CEMENTO QUINDE', 'TALLER'],
+  };
+  const MAKER = ['SYNC NETWORK', 'METRO CARS', 'EUDEMONIA', 'PLASCRETE', 'HE-3 COOLANT', 'QUINDE WORKS'];
+  const makerAt = (x, z, r) => pick(r, MAKERS[H.subareaAt(...toWorld(x, z))] ?? MAKER);
+  const TRADES = ['TALLER', 'SOLDADURA', 'REPUESTOS', 'TORNOS', 'METALES', 'MOTORES', 'CHATARRA', 'BIOROID PARTS'];
+  const SHOPS = ['COMEDOR', 'ENCEBOLLADO', 'BODEGA', 'CANTINA', 'FERRETERIA', 'YUCABEAN', 'THE SLAMMER', 'BILLARES', 'FARMACIA', 'RECARGAS'];
+  const PAINT = [[.3, .2, .12], [.16, .22, .26], [.28, .26, .22], [.3, .14, .1], [.18, .24, .16], [.3, .27, .16], [.22, .16, .22]];
+  const TIN = [[.25, .08, .05], [.1, .2, .28], [.3, .24, .06], [.18, .18, .17], [.08, .2, .12]];
+  const TAG = [[1.5, .45, .08], [1.4, 1.4, 1.5], [1.6, 1.1, .1], [1.4, .25, .2], [.4, 1.4, .3]];
+
+  // Vertical factory: stacked work floors with ribbon windows that step back off one side or the front,
+  // a freight hoist up the flank, docks at the street and a crown of gantry, tank, roof sign or north lights.
+
+  const fabtower = (x, z, s, st, b, r) => {
+    const [W, D] = dims(s, 48), T = uvFrame(x, z, W, D), fl = flavor(x, z), band = bandOf(fl, r);
+    T.box(0, .1, 0, W, .2, D, [.04, .038, .036]);
+    const ht0 = (34 + r() * st.h1 * 1.3) * Math.min(b, 1.6), n = 2 + Math.floor(r() * 2), shell = fl.shell.map(c => c * (.7 + .4 * r()));
+    const mode = r() < .5 ? 'side' : 'front', side = r() < .5 ? -1 : 1, fr = n === 2 ? [.62, .38] : [.48, .3, .22];
+    const roomy = T.U > 24;
+    let su = Math.min(T.U - (roomy ? 6 : 1.5), 38), sv = Math.min(T.V - (T.V > 24 ? 8 : 3.5), 30), u = 0, v = -T.V / 2 + 1 + sv / 2, y = 0;
+    const ht = Math.min(ht0, 24 + 4.5 * Math.min(su, sv)), base = { u, v, su, sv };
+    for (let k = 0; k < n; k++) {
+      const hk = ht * fr[k];
+      T.vol(u, v, su, sv, hk, look(st, fl, (.16 + .14 * r()) * fl.dark, shell), r, { y0: y, roof: false, skin: SKINS.bands, kibble: false });
+      T.gl(u, y + hk - 1.6, v + sv / 2 + .15, su * .96, 1, .1, dim(band, .8));
+      T.gl(u + side * (su / 2 + .15), y + hk - 1.6, v, .1, 1, sv * .96, dim(band, .6));
+
+      // Exposed steel X bracing on the flank of the lower floors.
+
+      if (k === 0) for (let b0 = 0; b0 + 12 <= hk; b0 += 12) for (const q of [-1, 1]) {
+        const a = T.P(u - side * (su / 2 + .5), v - q * sv * .45), c = T.P(u - side * (su / 2 + .5), v + q * sv * .45);
+        beam([a[0], b0 + .5, a[1]], [c[0], b0 + 11.5, c[1]], .5, [.07, .07, .08]);
+      }
+      T.box(u, y + hk + .25, v, su + 1.2, .5, sv + 1.2, dim(shell, .55));
+      y += hk;
+      if (k === n - 1) break;
+      if (mode === 'side') { const ns = su * .7; u += side * (su - ns) / 2; su = ns; }
+      else { const ns = sv * .68; v -= (sv - ns) / 2; sv = ns; }
+    }
+    const top = y + .5;
+
+    // Freight hoist on the flank away from the setbacks: rails, a lit car and its machine room.
+
+    const hu = base.u - side * (base.su / 2 + 1.4), hv = base.v + base.sv * .15, hh = ht * (n === 2 ? .62 : .78);
+    if (roomy) {
+      for (const s of [-1, 1]) T.box(hu, hh / 2, hv + s * 1.2, .4, hh, .4, DARK);
+      T.gl(hu, hh * (.2 + .6 * r()), hv, 1.8, 2.4, 1.8, dim(SODIUM, .9));
+      T.box(hu, hh + 1.2, hv, 3, 2.4, 3.4, DARK);
+    }
+
+    // Crown.
+
+    const crown = pick(r, ['gantry', 'tank', 'sign', 'teeth']);
+    if (crown === 'gantry') {
+      const gh = 8 + r() * 4;
+      for (const s of [-1, 1]) T.box(u + s * su * .38, top + gh / 2, v, .8, gh, .8, dim(HAZARD, .2));
+      T.box(u, top + gh + .5, v, su * .76 + 1.6, 1, 1.2, dim(HAZARD, .25));
+      const tu = u + (r() - .5) * su * .5;
+      T.box(tu, top + gh - .5, v, 2.2, 1.4, 2.2, DARK);
+      T.box(tu, top + gh * .55, v, .1, gh * .7, .1, DARK);
+      T.gl(u, top + gh - .2, v + .7, su * .6, .2, .1, dim(FLOOD, .8));
+    } else if (crown === 'tank') {
+      const tr = Math.min(su, sv) * .2, th = 6 + r() * 4, tu = u + (r() - .5) * su * .3;
+      for (const [a, c] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) T.box(tu + a * tr * .6, top + 2, v + c * tr * .6, .5, 4, .5, DARK);
+      T.box(tu, top + 4 + th / 2, v, tr * 2, th, tr * 2, dim(RUSTY, 1.2), 'cyl');
+      const [px, pz] = T.P(tu, v);
+      put(GLOWS.ring, px, top + 4 + th * .7, pz, tr * 2.1, 1, tr * 2.1, 0, 0, dim(band, .8));
+    } else if (crown === 'sign') {
+      const sw = Math.min(su * .85, 26), sh = sw * .22;
+      for (const s of [-1, 1]) T.box(u + s * sw * .4, top + 1.5, v, .6, 3, .6, DARK);
+      T.box(u, top + 3 + sh / 2, v, sw, sh, .5, [.03, .03, .03]);
+      const word = makerAt(x, z, r), rgb = dim(band, 1.1);
+      T.sign(word, u, top + 3 + sh / 2, v + .4, sw * .95, sh * .9, rgb);
+      T.sign(word, u, top + 3 + sh / 2, v - .4, sw * .95, sh * .9, rgb, true);
+    } else {
+      const teeth = Math.max(2, Math.min(5, Math.floor(sv / 5))), tw = sv / teeth, th = tw * .5, ang = Math.atan2(th, tw);
+      for (let k = 0; k < teeth; k++) {
+        const tv = v - sv / 2 + (k + .5) * tw, [px, pz] = T.P(u, tv);
+        prop('box', px, top + th / 2, pz, su * .98, .3, Math.hypot(tw, th), dim(shell, .7), T.ry, -ang);
+        T.gl(u, top + th / 2, tv + tw / 2 - .15, su * .94, th * .8, .1, dim(fl.win ?? WARM, .55 * fl.dark));
+      }
+    }
+
+    // A tall stack at a rear corner on some, roof plant on all.
+
+    if (r() < .4) { const [px, pz] = T.P(-side * (T.U / 2 - 2.5), -T.V / 2 + 2.5); stack(px, pz, 1.1 + r() * .5, ht + 12 + r() * 12, r, fl.dark > .5); }
+    for (let k = 0; k < 2; k++) T.box(u + (r() - .5) * su * .5, top + .9, v - sv * .3, 2.6, 1.6, 2.2, [.09, .09, .1]);
+
+    // Loading docks under a canopy, trucks backed in, a floodlight.
+
+    const fv = base.v + base.sv / 2, nd = Math.max(2, Math.min(5, Math.floor(base.su / 7)));
+    T.box(base.u, 5.4, fv + 2, base.su * .9, .4, 4, DARK);
+    T.gl(base.u, 5.1, fv + 3.9, base.su * .88, .2, .1, dim(band, .6));
+    for (let k = 0; k < nd; k++) {
+      const du = base.u + (k - (nd - 1) / 2) * base.su * .85 / nd;
+      T.gl(du, 2, fv + .08, 3.6, 3.6, .1, r() < .75 * fl.dark ? dim(fl.win ?? WARM, .5) : [.05, .045, .04]);
+    }
+    if (r() < .7) truck(...T.P(base.u + (r() - .5) * base.su * .4, fv + 9), T.ry, r);
+    mast(...T.P(side * (T.U / 2 - 1.5), T.V / 2 - 1.5), 12 + r() * 5, fl.flood, r, [-side * .5, -.5]);
+    T.pool(base.u, fv + 5, 10, dim(fl.flood, .08 * fl.dark));
+  };
+
+  // Plascrete silos: a row of tall concrete bins under a headhouse gallery, an elevator leg that tops them
+  // all with a red-lit cap, a conveyor bridge down to a loading shed, and ring lights round the bins.
+
+  const silotower = (x, z, s, st, b, r) => {
+    const [W, D] = dims(s, 50), T = uvFrame(x, z, W, D), fl = flavor(x, z), band = bandOf(fl, r);
+    T.box(0, .1, 0, W, .2, D, [.045, .043, .04]);
+    const area = H.subareaAt(...toWorld(x, z));
+    const tone = area === 'The Meat Market' ? [.36, .35, .34] : area === 'Golem Grove' ? [.15, .18, .23] : pick(r, [[.3, .29, .27], [.24, .21, .18], [.2, .13, .09]]);
+    const R = Math.max(2, Math.min(3 + r() * 1.6, (T.U - 7.8) / 2, (T.V - 3.5) / 2)), pitch = 2 * R + .4, side = r() < .5 ? -1 : 1;
+    const cols = Math.max(1, Math.min(5, Math.floor((T.U - 7) / pitch))), rows = T.V > 4 * R + 14 && r() < .6 ? 2 : 1;
+    const hs = Math.min((30 + r() * st.h1 * 1.4) * Math.min(b, 1.6), 14 * R + 12), gw = cols * pitch, gd = rows * pitch;
+    const gu = side * (T.U / 2 - 1 - gw / 2), gv = -T.V / 2 + 2 + gd / 2;
+    for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
+      const [px, pz] = T.P(gu + (i - (cols - 1) / 2) * pitch, gv + (j - (rows - 1) / 2) * pitch);
+      bld(px, pz, 2 * R, 2 * R, hs, { ...st, base: tone.map(c => c * (.85 + .3 * r())), lit: 0 }, r, { shape: 'cyl', roof: false, skin: SKINS.sparse, kibble: false });
+      prop('cyl', px, hs - 1.6, pz, 2 * R * 1.03, 2.4, 2 * R * 1.03, [.34, .06, .04]);
+      put(GLOWS.ring, px, hs * .4, pz, 2 * R * 1.05, 1, 2 * R * 1.05, 0, 0, dim(band, .5));
+      if (j === rows - 1) T.gl(gu + (i - (cols - 1) / 2) * pitch, 2.2, gv + gd / 2 - .3, 2.4, 3, 1, dim(SODIUM, .7));
+    }
+
+    // Headhouse gallery across the bin tops, with a lit window strip and the maker's name.
+
+    const hh = 6 + r() * 5, hd = gd * .55;
+    T.vol(gu, gv, gw + 1, hd, hh, look(st, fl, .5 * fl.dark, dim(tone, .7)), r, { y0: hs - .3, roof: false, skin: SKINS.bands, kibble: false });
+    T.gl(gu, hs + hh * .55, gv + hd / 2 + .08, gw * .9, 1, .1, dim(fl.win ?? WARM, .7));
+    T.sign(makerAt(x, z, r), gu, hs + hh + 2.2, gv + hd / 2, Math.min(gw * .8, 20), 3.2, dim(band, 1.1));
+    for (const s of [-1, 1]) T.box(gu + s * gw * .3, hs + hh + 1.1, gv + hd / 2, .3, 2.2, .3, DARK);
+
+    // Elevator leg: a slim tower at the inner end, taller than the bins, with a red-lit cap.
+
+    const lu = gu - side * (gw / 2 + 3.2), lh = hs + hh + 10 + r() * 16, lw = 4.4;
+    T.vol(lu, gv, lw, lw + 1, lh, look(st, fl, .14 * fl.dark, dim(tone, .8)), r, { roof: false, skin: SKINS.bands, kibble: false });
+    T.box(lu, lh + 1.2, gv, lw + 1.2, 2.4, lw + 2.2, dim(tone, .6));
+    T.gl(lu, lh - .8, gv + (lw + 1) / 2 + .1, lw * .9, .6, .1, dim(RED, .9));
+    T.gl(lu, lh - .8, gv - (lw + 1) / 2 - .1, lw * .9, .6, .1, dim(RED, .9));
+    const [bx, bz] = T.P(lu, gv);
+    beacon(bx, lh + 3, bz, r);
+    for (let y = 8; y < lh - 4; y += 9) T.gl(lu, y, gv + (lw + 1) / 2 + .08, .8, .6, .1, dim(SODIUM, .7 * fl.dark));
+
+    // Conveyor bridge from the headhouse down to a loading shed at the street.
+
+    const cu = gu + side * (gw / 2 - 2), cv = T.V / 2 - 5;
+    if (T.V - gd > 16) {
+      const a = T.P(cu, gv + hd / 2), c = T.P(cu - side * 6, cv - 3);
+      beam([a[0], hs + hh * .4, a[1]], [c[0], 7, c[1]], 2.2, [.09, .085, .08]);
+      beam([a[0], hs + hh * .4 - 1.4, a[1]], [c[0], 5.6, c[1]], .25, dim(SODIUM, .7), 'glow');
+      shed(T, cu - side * 6, cv - 1, 9, 6, 6.5, fl, r);
+    }
+    if (r() < .6) truck(...T.P(lu, T.V / 2 - 3), T.ry + Math.PI / 2, r);
+    mast(...T.P(-side * (T.U / 2 - 1.5), T.V / 2 - 1.5), 14 + r() * 5, fl.flood, r, [side * .5, -.5]);
+  };
+
+  // Power house: a boiler hall with a lit clerestory and a pipe rack along the street, beside one to three
+  // banded chimneys with red obstruction lights, or a refinery flare burning on a guyed mast.
+
+  const stackworks = (x, z, s, st, b, r) => {
+    const [W, D] = dims(s, 52), T = uvFrame(x, z, W, D), fl = flavor(x, z), band = bandOf(fl, r);
+    T.box(0, .1, 0, W, .2, D, [.035, .032, .03]);
+    const side = r() < .5 ? -1 : 1, su = T.U * .62, sv = Math.min(T.V - (T.V > 20 ? 9 : 3.5), 26), hu = -side * (T.U / 2 - 1 - su / 2), hv = -T.V / 2 + 1.5 + sv / 2, roomy = T.V > 20;
+    const hh = (15 + r() * 9) * Math.min(b, 1.4), shell = fl.shell.map(c => c * (.8 + .4 * r()));
+    T.vol(hu, hv, su, sv, hh, look(st, fl, .3 * fl.dark, shell), r, { roof: false, skin: SKINS.fins, kibble: false });
+    T.box(hu, hh + 1.4, hv, su * .8, 3, sv * .3, dim(shell, .75));
+    for (const q of [-1, 1]) T.gl(hu, hh + 1.6, hv + q * (sv * .15 + .08), su * .76, 1.4, .1, dim(fl.win ?? WARM, .45 * fl.dark));
+    T.gl(hu, hh - 1.5, hv + sv / 2 + .08, su * .96, .5, .1, dim(band, .6));
+    T.gl(hu, 3, hv + sv / 2 + .08, 5, 6, .1, dim(fl.win ?? WARM, .5 * fl.dark));
+    T.sign(makerAt(x, z, r), hu, hh * .7, hv + sv / 2 + .12, Math.min(su * .6, 16), 2.6, dim(band, 1));
+
+    // Chimneys in a line along the free side, or one flare.
+
+    const su2 = T.U - 2 - su, cu = side * (T.U / 2 - 1 - su2 / 2);
+    if (r() < .28) {
+      const fh = (48 + r() * 24) * Math.min(b, 1.5), [px, pz] = T.P(cu, hv);
+      prop('cyl', px, fh / 2, pz, 1.4, fh, 1.4, [.14, .12, .1]);
+      for (let k = 0; k < 3; k++) { const a = k * 2.1 + r(), gr = fh * .45; beam([px, fh * .7, pz], [px + Math.sin(a) * gr, .2, pz + Math.cos(a) * gr], .12, [.1, .1, .1]); }
+      prop('cyl', px, fh + .6, pz, 2.2, 1.2, 2.2, [.12, .1, .08]);
+      H.flickerGlow(px, fh + 3, pz, 2.6, 4.5, 2.6, [2, .75, .16], r);
+      put(GLOWS.sphere, px, fh + 2.2, pz, 3.6, 3, 3.6, 0, 0, [1.8, .5, .1]);
+      for (let k = 0; k < 3; k++) puff(px + k * 2, fh + 7 + k * 4, pz, 3 + k * 1.5, [.08, .07, .065]);
+      pool(px, pz, 18, [.14, .05, .01]);
+      if (fh >= 60) beacon(px, fh * .5, pz, r);
+    } else {
+      const n = roomy ? 1 + Math.floor(r() * 3) : 1, ch0 = (54 + r() * 30) * Math.min(b, 1.5), paint = r() < .6;
+      for (let k = 0; k < n; k++) {
+        const cv = n === 1 ? hv : -T.V / 2 + 4 + k * (T.V - 12) / (n - 1), [px, pz] = T.P(cu, cv), rad = Math.min(su2 * .3, 1.6 + r() * .9), ch = ch0 * (1 - k * .08);
+        stack(px, pz, rad, ch, r, fl.dark > .5);
+        if (paint) for (let i = 0; i < 4; i++) prop('cyl', px, ch - 2.6 - i * 5, pz, rad * 2.06, 5, rad * 2.06, i % 2 ? [.4, .39, .38] : [.36, .06, .04]);
+        for (const y of [ch * .33, ch * .66]) for (const [ox, oz] of [[1, 0], [-1, 0], [0, 1]]) glow(px + ox * (rad + .2), y, pz + oz * (rad + .2), .6, .6, .6, [1.8, .08, .04]);
+        const [hx, hz] = T.P(hu + side * su / 2, cv);
+        beam([hx, hh * .7, hz], [px, hh * .7, pz], 2.2, [.1, .08, .06]);
+      }
+    }
+
+    // Pipe rack along the street with valve lights, and the hall door pool.
+
+    const rv = T.V / 2 - 3;
+    if (roomy) for (let u = -T.U / 2 + 2; u < T.U / 2 - 1; u += 7) T.box(u, 2.5, rv, .4, 5, .4, DARK);
+    if (roomy) for (const [y, d, rgb] of [[4.6, 1, [.14, .1, .07]], [5.6, .7, [.1, .11, .12]], [4.4, .5, dim(band, .15)]]) {
+      const a = T.P(-T.U / 2 + 2, rv + (d - .7) * 2), c = T.P(T.U / 2 - 2, rv + (d - .7) * 2);
+      pipe(a[0], a[1], c[0], c[1], y, d, rgb);
+    }
+    if (roomy) for (let k = 0; k < 3; k++) T.gl(-T.U / 2 + 5 + k * T.U * .3, 4.1, rv + .6, .4, .4, .4, k % 2 ? dim(JGREEN, .9) : dim(HAZARD, .9));
+    T.pool(hu, hv + sv / 2 + 4, 9, dim(fl.win ?? WARM, .09 * fl.dark));
+  };
+
+  // Workshop row: a sawtooth hall split into bays. Each bay has a roller door, a tin awning, a painted trade
+  // sign and its own clutter. Welding sparks in some bays, black water tanks on a stand, a wire-hung pole.
+
+  const sawtooth = (x, z, s, st, b, r) => {
+    const [W, D] = dims(s, 56), T = uvFrame(x, z, W, D), fl = flavor(x, z);
+    T.box(0, .1, 0, W, .2, D, [.04, .037, .034]);
+    const su = T.U - 2, sv = Math.min(T.V - (T.V > 20 ? 6 : 3), 26), h = (5.5 + r() * 3) * Math.min(b, 1.3), v = -T.V / 2 + 1 + sv / 2, fv = v + sv / 2;
+    const wall = pick(r, [[.2, .1, .07], [.16, .15, .13], [.12, .14, .16], [.22, .18, .12], fl.shell]).map(c => c * (.85 + .3 * r()));
+    T.box(0, h / 2, v, su, h, sv, wall);
+    const teeth = Math.max(2, Math.min(6, Math.floor(sv / 5))), tw = sv / teeth, th = tw * .5, ang = Math.atan2(th, tw);
+    for (let k = 0; k < teeth; k++) {
+      const tv = v - sv / 2 + (k + .5) * tw, [px, pz] = T.P(0, tv);
+      prop('box', px, h + th / 2, pz, su, .3, Math.hypot(tw, th), dim(wall, .6), T.ry, -ang);
+      T.gl(0, h + th * .45, tv + tw / 2 - .15, su * .96, th * .6, .1, dim(fl.win ?? WARM, (.1 + .14 * r()) * fl.dark));
+    }
+
+    // Bays.
+
+    const nb = Math.max(2, Math.min(6, Math.floor(su / 7))), bw = su / nb, trades = [...TRADES];
+    for (let k = 0; k < nb; k++) {
+      const bu = -su / 2 + (k + .5) * bw, state = r(), dh = 2.4 + r() * 1.2;
+      if (k) T.box(-su / 2 + k * bw, h / 2, fv + .25, .7, h, .6, dim(wall, .7));
+      if (state < .6) {
+        T.gl(bu, dh / 2, fv + .08, bw * .68, dh, .1, dim(fl.win ?? WARM, (.35 + .2 * r()) * Math.max(fl.dark, .7)));
+        T.box(bu, dh + (4.2 - dh) / 2, fv + .12, bw * .72, 4.2 - dh, .14, [.13, .13, .12]);
+        T.pool(bu, fv + 3, 4.5, dim(fl.win ?? WARM, .08));
+        for (let i = Math.floor(r() * 3); i > 0; i--) T.box(bu + (r() - .5) * bw * .6, .5, fv + 1.2 + r() * 2, .9 + r(), 1, .9, pick(r, CONT));
+        if (r() < .5) fig(...T.P(bu + (r() - .5) * bw * .5, fv + 1 + r() * 2));
+        if (r() < .3) { const [px, pz] = T.P(bu + (r() - .5) * bw * .4, fv + .6); H.flickerGlow(px, .9, pz, .35, .35, .35, [1.4, 1.7, 2.4], r); pool(px, pz, 3.5, [.06, .08, .14]); }
+      } else T.box(bu, 2.1, fv + .12, bw * .72, 4.2, .14, state < .85 ? [.15, .15, .14] : pick(r, TIN));
+      const tin = pick(r, TIN), [ax, az] = T.P(bu, fv + 1.1);
+      prop('box', ax, 4.75, az, bw * .86, .12, 2.3, tin, T.ry, .22);
+      if (r() < .8) T.sign(trades.splice(Math.floor(r() * trades.length), 1)[0] ?? 'TALLER', bu, 5.6, fv + .22, bw * .72, 1, dim(pick(r, TAG), .75));
+    }
+
+    // Black water tanks on a stand, and a utility pole with wires to the eaves.
+
+    const tu = (r() - .5) * su * .6, tv = v - sv * .2;
+    T.box(tu, h + th / 2 + .6, tv, 4.4, th + 1.2, 2.2, DARK);
+    for (let k = 0; k < 1 + Math.floor(r() * 2); k++) T.box(tu + (k - .5) * 2.1, h + th + 2.2, tv, 1.7, 2, 1.7, [.03, .03, .03], 'cyl');
+    const pu = (r() < .5 ? -1 : 1) * (su / 2 - 1), [px, pz] = T.P(pu, T.V / 2 - .8);
+    prop('cyl', px, 4.5, pz, .3, 9, .3, [.1, .08, .06]);
+    prop('box', px, 8.4, pz, 2, .2, .2, [.1, .08, .06], T.ry);
+    for (const q of [-.35, 0, .35]) { const [ex, ez] = T.P(pu * .3 + q * su, fv); beam([px, 8.3, pz], [ex, h - .4, ez], .05, [.03, .03, .03]); }
+    if (r() < .5) truck(...T.P((r() - .5) * su * .3, T.V / 2 - 2.5), T.ry + Math.PI / 2, r);
+  };
+
+  // Worker street row: two to four plascrete storeys over shopfronts, each unit painted its own colour,
+  // with tin awnings, balconies with laundry, black water tanks, rebar left on the roof for the next floor,
+  // string lights across the front and sometimes a Humanity Labor board on the roof.
+
+  const cantina = (x, z, s, st, b, r) => {
+    const [W, D] = dims(s, 56), T = uvFrame(x, z, W, D), fl = flavor(x, z);
+    T.box(0, .1, 0, W, .2, D, [.05, .047, .044]);
+    const nu = Math.max(2, Math.min(4, Math.floor(T.U / 8))), uw = (T.U - 2) / nu, fv = T.V / 2 - 3, shops = [...SHOPS];
+    const lit = (.45 + .25 * r()) * Math.max(fl.dark, .6), tops = [];
+    let tall = 0;
+    for (let k = 0; k < nu; k++) {
+      const uc = -T.U / 2 + 1 + (k + .5) * uw, ns = 2 + Math.floor(r() * 3 * Math.min(b, 1.2)), hu = ns * 3.1, sv = Math.min(T.V - 4, 12 + r() * 6), v = fv - sv / 2;
+      const paint = pick(r, PAINT).map(c => c * (.8 + .4 * r()));
+      T.vol(uc, v, uw - .2, sv, hu, look(st, fl, lit, paint), r, { roof: false, skin: SKINS.grid, kibble: false });
+      tops.push([uc, hu]);
+      if (hu > tall) tall = hu;
+
+      // Shopfront: lit opening, tin awning, sign.
+
+      const open = r() < .8;
+      T.gl(uc, 1.35, fv + .08, uw * .66, 2.5, .1, open ? dim(WARM, (.45 + .2 * r()) * Math.max(fl.dark, .6)) : [.06, .055, .05]);
+      const [ax, az] = T.P(uc, fv + 1.15);
+      prop('box', ax, 2.95, az, uw * .9, .1, 2.4, pick(r, TIN), T.ry, .2);
+      const word = shops.splice(Math.floor(r() * shops.length), 1)[0];
+      T.sign(word, uc, 3.75, fv + .16, uw * .78, 1, dim(pick(r, TAG), word === 'YUCABEAN' ? 1 : .8));
+      if (open) T.pool(uc, fv + 2.5, 4.5, dim(WARM, .1));
+
+      // Balconies with railings on the upper floors, some with laundry and a lit door.
+
+      for (let f = 1; f < ns; f++) {
+        if (r() < .3) continue;
+        const y = f * 3.1, bw = uw * (.5 + .3 * r());
+        T.box(uc, y + .1, fv + .65, bw, .2, 1.3, [.08, .075, .07]);
+        T.box(uc, y + .7, fv + 1.27, bw, 1, .06, [.05, .05, .05]);
+        if (r() < .5) T.gl(uc + (r() - .5) * bw * .4, y + 1.2, fv + .08, 1, 2.1, .1, dim(WARM, .8 * lit));
+        if (r() < .45) { const a = T.P(uc - bw * .45, fv + 1), c = T.P(uc + bw * .45, fv + 1); laundry([a[0], y + 2.5, a[1]], [c[0], y + 2.4, c[1]], r); }
+      }
+
+      // Roof: rebar for the next floor, black water tanks, a dish.
+
+      if (r() < .6) for (const [p, q] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) T.box(uc + p * (uw / 2 - .6), hu + .9, v + q * (sv / 2 - .6), .18, 1.8, .18, [.16, .07, .04]);
+      for (let i = Math.floor(r() * 3); i > 0; i--) T.box(uc + (r() - .5) * uw * .5, hu + .8, v - sv * .25 + (r() - .5) * 2, 1.3, 1.6, 1.3, [.025, .025, .025], 'cyl');
+      if (r() < .3) { const [px, pz] = T.P(uc, v); prop('dish', px, hu + .9, pz, 1.6, 1.6, 1.6, [.3, .3, .3], T.ry, -.8); }
+    }
+
+    // String lights between the awnings, street life, and a Humanity Labor board on the tallest roof.
+
+    const a = T.P(-T.U / 2 + 1.5, fv + 2.2), c = T.P(T.U / 2 - 1.5, fv + 2.2);
+    if (r() < .7) H.stringLights([a[0], 4.6, a[1]], [c[0], 4.6, c[1]], .5, Math.round(T.U / 2.2), dim(pick(r, [WARM, [1.4, .9, .4], [1.3, .5, .4]]), .75));
+    for (let k = 2 + Math.floor(r() * 5); k > 0; k--) fig(...T.P((r() - .5) * (T.U - 4), fv + 1.6 + r() * 1.6));
+    if (r() < .5) {
+      const cu = (r() - .5) * (T.U - 8);
+      T.box(cu, .55, fv + 2.4, 1.8, 1.1, 1, [.2, .2, .2]);
+      const [px, pz] = T.P(cu, fv + 2.4);
+      prop('cone', px, 2.3, pz, 2.6, .6, 2.6, pick(r, TIN));
+      prop('cyl', px, 1.6, pz, .08, 1.4, .08, DARK);
+      glow(px, 1.95, pz, .3, .3, .3, [1.6, 1, .5]);
+    }
+    if (r() < .35) {
+      const [uc, hu] = tops.reduce((m, t) => t[1] > m[1] ? t : m), bw = Math.min(uw * .9, 10), y = hu + 1.2 + bw * .15;
+      for (const q of [-1, 1]) T.box(uc + q * bw * .4, hu + .6 + bw * .1, fv - 2, .3, 1.2 + bw * .2, .3, DARK);
+      T.box(uc, y + bw * .12, fv - 2, bw, bw * .26, .3, [.03, .03, .03]);
+      T.sign(r() < .5 ? 'HUMANITY LABOR' : 'WORK IS DIGNITY', uc, y + bw * .12, fv - 1.7, bw * .95, bw * .22, [1.4, .4, .12]);
+    }
+  };
+
   return {
     toWorld, flavor, look, dims, uvFrame, mast, pipe, stack, truck, fig, laundry, shed, ctower,
     kits: {
       qui_smallworks: smallworks,
       qui_cleanshed: cleanshed,
       qui_hardworks: hardworks,
+      qui_fabtower: fabtower,
+      qui_silotower: silotower,
+      qui_stackworks: stackworks,
+      qui_sawtooth: sawtooth,
+      qui_cantina: cantina,
 
       // Labour hall: bare concrete warehouse, one lit doorway and a queue of the jobless outside.
 
@@ -375,9 +708,10 @@ function lotKits(H) {
 
 export const tiers = {
   quinde: {
-    0: ['qui_smallworks', 'qui_smallworks', 'qui_laborhall', 'qui_freightyard', 'qui_runoff', 'qui_hardworks'],
-    1: ['qui_smallworks', 'qui_containerstack', 'qui_tenement', 'qui_fusioncell', 'qui_freightyard', 'qui_cleanshed'],
-    2: ['qui_containerstack', 'qui_containerstack', 'qui_tenement', 'qui_tenement', 'qui_fusioncell'],
+    0: ['qui_smallworks', 'qui_smallworks', 'qui_sawtooth', 'qui_sawtooth', 'qui_cantina', 'qui_cantina', 'qui_laborhall', 'qui_freightyard', 'qui_runoff',
+      'qui_hardworks', 'qui_containerstack', 'qui_tenement', 'qui_fusioncell', 'qui_stackworks', 'qui_silotower', 'qui_fabtower'],
+    1: ['qui_smallworks', 'qui_sawtooth', 'qui_cantina', 'qui_cantina', 'qui_containerstack', 'qui_tenement', 'qui_fusioncell', 'qui_freightyard', 'qui_cleanshed', 'qui_stackworks', 'qui_fabtower'],
+    2: ['qui_containerstack', 'qui_containerstack', 'qui_tenement', 'qui_tenement', 'qui_fabtower', 'qui_fabtower', 'qui_silotower', 'qui_silotower', 'qui_stackworks', 'qui_fusioncell'],
   },
 };
 

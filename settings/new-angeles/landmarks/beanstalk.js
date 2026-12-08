@@ -516,7 +516,9 @@ export function build(H, group) {
   const keep = new Set([tether, tetherTop, halo]), root = group.children.filter(o => !keep.has(o));
   const below = HALL && hall(H, { steel: steelMat, dark: darkMat, body: bodyMat, glow: glowMat, chaser: chaserMat, deck: deckMat,
     tether: tetherMat, ribbon, root, top: CROWN, jerk: JERK, climber: CLIMB, podLit: podLitMat, rgb: { WARM, WHITE, CYAN, SEA, GREEN, DIM } });
-  if (below) group.add(below.group, below.tunnel, below.mouths);
+  // The hall's parts sit at world heights, so they undo the lift of the centre group on a relief.
+
+  if (below) for (const o of [below.group, below.tunnel, below.mouths]) { o.position.y = -group.position.y; group.add(o); }
 
   // ---------- animation ----------
 

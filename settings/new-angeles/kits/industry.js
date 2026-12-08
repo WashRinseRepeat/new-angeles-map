@@ -2,7 +2,7 @@
 // Kits read the real lot rectangle from H.frame() and fall back to an s × s square in the showcase.
 
 export function kits(H) {
-  const { BDC, GLOWS, beacon, bld, flickerGlow, glow, lerp, prop, put, sign } = H;
+  const { BDC, GLOWS, beacon, bld, flickerGlow, glow, lerp, prop, put, puff, sign } = H;
 
   const SODIUM = [1.3, .6, .15], FLAME = [2.6, 1.0, .2], TOXIC = [.35, 1.3, .25];
   const RUST = [[.16, .07, .04], [.12, .09, .06], [.09, .09, .1], [.18, .12, .05], [.06, .07, .08]];
@@ -31,8 +31,8 @@ export function kits(H) {
   const plume = (x, y, z, rad, n, r, rgb) => {
     const wx = .5 + r() * .5, wz = (r() - .5) * .6;
     for (let k = 0; k < n; k++) {
-      const t = k / n, sz = rad * (1 + k * .6), f = .7 * (1 - t) ** 1.5;
-      put(GLOWS.sphere, x + wx * k * rad * 1.2, y + rad * .6 + k * rad * 1.1, z + wz * k * rad * 1.2, sz, sz * .7, sz, 0, 0, rgb.map(c => c * f));
+      const t = k / n, sz = rad * (1 + k * .6);
+      puff(x + wx * k * rad * 1.2, y + rad * .6 + k * rad * 1.1, z + wz * k * rad * 1.2, sz * .6, rgb.map((c, j) => c + [.12, .12, .15][j] * (1 - .4 * t)));
     }
   };
 

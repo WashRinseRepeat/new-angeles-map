@@ -166,6 +166,29 @@ export function stationKits(A, { HALF, LEN, SIDES, along }) {
         }
       },
     },
+    agriplex: {
+      deck: [.15, .15, .14], edge: [.55, .5, .35], sign: [1.1, 1.05, .85], board: [.07, .08, .06],
+      build(r, sides) {
+        // A produce halt: a glass-house roof on dark steel portal frames, crates of greens on pallets and dim
+        // work lamps, as dull as the plots round it.
+
+        for (const s of on(sides)) {
+          along(6, z => {
+            A.box(s * 10.2, 3.6, z, .3, 5.2, .3, [.09, .09, .1]);
+            A.beam([s * 10.2, 6.2, z], [s * 3.4, 7.6, z], .22, [.09, .09, .1]);
+          }, -HALF);
+          A.box(s * 6.8, 6.95, 0, 7, .08, LEN, [.2, .24, .21], 0);
+          A.glw(s * 6.8, 6.85, 0, .2, .05, LEN - 6, [.45, .4, .28]);
+          along(9, z => {
+            if (r() < .35) return;
+            const n = 1 + Math.floor(r() * 3);
+            A.box(s * 8.8, 1.1, z, 1.6, .2, 1.4, [.2, .15, .09]);
+            for (let k = 0; k < n; k++) A.box(s * 8.8, 1.45 + k * .55, z, 1.4, .5, 1.2, [[.07, .14, .04], [.11, .13, .04], [.2, .14, .06]][Math.floor(r() * 3)]);
+          }, -HALF + 6);
+          along(14, z => { A.cyl(s * 4.4, 2.6, z, .12, 3.2, [.1, .1, .1]); A.ball(s * 4.4, 4.3, z, .35, [.7, .55, .3]); }, -HALF + 7);
+        }
+      },
+    },
     'la-costa': {
       deck: [.24, .2, .16], edge: [1.3, 1, .6], sign: [1.5, 1.2, .8], board: [.22, .14, .07],
       build(r, sides) {

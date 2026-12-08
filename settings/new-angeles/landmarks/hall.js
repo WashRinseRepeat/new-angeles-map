@@ -80,7 +80,9 @@ export function climber(THREE, C) {
 export function hall(H, look) {
   const THREE = H.THREE, C = look.rgb, r = H.rng(5150);
   const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
-  const OX = HALL.x, OZ = HALL.z, FLOOR = HALL.y - .3, RG = HALL.r, TOP = look.top, RO = 30, KR = 205, KY = 30;
+  // G is the Root's ground. The shell's heights count from it, so on a relief the hall rises with the plaza.
+
+  const OX = HALL.x, OZ = HALL.z, FLOOR = HALL.y - .3, RG = HALL.r, G = groundAt(OX, OZ), TOP = G + look.top, RO = 30, KR = 205, KY = G + 30;
   const polar = (rad, a, y = 0) => V3(Math.cos(a) * rad, y, Math.sin(a) * rad);
   const inward = a => Math.atan2(-Math.cos(a), -Math.sin(a));
 
@@ -143,8 +145,8 @@ export function hall(H, look) {
   // horn narrows like the Root's own spire, so the eye from the platforms runs up it into the throat.
 
   const hornR = y => RO + (KR - RO) * Math.pow(Math.max(0, 1 - (y - KY) / (TOP - KY)), 1.3);
-  const prof = [[RG, 8]];
-  for (let k = 1; k <= 6; k++) prof.push([RG + (KR - RG) * k / 6, 8 + (KY - 8) * k / 6]);
+  const prof = [[RG, G + 8]];
+  for (let k = 1; k <= 6; k++) prof.push([RG + (KR - RG) * k / 6, G + 8 + (KY - G - 8) * k / 6]);
   for (let k = 1; k <= 40; k++) { const y = KY + (TOP - KY) * Math.pow(k / 40, 1.15); prof.push([hornR(y), y]); }
   const arc = prof.map((p, i) => i ? Math.hypot(p[0] - prof[i - 1][0], p[1] - prof[i - 1][1]) : 0);
   for (let i = 1; i < arc.length; i++) arc[i] += arc[i - 1];
@@ -160,7 +162,7 @@ export function hall(H, look) {
   for (let k = 0; k < 720; k++) {
     const phi = k / 720 * TAU, d = TAU / 720;
     if ([0, .25, .5, .75, 1].some(f => inOpening(Math.sin(phi + f * d) * RG, Math.cos(phi + f * d) * RG))) continue;
-    add('shell', lathe([[RG, FLOOR], [RG, 8]], 1, 5, [(8 - FLOOR) / -160, 0], phi, d));
+    add('shell', lathe([[RG, FLOOR], [RG, G + 8]], 1, 5, [(G + 8 - FLOOR) / -160, 0], phi, d));
   }
 
   // Each opening holds the tunnel in a steel collar, with a lit frame and the loop's sign on the hall side.
@@ -169,11 +171,11 @@ export function hall(H, look) {
     const ry = Math.atan2(c.t.x, c.t.z), y = c.p.y, top = y + 6;
     for (const s of [-1, 1]) {
       const q = c.p.clone().addScaledVector(c.n, s * (c.hw + 9));
-      add('steel', box(18, 8.6 - FLOOR, 16, q.x, (8.6 + FLOOR) / 2, q.z, ry));
+      add('steel', box(18, G + 8.6 - FLOOR, 16, q.x, (G + 8.6 + FLOOR) / 2, q.z, ry));
       const j = c.p.clone().addScaledVector(c.n, s * (c.hw + .3)).addScaledVector(c.t, -8.1);
       add('glow', box(.5, top - FLOOR, .3, j.x, (top + FLOOR) / 2, j.z, ry), C.CYAN);
     }
-    add('steel', box(2 * c.hw, 8.6 - top, 16, c.p.x, (8.6 + top) / 2, c.p.z, ry));
+    add('steel', box(2 * c.hw, G + 8.6 - top, 16, c.p.x, (G + 8.6 + top) / 2, c.p.z, ry));
     const l = c.p.clone().addScaledVector(c.t, -8.1);
     add('glow', box(2 * c.hw + .6, .5, .3, l.x, top + .25, l.z, ry), C.CYAN);
     c.sign = { p: l.setY(top + 3.2), ry: ry + Math.PI };
@@ -206,13 +208,13 @@ export function hall(H, look) {
 
   const HAZE = [.32, .5, .72];
   const ring = (y, rgb) => {
-    const f = THREE.MathUtils.smoothstep(y, 100, TOP), c = rgb.map((v, i) => (v * (1 - f) + HAZE[i] * f) * (1 - .45 * f));
+    const f = THREE.MathUtils.smoothstep(y, G + 100, TOP), c = rgb.map((v, i) => (v * (1 - f) + HAZE[i] * f) * (1 - .45 * f));
     add('glow', new THREE.TorusGeometry(hornR(y) - 2.5, .55, 4, 160).rotateX(Math.PI / 2).translate(0, y, 0), c);
   };
-  for (let y = 48; y < 150; y += 26) ring(y, C.CYAN);
-  for (let y = 150, k = 0; y < TOP - 4; y += 11, k++) ring(y, k % 4 ? C.CYAN : C.WARM);
+  for (let y = G + 48; y < G + 150; y += 26) ring(y, C.CYAN);
+  for (let y = G + 150, k = 0; y < TOP - 4; y += 11, k++) ring(y, k % 4 ? C.CYAN : C.WARM);
   add('glow', new THREE.TorusGeometry(KR - 1.5, .7, 4, 192).rotateX(Math.PI / 2).translate(0, KY - 1.5, 0), C.WARM);
-  add('glow', new THREE.TorusGeometry(RG - .8, .4, 4, 192).rotateX(Math.PI / 2).translate(0, 7.4, 0), C.CYAN);
+  add('glow', new THREE.TorusGeometry(RG - .8, .4, 4, 192).rotateX(Math.PI / 2).translate(0, G + 7.4, 0), C.CYAN);
 
   // Piers hold the canopy's inner edge. They keep 12 m from the tracks and carry tall holo banners.
 
@@ -222,14 +224,14 @@ export function hall(H, look) {
     const a = k / 48 * TAU, p = polar(KR, a);
     if (!clear(p.x, p.z, 12)) continue;
     add('steel', box(5, KY - FLOOR, 5, p.x, (KY + FLOOR) / 2, p.z, -a));
-    for (const y of [FLOOR + .4, KY - 3]) add('glow', box(5.3, .5, 5.3, p.x, y, p.z, -a), y > 0 ? C.WARM : C.CYAN);
-    for (const s of [-1, 1]) holo(polar(KR + s * 2.7, a, -2), inward(a) + (s > 0 ? Math.PI : 0), 4.4, 15);
+    for (const y of [FLOOR + .4, KY - 3]) add('glow', box(5.3, .5, 5.3, p.x, y, p.z, -a), y > G ? C.WARM : C.CYAN);
+    for (const s of [-1, 1]) holo(polar(KR + s * 2.7, a, G - 2), inward(a) + (s > 0 ? Math.PI : 0), 4.4, 15);
   }
 
   // Giant holo screens hang in the horn, facing the platforms.
 
   for (let k = 0; k < 8; k++) {
-    const a = (k + .25) / 8 * TAU, y = 70 + (k % 2) * 34;
+    const a = (k + .25) / 8 * TAU, y = G + 70 + (k % 2) * 34;
     holo(polar(hornR(y) - 7, a, y), inward(a), 44, 26);
   }
 
@@ -347,7 +349,7 @@ export function hall(H, look) {
   // The outer wall carries three rows of adverts between the ribs. The canopy's edge carries a band of large ones.
 
   for (let k = 0; k < 48; k++) for (const y of [-7, -1.5, 4]) {
-    const a = k / 48 * TAU, p = polar(RG - .4, a, y);
+    const a = k / 48 * TAU, p = polar(RG - .4, a, G + y);
     if (!inOpening(p.x, p.z) && clear(p.x, p.z, 6)) poster(hallPosters, { p, ry: inward(a), w: 18, cell: ad() });
   }
   for (let k = 0; k < 24; k++) {
@@ -384,7 +386,7 @@ export function hall(H, look) {
     vertexShader: `varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
     fragmentShader: `varying vec3 vW;
       void main(){
-        float h = smoothstep(40., ${TOP.toFixed(1)}, vW.y), d = distance(cameraPosition, vW);
+        float h = smoothstep(${(G + 40).toFixed(1)}, ${TOP.toFixed(1)}, vW.y), d = distance(cameraPosition, vW);
         gl_FragColor = vec4(vec3(${HAZE.map(v => (v * .55).toFixed(3)).join(', ')}) * h * h * (1. - exp(-d / 220.)), 1.);
       }`,
   });
@@ -436,12 +438,18 @@ export function hall(H, look) {
       const at = (q, k, y) => q.p.clone().addScaledVector(q.n, k ? q.hw[1] : -q.hw[0]).setY(q.p.y + y);
       const mid = (q, lat, y, along = 0) => q.p.clone().addScaledVector(q.n, lat).addScaledVector(q.t, along).setY(q.p.y + y);
 
-      // Openings and posters keep off shared walls and off each other.
+      // Openings and posters keep off shared walls and off each other. A room's floor keeps 5 m clear of the other
+      // loop's track, so it never breaks into the other tunnel. A room that would tries the other side.
 
       const holes = [];
+      const roomClear = (q, side) => [0, 5, 10].every(l => [-7, 0, 7].every(e => {
+        const c = mid(q, (side ? 1 : -1) * (q.hw[side] + l), 0, e);
+        return others.every(o => flat(o.p, c) > 5);
+      }));
       for (let s = s0 + 22; s < run.at(-1).s - 12; s += 110) {
-        const side = rooms++ % 2, q = run.find(q => q.s >= s);
-        if (Math.hypot(q.p.x, q.p.z) < RG + 18 || run.some(o => Math.abs(o.s - s) < 8 && o.open[side])) continue;
+        const q = run.find(q => q.s >= s), want = rooms++ % 2;
+        const side = [want, 1 - want].find(k => !run.some(o => Math.abs(o.s - s) < 8 && o.open[k]) && roomClear(q, k));
+        if (Math.hypot(q.p.x, q.p.z) < RG + 18 || side === undefined) continue;
         holes.push({ q, side, s });
       }
       const cut = (q, side) => holes.some(h => h.side === side && Math.abs(q.s - h.s) <= 6);
@@ -590,8 +598,8 @@ export function hall(H, look) {
 
   // A black throat closes each portal's trench where the tunnel starts. It stands only while the tunnel is hidden.
 
-  const throat = BUNDLES.map(({ line, hw }) => {
-    const e = line.at(-1), f = line.at(-3), g = groundAt(e.x, e.z), h = g + 6.8 - (e.deck - 3.2);
+  const throat = BUNDLES.filter(b => b.line.length > 1).map(({ line, hw }) => {
+    const e = line.at(-1), f = line.at(-3) ?? line[0], g = groundAt(e.x, e.z), h = g + 6.8 - (e.deck - 3.2);
     return new THREE.PlaneGeometry(2 * hw, h).rotateY(Math.atan2(e.x - f.x, e.z - f.z)).translate(e.x - OX, e.deck - 3.2 + h / 2, e.z - OZ);
   });
   if (throat.length) mouths.add(mesh(mergeGeometries(throat), new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.DoubleSide })));
@@ -606,10 +614,11 @@ export function hall(H, look) {
 
   let near = false;
   const _f = V3(0, 0, 0), FACING = Math.cos(70 * Math.PI / 180);
+  const reach = Math.max(RG, ...BUNDLES.flatMap(({ line }) => line.map(p => Math.hypot(p.x - OX, p.z - OZ)))) + 10;
   const inHood = (x, y, z) => BUNDLES.some(({ line, hw }) => line.some(p => Math.hypot(x - p.x, z - p.z) < hw && y < groundAt(p.x, p.z) + 6.8));
   const show = cam => {
     const c = cam.position, g = groundAt(c.x, c.z), under = c.y < g - .05, dx = OX - c.x, dz = OZ - c.z, dist = Math.hypot(dx, dz);
-    const covered = under || dist < RG + 200 && inHood(c.x, c.y, c.z);
+    const covered = under || dist < reach && inHood(c.x, c.y, c.z);
     group.visible = tunnel.visible = covered;
     mouths.visible = !covered;
     labels.domElement.style.visibility = covered ? 'hidden' : '';

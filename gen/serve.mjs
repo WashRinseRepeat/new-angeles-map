@@ -3,13 +3,15 @@
 //   POST /api/places    → spikes/map/places.json
 //   POST /api/requests  → spikes/map/requests/<id>.json and <id>.png
 // GET /api/requests lists the request files.
+// POST /api/check { key, label } runs the quick checks for a moved landmark; GET /api/check reports the run.
 // Run from anywhere: node spikes/map/gen/serve.mjs [port]   (default 8766)
 
+import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { validPlaces } from './places-shape.mjs';
+import { PACK, validPlaces } from './places-shape.mjs';
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 const MAP = join(ROOT, 'spikes', 'map');
@@ -21,6 +23,69 @@ const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/jav
   '.wasm': 'application/wasm', '.woff2': 'font/woff2', '.md': 'text/plain; charset=utf-8', '.txt': 'text/plain; charset=utf-8' };
 
 const REQ_ID = /^\d{4}-\d{2}-\d{2}-[a-z0-9-]{1,60}$/;
+const GEN = join(MAP, 'gen'), PACK_DIR = join(MAP, 'settings', PACK);
+
+// ---------- landmark check ----------
+// One run at a time. Each stage spawns node on a check script with fixed arguments, so no shell reads them.
+// The network checks are the ones a landmark can break: seats, pylons, hoods, stations and tall boxes.
+// The tour stage plays only the episodes whose camera cues name the landmark.
+
+const NETWORK = 'places.json,landmarks,pillars,tunnel: no street,buildings: no tall,stations: kits,stations: towers';
+const QUIET = /^towers: (moved|lost|gone|new) /;
+let RUN = null;
+
+// A key is known when a kit file of the pack defines it as a property.
+
+const knownKey = key => /^[A-Za-z0-9_]{1,60}$/.test(key) && readdirSync(join(PACK_DIR, 'kits')).filter(f => f.endsWith('.js'))
+  .some(f => new RegExp(`(?<![\\w$])['"]?${key}['"]?\\s*:`).test(readFileSync(join(PACK_DIR, 'kits', f), 'utf8')));
+
+// Episode ids and cue files come from the pack's setting.js; a cue names its place in quotes.
+
+function episodesNaming(label) {
+  const src = readFileSync(join(PACK_DIR, 'setting.js'), 'utf8'), out = [];
+  for (const [obj, id] of src.matchAll(/\{ id: '([\w-]+)'[^}\n]*\}/g)) {
+    const path = /path: '([\w/-]+)'/.exec(obj)?.[1];
+    const file = join(ROOT, 'static', 'podcasts', `${path ?? `tour/${id}`}-en.cues.json`);
+    if (!existsSync(file)) continue;
+    const cues = JSON.parse(readFileSync(file, 'utf8'));
+    if ([...cues.cams ?? [], ...cues.fx ?? []].some(c => c.cue?.match(/"([^"]+)"/)?.[1] === label)) out.push(id);
+  }
+  return out;
+}
+
+function stage(name, args) {
+  return new Promise(done => {
+    RUN.lines.push(`== ${name}`);
+    const child = spawn(process.execPath, args, { cwd: GEN, stdio: ['ignore', 'pipe', 'pipe'] });
+    const timer = setTimeout(() => { RUN.lines.push(`FAIL ${name}: over 10 minutes, stopped`); child.kill(); }, 600000);
+    let rest = '';
+    const take = chunk => {
+      const parts = (rest + chunk).split('\n');
+      rest = parts.pop();
+      for (const l of parts) if (l.trim() && !QUIET.test(l)) RUN.lines.push(l);
+    };
+    child.stdout.on('data', take);
+    child.stderr.on('data', take);
+    child.on('close', code => {
+      clearTimeout(timer);
+      if (rest.trim()) RUN.lines.push(rest);
+      if (code) { RUN.failed.push(name); RUN.lines.push(`FAIL ${name}: exit ${code}`); }
+      done();
+    });
+  });
+}
+
+async function runCheck(key, label) {
+  const ids = episodesNaming(label);
+  RUN = { key, label, running: true, lines: [], failed: [], started: Date.now(), ended: null };
+  await stage('protect', ['protect.mjs']);
+  await stage('network', ['network-check.mjs', `--only=${NETWORK}`]);
+  if (ids.length) await stage(`tour ${ids.join(', ')}`, ['tour-check.mjs', `--only=${ids.join(',')}`]);
+  else RUN.lines.push('== tour', 'no episode names this landmark');
+  RUN.running = false;
+  RUN.ended = Date.now();
+  RUN.lines.push(RUN.failed.length ? `DONE: failed in ${RUN.failed.join(', ')}` : 'DONE: all passed');
+}
 
 const send = (res, code, body, type = 'application/json') => {
   res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store' });
@@ -50,6 +115,7 @@ async function api(req, res, path) {
       .map(f => { try { return JSON.parse(readFileSync(join(REQS, f), 'utf8')); } catch { return null; } }).filter(Boolean) : [];
     return send(res, 200, rows);
   }
+  if (path === '/api/check' && req.method === 'GET') return send(res, 200, RUN ?? { running: false, lines: [] });
   if (req.method !== 'POST') return send(res, 405, { error: 'method' });
   if (!sameOrigin(req) || !String(req.headers['content-type']).startsWith('application/json')) return send(res, 403, { error: 'origin' });
   let body;
@@ -80,6 +146,14 @@ async function api(req, res, path) {
     }
     writeFileSync(join(REQS, `${id}.json`), JSON.stringify(r, null, 2) + '\n');
     return send(res, 200, { ok: true, id, file: `spikes/map/requests/${id}.json` });
+  }
+  if (path === '/api/check') {
+    const { key, label } = body ?? {};
+    if (RUN?.running) return send(res, 409, { error: `a check for ${RUN.key} is running` });
+    if (typeof key !== 'string' || !knownKey(key)) return send(res, 400, { error: 'unknown landmark' });
+    if (typeof label !== 'string' || label.length > 120) return send(res, 400, { error: 'label' });
+    runCheck(key, label).catch(e => { RUN.running = false; RUN.lines.push(`FAIL check: ${e.message}`); });
+    return send(res, 200, { ok: true });
   }
   send(res, 404, { error: 'no such api' });
 }

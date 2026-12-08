@@ -5,7 +5,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CITY, rng, sdPoly, vnoise } from './core.js';
-import { WATER_MAT, flatGeo, smoothPoly, surface } from './render.js';
+import { WATER_MAT, drape, flatGeo, smoothPoly, surface } from './render.js';
+import { surfaceAt } from './relief.js';
 import { DECOR, PROPS, glow, glows, pools, prop } from './instances.js';
 import { KITS, insidePoly } from './grammar.js';
 import { SETTING } from './setting.js';
@@ -114,12 +115,13 @@ export function fillGreens(H) {
       H.put(forest, x + (r() - .5) * 3, 0, z + (r() - .5) * 3, h, h * .9, h, r() * 6.3, 0, [.03 + r() * .02, .06 + r() * .03, .025]);
     }
   }
-  if (ponds.length) surface(new THREE.Mesh(flatGeo(ponds, .45), WATER_MAT));
+  if (ponds.length) surface(new THREE.Mesh(drape(flatGeo(ponds, .45)), WATER_MAT));
   return harvesters(H, crops);
 }
 
 // Harvesters drive the crop rows of some fields: down a row, across to the next, back up, and so on to the
 // last row and back. Bodies, lights and the lit ground ahead are one instanced mesh each, rewritten per frame.
+// Each drives at its field's level, where the field's slab stands.
 
 function harvesters(H, crops) {
   const r = rng(4417), N = Math.min(14, crops.length), jobs = [];
@@ -127,7 +129,10 @@ function harvesters(H, crops) {
   // Greens without a crop field have no harvesters, and nor does a pack whose look.decor turns them off.
 
   if (!N || !DECOR.harvesters) return {};
-  for (let i = 0; i < N; i++) jobs.push({ f: crops.splice(Math.floor(r() * crops.length), 1)[0], ph: r() * 1000, v: 2.2 + r() * .8 });
+  for (let i = 0; i < N; i++) {
+    const f = crops.splice(Math.floor(r() * crops.length), 1)[0];
+    jobs.push({ f, g: surfaceAt(f[0], f[1]), ph: r() * 1000, v: 2.2 + r() * .8 });
+  }
   const mesh = (geo, mat, n) => {
     const m = new THREE.InstancedMesh(geo, mat, n);
     m.userData.noTile = true; m.frustumCulled = false;
@@ -153,7 +158,7 @@ function harvesters(H, crops) {
   };
   const update = (t, first) => {
     const nb = [0, 0];
-    jobs.forEach(({ f: [fx, fz, c, s], ph, v }, i) => {
+    jobs.forEach(({ f: [fx, fz, c, s], g, ph, v }, i) => {
 
       // Distance along the loop gives the leg: one row, then a 3 m step to the next row. The last row of each
       // pass turns in place, and the way back runs every row the other way.
@@ -168,9 +173,9 @@ function harvesters(H, crops) {
       const blink = (t * 1.5 + ph) % 1 < .5;
       parts.forEach(([m, al, up, sx, sy, sz, rgb], k) => {
         const j = m === body ? nb[0]++ : nb[1]++;
-        place(m, j, x + ex * al, up, z + ez * al, ry, sx, k === 5 && !blink ? 0 : sy, sz, first && rgb);
+        place(m, j, x + ex * al, g + up, z + ez * al, ry, sx, k === 5 && !blink ? 0 : sy, sz, first && rgb);
       });
-      place(patch, i, x + ex * 9, .3, z + ez * 9, 0, 16, 1, 16, first && [.12, .11, .09]);
+      place(patch, i, x + ex * 9, g + .3, z + ez * 9, 0, 16, 1, 16, first && [.12, .11, .09]);
     });
     for (const m of [body, lit, patch]) { m.instanceMatrix.needsUpdate = true; if (first) m.instanceColor.needsUpdate = true; }
   };

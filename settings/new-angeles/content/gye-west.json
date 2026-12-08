@@ -1,0 +1,18 @@
+{
+  "Cementerio General": {
+    "kicker": "The white city, where the living rent from the dead",
+    "category": "civic",
+    "text": [
+      "Old Guayaquil buried its families here for three centuries, and the rich built them small houses to lie in. Behind a wall of burial niches, four tiers high, stand streets of pale family vaults, steles, angels and domed mausoleums, laid out on two avenues that cross at a round chapel. From the towers around it, the cemetery looks like a little white town dropped into the black of Antiguo.",
+      "Nobody has paid the groundskeepers in years. Whole families now live among the tombs. They hang tarps between the vaults, build plank rooms on the mausoleum roofs and cook on small fires in the lanes between the niche blocks. Mourners still come with candles and marigolds, bought from the sellers at the gate, and at night the candles and the cooking fires make the whole field flicker."
+    ]
+  },
+  "Arcología del Mañana": {
+    "kicker": "The city of the future, forty years on",
+    "category": "civic",
+    "text": [
+      "In the boom years, Guayaquil's planners sold this tower as the first piece of their city of the future. It went up in three stepped tiers over a broad podium, with a sky lobby halfway up and a crown on top. Then the money and the Beanstalk trade went north. The owners walked away, the services failed one by one, and nobody could afford to repair it or tear it down.",
+      "Now the hulk is black from the street to the sky lobby, which has lost its walls and burns with cooking fires. A corner of the top tier fell in years ago, and the top is a broken frame round the core under a bent mast. Squatters fill the terraces with shacks, and a few holdouts still keep rooms lit on the upper floors. Below, the doors are barricaded and the forecourt is trash and standing sewage. Half the letters of its name have gone dark."
+    ]
+  }
+}

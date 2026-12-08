@@ -42,7 +42,8 @@ const shrink = +(process.argv.find(a => a.startsWith('--shrink='))?.slice(9) ?? 
 const { page, browser, server } = await openMap();
 const now = await page.evaluate(async () => {
   const { OWNER, SITES } = await import(new URL('engine/generator.js', location.href).href);
-  const { SHAPES } = await import(new URL('engine/instances.js', location.href).href);
+  const { SHAPES, untile } = await import(new URL('engine/instances.js', location.href).href);
+  untile();
   const poly = id => window.spike.CITY.districts.find(d => d.id === id).poly;
   const inside = (x, z, p) => {
     let c = false;

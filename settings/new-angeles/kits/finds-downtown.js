@@ -101,35 +101,36 @@ export function landmarks(H) {
     // Rutherford Flight Control Tower: a lit needle with a wide disc cab, red strobes that climb the shaft,
     // and a turning radar dish on the cab roof.
 
-    fd_tower: { at: [505, 565], label: 'Rutherford Flight Control Tower', labelY: 432, minSide: 36, reach: 450, build(x, z, w, d, st, r) {
+    fd_tower: { at: [505, 565], label: 'Rutherford Flight Control Tower', labelY: 568, minSide: 36, reach: 450, build(x, z, w, d, st, r) {
       const T = front(w, d), s = Math.min(w, d);
       const steel = { ...st, base: [.08, .09, .1], win: [.6, .95, .9], lit: .35, grime: .15 };
       T.b(0, 0, s * .8, s * .8, 18, steel, r, { skin: SKINS.bands });
       T.text('FLIGHT CONTROL', 0, 13, s * .4 + .3, s * .6, s * .1, [.7, 1.3, 1.2]);
       T.gl(0, 3, s * .4 + .1, 8, 6, .2, [1, 1.1, 1]);
 
-      // Shaft in two steps, then the cab at 360 m.
+      // Shaft in two steps, then the cab from C = 494 m.
 
-      bld(x, z, 18, 18, 200, steel, r, { y0: 18, shape: 'cyl', roof: false, skin: SKINS.bands });
-      bld(x, z, 12, 12, 140, steel, r, { y0: 218, shape: 'cyl', roof: false, skin: SKINS.bands });
-      prop('cone', x, 350, z, 44, 16, 44, [.07, .08, .09], 0, Math.PI);
-      prop('cyl', x, 364, z, 62, 12, 62, [.08, .09, .1]);
-      put(GLOWS.ring, x, 364, z, 62.6, 140, 62.6, 0, 0, [.75, 1.4, 1]);
-      prop('cyl', x, 373, z, 54, 6, 54, [.07, .08, .09]);
-      put(GLOWS.ring, x, 376.5, z, 54.4, 30, 54.4, 0, 0, dim(CYAN, .7));
-      prop('cyl', x, 380, z, 34, 8, 34, [.06, .07, .08]);
-      for (const [cx, cz] of FACES) beacon(x + cx * 31.5, 371, z + cz * 31.5, r);
+      const C = 494, k = 1.15;
+      bld(x, z, 21, 21, 280, steel, r, { y0: 18, shape: 'cyl', roof: false, skin: SKINS.bands });
+      bld(x, z, 14, 14, 196, steel, r, { y0: 298, shape: 'cyl', roof: false, skin: SKINS.bands });
+      prop('cone', x, C - 8, z, 44 * k, 16, 44 * k, [.07, .08, .09], 0, Math.PI);
+      prop('cyl', x, C + 6, z, 62 * k, 12, 62 * k, [.08, .09, .1]);
+      put(GLOWS.ring, x, C + 6, z, 62.6 * k, 140, 62.6 * k, 0, 0, [.75, 1.4, 1]);
+      prop('cyl', x, C + 15, z, 54 * k, 6, 54 * k, [.07, .08, .09]);
+      put(GLOWS.ring, x, C + 18.5, z, 54.4 * k, 30, 54.4 * k, 0, 0, dim(CYAN, .7));
+      prop('cyl', x, C + 22, z, 34 * k, 8, 34 * k, [.06, .07, .08]);
+      for (const [cx, cz] of FACES) beacon(x + cx * 31.5 * k, C + 13, z + cz * 31.5 * k, r);
 
       // Radar dish on a pedestal. It turns once every six seconds.
 
-      prop('cyl', x, 388, z, 5, 8, 5, [.1, .11, .12]);
-      RADAR.push(radar(x, 398, z));
+      prop('cyl', x, C + 30, z, 5, 8, 5, [.1, .11, .12]);
+      RADAR.push(radar(x, C + 40, z));
 
       // Strobe rings up the shaft, one on each face.
 
       const rings = [];
-      for (let y = 40; y < 350; y += 25) {
-        const rad = y < 218 ? 10.4 : 7.4;
+      for (let y = 40; y < C - 8; y += 25) {
+        const rad = y < 298 ? 12 : 8.4;
         for (const [fx, fz] of FACES) rings.push([fx * rad, y, fz * rad, 2.6, 2.6, 2.6, dim(RED, .03)]);
       }
       STROBES.push(spinner(GLOWS.sphere, x, 0, z, rings));

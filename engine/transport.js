@@ -6,8 +6,8 @@ import { S } from './state.js';
 import { CENTRE, CENTRE_PLACE, CITY, lerp, mapToWorld, rng, sdPoly, smooth, smoother, styleAt } from './core.js';
 import { SETTING } from './setting.js';
 import { edgeAt } from './edge.js';
-import { RELIEF, groundAt } from './relief.js';
-import { QUALITY, U, addHole, camera, scene, shadowUniforms } from './render.js';
+import { RELIEF, groundAt, reliefAt } from './relief.js';
+import { QUALITY, U, addHole, camera, gpuOnly, scene, shadowUniforms } from './render.js';
 import { _c, beam, glow, glows, prop, put, yawAt } from './instances.js';
 
 // ---------- elevated highways: they clear a canyon and carry streams of light ----------
@@ -82,6 +82,7 @@ for (const h of HIGHWAYS) {
   const meets = p => HIGHWAYS.find(o => o !== h && o.path.some(q => Math.hypot(q.x - p.x, q.z - p.z) < 40));
   const atCentre = p => Math.hypot(p.x - CENTRE.x, p.z - CENTRE.y) < reach;
   const ends = [P[0], P[P.length - 1]].map(p => ({ centre: atCentre(p), joins: meets(p) }));
+  h.ends = ends;
   P.forEach((p, i) => {
     let y = h.y;
     for (const [e, d] of [[ends[0], cum[i]], [ends[1], total - cum[i]]]) {
@@ -504,6 +505,7 @@ const loopTrack = l => {
   };
   const inHall = path.map(p => !!HALL && Math.hypot(p.x - HALL.x, p.z - HALL.z) < HALL.r);
   const ramp = grade(inHall.map(h => h ? HALL.y : Infinity), -1, () => LOOP_G, () => false);
+  path.forEach((p, i) => { p.hall = inHall[i]; });
   path.forEach((p, i) => { p.steep = ramp[i] < MAGLEV.height[1]; });
   const down = i => ramp[i] < path[i].y;
   const hw = overHighway(path).map(y => y || -Infinity), lo = [...hw], hi = path.map(() => Infinity);
@@ -597,6 +599,96 @@ for (let pass = 0; pass < 4; pass++) {
 // Loops lay once every other deck is level, so the decks they run beside keep their final heights.
 
 if (new URLSearchParams(location.search).get('loops') !== '0') SPURS.push(...(CITY.loops ?? []).map(loopTrack));
+// On a relief every deck rides on a datum: the relief along it, raised where needed. The datum never lies below
+// the land. The datum of each span may fall towards a sample only so far that the deck there falls at most 8 %, or
+// LOOP_G on a steep loop sample, so the grade pass below trims little. Within 200 m of the hall's wall a loop's
+// ramp does not fall at all, so it climbs out of the hall without a dip. In a valley the deck stands on taller piers
+// instead. Where one of two decks within 8 m passes more than 4 m over the other, the upper takes at least the
+// lower's lift less what it has over CLEAR, so a crossing keeps 10 m and no more. At one level (a junction or twin
+// track) they hold 8 % across the part of their gap along the track, so abreast samples share one lift and no lift
+// runs on along the pair. Every loop sample inside the hall rides on the relief at the hall's centre, as the hall's
+// floor does.
+
+const HIGHWAY_RAMP = .04, JOIN = 8, CLEAR = 10;
+
+if (RELIEF) {
+  const paths = [...laid, ...HIGHWAYS.map(h => h.path)];
+  const ramp = p => p.steep && Math.hypot(p.x - HALL.x, p.z - HALL.z) < HALL.r + 200;
+  const free = (a, i, j) => {
+    const P = paths[a], g = ramp(P[i]) || ramp(P[j]) ? 0 : P[i].steep || P[j].steep ? LOOP_G : G;
+    return Math.max(0, g * flat2(P[i], P[j]) - (P[j].y - P[i].y));
+  };
+  const closed = paths.map(P => P.length > 2 && Math.hypot(P[0].x - P.at(-1).x, P[0].z - P.at(-1).z) < 2 * Math.hypot(P[1].x - P[0].x, P[1].z - P[0].z));
+  const hallD = HALL ? reliefAt(HALL.x, HALL.z) : 0, D = paths.map(P => P.map(p => p.hall ? hallD : reliefAt(p.x, p.z)));
+  const cells = new Map(), key = (x, z) => `${Math.floor(x / JOIN)},${Math.floor(z / JOIN)}`;
+  paths.forEach((P, a) => P.forEach((p, i) => (cells.get(key(p.x, p.z)) ?? cells.set(key(p.x, p.z), []).get(key(p.x, p.z))).push([a, i])));
+  const joins = [];
+  paths.forEach((P, a) => P.forEach((p, i) => {
+    const cx = Math.floor(p.x / JOIN), cz = Math.floor(p.z / JOIN);
+    for (let u = -1; u <= 1; u++) for (let v = -1; v <= 1; v++) for (const [b, j] of cells.get(`${cx + u},${cz + v}`) ?? [])
+      if ((b > a || (b === a && j > i + 4)) && Math.hypot(paths[b][j].x - p.x, paths[b][j].z - p.z) < JOIN) {
+        const q = paths[b][j], [hx, hz] = headOf(P, i);
+        const stack = Math.abs(q.y - p.y) > 4;
+        if (stack && Math.hypot(q.x - p.x, q.z - p.z) < 6) { const [u, l] = p.y > q.y ? [p, q] : [q, p]; (u.lows ??= []).push(l); }
+        joins.push([a, i, b, j, stack ? Math.max(0, Math.abs(q.y - p.y) - CLEAR) : G * Math.abs((q.x - p.x) * hx + (q.z - p.z) * hz), !stack || p.y > q.y, !stack || q.y > p.y]);
+      }
+  }));
+  for (let round = 0; round < 200; round++) {
+    paths.forEach((P, a) => {
+      const n = P.length, r = D[a], c = closed[a];
+      for (let pass = 0; pass < (c ? 2 : 1); pass++) for (const dir of [1, -1]) for (let k = c ? 0 : 1; k < n; k++) {
+        const i = dir > 0 ? k : n - 1 - k, j = c ? (i - dir + n) % n : i - dir;
+        if (j >= 0 && j < n && !P[i].hall) r[i] = Math.max(r[i], r[j] - free(a, i, j));
+      }
+    });
+    let moved = false;
+    for (const [a, i, b, j, g, liftA, liftB] of joins) {
+      if (liftA && D[a][i] < D[b][j] - g - .01 && !paths[a][i].hall) { D[a][i] = D[b][j] - g; moved = true; }
+      if (liftB && D[b][j] < D[a][i] - g - .01 && !paths[b][j].hall) { D[b][j] = D[a][i] - g; moved = true; }
+    }
+    if (!moved) break;
+  }
+  paths.forEach((P, a) => P.forEach((p, i) => { p.level = p.y; p.y += D[a][i]; }));
+
+}
+
+// A highway end comes down at HIGHWAY_RAMP to where it lands, from the end to where the ramp meets its deck. An
+// open end lands on the ground, and an end that meets another highway lands on that highway's deck where they
+// meet. On a relief the land may fall faster than the datum, so this keeps an end from stopping in the air. The
+// ramp never takes the deck under its level-laid height over the ground there. An end within 1 m of its landing
+// keeps its own ramp. Under a track within 12 m the ramp dips to 8 m below it. An end
+// whose ramp would come within 8 m above a track, or under one too low to pass, keeps its own profile.
+
+const landing = (h, e) => {
+  const end = e ? h.path.at(-1) : h.path[0], { joins, centre } = h.ends[e];
+  if (centre) return null;
+  if (!joins) return groundAt(end.x, end.z) + .3;
+  return joins.path[nearestOn(joins.path, end).k].y;
+};
+const near12 = footIndex(laid, 12);
+for (const pass of [false, true]) for (const h of HIGHWAYS) h.ends.forEach((_, e) => {
+  if (!!h.ends[e].joins !== pass) return;
+  const foot = landing(h, e), P = e ? [...h.path].reverse() : h.path;
+  if (foot == null || P[0].y < foot + 1) return;
+  const ramp = [];
+  for (let i = 0, d = 0; i < P.length; i++) {
+    if (i) d += flat2(P[i], P[i - 1]);
+    const p = P[i], g = groundAt(p.x, p.z) + .3;
+    let y = Math.max(foot + HIGHWAY_RAMP * d, g - .3 + (p.level ?? p.y));
+    if (y >= p.y) break;
+    for (const T of laid) {
+      const f = near12(T, p), ty = f.d < 12 ? lerp(T[f.i].y, T[(f.i + 1) % T.length].y, f.t) : -Infinity;
+      if (Math.abs(y - ty) >= 8) continue;
+      if (ty < y || ty - 8 < g) return;
+      y = ty - 8;
+    }
+    ramp.push([p, y]);
+  }
+  for (const [p, y] of ramp) {
+    p.y = y;
+  }
+});
+if (RELIEF && HALL) HALL.y += reliefAt(HALL.x, HALL.z);
 for (const S of SPURS) { S.curve.updateArcLengths(); S.len = S.curve.getLength(); }
 track?.updateArcLengths();
 export const trackLen = track?.getLength() ?? 0;
@@ -710,8 +802,9 @@ for (const R of ROUTES) if (!R.closed) for (const [k, s0, way] of [[0, 90, 1], [
 // to the curve each side. The ease is the first of EASES that keeps the pulled track at a 64 m radius or more,
 // 71 m with double track, whose inner track runs 6.8 m tighter. EASES tries 80 m and 60 m first, which bend the
 // track gently, then 40 m. Among the spots that fit with that ease, the station takes the straightest, with a small
-// cost per metre it slides. Where none fits, it takes the longest ease. A closed route's station keeps its s within
-// the route, so the pull wraps at the seam.
+// cost per metre it slides. Where none fits, it takes the longest ease. A loop's Beanstalk station, where a lap
+// starts and ends, tries the longest ease first, so the track bends least round it. A closed route's station keeps
+// its s within the route, so the pull wraps at the seam.
 
 const HALF = (STATION_LEN + 24) / 2, EASES = [80, 60, 40, 100, 120];
 const atS = (R, s) => R.curve.getPointAt(routeU(R, s / R.len));
@@ -725,7 +818,8 @@ function sag(R, s) {
   return m;
 }
 
-// The tightest radius on three points 20 m apart round a station at s, pulled with ease E, and unpulled.
+// The tightest radius on three points 12 m apart round a station at s, pulled with ease E, and unpulled. Points
+// further apart smooth over the S an ease can leave where the track starts to curve.
 
 const radius = (a, b, c) => {
   const area = Math.abs((b.x - a.x) * (c.z - a.z) - (b.z - a.z) * (c.x - a.x)) / 2;
@@ -739,7 +833,7 @@ function tightest(R, s, E) {
     Q.push(p);
   }
   let m = Infinity, n = Infinity;
-  for (let i = 5; i < P.length - 5; i++) { m = Math.min(m, radius(P[i - 5], P[i], P[i + 5])); n = Math.min(n, radius(Q[i - 5], Q[i], Q[i + 5])); }
+  for (let i = 3; i < P.length - 3; i++) { m = Math.min(m, radius(P[i - 3], P[i], P[i + 3])); n = Math.min(n, radius(Q[i - 3], Q[i], Q[i + 3])); }
   return { pulled: m, was: n };
 }
 for (const st of STATIONS) {
@@ -768,25 +862,37 @@ for (const st of STATIONS) {
   spots.sort((a, b) => a.k - b.k);
 
   // Twins with no level double track in reach stand at two heights, so they become a crossing pair. Where the
-  // other track runs within 12 m all along the platform, the stop moves to the nearest such spot within 100 m, and
-  // the partner rides on its master's chord in st.rides, so the two tracks keep their spacing through the station.
+  // other track runs within 12 m all along the platform without crossing it, the stop moves to the nearest such
+  // spot within 100 m, and the partner rides on its master's chord in st.rides, so the two tracks keep their spacing
+  // through the station. Where none does and the other track crosses the platform, the stop and its partner move to
+  // the nearest spot within 100 m where it does not, so each keeps a platform. The other track crosses where it
+  // runs within 12 m of the platform and lies more than 3.4 m out on both sides, so it reaches both platform strips.
 
   if (twins.length && !(spots[0]?.k < Infinity)) {
-    const by = s => edge(s) >= HALF + EASES[0] && clearOf(R, s) >= 30 &&
-      twins.every(o => [-HALF, 0, HALF].every(d => footOn(o.route.path, atS(R, s + d)).d < 12));
-    let at;
+    const ok = s => edge(s) >= HALF + EASES[0] && clearOf(R, s) >= 30;
+    const across = s => twins.some(o => {
+      const side = Array.from({ length: STATION_LEN / 4 + 1 }, (_, k) => {
+        const p = atS(R, s - STATION_LEN / 2 + 4 * k), q = atS(R, s - STATION_LEN / 2 + 4 * k + 1), f = footOn(o.route.path, p);
+        return f.d < 12 ? ((q.x - p.x) * (f.z - p.z) - (q.z - p.z) * (f.x - p.x)) / flat2(p, q) : 0;
+      });
+      return Math.max(...side) > 3.4 && Math.min(...side) < -3.4;
+    });
+    const by = s => ok(s) && !across(s) && twins.every(o => [-HALF, 0, HALF].every(d => footOn(o.route.path, atS(R, s + d)).d < 12));
+    let at, apart;
     for (let d = 0; d <= 100 && at === undefined; d += 4) at = [st.s + d, st.s - d].find(by);
-    for (const o of twins) { delete o.of; o.cross = st; st.cross = o; if (at !== undefined) o.rides = st; }
+    if (at === undefined && across(st.s)) for (let d = 4; d <= 100 && apart === undefined; d += 4) apart = [st.s + d, st.s - d].find(s => ok(s) && !across(s));
+    for (const o of twins) { delete o.of; o.cross = st; st.cross = o; if (at !== undefined) o.rides = st; if (apart !== undefined) o.apart = st; }
     twins = [];
-    spots = [{ s: at ?? st.s, k: 0 }];
+    spots = [{ s: at ?? apart ?? st.s, k: 0 }];
   }
   const need = twins.length || STATIONS.some(o => o.rides === st) ? 71 : 64, fits = (s, E) => edge(s) >= HALF + E && (({ pulled, was }) => pulled >= Math.min(need, was))(tightest(R, s, E));
-  const fit = EASES.flatMap(E => spots.filter(p => p.k < Infinity).map(p => ({ ...p, E }))).find(p => fits(p.s, p.E));
+  const order = R.lap && st.name === 'The Beanstalk' ? [...EASES].sort((a, b) => b - a) : EASES;
+  const fit = order.flatMap(E => spots.filter(p => p.k < Infinity).map(p => ({ ...p, E }))).find(p => fits(p.s, p.E));
   st.s = fit?.s ?? (spots[0]?.k < Infinity ? spots[0].s : st.s);
   st.ease = fit?.E ?? EASES.filter(E => edge(st.s) >= HALF + E).at(-1) ?? EASES[0];
   if (R.closed) st.s = (st.s % R.len + R.len) % R.len;
   const p = atS(R, st.s);
-  for (const o of STATIONS.filter(o => o.of === st || o.rides === st)) o.s = nearestU(o.route, p.x, p.z).u * o.route.len;
+  for (const o of STATIONS.filter(o => o.of === st || o.rides === st || o.apart === st)) o.s = nearestU(o.route, p.x, p.z).u * o.route.len;
 }
 
 // Track of another route within 12 m of a station's moved track, and within 30° of its heading, moves with it, so
@@ -933,7 +1039,7 @@ for (const [st, [x, z]] of moveAt) {
 // under LOOP_G on a loop's steep samples. Closed tracks wrap at the seam. Off the hall ramps a loop sample does not
 // go under its floor. The lower end rises instead, unless it is pinned.
 
-for (const R of ROUTES) {
+const gradePass = () => { for (const R of ROUTES) {
   const P = R.path, n = P.length, F = P.floor;
   for (let pass = 0; pass < 2; pass++) for (const dir of [1, -1]) for (let k = 0; k < n; k++) {
     const i = dir > 0 ? k : n - 1 - k, j = R.closed ? (i - dir + n) % n : i - dir;
@@ -945,7 +1051,149 @@ for (const R of ROUTES) {
   }
   R.curve.updateArcLengths();
   R.len = R.curve.getLength();
+} };
+gradePass();
+
+// ---------- settling ----------
+// On a relief the decks settle in world heights, in rounds that only lift, until nothing moves:
+// - A loop fills each dip narrower than 600 m up to the lower of the highest decks within 300 m each way, so a
+//   crossing's hump laid on flat ground reads as a level run on the land. A deck under another stays SPARE under it.
+// - Each station's track lies level along the platform and 12 m past each end, at its highest deck there, and eases
+//   off at 8 %.
+// - A deck over another lifts back what it lost of its clearance, up to SPARE (CLEAR and .2 m), easing off at 8 %.
+// - Track beside a pinned run eases up to the pinned deck, so the grade pass never pulls a pin off its partner.
+// A lift eases off at 8 %, so no grade steepens past it. Hall samples, pinned samples and decks within 6 m of the
+// ground keep their heights, so tunnels, hoods and twin track stay as they are.
+
+function settle(routes, need) {
+  const lap = new Set(routes.map(([R]) => R)), all = ROUTES.map(R => {
+    const P = R.path, n = P.length, at = [0];
+    for (let i = 1; i < n; i++) at.push(at[i - 1] + flat2(P[i], P[i - 1]));
+    const L = R.closed ? at[n - 1] + flat2(P[n - 1], P[0]) : Infinity;
+    const free = P.map(p => !p.hall && !p.pin && p.y > groundAt(p.x, p.z) + 6);
+    return { R, P, n, at, L, free, dist: (i, j) => Math.min(Math.abs(at[i] - at[j]), L - Math.abs(at[i] - at[j])) };
+  });
+  const feet = new Map(ROUTES.flatMap(R => R.path.filter(p => p.pin).map(p => [p, footOn(p.beside, p)]))), over = new Map();
+  for (const P of [...ROUTES.map(R => R.path), ...HIGHWAYS.map(h => h.path)]) for (const p of P) for (const l of p.lows ?? []) (over.get(l) ?? over.set(l, []).get(l)).push(p);
+  const SPARE = CLEAR + .2, ceil = p => Math.min(...(over.get(p) ?? []).map(u => u.y - Math.min(SPARE, u.y - p.y)));
+
+  // lift(T, i, h) raises sample i of track T to h, and the samples round it to h less 8 % of their distance. A
+  // pinned sample lifts its partner's deck instead. With capped, a deck under another stops SPARE under it.
+  // Otherwise the stack rule lifts the upper deck in turn.
+
+  const lift = (T, i, h, capped = false) => {
+    let moved = 0;
+    for (const dir of [1, -1]) for (let k = 0, j = i; k < T.n; k++) {
+      const d = T.dist(i, j), y = h - G * d;
+      if (k && y <= T.P[j].y) break;
+      const to = capped ? Math.min(y, ceil(T.P[j])) : y, B = T.P[j].pin && all.find(B => B.P === T.P[j].beside);
+      if (B && to > T.P[j].y + .005) {
+        const f = feet.get(T.P[j]) ?? footOn(B.P, T.P[j]);
+        for (const m of [f.i, (f.i + 1) % B.n]) moved = Math.max(moved, lift(B, m, to, capped));
+      }
+      else if (T.free[j] && to > T.P[j].y + .005) { moved = Math.max(moved, to - T.P[j].y); T.P[j].y = to; }
+      const next = T.R.closed ? (j + dir + T.n) % T.n : j + dir;
+      if (next < 0 || next >= T.n) break;
+      j = next;
+    }
+    return moved;
+  };
+  const stops = STATIONS.filter(st => { const c = atS(st.route, st.s); return c.y > groundAt(c.x, c.z) - 6; });
+  for (let round = 0; round < 30; round++) {
+    let moved = 0;
+    for (const T of all.filter(T => lap.has(T.R))) {
+      const W = Math.round(300 / (T.at[1] || 4)), y = T.P.map(p => p.y), at = i => T.R.closed ? (i % T.n + T.n) % T.n : Math.max(0, Math.min(T.n - 1, i));
+      const sweep = (v, pick) => {
+
+        // The pick over each window of 2W + 1 samples, in one pass with a queue of candidates.
+
+        const out = [], q = [], better = (a, b) => pick(a, b) === a;
+        for (let e = -W; e < T.n + W; e++) {
+          const k = at(e);
+          while (q.length && better(v[k], v[at(q.at(-1))])) q.pop();
+          q.push(e);
+          if (q[0] < e - 2 * W) q.shift();
+          if (e >= W) out.push(v[at(q[0])]);
+        }
+        return out;
+      };
+      const t = sweep(sweep(y, Math.max), Math.min);
+
+      // The filled heights ease off at 8 % both ways, in two passes round the loop, before they lift the deck.
+
+      for (const dir of [1, -1]) for (let k = 0; k < 2 * T.n; k++) { const i = at(dir > 0 ? k : -k), j = at(dir > 0 ? k - 1 : -k + 1); t[i] = Math.max(t[i], t[j] - G * flat2(T.P[i], T.P[j])); }
+      t.forEach((h, i) => {
+        const p = T.P[i], to = Math.min(h, ceil(p));
+        if (T.free[i] && to > p.y + .005) { moved = Math.max(moved, to - p.y); p.y = to; }
+      });
+    }
+    for (const st of stops) {
+      const T = all.find(T => T.R === st.route), c = atS(st.route, st.s), span = [];
+      T.P.forEach((p, i) => { if (flat2(p, c) < STATION_LEN / 2 + 12) span.push(i); });
+      if (!span.length) continue;
+      const h = Math.max(...span.map(i => T.P[i].y));
+      for (const i of span) moved = Math.max(moved, lift(T, i, h));
+    }
+    for (const T of all) T.P.forEach((p, i) => {
+      if (!p.lows || !need.has(p)) return;
+      const lost = Math.min(need.get(p) + .2, SPARE) - Math.min(...p.lows.map(q => p.y - q.y));
+      if (lost > .005) moved = Math.max(moved, lift(T, i, p.y + lost));
+    });
+    for (const [p, f] of feet) p.y = lerp(p.beside[f.i].y, p.beside[(f.i + 1) % p.beside.length].y, f.t);
+    for (const T of all) T.P.forEach((p, i) => {
+      if (p.pin) for (const j of [i - 1, i + 1].map(j => T.R.closed ? (j + T.n) % T.n : j)) if (T.free[j]) moved = Math.max(moved, lift(T, j, p.y - G * T.dist(i, j)));
+    });
+    if (moved < .01) break;
+  }
+  for (const { R } of all) { R.curve.updateArcLengths(); R.len = R.curve.getLength(); }
 }
+
+// On a relief each loop's deck height is the mean over 20 m each way, weighted down to nothing at 20 m, so every
+// change of grade rounds off. Samples within 36 m of a station keep their heights, and pinned samples take their
+// partner's. Where the mean takes clearance from
+// a crossing, the upper deck lifts by what it lost, tapering to nothing over 20 m. A second grade pass trims the
+// few hundredths of a percent the mean can add where samples lie unevenly.
+
+if (RELIEF) {
+  const W = 20, gap = p => Math.min(...p.lows.map(q => p.y - q.y)), need = new Map();
+  for (const R of ROUTES) for (const p of R.path) if (p.lows) need.set(p, gap(p));
+  const mean = (R, at, ys, i, weight) => {
+    const P = R.path, n = P.length;
+    for (const dir of [1, -1]) for (let k = 1, d = 0, j = i; k < n; k++) {
+      const next = R.closed ? (j + dir + n) % n : j + dir;
+      if (next < 0 || next >= n) break;
+      d += flat2(P[j], P[next]); j = next;
+      if (d >= W) break;
+      weight(j, 1 - d / W);
+    }
+  };
+  const stops = STATIONS.map(st => st.route.curve.getPointAt(routeU(st.route, st.s / st.route.len)));
+  const routes = ROUTES.filter(R => R.lap).map(R => {
+    const P = R.path, n = P.length, y = P.map(p => p.y), at = [0];
+    for (let i = 1; i < n; i++) at.push(at[i - 1] + P[i].distanceTo(P[i - 1]));
+    const held = i => stops.some(c => flat2(c, P[i]) < STATION_LEN / 2 + 4);
+    for (let i = 0; i < n; i++) {
+      if (held(i)) continue;
+      let sum = y[i], w = 1;
+      mean(R, at, y, i, (j, f) => { sum += y[j] * f; w += f; });
+      P[i].y = sum / w;
+    }
+    return [R, at];
+  });
+  for (const [R, at] of routes) {
+    const P = R.path, lift = P.map(() => 0);
+    P.forEach((p, i) => {
+      const lost = p.lows ? need.get(p) - gap(p) : 0;
+      if (lost <= 0) return;
+      lift[i] = Math.max(lift[i], lost);
+      mean(R, at, null, i, (j, f) => { lift[j] = Math.max(lift[j], lost * f); });
+    });
+    P.forEach((p, i) => { p.y += lift[i]; });
+  }
+  for (const [R] of routes) for (const p of R.path) if (p.pin) p.y = footOn(p.beside, p).y;
+  settle(routes, need);
+}
+gradePass();
 for (const st of STATIONS) st.u = st.s / st.route.len;
 
 // A pinned sample that the grade pass lowered off its partner's deck by more than 0.5 m lets go of that deck. It
@@ -992,7 +1240,7 @@ if (HALL) for (const R of ROUTES.filter(R => R.lap)) {
 }
 
 // Portals whose mouths stand within 15 m share one hood. A bundle's line runs down the middle of its hoods from
-// the mouth to the deep end. Each line point holds the lowest deck there and hw, the half width inside the walls.
+// the mouth to the deep end of the longest, so it covers every track until its tunnel starts. Each line point holds the lowest deck there and hw, the half width inside the walls.
 
 export const BUNDLES = [];
 for (const p of PORTALS) {
@@ -1000,20 +1248,30 @@ for (const p of PORTALS) {
   if (b) b.portals.push(p); else BUNDLES.push({ portals: [p] });
 }
 for (const b of BUNDLES) {
-  const [first, ...rest] = b.portals;
+  const [first, ...rest] = [...b.portals].sort((p, q) => q.hood.length - p.hood.length);
   b.line = first.hood.map(a => {
-    const qs = rest.map(r => r.hood.reduce((m, q) => flat2(a, q) < flat2(a, m) ? q : m));
+    const qs = rest.map(r => footOn(r.route.path, a));
     const x = [a, ...qs].reduce((v, q) => v + q.x, 0) / (qs.length + 1), z = [a, ...qs].reduce((v, q) => v + q.z, 0) / (qs.length + 1);
     return { x, z, deck: Math.min(a.y, ...qs.map(q => q.y)), hw: 4.7 + Math.max(0, ...qs.map(q => flat2(a, q) / 2)) };
   });
   b.hw = Math.max(...b.line.map(q => q.hw));
 
-  // The ground opens inside the walls, one hole per 14 m piece of the hood, so the trench shows from the street.
+  // The ground opens inside the walls, one hole per piece of the hood, so the trench shows from the street. A piece
+  // runs up to 14 m, or 28 m on a relief, so the holes stay within the shader's 32. It ends early where the line
+  // spreads more than .25 m across its chord. Its hole centres on that spread and reaches the walls' inner faces all
+  // along. The last hole runs on 3 m to the end wall. So no ground or lot face hangs inside the hood.
 
-  for (let j = 0; j + 1 < b.line.length; j += 7) {
-    const piece = b.line.slice(j, j + 8), m = piece[0], e = piece.at(-1), L = flat2(m, e), tx = (e.x - m.x) / L, tz = (e.z - m.z) / L;
-    const dev = Math.max(...piece.map(q => Math.abs((q.x - m.x) * tz - (q.z - m.z) * tx)));
-    addHole((m.x + e.x) / 2, (m.z + e.z) / 2, Math.atan2(tx, tz), Math.max(1, 2 * (b.hw - .25 - dev)), L + (j ? 1 : 0));
+  const STEP = RELIEF ? 14 : 7, n = b.line.length;
+  const bend = (j, k) => {
+    const m = b.line[j], e = b.line[k], L = flat2(m, e), tx = (e.x - m.x) / L, tz = (e.z - m.z) / L;
+    const off = b.line.slice(j, k + 1).map(q => (q.x - m.x) * tz - (q.z - m.z) * tx);
+    return { m, e, L, tx, tz, lo: Math.min(...off), hi: Math.max(...off) };
+  };
+  for (let j = 0, k; j + 1 < n; j = k) {
+    k = Math.min(j + STEP, n - 1);
+    while (k > j + 1 && bend(j, k).hi - bend(j, k).lo > .25) k--;
+    const { m, e, L, tx, tz, lo, hi } = bend(j, k), c = (lo + hi) / 2, back = j ? 1 : 0, front = k === n - 1 ? 3 : 0, a = (front - back) / 2;
+    addHole((m.x + e.x) / 2 + tz * c + tx * a, (m.z + e.z) / 2 - tx * c + tz * a, Math.atan2(tx, tz), Math.max(1, 2 * (b.hw - .25) - (hi - lo)), L + back + front);
   }
 }
 
@@ -1140,6 +1398,7 @@ const HOOD_GLOW = new THREE.InstancedMesh(HOOD.geometry, glows.material, 600);
 for (const m of [HOOD, HOOD_GLOW]) { m.count = 0; m.frustumCulled = false; m.userData.under = true; scene.add(m); }
 
 export function buildPylons() {
+  S.ABS = true;
   const lines = [...HAS_LOOP ? [{ curve: track, len: trackLen, from: 0 }] : [], ...SPURS.map(R => ({ ...R, from: .02, sea: true }))];
   for (const { curve, len, from, sea } of lines) for (let u = from; u < 1; u += 46 / len)
     for (let k = 0; k <= 10 && u < 1 && !pylon(curve, u, sea); k++) u += 4 / len;
@@ -1147,8 +1406,8 @@ export function buildPylons() {
   // A bundle's hood stands over its tracks from the mouth to where the decks lie deep, and 3 m on, so it covers
   // the start of each tunnel. Its walls reach down past the decks, so the cut in the ground shows a trench going
   // down. Dim cyan frames step down the trench with the decks every 8 m, and a lit trim runs along both walls, as
-  // in the tunnels. A cyan lintel and an amber hazard band mark the mouth. At the far end a wall closes the hood
-  // round the tunnels.
+  // in the tunnels. The roof follows the ground between piece ends, so a slope leaves no gap. A cyan lintel and an
+  // amber hazard band mark the mouth. At the far end a wall closes the hood round the tunnels.
 
   const DECK = [.016, .019, .026], FRAME = [.16, .44, .64];
   const hood = (x, y, z, sx, sy, sz, rgb, ry = 0, rx = 0) => put(HOOD, x, y, z, sx, sy, sz, ry, rx, rgb);
@@ -1159,8 +1418,9 @@ export function buildPylons() {
     const pts = [...line, far];
     for (let j = 0; j + 1 < pts.length; j += 2) {
       const a = pts[j], b = pts[Math.min(j + 2, pts.length - 1)], cx = (a.x + b.x) / 2, cz = (a.z + b.z) / 2, L = flat2(a, b) || 1, tx = (b.x - a.x) / L, tz = (b.z - a.z) / L;
-      const g = groundAt(cx, cz), ry = Math.atan2(tx, tz), low = Math.min(a.deck, b.deck) - 3.2, wall = g + 6.8 - low;
-      hood(cx, g + 6.8, cz, 2 * hw, .6, L + .3, DECK, ry);
+      const ga = groundAt(a.x, a.z), gb = groundAt(b.x, b.z), g = (ga + gb) / 2, ry = Math.atan2(tx, tz);
+      const low = Math.min(a.deck, b.deck) - 3.2, wall = Math.max(ga, gb) + 6.8 - low;
+      hood(cx, g + 6.8, cz, 2 * hw, .6, Math.hypot(L, ga - gb) + .3, DECK, ry, Math.atan2(ga - gb, L));
       for (const s of [-1, 1]) hood(cx + tz * s * (hw - .25), low + wall / 2, cz - tx * s * (hw - .25), .5, wall, L + .3, DECK, ry);
       hood(cx, (a.deck + b.deck) / 2 - 3.1, cz, 2 * hw, .4, L + .3, DECK, ry, Math.atan2(a.deck - b.deck, L));
       for (const s of [-1, 1]) lit(cx + tz * s * (hw - .55), (a.deck + b.deck) / 2 + .5, cz - tx * s * (hw - .55), .12, .1, L + .3, [.08, .3, .45], ry);
@@ -1183,6 +1443,7 @@ export function buildPylons() {
     for (const [u0, u1] of [[-hw, lo], [hi, hw]]) if (u1 - u0 > .05) hood(far.x + fx * (u0 + u1) / 2, (y0 + y1) / 2, far.z + fz * (u0 + u1) / 2, u1 - u0, y1 - y0, .5, DECK, fy);
   }
   for (const m of [HOOD, HOOD_GLOW]) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
+  S.ABS = false;
 }
 // Moving instances upload only the slots in use, not the whole buffer.
 
@@ -1417,6 +1678,7 @@ export function corridorIn(f, pad = 0, w = f.w, d = f.d) {
   });
 }
 export const hwTraffic = [], HW = SETTING.transport.highway;
+S.ABS = true;
 for (const h of HIGHWAYS) {
   addSweep(sweep(h.path, [[-8, 0], [8, 0], [7, -1.8], [-7, -1.8]], false), concrete);
   for (const s of [-1, 1]) addSweep(sweep(h.path, [[s * 7.6, 0], [s * 8, 0], [s * 8, 1.1], [s * 7.6, 1.1]], false), concrete);
@@ -1436,12 +1698,14 @@ for (const h of HIGHWAYS) {
   for (let k = 1; k < h.path.length; k++) len += h.path[k].distanceTo(h.path[k - 1]);
   for (let k = 0; k < len / HW.every; k++) hwTraffic.push({ h, lane: (k % 4) - 1.5, u: Math.random(), v: ((k % 4) < 2 ? -1 : 1) * (HW.speed + Math.random() * HW.spread) / len, rank: Math.random() });
 }
+S.ABS = false;
 for (const [map, under] of [[SWEEPS, false], [LAP_SWEEPS, true]]) for (const [mat, list] of map) {
-  const m = new THREE.Mesh(mergeGeometries(list), mat);
+  const m = new THREE.Mesh(gpuOnly(mergeGeometries(list)), mat);
   if (under) m.userData.under = true;
   scene.add(m);
   for (const g of list) g.dispose();
 }
+SWEEPS.clear(); LAP_SWEEPS.clear();
 
 // Traffic lists sort by rank, so the visible cars come first and a mesh draws only up to the last of them.
 
@@ -1522,6 +1786,29 @@ S.trafficT = 0;
 // and a car on a street wholly out of range skips its position, so a frame reads little beyond the near cars.
 
 let clockT = 0, tick = 0, nearGround = [], nearSky = [];
+// CAR_CELLS buckets each car list by the 500 m cells its street's box covers. The scan for cars coming into range
+// reads only the cells within reach of the camera.
+
+const CAR_CELLS = new Map();
+for (const list of [ground, sky]) {
+  const grid = new Map();
+  for (const c of list) {
+    const [x0, z0, x1, z1] = c.st.box;
+    for (let u = Math.floor(x0 / 500); u <= Math.floor(x1 / 500); u++) for (let v = Math.floor(z0 / 500); v <= Math.floor(z1 / 500); v++) {
+      const k = `${u},${v}`;
+      if (!grid.has(k)) grid.set(k, []);
+      grid.get(k).push(c);
+    }
+  }
+  CAR_CELLS.set(list, grid);
+}
+function carsNear(list, x, z, far) {
+  const grid = CAR_CELLS.get(list), out = [];
+  for (let u = Math.floor((x - far) / 500); u <= Math.floor((x + far) / 500); u++)
+    for (let v = Math.floor((z - far) / 500); v <= Math.floor((z + far) / 500); v++) for (const c of grid.get(`${u},${v}`) ?? []) out.push(c);
+  return out;
+}
+
 export function moveCars(dt) {
   const { x: cx, y: cy, z: cz } = camera.position;
   clockT += dt; tick++;
@@ -1541,11 +1828,11 @@ export function moveCars(dt) {
     const k = Math.floor(c.u), f = c.u - k, a = P[k], b = P[k + 1], sd = c.st.side[k], off = c.lane * c.dir;
     const px = lerp(a.x, b.x, f) + sd.x * off, pz = lerp(a.z, b.z, f) + sd.z * off;
     if ((px - cx) ** 2 + (c.y - cy) ** 2 + (pz - cz) ** 2 > far * far) return false;
-    yawAt(mesh, mesh.count++, px, c.y + (RELIEF && !c.hover ? groundAt(px, pz) : 0), pz, (b.x - a.x) * c.dir, (b.z - a.z) * c.dir, c.hover ? 1.4 : 1);
+    yawAt(mesh, mesh.count++, px, c.y + (RELIEF ? (c.hover ? reliefAt(px, pz) : groundAt(px, pz)) : 0), pz, (b.x - a.x) * c.dir, (b.z - a.z) * c.dir, c.hover ? 1.4 : 1);
     return true;
   };
-  const move = (list, near, mesh, show, far) => {
-    const kept = near.filter(c => c.rank < show && step(c, mesh, far));
+  const move = (all, near, mesh, show, far) => {
+    const kept = near.filter(c => c.rank < show && step(c, mesh, far)), list = carsNear(all, cx, cz, far);
     const q = Math.ceil(list.length / 8), from = (tick % 8) * q, to = Math.min(from + q, list.length);
     for (let i = from; i < to; i++) {
       const c = list[i];
@@ -1563,6 +1850,6 @@ export function moveCars(dt) {
 // The pack's centre module builds the central landmark into this group. Clicks on it open the centre's card.
 
 export const centre = new THREE.Group();
-centre.position.set(CENTRE.x, 0, CENTRE.y);
+centre.position.set(CENTRE.x, groundAt(CENTRE.x, CENTRE.y), CENTRE.y);
 scene.add(centre);
 if (CENTRE_PLACE) CENTRE_PLACE.top = new THREE.Vector3(CENTRE.x, SETTING.centre.top, CENTRE.y);

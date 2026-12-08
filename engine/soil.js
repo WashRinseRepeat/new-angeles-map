@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { S } from './state.js';
 import { CITY } from './core.js';
 import { SURFACE, surface } from './render.js';
+import { RELIEF, terrainAt } from './relief.js';
 
 // PX is metres per texel and BLUR the feather in metres. The canvas holds colour divided by TOP, so the
 // dark soil tones keep their precision in 8 bits.
@@ -27,8 +28,12 @@ export function soil(x, z, w, d, rgb, ry = 0) {
 }
 
 let mesh = null;
+// A rebuild keeps the mesh's visibility, so the soil stays hidden while a layer such as the undercity shows.
+
+let shown = true;
 export function buildSoil() {
   if (mesh) {
+    shown = mesh.visible;
     mesh.material.map.dispose(); mesh.geometry.dispose(); mesh.removeFromParent();
     SURFACE.splice(SURFACE.indexOf(mesh), 1);
     mesh = null;
@@ -74,8 +79,9 @@ export function buildSoil() {
   map.anisotropy = 4;
   const mat = new THREE.MeshStandardMaterial({ map, color: new THREE.Color(TOP, TOP, TOP), roughness: .75, metalness: .35,
     transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
-  mesh = new THREE.Mesh(new THREE.PlaneGeometry(dx, dz).rotateX(-Math.PI / 2).translate(ox + dx / 2, Y, oz + dz / 2), mat);
-  surface(mesh);
+  const geo = RELIEF ? onGround(ox, oz, dx, dz) : new THREE.PlaneGeometry(dx, dz).rotateX(-Math.PI / 2).translate(ox + dx / 2, Y, oz + dz / 2);
+  mesh = new THREE.Mesh(geo, mat);
+  surface(mesh).visible = shown;
 
   // The rim: alpha passes a noisy threshold, so a patch edge wanders like a field margin instead of a ruler line.
 
@@ -95,4 +101,43 @@ export function buildSoil() {
         diffuseColor.a = smoothstep(.3, .6, sampledDiffuseColor.a + (n - .5) * .5);
         if (diffuseColor.a < .01) discard;`);
   };
+}
+
+// On a relief the soil is a grid of C metre cells laid on the land, one cell wherever a patch or its feather
+// reaches, with the same texture coordinates as the flat plane.
+// ponytail: a cell across a terrace edge slopes between the two levels; use smaller cells if that shows.
+
+const C = 6;
+function onGround(ox, oz, dx, dz) {
+  const W = Math.ceil(dx / C), H = Math.ceil(dz / C), on = new Uint8Array(W * H), pad = BLUR * 2 + C;
+  for (const [x, z, w, d, ry] of SOIL) {
+    const c = Math.cos(ry), s = Math.sin(ry), r = Math.hypot(w, d) / 2 + pad, hw = w / 2 + pad, hd = d / 2 + pad;
+    const i0 = Math.max(0, Math.floor((x - r - ox) / C)), i1 = Math.min(W - 1, Math.floor((x + r - ox) / C));
+    const j0 = Math.max(0, Math.floor((z - r - oz) / C)), j1 = Math.min(H - 1, Math.floor((z + r - oz) / C));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const ex = ox + (i + .5) * C - x, ez = oz + (j + .5) * C - z;
+      if (Math.abs(ex * c - ez * s) < hw && Math.abs(ex * s + ez * c) < hd) on[j * W + i] = 1;
+    }
+  }
+  const at = new Int32Array((W + 1) * (H + 1)).fill(-1), pos = [], uv = [], idx = [];
+  const v = (i, j) => {
+    const k = j * (W + 1) + i;
+    if (at[k] < 0) {
+      const x = ox + Math.min(i * C, dx), z = oz + Math.min(j * C, dz);
+      at[k] = pos.length / 3;
+      pos.push(x, terrainAt(x, z) + Y, z);
+      uv.push((x - ox) / dx, 1 - (z - oz) / dz);
+    }
+    return at[k];
+  };
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) if (on[j * W + i]) {
+    const a = v(i, j), b = v(i + 1, j), c = v(i, j + 1), d = v(i + 1, j + 1);
+    idx.push(a, c, b, b, c, d);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  return geo;
 }

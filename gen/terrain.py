@@ -1,6 +1,7 @@
 """Bake landmarks/terrain.png from AWS Terrain Tiles (terrarium, open data) through the canon map warp.
 
-World frame: metres, x east, z down the map. world = (map px - [680, 390]) * 3.6.
+World frame: 1x metres, x east, z down the map. world = (map px - [680, 390]) * 3.6. The engine stretches
+the png by K = MAP.scale / 3.6 (settings/new-angeles/ground.js), so the png does not change with the map scale.
 A thin-plate spline through the anchors in design/map-trace.json maps map px to real km east / north
 of Cayambe. The traced coast wins over the real shoreline inside the map frame.
 

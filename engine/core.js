@@ -36,7 +36,7 @@ export const CITY = await (async () => {
 
   // A pack may adjust the loaded city before anything reads it, for example to run a street on into a tunnel.
 
-  SETTING.editCity?.(city);
+  await SETTING.editCity?.(city);
   return city;
 })();
 performance.mark('na:city-parsed');

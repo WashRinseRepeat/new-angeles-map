@@ -12,7 +12,7 @@ import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CENTRE, CENTRE_R, CITY, DX, DZ, rng } from './core.js';
 import { CLOCK, SETTING } from './setting.js';
-import { RELIEF, groundAt as groundY } from './relief.js';
+import { LOTS, RELIEF, groundAt as groundY, lakeLevel, lotFaces } from './relief.js';
 import { TessellateModifier } from 'three/addons/modifiers/TessellateModifier.js';
 import { EDGE_GLSL, EDGE_U } from './edge.js';
 import { CLAIMED, fallsGeometry, mistGeometry, riverGeometry, rockGeometry } from './rivers.js';
@@ -22,6 +22,7 @@ import { CLAIMED, fallsGeometry, mistGeometry, riverGeometry, rockGeometry } fro
 // The scene renders into the composer's own target, so the canvas only receives the output pass and needs no MSAA.
 
 export const renderer = new THREE.WebGLRenderer({ antialias: false });
+renderer.domElement.addEventListener('webglcontextlost', () => console.warn(`WebGL context lost at ${renderer.domElement.width} × ${renderer.domElement.height} pixels`));
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -109,12 +110,13 @@ export function lockCamera(on) {
   grabbing = false; mode = null; touches.clear();
 }
 
-// Several moves can arrive in one frame, so the next ray needs the moved camera at once.
+// Several moves can arrive in one frame, so the next ray needs the moved camera at once. A drag slides the view
+// level, and on a relief the frame loop lifts it with the ground.
 
 const settle = () => { camera.lookAt(controls.target); camera.updateMatrixWorld(); };
 const panTo = (x, y, from) => {
   if (!groundAt(x, y, now)) return;
-  shift.subVectors(from, now);
+  shift.subVectors(from, now).setY(0);
   camera.position.add(shift);
   controls.target.add(shift);
   settle();
@@ -257,18 +259,23 @@ composer.addPass(new RenderPass(scene, camera));
 
 // A switch in the settings panel trades pixels for frame rate, apart from the quality levels.
 // budget caps the frame at BUDGET pixels, the size of a 4K screen. Levels that render above the screen's own
-// pixels, such as ultra, keep their resolution. applyQuality puts a change into effect.
+// pixels, such as ultra, keep their resolution up to SUPER pixels. Firefox drops the WebGL context on a full 4K
+// screen at ultra (5760 × 3240), and the city goes black. applyQuality puts a change into effect.
 
 export const OPT = { budget: false };
-const BUDGET = 3840 * 2160;
+const BUDGET = 3840 * 2160, SUPER = 14e6;
 
 // Clouds are soft, so their target holds at most CLOUD_PIXELS. A large screen marches no more cloud pixels
 // than a 4K screen does at a quarter of its resolution.
 
 const CLOUD_PIXELS = 1.1e6;
 
+// ?clear=1 is a test view for screenshots: far fog, no clouds, no street mist.
+
+export const CLEAR = new URLSearchParams(location.search).get('clear') === '1';
 export const CLOUD_SCENE = new THREE.Scene();
 CLOUD_SCENE.matrixWorldAutoUpdate = false;
+CLOUD_SCENE.visible = !CLEAR;
 export const CLOUD_U = { uDepth: { value: null }, uLowRes: { value: new THREE.Vector2(1, 1) }, uNear: { value: camera.near }, uFar: { value: camera.far } };
 for (const t of [composer.renderTarget1, composer.renderTarget2]) {
   t.depthTexture = new THREE.DepthTexture(t.width, t.height, THREE.UnsignedInt248Type);
@@ -434,6 +441,28 @@ bloom.materialHighPassFilter.fragmentShader = bloom.materialHighPassFilter.fragm
   'vec4 texel = texture2D( tDiffuse, vUv );',
   'vec4 texel = texture2D( tDiffuse, vUv ); if (!(abs(texel.r) + abs(texel.g) + abs(texel.b) + abs(texel.a) < 6e4)) texel = vec4(0.);');
 
+// Steady bloom (tuning panel switch, on by default). The bright pass runs at a quarter of the device pixels or
+// less, so one tap per pixel lands on or between thin light strips as the camera moves, and their glow flickers.
+// It takes 3 × 3 taps over the pixel's footprint and thresholds each, so a thin strip feeds the glow evenly.
+
+export const STEADY = { value: 1 };
+bloom.highPassUniforms.uSteady = STEADY;
+bloom.materialHighPassFilter.fragmentShader = bloom.materialHighPassFilter.fragmentShader
+  .replace('uniform float smoothWidth;', `uniform float smoothWidth, uSteady;
+    vec4 brightTap(vec2 uv, vec4 outputColor) {
+      vec4 t = texture2D(tDiffuse, uv);
+      if (!(abs(t.r) + abs(t.g) + abs(t.b) + abs(t.a) < 6e4)) t = vec4(0.);
+      float a = smoothstep(luminosityThreshold, luminosityThreshold + smoothWidth, dot(t.xyz, vec3(.299, .587, .114)));
+      return mix(outputColor, t, a);
+    }`)
+  .replace('gl_FragColor = mix( outputColor, texel, alpha );', `gl_FragColor = mix( outputColor, texel, alpha );
+    if (uSteady > .5) {
+      vec2 px = fwidth(vUv) / 3.;
+      vec4 sum = vec4(0.);
+      for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) sum += brightTap(vUv + vec2(i, j) * px, outputColor);
+      gl_FragColor = sum / 9.;
+    }`);
+
 // The output pass adds the bloom and lays the clouds over the frame before tone mapping, so neither needs a
 // full-screen pass of its own. Bloom's own additive blend is switched off, and the output adds the same
 // rgb × alpha. Clouds stay under the bloom threshold, so bloom loses nothing by skipping them. Each of the
@@ -514,6 +543,10 @@ export const QUALITY_LEVELS = {
   medium: { dpr: 1.5, bloom: true, cars: .55, detail: DETAIL.medium, fog: .85 },
   low: { dpr: 1, bloom: false, cars: .3, detail: DETAIL.low, fog: .6 },
 };
+
+// ?clear=1 pushes the fog 50 times further out.
+
+if (CLEAR) for (const l of Object.values(QUALITY_LEVELS)) l.fog *= 50;
 export const QUALITY = { mode: 'auto', level: matchMedia('(pointer: coarse)').matches ? 'medium' : 'high', ...QUALITY_LEVELS.high };
 
 // PICK holds the viewer's custom choices from the graphics panel. They win over the level's own values.
@@ -524,6 +557,7 @@ export function applyQuality(level) {
   Object.assign(QUALITY, { ss: 1, smaa: false, glow: 1, ao: level !== 'low', shadows: level !== 'low' }, QUALITY_LEVELS[level], PICK, { level });
   let dpr = Math.min(devicePixelRatio * QUALITY.ss, QUALITY.dpr);
   if (OPT.budget && QUALITY.ss <= 1) dpr = Math.min(dpr, Math.sqrt(BUDGET / (innerWidth * innerHeight)));
+  if (QUALITY.ss > 1) dpr = Math.max(1, Math.min(dpr, Math.sqrt(SUPER / (innerWidth * innerHeight))));
   renderer.setPixelRatio(dpr);
   composer.setPixelRatio(dpr);
   bloom.enabled = QUALITY.bloom;
@@ -536,7 +570,7 @@ const LIGHT = { dir: [.4, .8, .3], colour: [1, 1, 1], base: .45, up: .25, sun: .
 export const U = {
   uTime: { value: 0 }, uFog: { value: FOG }, uFogNear: { value: LOOK.fogStart[0] }, uFogFar: { value: LOOK.fogStart[1] },
   uBlend: { value: SETTING.styles.blend }, uCentre: { value: CENTRE }, uCentreR: { value: CENTRE_R },
-  uMist: { value: LOOK.mist }, uWin: { value: 1 }, uEdge: { value: 1 }, uClipTop: { value: 1e5 }, uMistBase: { value: 0 },
+  uMist: { value: LOOK.mist }, uWin: { value: 1 }, uSparkle: { value: 1 }, uEdge: { value: 1 }, uClipTop: { value: 1e5 }, uMistBase: { value: 0 },
 
   // The building shader's light: a base level, a share from straight up and a share from the light direction, in the
   // light colour. The pack's look.buildingLight sets them. The defaults are the engine's night values.
@@ -720,7 +754,7 @@ export const NEAR = { floor: camera.near, hold: false };
     } else {
       const pos = o.geometry.attributes.position;
       if (!pos) return;
-      if (b?.key !== pos.version || b.geo !== o.geometry) { o.geometry.computeBoundingBox(); boxes.set(o, b = { key: pos.version, geo: o.geometry }); }
+      if (b?.key !== pos.version || b.geo !== o.geometry) { if (pos.array) o.geometry.computeBoundingBox(); boxes.set(o, b = { key: pos.version, geo: o.geometry }); }
       _b.copy(o.geometry.boundingBox);
     }
     const d = _b.applyMatrix4(o.matrixWorld).distanceToPoint(camera.position);
@@ -914,6 +948,17 @@ function frayed(mat) {
 
 export const SURFACE = [];
 export const surface = m => { if (m.material) holed(m.material); SURFACE.push(m); scene.add(m); return m; };
+
+// A static mesh that nothing reads back drops its buffers from memory once the GPU holds them. Its bounds are kept
+// first, for culling and the near plane.
+
+const drop = function () { this.array = null; };
+export function gpuOnly(geo) {
+  geo.computeBoundingBox();
+  geo.computeBoundingSphere();
+  for (const a of [...Object.values(geo.attributes), geo.index]) a?.onUpload(drop);
+  return geo;
+}
 export const toShape = poly => new THREE.Shape(poly.map(([x, z]) => new THREE.Vector2(x, -z)));
 
 // On a relief a flat surface is cut into triangles of at most 6 m and laid on the ground.
@@ -937,6 +982,68 @@ const GROUND_RGB = LOOK.ground, vec3 = c => `vec3(${c.join(', ')})`;
 if (CLOCK) U.uGroundLight = { value: 1 };
 export const outerGround = surface(new THREE.Mesh(new THREE.PlaneGeometry(DX + 40, DZ + 40).rotateX(-Math.PI / 2),
   new THREE.MeshStandardMaterial({ color: GROUND_RGB.outer, roughness: 1, polygonOffset: true, polygonOffsetFactor: 4, polygonOffsetUnits: 4 })));
+// On a relief a plate is a grid of 6 m cells laid on the ground, one per cell whose centre lies in the outlines.
+// With holes (the blocks), it takes every cell that holds some plate, and a vertex inside a hole moves to the
+// nearest point of that hole's edge, so the plate stops at the lots.
+// ponytail: the outer outline keeps a 6 m stair; clip it the same way if it shows.
+
+function snapOut(holes) {
+  const B = 64, cells = new Map();
+  holes.forEach((P, n) => {
+    const xs = P.map(p => p[0]), zs = P.map(p => p[1]);
+    for (let i = Math.floor(Math.min(...xs) / B); i <= Math.floor(Math.max(...xs) / B); i++)
+      for (let j = Math.floor(Math.min(...zs) / B); j <= Math.floor(Math.max(...zs) / B); j++)
+        (cells.get(`${i},${j}`) ?? cells.set(`${i},${j}`, []).get(`${i},${j}`)).push(n);
+  });
+  const inside = (P, x, z) => {
+    let c = false;
+    for (let i = 0, j = P.length - 1; i < P.length; j = i++)
+      if ((P[i][1] > z) !== (P[j][1] > z) && x < P[j][0] + (P[i][0] - P[j][0]) * (z - P[j][1]) / (P[i][1] - P[j][1])) c = !c;
+    return c;
+  };
+  return (x, z) => {
+    const P = cells.get(`${Math.floor(x / B)},${Math.floor(z / B)}`)?.map(n => holes[n]).find(P => inside(P, x, z));
+    if (!P) return null;
+    let best = Infinity, out = null;
+    P.forEach((a, i) => {
+      const b = P[(i + 1) % P.length], dx = b[0] - a[0], dz = b[1] - a[1];
+      const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1)));
+      const px = a[0] + dx * t, pz = a[1] + dz * t, d = (px - x) ** 2 + (pz - z) ** 2;
+      if (d < best) { best = d; out = [px, pz]; }
+    });
+    return out;
+  };
+}
+function gridGeo(polys, y, C = 6, holes = null) {
+  const ps = polys.flat(), x0 = Math.min(...ps.map(p => p[0])), z0 = Math.min(...ps.map(p => p[1]));
+  const W = Math.ceil((Math.max(...ps.map(p => p[0])) - x0) / C), D = Math.ceil((Math.max(...ps.map(p => p[1])) - z0) / C);
+  const cv = new OffscreenCanvas(W, D), g = cv.getContext('2d');
+  g.scale(1 / C, 1 / C); g.translate(-x0, -z0); g.fillStyle = '#fff';
+  const fill = P => { g.beginPath(); P.forEach(([x, z], i) => (i ? g.lineTo(x, z) : g.moveTo(x, z))); g.closePath(); g.fill(); };
+  polys.forEach(fill);
+  if (holes) { g.fillStyle = '#000'; holes.forEach(fill); }
+  const m = g.getImageData(0, 0, W, D).data, at = new Int32Array((W + 1) * (D + 1)).fill(-1), pos = [], idx = [];
+  const snap = holes && snapOut(holes), keep = holes ? 0 : 127;
+  const v = (i, j) => {
+    const k = j * (W + 1) + i;
+    if (at[k] < 0) {
+      let x = x0 + i * C, z = z0 + j * C;
+      const s = snap?.(x, z);
+      if (s) [x, z] = s;
+      at[k] = pos.length / 3; pos.push(x, groundY(x, z) + y, z);
+    }
+    return at[k];
+  };
+  for (let j = 0; j < D; j++) for (let i = 0; i < W; i++) if (m[(j * W + i) * 4] > keep) {
+    const a = v(i, j), b = v(i + 1, j), c = v(i, j + 1), d = v(i + 1, j + 1);
+    idx.push(a, c, b, b, c, d);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  return geo;
+}
 // A pack with look.groundMap draws the street and lot ground as one detailed surface (groundmap.js) instead.
 
 // Outskirts have no paved streets: their ground mixes worn dirt, scrub and gravel by value noise, at the street
@@ -953,8 +1060,19 @@ const DIRT_GLSL = `
     col = mix(col, vec3(.038, .052, .03), smoothstep(.55, .8, vn(p / 23. + 7.)) * .8);
     col = mix(col, vec3(.056, .055, .054), smoothstep(.6, .9, vn(p / 6. + 3.)) * .6);
     return col * (.85 + .3 * vn(p / 2.5));
+  }
+
+  // Crop rows 3 m apart along direction d, in patches of darker and lighter green.
+
+  vec3 crops(vec3 col, vec2 p, vec2 d) {
+    float u = dot(p, d), v = dot(p, vec2(-d.y, d.x)), tone = vn(vec2(u, v) / 40.);
+    vec3 leaf = mix(vec3(.025, .05, .02), vec3(.05, .065, .025), tone);
+    float row = smoothstep(.2, .45, abs(fract(v / 3.) - .5));
+    return mix(dirt(col, p), leaf * (.8 + .3 * vn(p / 4.)), row * smoothstep(.15, .35, vn(vec2(u, v) / 25. + 5.)) * .9 + .1);
   }`;
-const plate = (polys, dirt) => surface(new THREE.Mesh(flatGeo(polys, .03), new THREE.ShaderMaterial({
+// A ground plate: plain streets, dirt, or crop rows along angle a.
+
+const plate = (polys, dirt, a = null, holes = null) => surface(new THREE.Mesh(gpuOnly(RELIEF ? gridGeo(polys, .03, 6, holes) : flatGeo(polys, .03)), new THREE.ShaderMaterial({
   uniforms: U, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2,
   vertexShader: `varying vec3 vW; void main(){ vec4 w = modelMatrix*vec4(position,1.); vW = w.xyz; gl_Position = projectionMatrix*viewMatrix*w; }`,
   fragmentShader: `
@@ -967,7 +1085,7 @@ const plate = (polys, dirt) => surface(new THREE.Mesh(flatGeo(polys, .03), new T
     void main(){
       if (frayed(vW.xz)) discard;
       vec3 col = ${vec3(GROUND_RGB.streets)};
-      ${dirt ? 'col = dirt(col, vW.xz);' : ''}
+      ${a !== null ? `col = crops(col, vW.xz, vec2(${Math.cos(a).toFixed(4)}, ${(-Math.sin(a)).toFixed(4)}));` : dirt ? 'col = dirt(col, vW.xz);' : ''}
       float ds = distance(vW.xz, uCentre);
       if (ds < uCentreR) {
         col = ${vec3(GROUND_RGB.plaza)};
@@ -982,10 +1100,47 @@ const plate = (polys, dirt) => surface(new THREE.Mesh(flatGeo(polys, .03), new T
     }`,
 })));
 if (!LOOK.groundMap) {
-  plate(CITY.districts.map(d => d.poly), false);
-  if (CITY.outskirts?.length) plate(CITY.outskirts.map(d => d.poly), true);
+  plate(CITY.districts.map(d => d.poly), false, null, CITY.blocks);
+  const [farms, rest] = [true, false].map(f => (CITY.outskirts ?? []).filter(o => (o.ground === 'crops') === f));
+  if (rest.length) plate(rest.map(o => o.poly), true);
+  for (const o of farms) plate([o.poly], true, o.a);
 }
-if (!LOOK.groundMap) frayed(surface(new THREE.Mesh(flatGeo(CITY.blocks, .08), new THREE.MeshStandardMaterial({ color: GROUND_RGB.blocks[0], emissive: GROUND_RGB.blocks[1], roughness: .95, side: THREE.DoubleSide }))).material);
+// On a relief each block lies flat on its platform.
+
+// On a relief each platform is one slab at its level, triangulated straight into one buffer. The slabs wait for
+// relevelSlabs, which runs once the landmarks have levelled the platforms under them.
+
+function slabGeo() {
+  const pos = [], uv = [], idx = [];
+  for (const l of LOTS) {
+    const P = l.P.at(-1)[0] === l.P[0][0] && l.P.at(-1)[1] === l.P[0][1] ? l.P.slice(0, -1) : l.P, b = pos.length / 3;
+    for (const [x, z] of P) { pos.push(x, .08 + l.level, z); uv.push(x, -z); }
+    for (const t of THREE.ShapeUtils.triangulateShape(P.map(([x, z]) => new THREE.Vector2(x, -z)), [])) idx.push(b + t[0], b + t[1], b + t[2]);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => i % 3 === 1 ? 1 : 0), 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  return g;
+}
+const SLABS = LOOK.groundMap ? null : surface(new THREE.Mesh(RELIEF ? new THREE.BufferGeometry() : flatGeo(CITY.blocks, .08),
+  new THREE.MeshStandardMaterial({ color: GROUND_RGB.blocks[0], emissive: GROUND_RGB.blocks[1], roughness: .95, side: THREE.DoubleSide })));
+if (SLABS) frayed(SLABS.material);
+export function relevelSlabs() {
+  if (!SLABS || !RELIEF) return;
+  SLABS.geometry = gpuOnly(slabGeo());
+  // Lot faces open with the ground over a sunken landmark or a tunnel hood.
+
+  const mat = holed(new THREE.MeshStandardMaterial({ color: new THREE.Color(GROUND_RGB.blocks[0]).multiplyScalar(.8), roughness: .95, side: THREE.DoubleSide }));
+  for (const { pos, idx } of lotFaces()) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    scene.add(new THREE.Mesh(gpuOnly(g), mat));
+  }
+}
 
 // Inland water (the reservoir, the Waterways) and the big parks cut out of the street grid.
 // Chaikin corner cutting rounds the traced outlines, so shores and park edges read as land, not polygons.
@@ -1019,7 +1174,9 @@ export const WATER_MAT = new THREE.ShaderMaterial({
 // A city may have no water or no greens. Each surface builds only when its list has an outline.
 
 const STILL = (CITY.water ?? []).filter(w => !CLAIMED.has(w.name));
-if (STILL.length) surface(new THREE.Mesh(flatGeo(STILL.map(w => smoothPoly(w.poly)), .12), WATER_MAT));
+if (STILL.length) surface(new THREE.Mesh(RELIEF
+  ? mergeGeometries(STILL.map(w => flatGeo([smoothPoly(w.poly)], lakeLevel(...w.poly[0]))))
+  : flatGeo(STILL.map(w => smoothPoly(w.poly)), .12), WATER_MAT));
 
 // Rivers with a direction (engine/rivers.js): the lakes' look on a sloped ribbon, its pattern carried downstream by
 // travel time, so ripples and glints run faster where the current does. Faint streaks run with the current, and
@@ -1094,8 +1251,11 @@ if (fallGeo) {
   scene.add(mist);
   surface(new THREE.Mesh(rockGeometry(LOOK.rock ?? LOOK.land?.rock ?? [.4, .37, .33]), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true, side: THREE.DoubleSide })));
 }
+// Parks draw .1 m over the ground with a constant depth offset. A slope-scaled offset pulls them over the crop
+// fields on them when seen low from afar.
+
 if (CITY.parks?.length) surface(new THREE.Mesh(drape(flatGeo(CITY.parks.map(w => smoothPoly(w.poly)), .1)),
-  new THREE.MeshStandardMaterial({ color: GROUND_RGB.parks[0], emissive: GROUND_RGB.parks[1], roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })));
+  new THREE.MeshStandardMaterial({ color: GROUND_RGB.parks[0], emissive: GROUND_RGB.parks[1], roughness: 1, polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -1 })));
 
 // ---------- diorama: the city sits on a slab above dark water ----------
 

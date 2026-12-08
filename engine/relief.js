@@ -21,9 +21,20 @@ export const RELIEF = !!R;
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const boxOf = P => { const xs = P.map(p => p[0]), zs = P.map(p => p[1]); return [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)]; };
 
+// A pack may give the relief as a grid instead: relief.grid { x0, z0, step, w, h, data }, heights in metres at
+// x0 + i * step, z0 + j * step, read bilinear and clamped at its edge. Its hills add on top.
+
+const GRID_R = R?.grid;
+function gridAt(x, z) {
+  const { x0, z0, step, w, h, data } = GRID_R;
+  const u = Math.min(w - 1.001, Math.max(0, (x - x0) / step)), v = Math.min(h - 1.001, Math.max(0, (z - z0) / step));
+  const i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j, k = j * w + i;
+  return (data[k] * (1 - fu) + data[k + 1] * fu) * (1 - fv) + (data[k + w] * (1 - fu) + data[k + w + 1] * fu) * fv;
+}
+
 export function reliefAt(x, z) {
   if (!R) return 0;
-  let h = 0;
+  let h = GRID_R ? gridAt(x, z) : 0;
   for (const k of R.hills) {
     const t = Math.hypot(x - k.at[0], z - k.at[1]) / k.r;
     if (t < 1) h += k.h * (k.shape === 'mound' ? smooth(1, k.top ?? .55, t) : (1 - t * t) ** 2);
@@ -58,9 +69,11 @@ export function softAt(x, z) {
   return h;
 }
 
-// Lot platforms, found through a 16 m grid of the lots that overlap each cell.
+// Lot platforms, found through a 16 m grid of the lots that overlap each cell. relief.platforms 'lots' levels each
+// lot of the city file; by default each block is one platform.
 
-const CELL = 16, LOTS = !R ? [] : CITY.blocks.map(P => {
+const CELL = 16;
+export const LOTS = !R ? [] : (R.platforms === 'lots' ? CITY.lots : CITY.blocks).map(P => {
   const cx = P.reduce((s, p) => s + p[0], 0) / P.length, cz = P.reduce((s, p) => s + p[1], 0) / P.length;
   const step = R.terrace ?? 1.5;
   return { P, cx, cz, level: Math.round(softAt(cx, cz) / step) * step, box: boxOf(P) };
@@ -82,6 +95,17 @@ const inPoly = (P, x, z) => {
   }
   return a;
 };
+// A seated landmark levels the platforms whose centres lie within its frame f (cx, cz, c, s, w, d) to the level at
+// its centre, so it stands on one terrace.
+
+export function levelUnder(f, pad = 2) {
+  if (!R) return;
+  const step = R.terrace ?? 1.5, level = Math.round(softAt(f.cx, f.cz) / step) * step;
+  for (const l of LOTS) {
+    const dx = l.cx - f.cx, dz = l.cz - f.cz;
+    if (Math.abs(dx * f.c - dz * f.s) <= f.w / 2 + pad && Math.abs(dx * f.s + dz * f.c) <= f.d / 2 + pad) l.level = level;
+  }
+}
 export const lotAt = (x, z) => GRID.get(`${Math.floor(x / CELL)},${Math.floor(z / CELL)}`)
   ?.find(({ P, box }) => x >= box[0] && z >= box[1] && x <= box[2] && z <= box[3] && inPoly(P, x, z));
 
@@ -228,7 +252,7 @@ export function terrainAt(x, z) {
 
 // River channels: with relief.river set, the ground under the city file's water sinks to that many metres below the
 // water's surface, and the banks blend back to the land over 3 m. The water is painted once into a canvas at 1 m a
-// pixel and blurred, so each lookup reads one wetness value. Without relief.river the ground keeps its height.
+// pixel and blurred, and keeps one byte a pixel, so each lookup reads one wetness value. Without relief.river the ground keeps its height.
 
 const WET = R?.river && CITY.water?.length ? (() => {
   const ps = CITY.water.flatMap(w => w.poly), pad = 8;
@@ -240,20 +264,42 @@ const WET = R?.river && CITY.water?.length ? (() => {
   g.filter = 'blur(1.5px)';
   g.translate(-x0, -z0); g.fillStyle = '#fff';
   for (const w of CITY.water) { g.beginPath(); w.poly.forEach(([x, z], i) => (i ? g.lineTo(x, z) : g.moveTo(x, z))); g.closePath(); g.fill(); }
-  const d = g.getImageData(0, 0, W, H).data;
+  const rgba = g.getImageData(0, 0, W, H).data, d = new Uint8Array(W * H);
+  for (let k = 0; k < d.length; k++) d[k] = rgba[k * 4];
   return (x, z) => {
     const i = Math.round(x - x0), j = Math.round(z - z0);
-    return i < 0 || j < 0 || i >= W || j >= H ? 0 : d[(j * W + i) * 4] / 255;
+    return i < 0 || j < 0 || i >= W || j >= H ? 0 : d[j * W + i] / 255;
   };
 })() : null;
 export function channel(x, z, h) {
   if (!WET) return h;
   const wet = smooth(0, .6, WET(x, z));
-  return wet ? h + (Math.min(h, .12 - R.river) - h) * wet : h;
+  return wet ? h + (Math.min(h, lakeLevel(x, z) - R.river) - h) * wet : h;
 }
+
+// Each lake of the city file lies at one level, .4 m under the lowest soft ground on its shore. Flat, it lies at .12.
+
+const LAKES = (CITY.water ?? []).map(w => {
+  const box = boxOf(w.poly), shore = [];
+  if (R) w.poly.forEach((a, i) => {
+    const b = w.poly[(i + 1) % w.poly.length], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 8));
+    for (let k = 0; k < n; k++) shore.push(softAt(a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n));
+  });
+  return { box: [box[0] - 10, box[1] - 10, box[2] + 10, box[3] + 10], level: R ? Math.min(...shore) - .4 : .12 };
+});
+export const lakeLevel = (x, z) => LAKES.find(({ box }) => x >= box[0] && z >= box[1] && x <= box[2] && z <= box[3])?.level ?? .12;
 export function groundAt(x, z) {
   if (!R) return 0;
   return bridgeAt(x, z) ?? terrainAt(x, z);
+}
+
+// Where decor stands. Flat decor on water stands at 0 for the sea and .12 for a lake, so on a relief it shifts with
+// its lake's level and stays at the sea's; on land it stands on the ground.
+
+export function surfaceAt(x, z) {
+  if (!R) return 0;
+  if (WET && WET(x, z) > .5) return lakeLevel(x, z) - .12;
+  return Math.max(0, groundAt(x, z));
 }
 
 // The moat's water: a ribbon along the ditch's middle at one level, water metres above the ditch's lowest point,
@@ -301,7 +347,42 @@ function batter() {
   return g;
 }
 
-export function walls(material) {
+// The faces between lot platforms and the ground round them, as one ribbon per lot edge sampled every 4 m. A lot
+// draws a face where it stands above its neighbour, or below the soft ground of a street, so each step has one face.
+// The ribbons merge into 512 m chunks so the renderer can cull them. Returns [{ pos, idx }].
+
+export function lotFaces() {
+  if (!R) return [];
+  const chunks = new Map(), SKIRT = .3, MIN = .15;
+  for (const l of LOTS) {
+    const P = l.P.at(-1)[0] === l.P[0][0] && l.P.at(-1)[1] === l.P[0][1] ? l.P.slice(0, -1) : l.P;
+    const key = `${Math.floor(l.cx / 512)},${Math.floor(l.cz / 512)}`;
+    const c = chunks.get(key) ?? chunks.set(key, { pos: [], idx: [] }).get(key);
+    P.forEach((a, i) => {
+      const b = P[(i + 1) % P.length], len = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(len / 4));
+      let ox = (b[1] - a[1]) / len, oz = -(b[0] - a[0]) / len;
+      if (ox * ((a[0] + b[0]) / 2 - l.cx) + oz * ((a[1] + b[1]) / 2 - l.cz) < 0) { ox = -ox; oz = -oz; }
+      const row = [];
+      let any = false;
+      for (let k = 0; k <= n; k++) {
+        const x = a[0] + (b[0] - a[0]) * k / n, z = a[1] + (b[1] - a[1]) * k / n, nb = lotAt(x + ox * .8, z + oz * .8);
+        const out = nb ? nb.level : softAt(x + ox * .8, z + oz * .8);
+        const show = l.level - out > MIN || (!nb && out - l.level > MIN);
+        any ||= show;
+        row.push([x, z, show ? Math.min(out, l.level) - SKIRT : l.level, show ? Math.max(out, l.level) : l.level]);
+      }
+      if (!any) return;
+      const v0 = c.pos.length / 3;
+      for (const [x, z, lo, hi] of row) c.pos.push(x, lo, z, x, hi, z);
+      for (let k = 0; k < n; k++) { const q = v0 + 2 * k; c.idx.push(q, q + 2, q + 1, q + 1, q + 2, q + 3); }
+    });
+  }
+  return [...chunks.values()].filter(c => c.idx.length);
+}
+
+// walls(material, { faces: false }) builds only the stairs and bridges and leaves the faces to lotFaces.
+
+export function walls(material, { faces = true } = {}) {
   if (!R) return null;
   const wall = [], steps = [], RISE = .2, TREAD = .32, WIDE = 1.6;
   for (const l of LOTS) {
@@ -320,7 +401,7 @@ export function walls(material) {
         stair = { x: mx, z: mz, ox, oz, out, len, ry: Math.atan2(b[0] - a[0], b[1] - a[1]) };
       }
     });
-    for (const p of pieces) {
+    if (faces) for (const p of pieces) {
       if (stair && Math.hypot(p.x - stair.x, p.z - stair.z) < WIDE / 2 + .6) continue;
       const d = l.level > p.out ? 1 : -1, lo = Math.min(p.out, l.level) - .6, hi = Math.max(p.out, l.level) + .25;
       wall.push([p.x, lo, p.z, p.L + .05, hi - lo, Math.atan2(-p.oz * d, p.ox * d)]);
@@ -364,15 +445,20 @@ export function walls(material) {
   });
   group.add(walled, stepped);
   BUILT.push(walled, stepped);
+  for (const test of CLEARS) clear([walled, stepped], test);
   return group;
 }
 
 // clearWalls(test) hides the retaining walls and steps whose spot passes test(x, z), such as those under a landmark
-// that claims its ground. The landmarks are placed after the walls are built.
+// that claims its ground. It holds the test, so walls built later clear too.
 
-const BUILT = [], _m = new THREE.Matrix4(), _p = new THREE.Vector3(), ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
+const BUILT = [], CLEARS = [], _m = new THREE.Matrix4(), _p = new THREE.Vector3(), ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
 export function clearWalls(test) {
-  for (const m of BUILT) {
+  CLEARS.push(test);
+  clear(BUILT, test);
+}
+function clear(meshes, test) {
+  for (const m of meshes) {
     let hit = false;
     for (let i = 0; i < m.count; i++) {
       m.getMatrixAt(i, _m);
