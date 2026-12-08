@@ -645,16 +645,15 @@ export function hall(H, look) {
   // climber runs through four states.
   //   belt      it rides the belt out of its dock and up to the belt's end below the +z face
   //   clamp     the frame closes on the ribbon over TC seconds
-  //   climbing  thrust grows by the outside climbers' jerk up to V m/s, so it creeps off and then shoots up
+  //   climbing  it kicks off on the outside climbers' curve (beanstalk.js kick) up to V m/s
   //   gone      it is past GONE m and waits there, unseen, for its next turn in the dock
   // A down climber runs the same way backwards through arriving, unclamp, belt and gone. It waits in the shut dock.
   // A climber shrinks over the 1000 m below GONE, where it is a few pixels wide, so it never pops in or out of
   // sight. A dock's door opens and its light fades in while a climber on its belt passes within 20 m of the door.
   // belts holds each belt's path for a climber's origin, from its spawn deep in the dock to its stop before the face.
 
-  const SLOT = 15, CYCLE = 4 * SLOT, V = 240, GONE = 4000, J = look.jerk, TV = Math.sqrt(2 * V / J), TC = 2.5, TB = 22;
-  const rise = s => s < TV ? J / 6 * s ** 3 : J / 6 * TV ** 3 + V * (s - TV), YC = YE + LIFT - PY;
-  const TA = GONE - YC > rise(TV) ? TV + (GONE - YC - rise(TV)) / V : Math.cbrt(6 * (GONE - YC) / J);
+  const SLOT = 15, CYCLE = 4 * SLOT, V = 240, GONE = 4000, TC = 2.5, TB = 22, KICK = look.kick(V), rise = KICK.y;
+  const YC = YE + LIFT - PY, TA = KICK.at(GONE - YC);
   const ease = x => THREE.MathUtils.smootherstep(x, 0, 1), LIGHT = new THREE.Color(...C.WARM).multiplyScalar(.3);
   const belts = {}, BL = {};
   for (const [b, d] of [['up', 1], ['down', -1]]) {

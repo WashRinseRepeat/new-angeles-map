@@ -1,0 +1,36 @@
+// Bakes the open-ground analysis into fill.bin (engine/fillbake.js), so the map skips about 3.5 s of work on load.
+// Usage: node bake-fill.mjs [map folder]. The folder defaults to spikes/map; deploy.sh passes public/map.
+// It loads the map with the bake off, waits for the full build and writes <folder>/fill.bin.
+
+import { writeFileSync, rmSync } from 'node:fs';
+import { join, resolve, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { playwright, routeThree, serve } from './harness.mjs';
+
+const MAP = resolve(process.argv[2] ?? join(dirname(fileURLToPath(import.meta.url)), '..'));
+const out = join(MAP, 'fill.bin');
+rmSync(out, { force: true });
+const { chromium } = await playwright();
+const { server, url } = await serve(MAP);
+const browser = await chromium.launch({ args: ['--ignore-gpu-blocklist', '--enable-gpu'] });
+try {
+  const p = await browser.newPage({ viewport: { width: 640, height: 400 } });
+  const errors = [];
+  p.on('pageerror', e => errors.push(e.message));
+  await routeThree(p);
+  await p.goto(`${url}?bake=0`);
+  await p.waitForFunction(() => performance.getEntriesByName('na:built').length, null, { polling: 250, timeout: 300000 });
+  if (errors.length) throw new Error(`page errors: ${errors.join('; ')}`);
+  const b64 = await p.evaluate(() => {
+    const u = new Uint8Array(window.spike.fillBytes());
+    let s = '';
+    for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000));
+    return btoa(s);
+  });
+  const buf = Buffer.from(b64, 'base64');
+  writeFileSync(out, buf);
+  console.log(`bake-fill: wrote ${out} (${(buf.length / 1024).toFixed(0)} KB)`);
+} finally {
+  await browser.close();
+  server.close();
+}

@@ -9,6 +9,24 @@ import { climber, hall } from './hall.js';
 
 const TAU = Math.PI * 2;
 
+// The climbers' thrust: it reaches KICK_A m/s² within KICK_T seconds and holds it, up to v m/s. A pod leaves its
+// dock at once and gains speed fast; run backwards, it brakes just as hard. y(s) is the height gained after s
+// seconds, at(h) the seconds to gain h.
+
+const KICK_A = 60, KICK_T = .3;
+export function kick(v = Infinity) {
+  const A = KICK_A, T = KICK_T, v1 = A * T / 2, y1 = A * T * T / 6, TV = T + (v - v1) / A;
+  const yv = TV === Infinity ? 0 : y1 + v1 * (TV - T) + A / 2 * (TV - T) ** 2;
+  const y = s => s <= T ? A / (6 * T) * s ** 3 : s <= TV ? y1 + v1 * (s - T) + A / 2 * (s - T) ** 2 : yv + v * (s - TV);
+  const at = h => {
+    let lo = 0, hi = 1;
+    while (y(hi) < h) hi *= 2;
+    for (let k = 0; k < 50; k++) { const m = (lo + hi) / 2; if (y(m) < h) lo = m; else hi = m; }
+    return hi;
+  };
+  return { y, at };
+}
+
 export function build(H, group) {
   const THREE = H.THREE, U = H.U, r = H.rng ? H.rng(7177) : Math.random;
   const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -493,7 +511,7 @@ export function build(H, group) {
   const climBody = new THREE.InstancedMesh(CLIMB.body, steelMat, N);
   const climLit = new THREE.InstancedMesh(CLIMB.lit, podLitMat, N);
   for (const m of [climBody, climLit]) { m.frustumCulled = false; m.userData.climbers = true; group.add(m); }
-  const BASE = CROWN - 40, TOP = 9600, JERK = 20, TRIP = Math.cbrt(6 * (TOP - BASE) / JERK), GAP = 2 * TRIP / 7;
+  const BASE = CROWN - 40, TOP = 9600, CLIMB_UP = kick(), TRIP = CLIMB_UP.at(TOP - BASE), GAP = 2 * TRIP / 7;
   const climbers = Array.from({ length: MOVING }, (_, k) => ({ up: k % 2 === 0, t0: (k >> 1) * GAP + (k % 2) * .037 * TRIP }));
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = V3(0, 0, 0), SC = V3(1, 1, 1), Y = V3(0, 1, 0);
   const place = (i, y, up, s) => {
@@ -515,7 +533,7 @@ export function build(H, group) {
 
   const keep = new Set([tether, tetherTop, halo]), root = group.children.filter(o => !keep.has(o));
   const below = HALL && hall(H, { steel: steelMat, dark: darkMat, body: bodyMat, glow: glowMat, chaser: chaserMat, deck: deckMat,
-    tether: tetherMat, ribbon, root, top: CROWN, jerk: JERK, climber: CLIMB, podLit: podLitMat, rgb: { WARM, WHITE, CYAN, SEA, GREEN, DIM } });
+    tether: tetherMat, ribbon, root, top: CROWN, kick, climber: CLIMB, podLit: podLitMat, rgb: { WARM, WHITE, CYAN, SEA, GREEN, DIM } });
   // The hall's parts sit at world heights, so they undo the lift of the centre group on a relief.
 
   if (below) for (const o of [below.group, below.tunnel, below.mouths]) { o.position.y = -group.position.y; group.add(o); }
@@ -534,12 +552,12 @@ export function build(H, group) {
       climbers.forEach((c, i) => {
         const u = ((t - c.t0) % (FLEET * GAP) + FLEET * GAP) % (FLEET * GAP) / TRIP, e = c.up ? u : 1 - u;
 
-        // Climbers start and end inside the Root's body, out of sight. Their thrust grows by JERK m/s³, so they
-        // creep off the dock and then shoot up. A trip takes TRIP seconds (about 14 s). Down climbers run the
-        // same curve backwards. Between trips a climber waits unseen at BASE.
+        // Climbers start and end inside the Root's body, out of sight. They kick off the dock on the kick()
+        // curve, and a trip takes TRIP seconds (about 18 s). Down climbers run the same curve backwards, so they
+        // brake hard into the dock. Between trips a climber waits unseen at BASE.
 
         if (u >= 1) place(i, BASE, c.up, 0);
-        else place(i, BASE + (TOP - BASE) * e ** 3, c.up, solo && c.up ? 0 : 1);
+        else place(i, BASE + CLIMB_UP.y(e * TRIP), c.up, solo && c.up ? 0 : 1);
       });
       climBody.instanceMatrix.needsUpdate = climLit.instanceMatrix.needsUpdate = true;
       const blink = (Math.sin(t * 2.6) > .55) ? 1 : .06;

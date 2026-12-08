@@ -67,8 +67,8 @@ export function build(H, group) {
     for (const o of DECKS) { clouds.push(naLayer(H, hm, land, o)); yield; }
   })())).then(() => H.compile([...parts, ...clouds])).then(async () => {
     const frame = () => new Promise(r => setTimeout(r, 20));
-    for (let i = 0; i < parts.length; i += 12) { group.add(...parts.slice(i, i + 12)); await frame(); }
     for (const m of clouds) { CLOUD_SCENE.add(m); m.updateMatrixWorld(); await frame(); }
+    for (let i = 0; i < parts.length; i += 12) { group.add(...parts.slice(i, i + 12)); await frame(); }
     performance.mark('na:ground');
   });
 

@@ -12,7 +12,7 @@ import { ARCHETYPES, ARCH_BASE, ARCH_WEIGHTS, MERGED_MAT, TALLY, decor, insidePo
 import { rideFocus, rideTick, riding } from './ride.js';
 import { RIDE_AUDIO } from './ridesound.js';
 import { TRAFFIC, centre, hwCars, hwTraffic, moveCars, nearHighway, track, uploadUsed } from './transport.js';
-import { BLOCK_MAX, CITYTUNE, FRAMES, QUERY, SC, SITES, frontOf, generate } from './generator.js';
+import { BLOCK_MAX, CITYTUNE, FRAMES, QUERY, SC, SITES, fillBytes, frontOf, generate } from './generator.js';
 import { LANDMARKS, LANDMARK_LABELS } from './api.js';
 import { initNav, layerCards } from './nav.js';
 import { DAY, FOG_HOLD, tick } from './daylight.js';
@@ -264,7 +264,7 @@ let held = VIEW?.length === 6 && VIEW.every(Number.isFinite);
 export const releaseView = () => { held = false; };
 if (held) { camera.position.set(...VIEW.slice(0, 3)); controls.target.set(...VIEW.slice(3)); camera.lookAt(controls.target); }
 
-window.spike = { setLayer, look: (x, y, z, d = 60) => { controls.target.set(x, y, z); camera.position.set(x - d * .5, y + d * .8, z + d * .6); controls.update(); }, H, generate, renderer, composer, TILES: () => TILES, untile, getSites: () => SITES, scene, CITY, density, styleAt, STYLES, getMerged: () => merged, TALLY, ARCHETYPES, SHAPES, select, PLACES, CENTRE_PLACE, camera, controls, track, FRAMES, nearHighway, CENTRE, CENTRE_R, SETTING };
+window.spike = { setLayer, look: (x, y, z, d = 60) => { controls.target.set(x, y, z); camera.position.set(x - d * .5, y + d * .8, z + d * .6); controls.update(); }, H, generate, renderer, composer, TILES: () => TILES, untile, getSites: () => SITES, scene, CITY, density, styleAt, STYLES, getMerged: () => merged, TALLY, ARCHETYPES, SHAPES, select, PLACES, CENTRE_PLACE, camera, controls, track, FRAMES, nearHighway, CENTRE, CENTRE_R, SETTING, fillBytes };
 
 export const ray = new THREE.Raycaster(), ptr = new THREE.Vector2();
 export let down = null;
