@@ -785,14 +785,27 @@ export const routeU = (R, u) => R.closed ? ((u % 1) + 1) % 1 : Math.min(1, Math.
 // district listed there gets these instead of its one station at the deepest point.
 
 const STOPS = MAGLEV.stops ?? [];
-const nearestU = (R, x, z, [u0, u1] = [0, 1]) => {
-  let best = null;
-  for (let u = u0; u <= u1; u += 3 / R.len) {
-    const p = R.curve.getPointAt(u), k = Math.hypot(p.x - x, p.z - z);
-    if (!best || k < best.k) best = { k, R, u };
-  }
-  return best;
+// nearestU(R, x, z) finds the route's sample every 3 m nearest the point. uSamples() gives a nearestU that keeps
+// each route's samples after the first query, so it holds only while the routes keep their curves.
+
+const uSamples = () => {
+  const kept = new Map();
+  return (R, x, z) => {
+    let s = kept.get(R);
+    if (!s) {
+      s = [];
+      for (let u = 0; u <= 1; u += 3 / R.len) { const p = R.curve.getPointAt(u); s.push(u, p.x, p.z); }
+      kept.set(R, s);
+    }
+    let best = null;
+    for (let i = 0; i < s.length; i += 3) {
+      const k = Math.hypot(s[i + 1] - x, s[i + 2] - z);
+      if (!best || k < best.k) best = { k, R, u: s[i] };
+    }
+    return best;
+  };
 };
+const nearestU = uSamples();
 const SPUR_ROUTES = ROUTES.filter(R => R.root);
 const openFor = name => ROUTES.filter(R => !R.root || MAGLEV.spurStops?.[SPUR_ROUTES.indexOf(R)]?.includes(name));
 export const STATIONS = STOPS.flatMap(({ id, name, at: [px, pz] }) => {
@@ -1093,9 +1106,9 @@ for (const R of ROUTES) if (R.path.some(p => p.pin)) {
 // From here the tracks keep their ground plan, and only their heights move, until a lollipop's last sample snaps
 // back onto its stem.
 
-const footSettled = footGrid();
+const footSettled = footGrid(), nearestMoved = uSamples();
 for (const [st, [x, z]] of moveAt) {
-  const { R, u } = nearestU(st.route, x, z);
+  const { R, u } = nearestMoved(st.route, x, z);
   let best = { k: Infinity };
   for (let d = -3; d <= 3; d += .25) { const v = routeU(R, u + d / R.len), p = R.curve.getPointAt(v), k = Math.hypot(p.x - x, p.z - z); if (k < best.k) best = { k, v }; }
   st.s = best.v * R.len;
