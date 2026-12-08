@@ -5,7 +5,7 @@ import { SOIL, buildSoil } from './soil.js';
 import { S, H } from './state.js';
 import { AREAS, AXIS_LO, BLOCK, CENTRE, CENTRE_R, CITY, STYLES, density, hash, lerp, mapToWorld, mixStyle, pickStyle, quarterAt, rng, sdPoly, smooth, styleAt, vnoise } from './core.js';
 import { SETTING, atRoot, inPack } from './setting.js';
-import { decode, encode, keyOf, snap } from './fillbake.js';
+import { decode, encode, snap } from './fillbake.js';
 import { chamferSteps, edgeAt, finish } from './edge.js';
 import { camera, controls, label } from './render.js';
 import { DECOR, INSTANCED, PROPS, SHAPES, SKINS, beacon, bld, glow, glows, holo, neon, pool, pools, prop, puffs, put, roof, sign, signs, tiling, untile, FRAME } from './instances.js';
@@ -450,34 +450,22 @@ export function* fillCells() {
   return cells;
 }
 
-// The baked analysis (fillbake.js) loads with the page. ?bake=0 computes it anyway. FILL_KEY hashes everything
-// fillCells reads, its code included, when the far build reaches it.
+// The baked analysis (fillbake.js) loads with the page when the deploy made one. ?bake=0 computes it anyway.
 
 const BAKE = { buf: undefined };
 if (SETTING.data.fill && new URLSearchParams(location.search).get('bake') !== '0')
   fetch(atRoot(SETTING.data.fill)).then(r => r.ok ? r.arrayBuffer() : null).catch(() => null).then(b => { BAKE.buf = b; });
 else BAKE.buf = null;
-let FILL_KEY = null;
-const fillKey = () => keyOf(
-  [fillCells, infillSites, lanePlots, readPx, nearestStreet, nearestParkEdge, frontOf, shore, chamferSteps, edgeAt, styleAt, sdPoly, smooth, rng, hash, snap],
-  [SIDES, MAX_HALF, GAP, PAUSE, NO_INFILL, SC, SETTING.look.edge, !!KITS.grove, STYLES],
-  [CITY.origin, CITY.dims, CITY.lots, CITY.streets, CITY.water, CITY.parks, CITY.coast, CITY.outskirts, AREAS.map(d => [d.id, d.kind, d.poly])],
-  STREETS.map(st => st.path.map(p => [p.x, p.z])), HIGHWAYS.map(h => h.path.map(p => [p.x, p.z])),
-  ALL_BLOCK_FRAMES.filter(b => b.used).map(b => [b.cx, b.cz, b.a, b.size]),
-  LANDMARKS_KITS.filter(l => l.free).map(l => [l.at, l.free, !!l.fillUnder]), [CENTRE.x, CENTRE.y, CENTRE_R],
-  PILLARS.filter(p => p.kind === 'pylon').map(p => [p.x, p.z]), CORRIDORS.filter(L => L.kind === 'maglev').map(L => L.p.map(p => [p.x, p.z])));
 
 function* bakedOrComputed() {
-  FILL_KEY = fillKey();
-  const baked = BAKE.buf && decode(BAKE.buf, FILL_KEY);
+  const baked = BAKE.buf && decode(BAKE.buf);
   if (baked) { INFILL = baked.infill; BAND = baked.band; console.info(`fill: baked, ${INFILL.length} sites`); return baked.cells; }
-  if (BAKE.buf) console.info('fill: bake is stale, computing');
   return yield* fillCells();
 }
 
 // The packed analysis of the last build, for gen/bake-fill.mjs.
 
-export const fillBytes = () => FILL && encode({ cells: FILL, infill: INFILL, band: BAND }, FILL_KEY);
+export const fillBytes = () => FILL && encode({ cells: FILL, infill: INFILL, band: BAND });
 
 // Infill: open ground wider than 8 m becomes synthetic lots that build like real ones. Seeds go widest
 // first. Each grows a rectangle square to the nearest street, or to a park edge when that is nearer. Each side

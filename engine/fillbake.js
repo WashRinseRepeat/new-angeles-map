@@ -1,31 +1,13 @@
 // The open-ground analysis (generator.js fillCells) gives the same result on every load, so a deploy bakes it
 // into a packed file (gen/bake-fill.mjs) and the map reads it instead of computing it. The file holds the infill
-// sites, the jungle band cells and the fill cells, and a key: a hash of every input and of the analysis code.
-// A key that does not match the live inputs means the file is stale, and the map computes as before.
+// sites, the jungle band cells and the fill cells. Only deploy.sh and the public export bake, each into the tree
+// it just built, so a file never outlives the code and data it came from. Without the file the map computes.
 //
 // Sites and cells store their numbers as 32-bit floats. snap() rounds the computed values the same way, so a
 // baked load and a computed load build the same city.
 
-const MAGIC = 0x3146414e; // 'NAF1'
+const MAGIC = 0x3246414e; // 'NAF2'
 const f32 = Math.fround;
-
-// FNV-1a over numbers (as their float64 bits), strings, arrays, objects and function source.
-
-export function keyOf(...parts) {
-  let a = 0x811c9dc5, b = 0x01000193 ^ 0x9e3779b9;
-  const dv = new DataView(new ArrayBuffer(8));
-  const word = w => { a = Math.imul(a ^ w, 0x01000193) >>> 0; b = Math.imul(b ^ (w + 0x7f4a7c15 | 0), 0x01000193) >>> 0; };
-  const walk = v => {
-    if (typeof v === 'number') { dv.setFloat64(0, v); word(dv.getUint32(0)); word(dv.getUint32(4)); }
-    else if (typeof v === 'string') { word(v.length); for (let i = 0; i < v.length; i++) word(v.charCodeAt(i)); }
-    else if (typeof v === 'function') walk(v.toString());
-    else if (Array.isArray(v) || ArrayBuffer.isView(v)) { word(v.length); for (const x of v) walk(x); }
-    else if (v && typeof v === 'object') for (const k of Object.keys(v)) { walk(k); walk(v[k]); }
-    else word(v === true ? 1 : v === false ? 2 : v === null ? 3 : 4);
-  };
-  walk(parts);
-  return [a, b];
-}
 
 // A site's derived fields (turn, outline, area) follow from its stored ones.
 
@@ -46,20 +28,20 @@ export function snap({ cells, infill, band }) {
   for (const c of band) { c.x = f32(c.x); c.z = f32(c.z); }
 }
 
-// Layout: a header of six words, the kit names as JSON padded to 4 bytes, then the float columns, then the byte
+// Layout: a header of four words, the kit names as JSON padded to 4 bytes, then the float columns, then the byte
 // columns. A site's kit byte is 255 for an infill site, 254 for a lane plot with no kit of its own.
 
 const SITE_F = ['cx', 'cz', 'w', 'd', 'a', 'edge', 'posh', 'urban'];
 
-export function encode({ cells, infill, band }, [ka, kb]) {
+export function encode({ cells, infill, band }) {
   const kits = [...new Set(infill.map(f => f.kit).filter(k => k !== undefined))];
   const names = new TextEncoder().encode(JSON.stringify(kits)), pad = (names.length + 3) & ~3;
   const nS = infill.length, nC = cells.length, nB = band.length;
   const floats = nS * SITE_F.length + nC * 3 + nB * 2, bytes = nS * 3;
-  const buf = new ArrayBuffer(24 + pad + floats * 4 + bytes), u = new Uint32Array(buf, 0, 6);
-  u.set([MAGIC, ka, kb, nS, nC, nB]);
-  new Uint8Array(buf, 24, names.length).set(names);
-  const F = new Float32Array(buf, 24 + pad, floats), B = new Int8Array(buf, 24 + pad + floats * 4, bytes);
+  const buf = new ArrayBuffer(16 + pad + floats * 4 + bytes);
+  new Uint32Array(buf, 0, 4).set([MAGIC, nS, nC, nB]);
+  new Uint8Array(buf, 16, names.length).set(names);
+  const F = new Float32Array(buf, 16 + pad, floats), B = new Int8Array(buf, 16 + pad + floats * 4, bytes);
   let o = 0;
   for (const k of SITE_F) for (const f of infill) F[o++] = f[k] ?? 0;
   for (const k of ['x', 'z', 'a']) for (const c of cells) F[o++] = c[k];
@@ -71,13 +53,13 @@ export function encode({ cells, infill, band }, [ka, kb]) {
   return buf;
 }
 
-export function decode(buf, [ka, kb]) {
-  if (!buf || buf.byteLength < 24) return null;
-  const [magic, a, b, nS, nC, nB] = new Uint32Array(buf, 0, 6);
-  if (magic !== MAGIC || a !== ka || b !== kb) return null;
-  const body = new Uint8Array(buf, 24), end = body.indexOf(93) + 1, kits = JSON.parse(new TextDecoder().decode(body.subarray(0, end)));
+export function decode(buf) {
+  if (!buf || buf.byteLength < 16) return null;
+  const [magic, nS, nC, nB] = new Uint32Array(buf, 0, 4);
+  if (magic !== MAGIC) return null;
+  const body = new Uint8Array(buf, 16), end = body.indexOf(93) + 1, kits = JSON.parse(new TextDecoder().decode(body.subarray(0, end)));
   const pad = (end + 3) & ~3, floats = nS * SITE_F.length + nC * 3 + nB * 2;
-  const F = new Float32Array(buf, 24 + pad, floats), B = new Int8Array(buf, 24 + pad + floats * 4, nS * 3);
+  const F = new Float32Array(buf, 16 + pad, floats), B = new Int8Array(buf, 16 + pad + floats * 4, nS * 3);
   const infill = [], cells = [], band = [];
   for (let i = 0; i < nS; i++) {
     const f = { cx: F[i], cz: F[nS + i], w: F[2 * nS + i], d: F[3 * nS + i], a: F[4 * nS + i], edge: F[5 * nS + i], front: { x: B[i], z: B[nS + i] } };
