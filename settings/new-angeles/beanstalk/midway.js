@@ -8,6 +8,14 @@ import { GEO, SUN } from './space.js';
 
 const clampN = THREE.MathUtils.clamp, $ = id => document.getElementById(id);
 
+// Home: the station's own view of itself, as an orbit round a pivot on the tether, drawn back on a narrow screen
+// so the platform still fits across. The ride ends on it.
+
+export function homeView(mw, aspect) {
+  const { az, pol, py, dist } = mw.home;
+  return { az, pol, dist: dist * Math.max(1, .75 / aspect), px: 0, py, pz: 0 };
+}
+
 export function explore(mw, far, canvas, fov) {
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(fov, 1, 1, 4e5);
 
@@ -17,10 +25,11 @@ export function explore(mw, far, canvas, fov) {
   const sun = new THREE.DirectionalLight(0xfff0dc, 2.2);
   sun.position.copy(SUN).multiplyScalar(1000);
   scene.add(sun, new THREE.HemisphereLight(0x33476e, 0x1a1208, .45));
-  const { top, bottom } = mw, span = top - bottom;
+  const { top, bottom } = mw;
 
   // The tether runs through the station's core, as wide as the climb's ribbon, with a thread that stays visible
   // far off. The thread stops short of the station, where a line one pixel wide would flicker between the decks.
+  // It runs inside the tether, so it fades in only once the tether is too thin to see, or it glows through.
 
   scene.add(new THREE.Mesh(new THREE.BoxGeometry(10.5, 4e5, 2.6), new THREE.MeshStandardMaterial({ color: 0x3a4652, roughness: .5, metalness: .4 })));
   const thread = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints([-GEO * 1000, bottom - 60, top + 60, 3.4e7].map(y => new THREE.Vector3(0, y, 0))),
@@ -30,11 +39,11 @@ export function explore(mw, far, canvas, fov) {
 
   // ---------- an orbit round a pivot that slides along the tether or sits on a landmark ----------
 
-  const PIVOT = 700;
+  const PIVOT = 700, POD_WAIT = 8;
 
-  const homeOf = () => ({ az: 1.3, pol: mw.home.pol, dist: span * mw.home.k * Math.max(1, .9 / cam.aspect), px: 0, py: mw.home.py, pz: 0 });
+  const homeOf = () => homeView(mw, cam.aspect);
   const ctl = homeOf(), goal = homeOf(), pts = new Map(), pivot = new THREE.Vector3(), v = new THREE.Vector3();
-  let slide = false, pinch = 0, on = false;
+  let slide = false, pinch = 0, on = false, pod = null, podT = 0, dragged = false;
 
   // The orbit keeps its polar angle off the poles. A start past those limits, such as the pod's view up into the
   // station, keeps its angle until a drag brings it back inside.
@@ -45,7 +54,7 @@ export function explore(mw, far, canvas, fov) {
   const handlers = {
     contextmenu: e => e.preventDefault(),
     pointerdown: e => {
-      canvas.setPointerCapture(e.pointerId);
+      if (e.target === canvas) canvas.setPointerCapture(e.pointerId);
       pts.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY });
       slide = e.button === 2 || e.shiftKey;
       if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = Math.hypot(a.x - b.x, a.y - b.y); }
@@ -63,7 +72,11 @@ export function explore(mw, far, canvas, fov) {
       } else if (slide) slideBy(dy);
       else { goal.az += dx * .005; turnBy(dy); }
     },
-    pointerup: e => { pts.delete(e.pointerId); pinch = 0; },
+    pointerup: e => {
+      const p = pts.get(e.pointerId);
+      dragged = !!p && Math.hypot(e.clientX - p.x0, e.clientY - p.y0) > 6;
+      pts.delete(e.pointerId); pinch = 0;
+    },
     pointercancel: e => { pts.delete(e.pointerId); pinch = 0; },
     wheel: e => { e.preventDefault(); goal.dist = clampN(goal.dist * Math.exp(e.deltaY * .0012), 40, 16000); },
     keydown: e => {
@@ -74,6 +87,12 @@ export function explore(mw, far, canvas, fov) {
     },
   };
 
+  // A press on the canvas or on a label starts a drag, and the moves are followed on the window, so a drag can start
+  // on a label. A tap on a label still picks it, but a drag that ends on one does not.
+
+  const AT = { keydown: [window], pointermove: [window], pointerup: [window], pointercancel: [window], contextmenu: [canvas] };
+  const listen = add => { for (const [k, f] of Object.entries(handlers)) for (const el of AT[k] ?? [canvas, layer]) el[add ? 'addEventListener' : 'removeEventListener'](k, f, { passive: !['wheel', 'contextmenu'].includes(k) }); };
+
   // ---------- labels and card ----------
 
   const layer = $('bsLabels'), card = $('bsCard');
@@ -81,7 +100,7 @@ export function explore(mw, far, canvas, fov) {
     const el = document.createElement('div');
     el.className = `lbl${p.pri > 1 ? ' minor' : ''}`;
     el.textContent = p.name;
-    el.onclick = () => select(p);
+    el.onclick = () => dragged || select(p);
     layer.append(el);
     return { p, el, w: p.name.length * 6.6 + 10 };
   });
@@ -163,13 +182,15 @@ export function explore(mw, far, canvas, fov) {
 
     // Takes over from a camera at pos, turned by quat, in station coordinates, and holds that view: the orbit's
     // pivot is the point on the line of sight nearest the tether, and the view moves only when the visitor moves
-    // it. The docked pod joins the station. Without a camera the view starts at home.
+    // it. The docked pod joins the station, and after a while it is lifted out of its berth into the station, which
+    // frees the berth for the climbers behind it. Without a camera the view starts at home.
 
-    enter(pos, quat, pod) {
+    enter(pos, quat, docked) {
       on = true;
       scene.add(mw.group);
       mw.group.position.set(0, 0, 0);
       mw.group.visible = true;
+      pod = docked ?? null; podT = 0;
       if (pod) { scene.add(pod); pod.position.set(0, mw.dockY, 0); }
       cam.aspect = innerWidth / innerHeight;
       cam.updateProjectionMatrix();
@@ -181,13 +202,13 @@ export function explore(mw, far, canvas, fov) {
         Object.assign(ctl, { px: pivot.x, py: pivot.y, pz: pivot.z, dist: s, pol: Math.acos(clampN(v.y / s, -1, 1)), az: Math.atan2(v.z, v.x) });
       } else Object.assign(ctl, homeOf());
       Object.assign(goal, ctl);
-      for (const [k, f] of Object.entries(handlers)) (k === 'keydown' ? window : canvas).addEventListener(k, f, { passive: !['wheel', 'contextmenu'].includes(k) });
+      listen(true);
       layer.hidden = false;
     },
     exit() {
       on = false;
       select(null); open(null);
-      for (const [k, f] of Object.entries(handlers)) (k === 'keydown' ? window : canvas).removeEventListener(k, f);
+      listen(false);
       layer.hidden = true;
       pts.clear();
     },
@@ -196,6 +217,11 @@ export function explore(mw, far, canvas, fov) {
     // Steps the orbit and the station. Returns the far scene's view, for the exposure.
 
     frame(dt, now) {
+      if (pod && (podT += dt) > POD_WAIT) {
+        const { berth, hatch } = mw.berths.down, u = Math.min(1, (podT - POD_WAIT) / 5);
+        pod.position.y = berth + (hatch - berth) * u * u * (3 - 2 * u);
+        if (u === 1) { pod.visible = false; pod = null; mw.hold(false, now); }
+      }
       const k = 1 - Math.exp(-dt * 6);
       for (const key of Object.keys(ctl)) ctl[key] += (goal[key] - ctl[key]) * k;
       pivot.set(ctl.px, ctl.py, ctl.pz);
@@ -203,6 +229,8 @@ export function explore(mw, far, canvas, fov) {
       cam.lookAt(pivot);
       cam.near = clampN(ctl.dist * .004, .5, 20);
       cam.updateProjectionMatrix();
+      thread.material.opacity = .5 * THREE.MathUtils.smoothstep(Math.hypot(cam.position.x, cam.position.z), 6000, 12000);
+      thread.visible = thread.material.opacity > 0;
       autoOpen();
       mw.update(now);
       const view = far.update(cam, GEO * 1000 + cam.position.y);

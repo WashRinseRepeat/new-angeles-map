@@ -1,6 +1,6 @@
 // The ride from the Root's dock to Midway Station Down. The camera flies to the docked pod, boards it, and rides
-// inside it, facing the middle of New Angeles. Near the top it tilts up to the station and stays with the pod
-// until it docks. The first stretch, to 8 km, runs in the city itself: beanstalk.js puts the map's camera on this
+// inside it, facing the middle of New Angeles. Near the top it turns to the tether and looks up it as the pod
+// rises into Station Down's dock bay, then backs out of the pod to Midway's home view. The first stretch, to 8 km, runs in the city itself: beanstalk.js puts the map's camera on this
 // pose. Above it this module's near scene takes over: the tether, the pod, satellites and Midway in meters round
 // the climber, drawn over space.js's far scene. Times are seconds from the click. Heights are meters over the
 // Root's ground, and the near scene's origin is the climber on the tether.
@@ -8,17 +8,18 @@
 import * as THREE from 'three';
 import { climber } from '../landmarks/hall.js';
 import { GEO, SUN } from './space.js';
+import { homeView } from './midway.js';
 
 const TAU = Math.PI * 2;
 const smooth = THREE.MathUtils.smoothstep, lerp = THREE.MathUtils.lerp;
 export const HS = GEO * 1000, HC = 70000e3;
 
 // The camera reaches the pod by ENTER and the pod leaves at DEPART. The city stretch ends at HANDOVER, where the
-// map's view of the city matches the top-down render on the globe. From TURN0 the rider looks up from Earth and
-// turns west. At CUT the view steps outside the pod, facing the tether, tilts up it to the station by RISEN and
-// draws back until PULLED to where Midway's orbit takes over. The pod docks at DOCKED, and Midway opens at END.
+// map's view of the city matches the top-down render on the globe. From TURN0 the rider looks up from Earth, and
+// from PAN turns to the tether. Midway comes into sight at SIGHT, and the pod docks in the bay at DOCKED. From
+// GLIDE the view backs out of the pod to Midway's home, and Midway opens at END.
 
-export const ENTER = 3, DEPART = 4, HANDOVER = 10.5, TURN0 = 22, CUT = 24.4, RISEN = 26.8, PULLED = 31.5, DOCKED = 33, END = 34;
+export const ENTER = 3, DEPART = 4, HANDOVER = 10.5, TURN0 = 22.6, PAN = 24.8, SIGHT = 27.4, DOCKED = 33, GLIDE = 33.8, END = 39.5;
 
 export const BEATS = [
   [0, 'Earth Station', 'Boarding at the Root.'],
@@ -26,7 +27,7 @@ export const BEATS = [
   [7, 'Through the clouds', 'The city lights them from below.'],
   [12, 'The night side', 'City lights trace the coasts.'],
   [19.5, 'First light', 'The sun clears Earth\'s southern limb.'],
-  [CUT, 'Midway Station', '35,786 km up.'],
+  [SIGHT, 'Midway Station', '35,786 km up.'],
 ];
 
 // The climber's colours match the map's own climbers.
@@ -44,12 +45,11 @@ const AIM_H = new THREE.Vector3(AIM.x, 0, AIM.z).normalize();
 export const IN = PODC.clone().addScaledVector(AIM_H, 3.6).add(new THREE.Vector3(0, 1.6 - (POD.h - POD.r), 0));
 const YAW = Math.atan2(-(AIM.x - IN.x), -(AIM.z - IN.z)), AIM_D = Math.hypot(AIM.x - IN.x, AIM.z - IN.z), BACK = YAW - Math.PI;
 const GAP = Math.atan2(.052, -.9986);
-const LIFT = -10 * Math.PI / 180;
 
-// Outside, the view draws back from OUT_0 to OUT_1, on the city's side of the tether, and looks at LOOK_Y on
-// the tether in station meters, between Midway Station Down and the platform.
+// Pitches the rider holds: up the tether toward the station, and at the berth's arms once docked. Once docked the
+// view also turns SIDE off the tether, to look across the bay.
 
-const OUT_0 = AIM_H.clone().multiplyScalar(260).setY(-110), OUT_1 = AIM_H.clone().multiplyScalar(620).setY(-360), LOOK_Y = -700;
+const ZENITH = 76 * Math.PI / 180, BERTH = 24 * Math.PI / 180, SIDE = -50 * Math.PI / 180;
 
 // The glass pod's frame, seen from inside: rings where the walls meet the domes, mullions up the walls and ribs
 // over both domes. All of it is thin and faint, so the view shows through. Both the map and the near scene show a
@@ -178,11 +178,13 @@ export function climb(mw, far, dock, fov) {
   scene.add(ribbon, strips, thread);
 
   // The map's climber, its pod and the pod's frame. While the rider is inside, the shell hides and only the frame
-  // shows, so its lit stripe never glares beside the window.
+  // shows, so its lit stripe never glares beside the window. As it nears the dock its lights burn brighter than
+  // the map's, so the pod still reads inside the bay from a few hundred meters.
 
   const pod = new THREE.Group(), shell = new THREE.Group();
-  shell.add(new THREE.Mesh(POD.body, new THREE.MeshStandardMaterial({ color: 0x2a313e, metalness: .7, roughness: .42, flatShading: true })));
-  shell.add(new THREE.Mesh(POD.lit, new THREE.MeshBasicMaterial({ vertexColors: true })));
+  const podBody = new THREE.MeshStandardMaterial({ color: 0x2a313e, metalness: .7, roughness: .42, flatShading: true });
+  const podLit = new THREE.MeshBasicMaterial({ vertexColors: true });
+  shell.add(new THREE.Mesh(POD.body, podBody), new THREE.Mesh(POD.lit, podLit));
   pod.add(shell, podFrame());
   scene.add(pod);
 
@@ -212,31 +214,79 @@ export function climb(mw, far, dock, fov) {
 
   // ---------- camera ----------
 
-  // The rider faces AIM and follows the city down as the pod climbs, after the first turn from the gap. Between TURN0 and CUT the view lifts off
-  // Earth to just under the horizon and pans a quarter turn west. The lift leads, so the pan never spins Earth.
-  // From CUT the view sits outside, draws back along the city's side and tilts from the horizon up to LOOK_Y.
-  // The view never rolls, so Midway's orbit can take over from it. at forces inside ('in') or outside ('out')
-  // for the frame before a cut.
+  // The rider faces AIM and follows the city down as the pod climbs, after the first turn from the gap. From
+  // TURN0 the view lifts off Earth toward the station overhead. From PAN, with the view already high, it turns
+  // half a turn west to look up the tether, so the ribbon's face never fills the view. As the pod rises into the
+  // bay the view comes down to the berth and turns SIDE across the bay. It never rolls, so Midway's orbit can
+  // take over from it.
 
   const ease = u => { u = THREE.MathUtils.clamp(u, 0, 1); return u * u * u * (u * (u * 6 - 15) + 10); };
   const cityPitch = h => -Math.atan2(h + IN.y, AIM_D);
   const euler = new THREE.Euler(0, YAW, 0, 'YXZ');
-  const side = t => t >= CUT ? 'out' : 'in';
-  function pose(t, h, at = side(t)) {
+  function pose(t, h) {
+    if (t > GLIDE) return glide(t, h);
     let pitch = cityPitch(h), yaw = lerp(GAP, YAW, ease((t - DEPART - .6) / 3));
     if (t > TURN0) {
-      const u = (t - TURN0) / (CUT - TURN0);
-      pitch = lerp(pitch, LIFT, ease(u / .75));
-      yaw = lerp(YAW, YAW - Math.PI / 2, ease((u - .2) / .8));
+      const dock = ease((t - 31.2) / (DOCKED - 31.2 + .6));
+      pitch = lerp(lerp(pitch, ZENITH, ease((t - TURN0) / 3.4)), BERTH, dock);
+      yaw = lerp(YAW, BACK, ease((t - PAN) / 3.6)) + SIDE * dock;
     }
-    if (at === 'out') {
-      const e = ease((t - CUT) / (PULLED - CUT));
-      cam.position.lerpVectors(OUT_0, OUT_1, e);
-      pitch = lerp(0, Math.atan2(HS - h + LOOK_Y - cam.position.y, Math.hypot(cam.position.x, cam.position.z)), ease((t - CUT) / (RISEN - CUT)));
-      yaw = BACK;
-    } else cam.position.copy(IN);
-    shell.visible = at === 'out';
+    cam.position.copy(IN);
+    shell.visible = false;
     cam.quaternion.setFromEuler(euler.set(pitch, yaw, 0));
+    return cam;
+  }
+
+  // After docking the view backs out of the pod through its glass, keeping the pod in sight, drops out of the
+  // bay's mouth and draws back to Midway's home view, where the station's orbit takes over. On the way down the
+  // same path runs backwards from wherever the visitor left the orbit. Both curves run in station meters, through
+  // the same number of points, so each aim belongs to the point it is seen from: the path the camera takes, aims
+  // what it looks at. glideTo(pos, quat) sets the goal at the far end; with no pose it is Midway's home.
+
+  const path = new THREE.CatmullRomCurve3([], false, 'centripetal'), aims = new THREE.CatmullRomCurve3([], false, 'centripetal');
+  const _p = new THREE.Vector3(), _a = new THREE.Vector3(), _f = new THREE.Vector3();
+  let goal = null, goalAspect = 0;
+  function glideTo(pos = null, quat = null) {
+    goal = pos && { pos: pos.clone(), quat: quat.clone() };
+    goalAspect = 0;
+  }
+  function build() {
+    let pos, look;
+    if (goal) {
+      pos = goal.pos;
+      _f.set(0, 0, -1).applyQuaternion(goal.quat);
+      const flat = _f.x * _f.x + _f.z * _f.z, s = flat > 1e-4 ? THREE.MathUtils.clamp(-(pos.x * _f.x + pos.z * _f.z) / flat, 40, 4000) : 700;
+      look = pos.clone().addScaledVector(_f, s);
+    } else {
+      const v = homeView(mw, cam.aspect);
+      look = new THREE.Vector3(v.px, v.py, v.pz);
+      pos = new THREE.Vector3(Math.sin(v.pol) * Math.cos(v.az), Math.cos(v.pol), Math.sin(v.pol) * Math.sin(v.az)).multiplyScalar(v.dist).add(look);
+    }
+    goalAspect = cam.aspect;
+    const dock = mw.dockY, mouth = mw.mouth, at = (v, y) => v.clone().setY(v.y + y);
+    const eye = at(IN, dock), podc = at(PODC, dock), ahead = new THREE.Vector3(0, 0, -1).applyEuler(euler.set(BERTH, BACK + SIDE, 0));
+    const back = new THREE.Vector3(0, 0, 1).applyEuler(euler.set(0, BACK + SIDE, 0)), out = (r, y) => back.clone().multiplyScalar(r).setY(y);
+
+    // Between the bay and the far end the path keeps clear of the deck's rim.
+
+    const r = Math.hypot(pos.x, pos.z), via = pos.clone().multiplyScalar(Math.max(1, 1150 / Math.max(r, 1))).setY((mouth - 290 + pos.y) / 2);
+    path.points = [eye, at(podc, -6).addScaledVector(back, 16), out(46, mouth - 34), out(300, mouth - 290), via, pos];
+    aims.points = [eye.clone().addScaledVector(ahead, 20), podc, podc, new THREE.Vector3(0, dock + 40, 0), look.clone().lerp(new THREE.Vector3(0, dock + 40, 0), .35), look];
+  }
+
+  // The shell fades in once the camera is a few meters outside the pod, so the glass never fills the view.
+
+  function glide(t, h) {
+    if (!goalAspect || (!goal && goalAspect !== cam.aspect)) build();
+    const u = ease((t - GLIDE) / (END - GLIDE));
+    path.getPoint(u, _p); aims.getPoint(u, _a);
+    _f.subVectors(_a, _p);
+    cam.position.copy(_p).setY(_p.y + HS - h);
+    cam.quaternion.setFromEuler(euler.set(Math.atan2(_f.y, Math.hypot(_f.x, _f.z)), Math.atan2(-_f.x, -_f.z), 0));
+    const off = Math.hypot(Math.hypot(cam.position.x - PODC.x, cam.position.z - PODC.z), Math.max(0, Math.abs(cam.position.y - PODC.y) - (POD.h - POD.r)));
+    const k = smooth(off, POD.r + 4, POD.r + 10);
+    shell.visible = k > 0;
+    for (const m of [podBody, podLit]) { m.transparent = k < 1; m.opacity = k; }
     return cam;
   }
 
@@ -251,9 +301,10 @@ export function climb(mw, far, dock, fov) {
     return out;
   }
 
-  // Moves the near scene to height h and the far scene under the camera. Returns the exposure.
+  // Moves the near scene to height h and the far scene under the camera. Returns the exposure. glare() says how
+  // deep the camera is in the dock bay, from 0 outside to 1 inside, where the bloom must calm down.
 
-  let lastH = null;
+  let lastH = null, glare = 0;
   function update(t, now, h, dt) {
     const view = far.update(cam, h + cam.position.y, cam.position.x, cam.position.z);
     const y0 = Math.max(-2e4, -h), y1 = Math.min(2e4, HC - h);
@@ -277,6 +328,8 @@ export function climb(mw, far, dock, fov) {
     satPts.material.opacity = smooth(h, 2e5, 6e5);
 
     mw.group.position.set(0, d, 0);
+    podLit.color.setScalar(1 + 1.6 * smooth(cam.position.distanceTo(PODC), 30, 200));
+    glare = 1 - smooth(Math.hypot(cam.position.x, cam.position.z, cam.position.y - (HD - h - 10)), 50, 220);
     mw.group.visible = d < 2.5e6;
     mw.update(now);
     glint.position.set(0, d, 0);
@@ -292,5 +345,5 @@ export function climb(mw, far, dock, fov) {
     return lerp(lerp(1.1, 1.45, smooth(h, 2e4, 2e5)), .95, view.sun);
   }
 
-  return { scene, cam, pod, shell, heightAt, pose, side, outside, update, HD };
+  return { scene, cam, pod, shell, heightAt, pose, glideTo, outside, update, glare: () => glare, HD };
 }

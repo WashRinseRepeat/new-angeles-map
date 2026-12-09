@@ -20,11 +20,20 @@ import { groundAt, softAt } from '../../../engine/relief.js';
 import { flyTo } from '../../../engine/ui.js';
 import { space } from './space.js';
 import { midway } from './station.js';
-import { AIM, BEATS, DEPART, DOCKED, END, ENTER, HANDOVER, IN, climb, podFrame } from './climb.js';
+import { AIM, BEATS, DEPART, DOCKED, END, ENTER, GLIDE, HANDOVER, HS, IN, climb, podFrame } from './climb.js';
 import { explore } from './midway.js';
 
 const smooth = THREE.MathUtils.smoothstep, smoother = THREE.MathUtils.smootherstep, clamp = THREE.MathUtils.clamp, $ = id => document.getElementById(id);
-const FADE = .7, FLY = 2.4, BACK = 2.6;
+const FADE = .7, FLY = 2.4;
+
+// Bloom on the ride, in the dock bay, where bright walls fill the view, and at Midway. The glide from the bay
+// blends into Midway's, so the orbit takes over with no step.
+
+const BLOOM = {
+  ride: { strength: .85, radius: .55, threshold: .62 },
+  bay: { strength: .3, radius: .25, threshold: .8 },
+  midway: { strength: .7, radius: .5, threshold: .68 },
+};
 
 // Where the ride down ends: the eye and a point ahead on its line of sight, in meters east, up and south of the
 // Root's ground.
@@ -48,7 +57,7 @@ const TAB = `
 <div class="bsStops">
   <ol>
     <li class="later"><span class="dot"></span><div><b>The Castle</b><small>70,000 km · counterweight</small></div><span class="tag">Later</span></li>
-    <li><span class="dot"></span><div><b>Midway Station</b><small>35,786 km · geostationary · 30 s</small></div><button id="bsGo">Ride up</button></li>
+    <li><span class="dot"></span><div><b>Midway Station</b><small>35,786 km · geostationary · ${Math.round(END)} s</small></div><button id="bsGo">Ride up</button></li>
     <li class="here"><span class="dot"></span><div><b>The Root</b><small>New Angeles</small></div><span class="tag">You are here</span></li>
   </ol>
   <p class="beyond">Shuttles to Heinlein on the Moon leave from the Castle. Later.</p>
@@ -84,7 +93,7 @@ async function build() {
   for (let i = 0; i < 40; i++) { const m = (a + b) / 2; if (up.heightAt(m) + IN.y < LAND.C.y) a = m; else b = m; }
   S = { far, mw, up, ex, composer, near, bloom, cityFrame, landT: (a + b) / 2 };
   $('bsPlaces').innerHTML = [...mw.places].sort((a, b) => a.pri - b.pri).map(p => `<button class="leaf" data-i="${mw.places.indexOf(p)}"><i style="background:#bfefff"></i>${p.name}</button>`).join('');
-  $('bsPlaces').onclick = e => { const b = e.target.closest('.leaf'); if (b) ex.select(mw.places[b.dataset.i]); };
+  $('bsPlaces').onclick = e => { const b = e.target.closest('.leaf'); if (b) { ex.select(mw.places[b.dataset.i]); if (phone()) shut(); } };
   await Promise.all([far.ready, renderer.compileAsync(up.scene, up.cam), renderer.compileAsync(far.scene, far.camera)]);
 }
 
@@ -97,7 +106,7 @@ export function open(body, hooks) {
   body.innerHTML = TAB;
   $('bsGo').disabled = true; $('bsGo').textContent = 'Loading…';
   $('bsGo').onclick = () => S && !trip && start();
-  $('bsHome').onclick = () => S.ex.home();
+  $('bsHome').onclick = () => { S.ex.home(); if (phone()) shut(); };
   $('bsDown').onclick = rideDown;
   building ??= build().then(() => { $('bsGo').disabled = false; $('bsGo').textContent = 'Ride up'; });
 }
@@ -186,10 +195,13 @@ function cloud(cam) {
 // ---------- trips ----------
 
 let trip = null;
-const W = new THREE.Vector3(), _v = new THREE.Vector3(), _q = new THREE.Quaternion(), _o = new THREE.Object3D();
+const W = new THREE.Vector3(), _v = new THREE.Vector3(), _o = new THREE.Object3D();
 const G = () => groundAt(CENTRE.x, CENTRE.y);
 const fmt = h => h < 1e4 ? `${Math.round(h).toLocaleString('en-US')} m` : h < 1e6 ? `${(h / 1000).toFixed(1)} km` : `${Math.round(h / 1000).toLocaleString('en-US')} km`;
-const show = (ids, on) => { for (const id of ids) $(id).hidden = !on; };
+
+// A hidden caption turns transparent, so a stale one never fades out over the next trip's first frames.
+
+const show = (ids, on) => { for (const id of ids) { $(id).hidden = !on; if (!on && id === 'bsCap') $(id).style.opacity = 0; } };
 const mode = m => {
   document.body.classList.toggle('focus', m === 'ride');
   document.body.classList.toggle('offworld', m === 'ride');
@@ -213,6 +225,8 @@ function start() {
     from: { C: camera.position.clone(), T: controls.target.clone(), Q: camera.quaternion.clone() },
     keep: { near: NEAR.floor, exposure: renderer.toneMappingExposure, local: renderer.localClippingEnabled },
   };
+  S.up.glideTo();
+  S.mw.hold(true);
   OFFWORLD.active = true;
   Object.assign(OFFWORLD, { frame, tick, after });
   controls.enabled = false;
@@ -258,20 +272,25 @@ const landing = () => {
   return { C, T: C.clone().addScaledVector(d, b) };
 };
 
-// At Midway the camera stays where the pod brought it, and the station's orbit takes over from there.
+// At Midway the camera stays where the ride brought it, and the station's orbit takes over from there.
 
 function arrive() {
-  const { up, ex, mw, near } = S;
+  const { up, ex, near } = S, h = up.heightAt(END);
   trip.phase = 'midway';
-  up.pose(END, up.heightAt(END));
-  up.shell.visible = true;
-  ex.enter(up.cam.position.clone().setY(up.cam.position.y + mw.dockY), up.cam.quaternion, up.pod);
+  up.pose(END, h);
+  ex.enter(up.cam.position.clone().setY(up.cam.position.y - (HS - h)), up.cam.quaternion, up.pod);
   near.scene = ex.scene; near.camera = ex.cam;
   renderer.localClippingEnabled = true;
   show(['bsHud', 'bsCap', 'bsBar'], false);
   mode('midway');
-  ctx?.show();
+  if (phone()) shut(); else ctx?.show();
 }
+
+// On a phone the menu would cover the station, so at Midway it stays shut until the visitor taps the tab, and it
+// shuts again when they pick a place, as the map's own menu does.
+
+const phone = () => matchMedia('(max-width: 600px)').matches;
+const shut = () => { const b = document.querySelector('#nav [data-tab=offworld].on'); if (b) b.click(); };
 function leaveMidway() {
   const { up, ex, mw, near } = S;
   ex.exit();
@@ -279,14 +298,17 @@ function leaveMidway() {
   near.scene = up.scene; near.camera = up.cam;
   up.scene.add(mw.group, up.pod);
   up.pod.position.set(0, 0, 0);
+  up.pod.visible = true;
 }
 
-// The ride down eases from wherever Midway's camera is onto the ride's view, then runs the ride backwards.
+// The ride down glides from wherever Midway's camera is into the docked pod, then runs the ride backwards. The
+// pod is back in its berth, and the climbers behind it hold.
 
 function rideDown() {
   if (trip?.phase !== 'midway') return;
-  const { ex, mw } = S;
-  trip.back = { P: ex.cam.position.clone().setY(ex.cam.position.y - mw.dockY), Q: ex.cam.quaternion.clone() };
+  const { ex, mw, up } = S;
+  up.glideTo(ex.cam.position, ex.cam.quaternion);
+  mw.hold(true);
   leaveMidway();
   Object.assign(trip, { dir: -1, t: END, phase: 'space', entered: true, beat: -1 });
   mode('ride');
@@ -336,34 +358,16 @@ function frame(dt, now) {
   if (trip.phase === 'midway') {
     const view = ex.frame(dt, now);
     renderer.toneMappingExposure = THREE.MathUtils.lerp(1, .95, view.sun);
-    bloom.strength = .7; bloom.radius = .5; bloom.threshold = .68;
+    Object.assign(bloom, BLOOM.midway);
     composer.render(dt);
     return true;
   }
   if (trip.dir > 0 && trip.t >= END) { arrive(); return frame(0, now); }
-
-  // Stepping out of the pod, either way, dissolves: the frame from the old side is drawn once more and copied.
-
-  const h = up.heightAt(trip.t), side = up.side(trip.t);
-  if (trip.side && side !== trip.side) {
-    up.pose(trip.t, h, trip.side);
-    up.update(trip.t, now, h, dt);
-    composer.render(dt);
-    grab(); trip.fade = 0;
-  }
-  trip.side = side;
+  const h = up.heightAt(trip.t);
   up.pose(trip.t, h);
-
-  // Leaving Midway, the view eases from where it was onto the ride's own.
-
-  if (trip.back) {
-    const w = smooth(END - trip.t, 0, BACK);
-    up.cam.position.lerpVectors(trip.back.P, up.cam.position, w);
-    up.cam.quaternion.slerpQuaternions(trip.back.Q, _q.copy(up.cam.quaternion), w);
-    if (w >= 1) trip.back = null;
-  }
   renderer.toneMappingExposure = up.update(trip.t, now, h, dt);
-  bloom.strength = .85; bloom.radius = .55; bloom.threshold = .62;
+  const g = up.glare(), m = smooth(trip.t, GLIDE, END);
+  for (const k in BLOOM.ride) bloom[k] = THREE.MathUtils.lerp(THREE.MathUtils.lerp(BLOOM.ride[k], BLOOM.bay[k], g), BLOOM.midway[k], m);
   composer.render(dt);
   laySnapshot(1 - trip.fade / FADE);
   cloud(up.cam);
