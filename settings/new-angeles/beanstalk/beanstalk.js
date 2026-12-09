@@ -3,9 +3,9 @@
 //   city: the map draws the frame. This module flies the map's camera to the docked pod, boards it and rides it.
 //   space: the map rests, and this module draws the far scene and the near scene round the climber.
 //   midway: the map rests, and this module draws Midway with its own orbit, labels and card.
-// Two steps dissolve: boarding the pod, and the step between city and space. The last frame of one is copied and
-// fades out over the first frames of the next. The city stays in memory for the trip. The ride down ends with
-// the camera leaving the pod for a view over the top of the Root, where the map takes over.
+// Boarding the pod dissolves: the last frame outside is copied and fades out over the first frames inside. The
+// step between city and space happens inside a cloud deck that hides it. The city stays in memory for the trip.
+// The ride down ends with the camera leaving the pod for a view over the top of the Root, where the map takes over.
 
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -127,6 +127,59 @@ function laySnapshot(a) {
   renderer.autoClear = false;
   renderer.setRenderTarget(null);
   renderer.render(fadeScene, fadeCam);
+  renderer.autoClear = auto;
+}
+
+// ---------- the cloud deck over the step between city and space ----------
+
+// Around HANDOVER the view passes through a cloud deck, lit from below by the city. Thin wisps thicken to a full
+// cover for about a second, which hides the swap, and thin out again. The wisps shrink toward the point straight
+// below as the pod rises, and grow out of it on the way down.
+
+const cloudMat = new THREE.ShaderMaterial({
+  uniforms: { uK: { value: 0 }, uZ: { value: 0 }, uAspect: { value: 1 }, uC: { value: new THREE.Vector2() } },
+  vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
+  fragmentShader: `
+    uniform float uK, uZ, uAspect;
+    uniform vec2 uC;
+    varying vec2 vUv;
+    float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+    float noise(vec2 p) {
+      vec2 i = floor(p), f = fract(p);
+      f = f * f * (3. - 2. * f);
+      return mix(mix(hash(i), hash(i + vec2(1., 0.)), f.x), mix(hash(i + vec2(0., 1.)), hash(i + vec2(1., 1.)), f.x), f.y);
+    }
+    float fbm(vec2 p) {
+      float v = 0., a = .5;
+      for (int i = 0; i < 5; i++) { v += a * noise(p); p = p * 2.03 + 17.1; a *= .5; }
+      return v;
+    }
+    void main() {
+      vec2 p = (vUv - .5) * vec2(uAspect, 1.) - uC;
+      float a = fbm(p * exp(uZ * .8) * 1.6 + 3.1), b = fbm(p * exp(uZ * 1.5) * 3.2 + 9.4);
+      float d = mix(a, b, .4);
+      float wisp = smoothstep(.6 - .5 * uK, .85 - .35 * uK, d);
+      float alpha = mix(uK * (.2 + .8 * wisp), 1., smoothstep(.75, 1., uK));
+      float below = exp(-dot(p, p) * 1.2);
+      vec3 col = mix(vec3(.04, .04, .08), vec3(.44, .34, .48), smoothstep(.22, .82, d)) + vec3(.2, .12, .1) * below * d;
+      gl_FragColor = vec4(col, alpha);
+    }`,
+  transparent: true, depthTest: false, depthWrite: false,
+});
+const cloudScene = new THREE.Scene(), _n = new THREE.Vector3(), _cq = new THREE.Quaternion();
+cloudScene.add(Object.assign(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), cloudMat), { frustumCulled: false }));
+function cloud(cam) {
+  const k = 1 - smooth(Math.abs(trip.t - HANDOVER), .45, 1.45);
+  if (k <= 0) return;
+  _n.set(0, -1, 0).applyQuaternion(_cq.copy(cam.quaternion).invert());
+  const f = Math.tan(cam.fov * Math.PI / 360) / .5, z = Math.max(-_n.z, .05);
+  const u = cloudMat.uniforms;
+  u.uC.value.set(_n.x / z / f, _n.y / z / f).clampLength(0, 3);
+  u.uK.value = k; u.uZ.value = trip.t - HANDOVER; u.uAspect.value = innerWidth / innerHeight;
+  const auto = renderer.autoClear;
+  renderer.autoClear = false;
+  renderer.setRenderTarget(null);
+  renderer.render(cloudScene, fadeCam);
   renderer.autoClear = auto;
 }
 
@@ -313,11 +366,12 @@ function frame(dt, now) {
   bloom.strength = .85; bloom.radius = .55; bloom.threshold = .62;
   composer.render(dt);
   laySnapshot(1 - trip.fade / FADE);
+  cloud(up.cam);
   caption(dt); hud(h);
 
-  // On the way down, the city takes over below HANDOVER. This frame becomes the snapshot it fades from.
+  // On the way down, the city takes over below HANDOVER, inside the cloud deck.
 
-  if (trip.dir < 0 && trip.t <= HANDOVER) { grab(); trip.phase = 'city'; trip.fade = 0; }
+  if (trip.dir < 0 && trip.t <= HANDOVER) trip.phase = 'city';
   return true;
 }
 
@@ -376,8 +430,7 @@ function land(t, h) {
 const _a = new THREE.Vector3(), aimGround = () => _a.set(CENTRE.x + AIM.x, groundAt(CENTRE.x + AIM.x, CENTRE.y + AIM.z), CENTRE.y + AIM.z);
 
 // After the map has drawn a city frame. Boarding swaps outside for inside under a dissolve. On the way up past
-// HANDOVER the frame becomes the snapshot the space phase fades from. Otherwise a fading snapshot
-// lies over the frame.
+// HANDOVER space takes over, inside the cloud deck. A fading snapshot and the deck lie over the frame.
 
 function after() {
   if (trip?.phase !== 'city') return;
@@ -389,11 +442,10 @@ function after() {
   }
   if (trip.toSpace) {
     trip.toSpace = false;
-    grab();
     CENTRE_API.pod?.(null);
     S.cityFrame.visible = false;
-    trip.phase = 'space'; trip.fade = 0;
-    return;
+    trip.phase = 'space';
   }
   laySnapshot(1 - trip.fade / FADE);
+  cloud(camera);
 }
