@@ -164,7 +164,7 @@ The Maglev tab opens a full-screen SVG map of the lines, drawn by `engine/trainm
 
 ## Trips off the map
 
-A pack with `offworld` in `setting.js` gets a rail tab that calls its module's `open()`. The trip sets hooks in `OFFWORLD` (`engine/offworld.js`), which the frame loop in `engine/ui.js` calls:
+A pack with `offworld` in `setting.js` gets a rail tab that calls its module's `open()`. New Angeles gates its tab, which shows only with `?beanstalk=1`. The trip sets hooks in `OFFWORLD` (`engine/offworld.js`), which the frame loop in `engine/ui.js` calls:
 
 - `frame(dt, t)` runs first. When it returns true the trip has drawn the frame, and the city neither moves nor renders.
 - `tick(dt, t)` runs after the map's own camera work, so the trip can own the map's camera.

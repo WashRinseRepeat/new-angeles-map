@@ -392,10 +392,11 @@ ridePick.onclick = e => {
 
 const SCH = SETTING.transport?.maglev?.schematic;
 
-// A pack with an offworld module gets its own tab, which hands over to the module. See offworld.js.
+// A pack with an offworld module gets its own tab, which hands over to the module. See offworld.js. With a gate
+// the tab shows only when the URL sets that parameter to 1, such as ?beanstalk=1.
 
 const OFF = SETTING.offworld;
-if (OFF) {
+if (OFF && (!OFF.gate || new URLSearchParams(location.search).get(OFF.gate) === '1')) {
   const b = Object.assign(document.createElement('button'), { textContent: OFF.tab });
   b.dataset.tab = 'offworld';
   rail.querySelector('.tabs').append(b);
