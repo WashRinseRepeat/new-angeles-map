@@ -13,7 +13,7 @@ The engine (`engine/`) is generic. Everything that belongs to New Angeles lives 
 - `window.spike` exposes `camera`, `controls`, `PLACES` and more for screenshots.
 - Page check: `node spikes/map/gen/check-pages.mjs` lists any element id or tab the engine reads that a setting's page lacks. Run it after changing the page markup, because every page is a copy.
 - Screenshots: `node spikes/map/gen/shot.mjs --page=<file> --out=<dir> --view=name:x,y,z,tx,ty,tz [--hour=22] [--layer=name] [--clear]` renders fixed views in its own headless browser and prints draw calls, triangles and console errors. `--clear` opens the page with `?clear=1`: fog 50 times further out, no clouds, no street mist. Use it for test renders, not for draw-call budgets, because tiles past the fog keep drawing. Run it in the foreground. Pass each `--view` as its own argument.
-- Fill bake: `node spikes/map/gen/bake-fill.mjs <built folder>` writes `<folder>/fill.bin`. Only `deploy.sh` (into `public/map`) and the public export run it, so a bake never outlives its code and data. Without the file the map computes the analysis. `?bake=0` forces the computation.
+- Fill and network bake: `node spikes/map/gen/bake-fill.mjs <built folder>` writes `<folder>/fill.bin` and `<folder>/net.json`. Only `deploy.sh` (into `public/map`) and the public export run it, so a bake never outlives its code and data. Without the files the map computes the analysis and lays the network. `?bake=0` forces both. `?loops`, `?streets`, `?ground`, `?gv` and `?gs` change what the network lays on, so they also skip the network bake. A new switch that changes the network must join that list in `core.js`.
 - Top-down: `node spikes/map/gen/topdown.mjs --page=<file> --rect=x0,z0,x1,z1 --mpp=<m> --out=<file>` renders a straight top-down image of a world rectangle. Render the rectangle a source map covers to overlay the two, as `settings/gareth/compare.html` does.
 - Regression check: `node spikes/map/gen/regress.mjs [ref]` captures fixed views of the working tree and of a git ref (default `main`) and compares draw calls, pixels, labels, build stats, ride tours and console errors. Run it before merging an engine change. It needs `npm install` in `gen/` (for three.js) and Playwright with Chromium. `--views=default,ride` limits the views, `--page=<file>` checks another setting's page, `--gpu` skips SwiftShader.
 
@@ -42,6 +42,7 @@ The engine (`engine/`) is generic. Everything that belongs to New Angeles lives 
 | `engine/ride.js` | district station kits and the maglev ride: train, rider camera, HUD, and tours that join several lines into one route |
 | `engine/generator.js` | lot frames, zones, block sites, filler, `generate()`, showcase |
 | `engine/fillbake.js` | packs the open-ground analysis (`fillCells`: infill sites, band, fill cells) into `fill.bin` |
+| `engine/netbake.js` | writes and restores the laid maglev network (routes, stations, raised highway samples) as `net.json` |
 | `engine/api.js` | fills `H`, loads kit families and landmarks, seats places, first build |
 | `engine/ui.js` | layers, labels, card, tuning panel, frame loop (entry point) |
 | `engine/nav.js` | search, atlas, session tours, minimap, filter chips |

@@ -3,7 +3,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { S } from './state.js';
-import { CENTRE, CENTRE_PLACE, CITY, lerp, mapToWorld, rng, sdPoly, smooth, smoother, styleAt } from './core.js';
+import { CENTRE, CENTRE_PLACE, CITY, NET_TEXT, lerp, mapToWorld, rng, sdPoly, smooth, smoother, styleAt } from './core.js';
+import { decode, encode } from './netbake.js';
 import { SETTING } from './setting.js';
 import { edgeAt } from './edge.js';
 import { RELIEF, groundAt, reliefAt } from './relief.js';
@@ -123,11 +124,18 @@ function rise(path, closed, ys) {
   path.forEach((p, i) => { p.y = Math.max(p.y, ys[i]); });
 }
 
+// A built tree carries the laid network (netbake.js). With it, each piece of the network below comes from the bake,
+// and every statement that lays or moves track is skipped. The highway samples the network raises are named, so
+// the bake writes their heights back onto them.
+
+const HW_NAMES = new Map(HIGHWAYS.flatMap((h, k) => h.path.map((p, i) => [p, `hw:${k}:${i}`])));
+const NET = await NET_TEXT.then(t => t && decode(t, HW_NAMES));
+
 // A city without a maglev loop has an empty loop path and no loop track. Spurs, rings and lines still lay.
 
 export const HAS_LOOP = (CITY.maglev?.length ?? 0) >= 3;
 export const flat = HAS_LOOP ? new THREE.CatmullRomCurve3(CITY.maglev.map(([x, z]) => new THREE.Vector3(x, 0, z)), true, 'centripetal') : null;
-export const pts = HAS_LOOP ? flat.getSpacedPoints(1000).slice(0, -1) : [];
+export const pts = NET ? NET.pts : HAS_LOOP ? flat.getSpacedPoints(1000).slice(0, -1) : [];
 const MAGLEV = SETTING.transport.maglev;
 const heightRule = P => {
   let ys = P.map(p => lerp(...MAGLEV.height, styleAt(p.x, p.z, 200).w));
@@ -138,22 +146,23 @@ const heightRule = P => {
   });
   return ys;
 };
-export const ys = heightRule(pts);
-pts.forEach((p, i) => { p.y = ys[i]; });
-if (HAS_LOOP) clearHighways(pts, true);
-export const track = HAS_LOOP ? new THREE.CatmullRomCurve3(pts, true) : null;
-if (track) track.arcLengthDivisions = 4000;
+export const ys = NET ? NET.ys : heightRule(pts);
+if (!NET) pts.forEach((p, i) => { p.y = ys[i]; });
+if (!NET && HAS_LOOP) clearHighways(pts, true);
+export const track = NET ? NET.track : HAS_LOOP ? new THREE.CatmullRomCurve3(pts, true) : null;
+if (track && !NET) track.arcLengthDivisions = 4000;
 
 // Maglev spurs run from the centre plaza's edge down to the loop. Lines carry the maglev on outward at a
 // fixed height. An end on the loop or on an earlier line or ring takes that track's height, so the joints meet.
 
-pts.closed = true;
+if (!NET) pts.closed = true;
 const laid = [pts], G = .08;
 
 // The Beanstalk hall, in world metres, or null in a pack without one. Loops may climb LOOP_G on the ramps down
 // into it.
 
 export const HALL = MAGLEV.hall ? (([x, z]) => ({ x, z, y: MAGLEV.hall.y, r: MAGLEV.hall.r }))(mapToWorld(MAGLEV.hall.at)) : null;
+if (NET && HALL) HALL.y = NET.hallY;
 export const LOOP_G = .1;
 
 const flat2 = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -628,7 +637,7 @@ const loopTrack = l => {
   curve.arcLengthDivisions = 2 * n;
   return { path, curve, len: curve.getLength(), closed: true, name: l.name, music: l.music, lap: true };
 };
-export const SPURS = [...(CITY.spurs ?? []).map(l => openTrack(l, ...MAGLEV.spur)), ...(CITY.rings ?? []).map(ringTrack),
+export const SPURS = NET ? NET.SPURS : [...(CITY.spurs ?? []).map(l => openTrack(l, ...MAGLEV.spur)), ...(CITY.rings ?? []).map(ringTrack),
   ...(CITY.lines ?? []).map(l => openTrack(l, MAGLEV.line, MAGLEV.line))];
 
 // A merging end and the track it joins run level along the 130 m merge ramp, and as long before it as the
@@ -656,7 +665,7 @@ const level = (P, T, rev) => {
   for (let i = r; i < N; i++) at(i).y = T[ks[i]].y;
   for (let i = r - 1; i >= 0; i--) at(i).y = Math.max(at(i).y, at(i + 1).y - G * ds);
 };
-for (let pass = 0; pass < 4; pass++) {
+if (!NET) for (let pass = 0; pass < 4; pass++) {
   const before = laid.flatMap(P => P.map(q => q.y)).join();
   for (const { path } of SPURS) path.into?.forEach((T, end) => T && level(path, T, !end));
   if (laid.flatMap(P => P.map(q => q.y)).join() === before) break;
@@ -664,7 +673,7 @@ for (let pass = 0; pass < 4; pass++) {
 
 // Loops lay once every other deck is level, so the decks they run beside keep their final heights.
 
-if (new URLSearchParams(location.search).get('loops') !== '0') SPURS.push(...(CITY.loops ?? []).map(loopTrack));
+if (!NET && new URLSearchParams(location.search).get('loops') !== '0') SPURS.push(...(CITY.loops ?? []).map(loopTrack));
 // On a relief every deck rides on a datum: the relief along it, raised where needed. The datum never lies below
 // the land. The datum of each span may fall towards a sample only so far that the deck there falls at most 8 %, or
 // LOOP_G on a steep loop sample, so the grade pass below trims little. Within 200 m of the hall's wall a loop's
@@ -677,7 +686,7 @@ if (new URLSearchParams(location.search).get('loops') !== '0') SPURS.push(...(CI
 
 const HIGHWAY_RAMP = .04, JOIN = 8, CLEAR = 10;
 
-if (RELIEF) {
+if (!NET && RELIEF) {
   const paths = [...laid, ...HIGHWAYS.map(h => h.path)];
   const ramp = p => p.steep && Math.hypot(p.x - HALL.x, p.z - HALL.z) < HALL.r + 200;
   const free = (a, i, j) => {
@@ -731,8 +740,8 @@ const landing = (h, e) => {
   if (!joins) return groundAt(end.x, end.z) + .3;
   return joins.path[nearestOn(joins.path, end).k].y;
 };
-const near12 = footIndex(laid, 12);
-for (const pass of [false, true]) for (const h of HIGHWAYS) h.ends.forEach((_, e) => {
+const near12 = NET ? null : footIndex(laid, 12);
+if (!NET) for (const pass of [false, true]) for (const h of HIGHWAYS) h.ends.forEach((_, e) => {
   if (!!h.ends[e].joins !== pass) return;
   const foot = landing(h, e), P = e ? [...h.path].reverse() : h.path;
   if (foot == null || P[0].y < foot + 1) return;
@@ -754,10 +763,10 @@ for (const pass of [false, true]) for (const h of HIGHWAYS) h.ends.forEach((_, e
     p.y = y;
   }
 });
-if (RELIEF && HALL) HALL.y += reliefAt(HALL.x, HALL.z);
-for (const S of SPURS) { S.curve.updateArcLengths(); S.len = S.curve.getLength(); }
-track?.updateArcLengths();
-export const trackLen = track?.getLength() ?? 0;
+if (!NET && RELIEF && HALL) HALL.y += reliefAt(HALL.x, HALL.z);
+if (!NET) for (const S of SPURS) { S.curve.updateArcLengths(); S.len = S.curve.getLength(); }
+if (!NET) track?.updateArcLengths();
+export const trackLen = NET ? NET.trackLen : track?.getLength() ?? 0;
 
 export function sides(path, closed) {
   const n = path.length, up = new THREE.Vector3(0, 1, 0);
@@ -780,7 +789,7 @@ export function sweep(path, profile, closed = true) {
 // ---------- maglev stations: one per district, where a ride route runs deepest inside it ----------
 // Routes are the City Loop, the centre spurs, the rings, the lines and the data loops. A station clears a wider, taller band than the line, so platforms and canopies stay free of buildings.
 
-export const ROUTES = [...HAS_LOOP ? [{ curve: track, path: pts, len: trackLen, closed: true, loop: true }] : [],
+export const ROUTES = NET ? NET.ROUTES : [...HAS_LOOP ? [{ curve: track, path: pts, len: trackLen, closed: true, loop: true }] : [],
   ...SPURS.map((l, i) => ({ ...l, closed: !!l.closed, root: i < (CITY.spurs ?? []).length }))];
 export const STATION_LEN = 64;
 export const routeU = (R, u) => R.closed ? ((u % 1) + 1) % 1 : Math.min(1, Math.max(0, u));
@@ -817,7 +826,7 @@ const uSamples = () => {
 const nearestU = uSamples();
 const SPUR_ROUTES = ROUTES.filter(R => R.root);
 const openFor = name => ROUTES.filter(R => !R.root || MAGLEV.spurStops?.[SPUR_ROUTES.indexOf(R)]?.includes(name));
-export const STATIONS = STOPS.flatMap(({ id, name, at: [px, pz] }) => {
+export const STATIONS = NET ? NET.STATIONS : STOPS.flatMap(({ id, name, at: [px, pz] }) => {
   const OPEN = openFor(name), [x, z] = mapToWorld([px, pz]), best = OPEN.map(R => nearestU(R, x, z)).sort((a, b) => a.k - b.k)[0];
   if (!best || best.k > 150) return [];
   const st = { id, name, route: best.R, u: best.u, s: best.u * best.R.len, snap: best.k }, p = best.R.curve.getPointAt(best.u);
@@ -837,7 +846,7 @@ const isLoop = R => !!R.lap;
 const ofStop = s => STATIONS.filter(st => st.id === s.id && st.name === s.name);
 const loopOnly = s => ofStop(s).length > 0 && ofStop(s).every(st => isLoop(st.route));
 const stopped = (d, loops) => STOPS.some(s => s.id === d.id && (loops || !loopOnly(s)));
-STATIONS.push(...[true, false].flatMap(loops => CITY.districts.filter(d => !stopped(d, loops)).flatMap(d => {
+if (!NET) STATIONS.push(...[true, false].flatMap(loops => CITY.districts.filter(d => !stopped(d, loops)).flatMap(d => {
   let best = null;
   for (const R of ROUTES.filter(R => !R.root && isLoop(R) === loops)) {
     const m = R.closed ? 0 : 50 / R.len;
@@ -852,7 +861,7 @@ STATIONS.push(...[true, false].flatMap(loops => CITY.districts.filter(d => !stop
 
 // Each centre spur starts at the centre's terminus on the plaza edge, 90 m in from its end.
 
-for (const R of ROUTES) if (R.root) STATIONS.push({ ...MAGLEV.centreStation, route: R, u: 90 / R.len, s: 90 });
+if (!NET) for (const R of ROUTES) if (R.root) STATIONS.push({ ...MAGLEV.centreStation, route: R, u: 90 / R.len, s: 90 });
 
 // A line end that joins another track gets an interchange 90 m in. Where the end merges, it sits at least
 // 150 m in and 30 m clear of the track it merges onto, so the platform stays off the ramp. It takes the name of
@@ -861,7 +870,7 @@ for (const R of ROUTES) if (R.root) STATIONS.push({ ...MAGLEV.centreStation, rou
 // its switch back onto the stem, not an end.
 
 const lineEnds = ROUTES.filter(R => !R.closed).flatMap(R => R.balloon ? [R.path[0]] : [R.path[0], R.path.at(-1)]);
-for (const R of ROUTES) if (!R.closed) for (const [k, s0, way] of [[0, 90, 1], [R.path.length - 1, R.len - 90, -1]]) {
+if (!NET) for (const R of ROUTES) if (!R.closed) for (const [k, s0, way] of [[0, 90, 1], [R.path.length - 1, R.len - 90, -1]]) {
   const p = R.path[k];
   if (k && R.balloon) continue;
   if (!laid.some(P => P !== R.path && P.some(q => Math.hypot(q.x - p.x, q.z - p.z) < 9))) continue;
@@ -919,7 +928,7 @@ function tightest(R, s, E) {
 // The tracks keep their ground plan while the stations settle and the pulls are worked out, until the moves apply.
 
 const footStill = footGrid();
-for (const st of STATIONS) {
+if (!NET) for (const st of STATIONS) {
   if (st.of || st.rides) continue;
   const R = st.route, edge = s => R.closed ? Infinity : Math.min(s, R.len - s), end = edge(st.s) < 120;
 
@@ -1000,7 +1009,7 @@ const alongTo = (P, ok, L, closed) => {
   });
 };
 const PULL = new Map();
-for (const R of ROUTES) {
+if (!NET) for (const R of ROUTES) {
   const P = R.path, n = P.length, cum = [0];
   for (let i = 1; i <= n; i++) cum.push(cum[i - 1] + P[i - 1].distanceTo(P[i % n]));
   const k = R.len / cum[R.closed ? n : n - 1];
@@ -1023,7 +1032,7 @@ for (const R of ROUTES) {
   }) });
 }
 const shift = new Map(ROUTES.map(R => [R, PULL.get(R)?.D.map(v => [...v]) ?? R.path.map(() => [0, 0])]));
-for (const [R, { own, D }] of PULL) {
+if (!NET) for (const [R, { own, D }] of PULL) {
   const P = R.path, n = P.length, mid = own.map(({ s, E }) => ({ c: atS(R, s), E }));
 
   // The full move of a sample beside R, from its foot on R. The offset from the foot turns with the track, so
@@ -1067,12 +1076,12 @@ for (const [R, { own, D }] of PULL) {
 // A station on a route its partner moved keeps its place on the ground, not its distance along the route.
 
 const nudged = new Set(), moveAt = new Map();
-for (const R of ROUTES) if (shift.get(R).some((v, i) => v[0] !== (PULL.get(R)?.D[i][0] ?? 0) || v[1] !== (PULL.get(R)?.D[i][1] ?? 0))) nudged.add(R);
-for (const st of STATIONS) if (nudged.has(st.route)) {
+if (!NET) for (const R of ROUTES) if (shift.get(R).some((v, i) => v[0] !== (PULL.get(R)?.D[i][0] ?? 0) || v[1] !== (PULL.get(R)?.D[i][1] ?? 0))) nudged.add(R);
+if (!NET) for (const st of STATIONS) if (nudged.has(st.route)) {
   const p = atS(st.route, st.s), v = shift.get(st.route)[nearestOn(st.route.path, p).k];
   moveAt.set(st, [p.x + v[0], p.z + v[1]]);
 }
-for (const R of ROUTES) {
+if (!NET) for (const R of ROUTES) {
   const v = shift.get(R);
   if (v.every(([x, z]) => !x && !z)) continue;
   R.path.forEach((p, i) => { p.x += v[i][0]; p.z += v[i][1]; });
@@ -1082,15 +1091,15 @@ for (const R of ROUTES) {
 
 // A lollipop's last sample sits on its stem at the switch again once the pulls have moved it.
 
-for (const R of ROUTES) if (R.balloon) { R.path.at(-1).copy(R.path[R.balloon.m]); R.curve.updateArcLengths(); R.len = R.curve.getLength(); }
+if (!NET) for (const R of ROUTES) if (R.balloon) { R.path.at(-1).copy(R.path[R.balloon.m]); R.curve.updateArcLengths(); R.len = R.curve.getLength(); }
 
 // A pull beside a loop can tighten the loop's bend where it eases onto its partner, and a pull can bend a
 // lollipop's balloon. The bend eases again before the pins re-project. Pinned samples, the samples a pin stands
 // beside, samples within 8 m of a platform's end and a lollipop's stem stay put.
 
 const partner = new Map(ROUTES.map(R => [R.path, new Set()])), footPulled = footGrid();
-for (const R of ROUTES) for (const p of R.path) if (p.pin) { const f = footPulled(p.beside, p), n = p.beside.length; partner.get(p.beside)?.add(f.i).add((f.i + 1) % n); }
-for (const R of ROUTES.filter(R => R.lap || R.balloon)) {
+if (!NET) for (const R of ROUTES) for (const p of R.path) if (p.pin) { const f = footPulled(p.beside, p), n = p.beside.length; partner.get(p.beside)?.add(f.i).add((f.i + 1) % n); }
+if (!NET) for (const R of ROUTES.filter(R => R.lap || R.balloon)) {
   const P = R.path, n = P.length, cum = [0], B = R.balloon;
   for (let i = 1; i < n; i++) cum.push(cum[i - 1] + flat2(P[i - 1], P[i]));
   const k = R.len / (cum[n - 1] + (R.closed ? flat2(P[n - 1], P[0]) : 0)), stops = STATIONS.filter(st => st.route === R).map(st => st.s);
@@ -1101,7 +1110,7 @@ for (const R of ROUTES.filter(R => R.lap || R.balloon)) {
 
 // A pinned sample keeps 6.8 m beside its partner, whose samples may lie too far apart to follow a station's ease.
 
-for (const R of ROUTES) if (R.path.some(p => p.pin)) {
+if (!NET) for (const R of ROUTES) if (R.path.some(p => p.pin)) {
   const footR = footGrid();
   for (const p of R.path) if (p.pin) {
     const f = footR(p.beside, p), k = 6.8 / (f.d || 1);
@@ -1116,7 +1125,7 @@ for (const R of ROUTES) if (R.path.some(p => p.pin)) {
 // back onto its stem.
 
 const footSettled = footGrid(), nearestMoved = uSamples();
-for (const [st, [x, z]] of moveAt) {
+if (!NET) for (const [st, [x, z]] of moveAt) {
   const { R, u } = nearestMoved(st.route, x, z);
   let best = { k: Infinity };
   for (let d = -3; d <= 3; d += .25) { const v = routeU(R, u + d / R.len), p = R.curve.getPointAt(v), k = Math.hypot(p.x - x, p.z - z); if (k < best.k) best = { k, v }; }
@@ -1140,7 +1149,7 @@ const gradePass = () => { for (const R of ROUTES) {
   R.curve.updateArcLengths();
   R.len = R.curve.getLength();
 } };
-gradePass();
+if (!NET) gradePass();
 
 // ---------- settling ----------
 // On a relief the decks settle in world heights, in rounds that only lift, until nothing moves:
@@ -1242,7 +1251,7 @@ function settle(routes, need) {
 // a crossing, the upper deck lifts by what it lost, tapering to nothing over 20 m. A second grade pass trims the
 // few hundredths of a percent the mean can add where samples lie unevenly.
 
-if (RELIEF) {
+if (!NET && RELIEF) {
   const W = 20, gap = p => Math.min(...p.lows.map(q => p.y - q.y)), need = new Map();
   for (const R of ROUTES) for (const p of R.path) if (p.lows) need.set(p, gap(p));
   const mean = (R, at, ys, i, weight) => {
@@ -1281,19 +1290,19 @@ if (RELIEF) {
   for (const [R] of routes) for (const p of R.path) if (p.pin) p.y = footSettled(p.beside, p).y;
   settle(routes, need);
 }
-gradePass();
-for (const st of STATIONS) st.u = st.s / st.route.len;
+if (!NET) gradePass();
+if (!NET) for (const st of STATIONS) st.u = st.s / st.route.len;
 
 // A pinned sample that the grade pass lowered off its partner's deck by more than 0.5 m lets go of that deck. It
 // keeps its place beside the partner, and letGo marks it for the network check.
 
-for (const R of ROUTES) for (const p of R.path) if (p.pin && Math.abs(p.y - footSettled(p.beside, p).y) > .5) Object.assign(p, { pin: false, letGo: true });
+if (!NET) for (const R of ROUTES) for (const p of R.path) if (p.pin && Math.abs(p.y - footSettled(p.beside, p).y) > .5) Object.assign(p, { pin: false, letGo: true });
 
 // R.balloon gives the stem's length to the switch, switchS. The balloon runs from loopFrom to loopTo, the route's
 // end, back at the switch. switchS, loopFrom and land name the same point, where a train runs on from the end
 // back down the stem. The last sample sits on the stem again after the grade pass.
 
-for (const R of ROUTES) if (R.balloon) {
+if (!NET) for (const R of ROUTES) if (R.balloon) {
   const P = R.path, { m } = R.balloon;
   P.at(-1).copy(P[m]);
   R.curve.updateArcLengths();
@@ -1304,6 +1313,11 @@ for (const R of ROUTES) if (R.balloon) {
   Object.assign(R.balloon, { switchS: at, loopFrom: at, loopTo: R.len, land: at });
   for (const st of STATIONS.filter(st => st.route === R)) st.u = st.s / R.len;
 }
+
+// ?bake=0&netsnap keeps the laid network as netbake.js writes it, for gen/bake-fill.mjs and the bake check.
+
+const NET_ROOT = () => ({ pts, ys, track, SPURS, ROUTES, STATIONS, trackLen, hallY: HALL?.y, hw: HIGHWAYS.flatMap(h => h.path) });
+if (new URLSearchParams(location.search).has('netsnap')) self.__netSnap = encode(NET_ROOT(), HW_NAMES);
 
 // ---------- the hall's tunnels ----------
 // A loop sample is deep where its deck lies more than 6 m under the ground. UNDER maps each loop route to its deep
