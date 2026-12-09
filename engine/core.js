@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { S } from './state.js';
 import { SETTING, atRoot, inPack } from './setting.js';
+import { hash, lerp, rng, smooth, smoother } from './maths.js';
 
 // ---------- layout: streets, lots and districts come from city.json (gen/gen.ts) ----------
 
@@ -66,12 +67,9 @@ export const BLOCK = CITY.placeHalf * 2;
 const { cx: MX, cy: MY, scale: MS } = SETTING.map;
 export const mapToWorld = ([u, v]) => [(u - MX) * MS, (v - MY) * MS];
 
-export const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+// smooth, smoother, lerp, hash and rng live in maths.js, which a worker can import.
 
-// smoother eases like smooth, and its curvature also starts and ends at zero.
-
-export const smoother = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * t * (t * (6 * t - 15) + 10); };
-export const lerp = (a, b, t) => a + (b - a) * t;
+export { smooth, smoother, lerp, hash, rng };
 
 // Signed distance to a polygon, positive inside. An edge whose box lies farther off than the nearest edge so far
 // cannot be nearer, so it only counts for the side. With a cap, a distance past the cap returns as the cap.
@@ -111,22 +109,6 @@ export function density(x, z) {
   return n - .2;
 }
 
-// Each lot gets its own seed from its position, so one lot never shifts another.
-
-export function hash(a, b) {
-  let h = Math.imul(a | 0, 0x27d4eb2d) ^ Math.imul(b | 0, 0x165667b1);
-  h = Math.imul(h ^ (h >>> 15), 0x85ebca6b);
-  return (h ^ (h >>> 13)) >>> 0;
-}
-export function rng(seed) {
-  let s = seed || 1;
-  return () => {
-    s = (s + 0x6D2B79F5) | 0;
-    let t = Math.imul(s ^ (s >>> 15), 1 | s);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 // ---------- district styles ----------
 

@@ -15,6 +15,7 @@
 
 import * as THREE from 'three';
 import { CENTRE, CENTRE_R, CITY } from './core.js';
+import { channelOf, reliefOf, wetOf } from './reliefcore.js';
 
 const R = CITY.relief;
 export const RELIEF = !!R;
@@ -22,24 +23,11 @@ const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a
 const boxOf = P => { const xs = P.map(p => p[0]), zs = P.map(p => p[1]); return [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)]; };
 
 // A pack may give the relief as a grid instead: relief.grid { x0, z0, step, w, h, data }, heights in metres at
-// x0 + i * step, z0 + j * step, read bilinear and clamped at its edge. Its hills add on top.
+// x0 + i * step, z0 + j * step, read bilinear and clamped at its edge. Its hills add on top (reliefcore.js).
 
-const GRID_R = R?.grid;
-function gridAt(x, z) {
-  const { x0, z0, step, w, h, data } = GRID_R;
-  const u = Math.min(w - 1.001, Math.max(0, (x - x0) / step)), v = Math.min(h - 1.001, Math.max(0, (z - z0) / step));
-  const i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j, k = j * w + i;
-  return (data[k] * (1 - fu) + data[k + 1] * fu) * (1 - fv) + (data[k + w] * (1 - fu) + data[k + w + 1] * fu) * fv;
-}
-
+const RELIEF_AT = reliefOf(R);
 export function reliefAt(x, z) {
-  if (!R) return 0;
-  let h = GRID_R ? gridAt(x, z) : 0;
-  for (const k of R.hills) {
-    const t = Math.hypot(x - k.at[0], z - k.at[1]) / k.r;
-    if (t < 1) h += k.h * (k.shape === 'mound' ? smooth(1, k.top ?? .55, t) : (1 - t * t) ** 2);
-  }
-  return h;
+  return RELIEF_AT(x, z);
 }
 
 // Soft platforms: the square as a circle, each site as a turned rectangle. Within one the ground takes its level;
@@ -255,7 +243,7 @@ export function terrainAt(x, z) {
 // water's surface, and the banks blend back to the land over 3 m. The water is painted once into a canvas at 1 m a
 // pixel and blurred, and keeps one byte a pixel, so each lookup reads one wetness value. Without relief.river the ground keeps its height.
 
-const WET = R?.river && CITY.water?.length ? (() => {
+const WET_DATA = R?.river && CITY.water?.length ? (() => {
   const ps = CITY.water.flatMap(w => w.poly), pad = 8;
   const x0 = Math.min(...ps.map(p => p[0])) - pad, z0 = Math.min(...ps.map(p => p[1])) - pad;
   const W = Math.ceil(Math.max(...ps.map(p => p[0])) + pad - x0), H = Math.ceil(Math.max(...ps.map(p => p[1])) + pad - z0);
@@ -267,15 +255,11 @@ const WET = R?.river && CITY.water?.length ? (() => {
   for (const w of CITY.water) { g.beginPath(); w.poly.forEach(([x, z], i) => (i ? g.lineTo(x, z) : g.moveTo(x, z))); g.closePath(); g.fill(); }
   const rgba = g.getImageData(0, 0, W, H).data, d = new Uint8Array(W * H);
   for (let k = 0; k < d.length; k++) d[k] = rgba[k * 4];
-  return (x, z) => {
-    const i = Math.round(x - x0), j = Math.round(z - z0);
-    return i < 0 || j < 0 || i >= W || j >= H ? 0 : d[j * W + i] / 255;
-  };
+  return { x0, z0, W, H, d };
 })() : null;
+const WET = wetOf(WET_DATA);
 export function channel(x, z, h) {
-  if (!WET) return h;
-  const wet = smooth(0, .6, WET(x, z));
-  return wet ? h + (Math.min(h, lakeLevel(x, z) - R.river) - h) * wet : h;
+  return CHANNEL.channel(x, z, h);
 }
 
 // Each lake of the city file lies at one level, .4 m under the lowest soft ground on its shore. Flat, it lies at .12.
@@ -288,7 +272,12 @@ const LAKES = (CITY.water ?? []).map(w => {
   });
   return { box: [box[0] - 10, box[1] - 10, box[2] + 10, box[3] + 10], level: R ? Math.min(...shore) - .4 : .12 };
 });
-export const lakeLevel = (x, z) => LAKES.find(({ box }) => x >= box[0] && z >= box[1] && x <= box[2] && z <= box[3])?.level ?? .12;
+const CHANNEL = channelOf(WET, LAKES, R?.river);
+export const lakeLevel = CHANNEL.lakeLevel;
+
+// RELIEF_DATA is what a worker needs to make reliefAt and channel for itself (reliefcore.js).
+
+export const RELIEF_DATA = { relief: R && { grid: R.grid, hills: R.hills }, wet: WET_DATA, lakes: LAKES, river: R?.river };
 export function groundAt(x, z) {
   if (!R) return 0;
   return bridgeAt(x, z) ?? terrainAt(x, z);

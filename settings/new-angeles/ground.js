@@ -18,6 +18,11 @@ export const CX = -158 * K, CZ = 1476 * K, EXT = 13000 * K;
 export const V = .05;
 const Q = new URLSearchParams(globalThis.location?.search ?? '');
 export const GROUND = Q.get('ground') !== '0';
+
+// ?vast=0 keeps the Andes at their real height (setting.js tells the rest). It lives here, with the heightmap, so the
+// land worker reads it too.
+
+export const VAST = Q.get('vast') !== '0';
 const GV = +(Q.get('gv') ?? V), BLUR = +(Q.get('gs') ?? 300 * K);
 
 // The lowland boost makes the low ground BOOST times as steep, 8 by default, so the hills read beside full-size

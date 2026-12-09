@@ -8,7 +8,7 @@ import { stationKits } from './stations.js';
 import { LABELS, moves } from './moves.js';
 import { joinIsle } from './isle.js';
 import { addOutskirts } from './outskirts.js';
-import { GROUND, cityGround } from './ground.js';
+import { GROUND, VAST, cityGround } from './ground.js';
 
 // K turns sizes tuned at 3.6 m per map px into the current scale.
 
@@ -17,7 +17,7 @@ const K = MAP.scale / 3.6;
 // The vast feel: haze that stays thicker as the camera pulls back, and landmarks/terrain.js raises the high Andes
 // up to 2.5x, so they read as mountains beside the 2x city. ?vast=0 turns it off.
 
-export const VAST = new URLSearchParams(globalThis.location?.search ?? '').get('vast') !== '0';
+export { VAST } from './ground.js';
 
 export default {
   id: 'new-angeles',

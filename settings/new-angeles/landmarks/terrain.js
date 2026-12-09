@@ -5,47 +5,27 @@
 import { CLOUD_SCENE, gpuOnly } from '../../../engine/render.js';
 import { cloudLayer } from '../../../engine/clouds.js';
 import { edgeAt } from '../../../engine/edge.js';
-import { MAP } from '../map.js';
 import { FOREST } from '../outskirts.js';
-import { VAST } from '../setting.js';
-import { CX, CZ, EXT, K, V, boost, heightmap } from '../ground.js';
-import { RELIEF, channel, groundAt, reliefAt, walls } from '../../../engine/relief.js';
+import { CX, CZ, EXT, K, V, VAST, boost, heightmap } from '../ground.js';
+import { RELIEF, RELIEF_DATA, channel, groundAt, reliefAt, walls } from '../../../engine/relief.js';
+import { BLEND, FLAT, FRAME, SEA, forestCrowns, inside, landField, lift, meshHeights, px } from './land.js';
+
+const RELIEF_FNS = { on: RELIEF, reliefAt, channel };
 import { sea } from './sea.js';
 import { eggs } from './eggs.js';
-
-const px = (x, y) => [(x - MAP.cx) * MAP.scale, (y - MAP.cy) * MAP.scale];
-const SEA = -2;                 // sea surface
-const FLAT = 40, BLEND = 450 * K; // flat margin round the city, then the ramp up to real terrain
-const FRAME = [...px(0, 0), ...px(1272, 1600)];
-
-// The Andes behind the suburbs stand steeper: height scales up by 1 + k near at, fading over r. The ground mesh
-// keeps its 18 m grid out to x 3700 there, so the forest on those slopes sits on fine ground.
-
-const STEEP = { at: px(1050, 900), r: 2200 * K, k: VAST ? 0 : .6 };
-const MESH = [FRAME[0], FRAME[1], 3700 * K, FRAME[3]];
-const steep = (x, z) => 1 + STEEP.k * Math.exp(-((x - STEEP.at[0]) ** 2 + (z - STEEP.at[1]) ** 2) / STEEP.r ** 2);
-
-// In the vast feel (the default) ground above 800 real metres rises up to PEAK times higher by 4500 m, so the
-// foothills stay low, Cayambe and Cotopaxi stand about 700 m over the city, and their peaks keep more of their
-// outline in the haze.
-
-const PEAK = VAST ? 2.5 : 1;
-const lift = e => 1 + (PEAK - 1) * smooth01((e - 800) / 3700);
-const smooth01 = t => (t = Math.min(1, Math.max(0, t))) * t * (3 - 2 * t);
-
-// The forest is full below TREELINE[0] real metres and gone above TREELINE[1]. It reaches CLIMB metres past
-// its traced belt, thinning with distance.
-
-const TREELINE = [3000, 3700], CLIMB = 2500;
 
 export function build(H, group) {
   let ships = null, hidden = null;
   // The land builds in steps after the first frame (H.slices). Once its shaders compile, its parts join the scene a
   // few per frame, so the GPU takes their buffers over several frames.
 
+  // The land's heights and the forest's crowns come from land.worker.js, which starts as soon as the heightmap has
+  // loaded and runs while the city builds. Without a worker, or with ?worker=0, they compute here in the steps.
+
   let parts = null, clouds = null;
-  load(H).then(hm => H.slices((function* () {
-    const land = landField(H, hm);
+  const loaded = load(H), work = loaded.then(hm => landWork(H, hm));
+  Promise.all([loaded, work]).then(([hm, done]) => H.slices((function* () {
+    const land = landField(hm, H.CITY, RELIEF_FNS);
     yield;
     ships = sea(H, land, SEA);
     yield;
@@ -55,12 +35,12 @@ export function build(H, group) {
     // The lot faces come from render.js; walls adds the stairs.
 
     if (RELIEF) group.add(walls(new H.THREE.MeshStandardMaterial({ color: 0x15161a, roughness: .9 }), { faces: false }));
-    const ground = yield* terrainMesh(H, land);
+    const ground = yield* terrainMesh(H, done?.mesh ?? (yield* meshHeights(land)));
     const water = seaMesh(H, hm);
     yield;
     const lights = edgeLights(H, land, ships);
     yield;
-    const trees = [...yield* jungle(H, land), ...yield* forest(H, land)];
+    const trees = [...yield* jungle(H, land), ...yield* forest(H, done?.forest ?? (yield* forestCrowns(land)))];
     parts = [ground, water, ...lights, ...trees, ...ships.meshes, ...hidden.meshes];
     yield;
     clouds = [];
@@ -75,6 +55,24 @@ export function build(H, group) {
   // The ships and the eggs move once the heightmap has loaded.
 
   return { update: t => { ships?.update(t); hidden?.update(t); } };
+}
+
+// landWork posts the heightmap, the city's outlines and highways and the relief to land.worker.js, and resolves with
+// its { mesh, forest }, or null where a worker cannot run, so the steps compute them instead. The worker's URL
+// carries the page's query, so ground.js reads the same switches there.
+
+function landWork(H, hm) {
+  if (typeof Worker === 'undefined' || new URLSearchParams(location.search).get('worker') === '0') return Promise.resolve(null);
+  return new Promise(done => {
+    let w;
+    try { w = new Worker(new URL(`./land.worker.js${location.search}`, import.meta.url), { type: 'module' }); } catch { return done(null); }
+    const end = v => { w.terminate(); done(v); };
+    w.onmessage = ({ data }) => end(data);
+    w.onerror = e => { e.preventDefault?.(); end(null); };
+    const outline = d => ({ poly: d.poly });
+    w.postMessage({ hm: { n: hm.n, e: hm.e }, city: { districts: H.CITY.districts.map(outline), outskirts: (H.CITY.outskirts ?? []).map(outline),
+      highways: H.CITY.highways.map(h => ({ pts: h.pts })) }, relief: RELIEF_DATA });
+  });
 }
 
 async function load(H) {
@@ -100,127 +98,8 @@ const elevUniforms = (H, hm) => ({
   uBox: { value: new H.THREE.Vector4(CX - EXT, CZ - EXT, 2 * EXT, 2 * EXT) },
 });
 
-// Height field: real elevation, flat over the districts and along the highways.
-
-function landField(H, { n, e }) {
-  const polys = [...H.CITY.districts, ...(H.CITY.outskirts ?? [])].map(d => {
-    const p = d.poly, xs = p.map(q => q[0]), zs = p.map(q => q[1]);
-    return { p, box: [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)] };
-  });
-  const roads = H.CITY.highways.map(h => h.pts);
-  const reach = FLAT + BLEND;
-  const real = (x, z) => {
-    const u = Math.min(n - 1.001, Math.max(0, (x - CX + EXT) / (2 * EXT) * n - .5));
-    const v = Math.min(n - 1.001, Math.max(0, (z - CZ + EXT) / (2 * EXT) * n - .5));
-    const i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j, k = j * n + i;
-    return (e[k] * (1 - fu) + e[k + 1] * fu) * (1 - fv) + (e[k + n] * (1 - fu) + e[k + n + 1] * fu) * fv;
-  };
-
-  // The distance to the city: 0 inside a district, else the nearest edge of a district whose box lies within reach,
-  // or the nearest highway plus FLAT / 2, whichever is less.
-
-  const segs = [
-    ...polys.flatMap(({ p }, k) => p.map((a, i) => [a, p[(i + 1) % p.length], 0, k])),
-    ...roads.flatMap(l => l.slice(1).map((b, i) => [l[i], b, FLAT * .5])),
-  ], sure = ([, , , k], [x0, z0, x1, z1]) => k === undefined || polys[k].box[0] - reach <= x0 && x1 <= polys[k].box[2] + reach && polys[k].box[1] - reach <= z0 && z1 <= polys[k].box[3] + reach;
-  const on = polys.map(() => false), live = s => s[3] === undefined || on[s[3]];
-  const distBy = near => (x, z) => {
-    for (let k = 0; k < polys.length; k++) {
-      const { p, box } = polys[k];
-      on[k] = !(x < box[0] - reach || x > box[2] + reach || z < box[1] - reach || z > box[3] + reach);
-      if (on[k] && inside(x, z, p)) return 0;
-    }
-    return near(x, z, live);
-  };
-
-  // cityDist(x, z, cap) gives the distance, or cap where that is less. A caller that tells distances apart only up to
-  // some cap asks with it, and gets a grid of its own that drops every segment past the cap. Far from the city its
-  // cells hold nothing. height tells them apart up to reach.
-
-  const capped = new Map(), full = distBy(nearest(segs, sure));
-  const cityDist = (x, z, cap) => cap === undefined ? full(x, z) : (capped.get(cap) ?? capped.set(cap, distBy(nearest(segs, sure, cap))).get(cap))(x, z);
-  const reachDist = (x, z) => cityDist(x, z, reach);
-
-  // Sea floor stays down, so the shore meets the city edge without a strip of raised ground. On a relief the city
-  // ground is the relief, and the ramp runs from it up to real terrain. Under the districts' own ground it sinks 3 m,
-  // so the coarse grid never shows through a terrace. Under a lake it sinks with the lake's channel.
-
-  const height = (x, z, d = reachDist(x, z)) => {
-    const r = real(x, z), base = RELIEF ? channel(x, z, reliefAt(x, z)) - (d === 0 ? 3 : .5) : -.5;
-    if (r < 0) return d === 0 ? base : SEA - .5 + r * V * .3;
-    const t = H.smooth(FLAT, reach, d);
-    return d <= FLAT ? base : (r * V * steep(x, z) * lift(r) + boost(r)) * t + base * (1 - t);
-  };
-  return { real, height, cityDist };
-}
-
-function inside(x, z, p) {
-  let c = false;
-  for (let i = 0, j = p.length - 1; i < p.length; j = i++)
-    if ((p[i][1] > z) !== (p[j][1] > z) && x < (p[j][0] - p[i][0]) * (z - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) c = !c;
-  return c;
-}
-
-// nearest(segs, sure, cap) gives (x, z, live) => the least segDist(x, z, a, b) + add over the segments [a, b, add]
-// that live passes, the same value a full scan gives, or cap where that is less. Lazy grids of 512 m and then 64 m
-// cells keep, per cell, only the segments that can be nearest somewhere in it. A segment that sure(s, box) counts
-// at every point of the cell bounds the answer there by its farthest corner, as does cap, and a segment whose box
-// lies past that bound is dropped.
-
-function nearest(segs, sure, cap = Infinity) {
-  const keep = (from, x0, z0, S) => {
-    const x1 = x0 + S, z1 = z0 + S, box = [x0, z0, x1, z1];
-    let U = Infinity;
-    for (const s of from) if (sure(s, box)) {
-      const [a, b, add] = s;
-      U = Math.min(U, add + Math.max(segDist(x0, z0, a, b), segDist(x1, z0, a, b), segDist(x0, z1, a, b), segDist(x1, z1, a, b)));
-    }
-    U = Math.min(U, cap) + 1e-3;
-    return from.filter(([a, b, add]) => add + Math.max(0, Math.min(a[0], b[0]) - x1, x0 - Math.max(a[0], b[0]), Math.min(a[1], b[1]) - z1, z0 - Math.max(a[1], b[1])) <= U);
-  };
-  const grid = (S, from) => {
-    const cells = new Map();
-    return (x, z) => {
-      const gx = Math.floor(x / S), gz = Math.floor(z / S), k = gx * 65536 + gz;
-      let l = cells.get(k);
-      if (!l) cells.set(k, l = keep(from(x, z), gx * S, gz * S, S));
-      return l;
-    };
-  };
-  const fine = grid(64, grid(512, () => segs));
-  return (x, z, live) => {
-    let d = Infinity;
-    for (const s of fine(x, z)) if (live(s)) d = Math.min(d, segDist(x, z, s[0], s[1]) + s[2]);
-    return Math.min(d, cap);
-  };
-}
-function segDist(x, z, a, b) {
-  const dx = b[0] - a[0], dz = b[1] - a[1];
-  const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1)));
-  return Math.hypot(x - a[0] - t * dx, z - a[1] - t * dz);
-}
-
-// Grid lines STEP m apart over the map frame, widening by 8 % a step out to the edge.
-
-const STEP = 18 * K;
-function axis(lo, hi, min, max) {
-  const a = [];
-  for (let v = lo; v <= hi; v += STEP) a.push(v);
-  for (let s = STEP, v = lo; v > min; ) a.unshift(v -= (s *= 1.08));
-  for (let s = STEP, v = a.at(-1); v < max; ) a.push(v += (s *= 1.08));
-  return a;
-}
-
-function* terrainMesh(H, land) {
+function* terrainMesh(H, { W, D, pos, elev }) {
   const { THREE } = H;
-  const xs = axis(MESH[0], MESH[2], CX - EXT, CX + EXT), zs = axis(MESH[1], MESH[3], CZ - EXT, CZ + EXT);
-  const W = xs.length, D = zs.length;
-  const pos = new Float32Array(W * D * 3), elev = new Float32Array(W * D);
-  for (let j = 0; j < D; j++, yield) for (let i = 0; i < W; i++) {
-    const k = j * W + i, x = xs[i], z = zs[j];
-    pos[k * 3] = x; pos[k * 3 + 1] = land.height(x, z); pos[k * 3 + 2] = z;
-    elev[k] = land.real(x, z);
-  }
   const idx = new Uint32Array((W - 1) * (D - 1) * 6);
   for (let j = 0, o = 0; j < D - 1; j++, yield) for (let i = 0; i < W - 1; i++) {
     const a = j * W + i, b = a + 1, c = a + W, d = c + 1;
@@ -445,33 +324,19 @@ function* jungle(H, land) {
   return [...yield* chunked(H, crowns, 500), huts, lamps];
 }
 
-// The Andes forest past the suburbs: a closed canopy over the traced belt, one crown per jittered 8 m cell. Past
-// the belt it climbs the slopes and thins with distance. Toward the treeline the crowns thin, shrink and darken,
-// and the line itself wanders by up to 250 m of elevation.
+// The forest's crowns, from land.js: one InstancedMesh, cut into chunks.
 
-function* forest(H, land) {
-  const { THREE } = H, r = H.rng(H.hash(7177, 233)), { smooth } = H;
-  const xs = FOREST.map(p => p[0]), zs = FOREST.map(p => p[1]), at = [];
-  const edges = FOREST.map((q, i) => [q, FOREST[(i + 1) % FOREST.length]]);
-  const belt = nearest(edges.map(([a, b]) => [a, b, 0]), () => true), all = () => true, outside = (x, z) => belt(x, z, all);
-  for (let z = Math.min(...zs) - CLIMB; z < Math.max(...zs) + CLIMB; z += 8, yield) for (let x = Math.min(...xs) - CLIMB; x < Math.max(...xs) + CLIMB; x += 8) {
-    const tx = x + (r() - .5) * 6, tz = z + (r() - .5) * 6, roll = r(), e = land.real(tx, tz);
-    if (e < 2) continue;
-    const line = 1 - smooth(TREELINE[0], TREELINE[1], e + 250 * (Math.sin(tx * .0041 + tz * .0017) * .6 + Math.sin(tz * .0063 - tx * .0029) * .4));
-    if (roll > line) continue;
-    const near = inside(tx, tz, FOREST) ? 1 : Math.exp(-outside(tx, tz) / 900);
-    if (roll > line * near || land.cityDist(tx, tz, 5) <= 4) continue;
-    at.push([tx, tz, line]);
-  }
-  const crowns = new THREE.InstancedMesh(new THREE.OctahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true }), at.length);
+function* forest(H, at) {
+  const { THREE } = H, n = at.length / 10;
+  const crowns = new THREE.InstancedMesh(new THREE.OctahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true }), n);
   const o = new THREE.Object3D(), c = new THREE.Color();
-  for (const [i, [x, z, line]] of at.entries()) {
+  for (let i = 0; i < n; i++) {
     if (i % 4000 === 3999) yield;
-    const s = (4.5 + r() * 4) * (.45 + .55 * line), k = .7 + .3 * line;
-    o.position.set(x, land.height(x, z) + s * .6, z); o.rotation.set(0, r() * 6, 0);
-    o.scale.set(s * (.8 + r() * .5), s * (.55 + r() * .4), s * (.8 + r() * .5));
+    const q = i * 10;
+    o.position.set(at[q], at[q + 1], at[q + 2]); o.rotation.set(0, at[q + 3], 0);
+    o.scale.set(at[q + 4], at[q + 5], at[q + 6]);
     o.updateMatrix(); crowns.setMatrixAt(i, o.matrix);
-    crowns.setColorAt(i, c.setRGB((.02 + r() * .02) * k, (.04 + r() * .04) * k, (.022 + r() * .015) * k));
+    crowns.setColorAt(i, c.setRGB(at[q + 7], at[q + 8], at[q + 9]));
   }
   return yield* chunked(H, crowns, 500);
 }
