@@ -164,7 +164,7 @@ The Maglev tab opens a full-screen SVG map of the lines, drawn by `engine/trainm
 
 ## Trips off the map
 
-A pack with `offworld` in `setting.js` gets a rail tab that calls its module's `open()`. New Angeles gates its tab, which shows only with `?beanstalk=1`. The trip sets hooks in `OFFWORLD` (`engine/offworld.js`), which the frame loop in `engine/ui.js` calls:
+A pack with `offworld` in `setting.js` gets a rail tab with a body in the menu. Each time the tab opens, `engine/nav.js` calls the module's `open(body, hooks)`. `body` is the tab's body, `hooks.stop()` ends the map's tours and cards, and `hooks.show()` opens the tab. New Angeles gates its tab, which shows only with `?beanstalk=1`. The trip sets hooks in `OFFWORLD` (`engine/offworld.js`), which the frame loop in `engine/ui.js` calls:
 
 - `frame(dt, t)` runs first. When it returns true the trip has drawn the frame, and the city neither moves nor renders.
 - `tick(dt, t)` runs after the map's own camera work, so the trip can own the map's camera.
@@ -175,13 +175,13 @@ New Angeles' Beanstalk ride lives in `settings/new-angeles/beanstalk/`:
 
 | File | Holds |
 |---|---|
-| `beanstalk.js` | the tab's stops panel, the trip's phases (city, space, Midway), the dissolve and the return |
-| `climb.js` | the 30 s height curve, the camera keys, captions and the near scene round the pod |
+| `beanstalk.js` | the tab's stops and Midway's controls, the trip's phases (city, space, Midway), boarding, the dissolves and the return |
+| `climb.js` | the timeline and height curve, the rider's view from inside the pod, the pod's frame, captions and the near scene round the climber |
 | `space.js` | Earth, sun, stars and the city's top-down night render (`topdown-night.jpg`) |
 | `station.js` | Midway Station and its neighbors, its places and their interiors |
 | `midway.js` | exploring Midway: orbit, labels, cards, interiors that open up close |
 
-The climb up to about 8 km is the map itself, with its camera on the climb's keys. Above that the module draws its own frames, and the city stays in memory. To redraw `topdown-night.jpg`, see the comment above `CITY` in `space.js`.
+The camera flies to the docked pod and boards it. The climb up to about 8 km is the map itself, with its camera in the pod. Above that the module draws its own frames, and the city stays in memory. Near the top the view steps outside the pod, and Midway's orbit takes over from the ride's last view. To redraw `topdown-night.jpg`, see the comment above `CITY` in `space.js`.
 
 ## Helper API `H`
 

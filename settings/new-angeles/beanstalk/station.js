@@ -436,7 +436,7 @@ function platform(M, P, K) {
   P('T. M. Gonzalez Mercantile Spire', gs, [0, 440, 0], 'Shops and trade at the other end of the casino ring.', 2);
   P('Spaceport', sp, polar(270, 700, 30), 'Shuttles to the other stations in geosynchronous orbit.', 2);
   return {
-    dockY: -970, home: { pol: 1.02, py: -90, k: .92 }, under: -40,
+    dockY: -1026, home: { pol: 1.02, py: -90, k: .92 }, under: -40,
   };
 }
 
@@ -578,6 +578,7 @@ export function midway() {
 
   return {
     group, places, modules, dockY: plan.dockY, home: plan.home, under: plan.under,
+    top: Math.max(...places.map(p => p.at.y)), bottom: Math.min(...places.map(p => p.at.y)),
     update(t) {
       for (const [m, axis, w] of spin) m.rotation[axis] = t * w;
       for (const s of spaxies) {

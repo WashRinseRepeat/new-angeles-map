@@ -392,17 +392,21 @@ ridePick.onclick = e => {
 
 const SCH = SETTING.transport?.maglev?.schematic;
 
-// A pack with an offworld module gets its own tab, which hands over to the module. See offworld.js. With a gate
-// the tab shows only when the URL sets that parameter to 1, such as ?beanstalk=1.
+// A pack with an offworld module gets its own tab. Each time the tab opens, the module's open() gets the tab's
+// body and two hooks: stop ends the map's tours and cards before a trip, show opens the tab. See offworld.js.
+// With a gate the tab shows only when the URL sets that parameter to 1, such as ?beanstalk=1.
 
 const OFF = SETTING.offworld;
 if (OFF && (!OFF.gate || new URLSearchParams(location.search).get(OFF.gate) === '1')) {
   const b = Object.assign(document.createElement('button'), { textContent: OFF.tab });
+  const body = Object.assign(document.createElement('div'), { className: 'body', id: 'offworld' });
+  const hooks = { stop: () => { stopAudioTour(); endTour(); endOnboard(); hideCard(); }, show: () => tab('offworld', true) };
   b.dataset.tab = 'offworld';
   rail.querySelector('.tabs').append(b);
+  rail.append(body);
   b.onclick = async () => {
-    stopAudioTour(); endTour(); endOnboard(); hideCard(); tab('');
-    (await import(inPack(OFF.module))).open();
+    tab('offworld');
+    if (rail.dataset.tab === 'offworld') (await import(inPack(OFF.module))).open(body, hooks);
   };
 }
 if (SCH) rail.querySelector('[data-tab=ride]').onclick = () => {

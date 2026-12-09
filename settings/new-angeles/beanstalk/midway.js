@@ -9,7 +9,7 @@ import { GEO, SUN } from './space.js';
 const clampN = THREE.MathUtils.clamp, $ = id => document.getElementById(id);
 
 export function explore(mw, far, canvas, fov) {
-  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(fov, 1, 2, 1e7);
+  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(fov, 1, 1, 4e5);
 
   // Midway holds the first light: the sun just past Earth's northern limb lights the station from below, and the
   // side away from it shows only its own lights.
@@ -17,26 +17,30 @@ export function explore(mw, far, canvas, fov) {
   const sun = new THREE.DirectionalLight(0xfff0dc, 2.2);
   sun.position.copy(SUN).multiplyScalar(1000);
   scene.add(sun, new THREE.HemisphereLight(0x33476e, 0x1a1208, .45));
-  const top = Math.max(...mw.places.map(p => p.at.y)), bottom = Math.min(...mw.places.map(p => p.at.y)), span = top - bottom;
+  const { top, bottom } = mw, span = top - bottom;
 
-  // The tether on up to the Castle and down to Earth, with a thread that stays visible far off.
+  // The tether runs through the station's core, as wide as the climb's ribbon, with a thread that stays visible
+  // far off. The thread stops short of the station, where a line one pixel wide would flicker between the decks.
 
-  const ribbonMat = new THREE.MeshStandardMaterial({ color: 0x3a4652, roughness: .5, metalness: .4 });
-  for (const s of [1, -1]) {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(20, 1, 3).translate(0, s / 2, 0), ribbonMat);
-    m.scale.y = 2e5; m.position.y = (s > 0 ? top : bottom) + 10 * s;
-    scene.add(m);
-  }
-  const thread = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, -GEO * 1000, 0), new THREE.Vector3(0, 3.4e7, 0)]),
+  scene.add(new THREE.Mesh(new THREE.BoxGeometry(10.5, 4e5, 2.6), new THREE.MeshStandardMaterial({ color: 0x3a4652, roughness: .5, metalness: .4 })));
+  const thread = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints([-GEO * 1000, bottom - 60, top + 60, 3.4e7].map(y => new THREE.Vector3(0, y, 0))),
     new THREE.LineBasicMaterial({ color: new THREE.Color(.35, .75, 1).multiplyScalar(1.6), transparent: true, opacity: .5 }));
   thread.frustumCulled = false;
   scene.add(thread);
 
   // ---------- an orbit round a pivot that slides along the tether or sits on a landmark ----------
 
+  const PIVOT = 700;
+
   const homeOf = () => ({ az: 1.3, pol: mw.home.pol, dist: span * mw.home.k * Math.max(1, .9 / cam.aspect), px: 0, py: mw.home.py, pz: 0 });
   const ctl = homeOf(), goal = homeOf(), pts = new Map(), pivot = new THREE.Vector3(), v = new THREE.Vector3();
   let slide = false, pinch = 0, on = false;
+
+  // The orbit keeps its polar angle off the poles. A start past those limits, such as the pod's view up into the
+  // station, keeps its angle until a drag brings it back inside.
+
+  const POL = [.15, Math.PI - .15];
+  const turnBy = dy => { goal.pol = clampN(goal.pol - dy * .005, Math.min(POL[0], goal.pol), Math.max(POL[1], goal.pol)); };
   const slideBy = dy => { goal.py = clampN(goal.py + dy * goal.dist * .0018, bottom - 200, top + 200); };
   const handlers = {
     contextmenu: e => e.preventDefault(),
@@ -57,7 +61,7 @@ export function explore(mw, far, canvas, fov) {
         pinch = n;
         slideBy(dy * .5);
       } else if (slide) slideBy(dy);
-      else { goal.az += dx * .005; goal.pol = clampN(goal.pol - dy * .005, .15, Math.PI - .15); }
+      else { goal.az += dx * .005; turnBy(dy); }
     },
     pointerup: e => { pts.delete(e.pointerId); pinch = 0; },
     pointercancel: e => { pts.delete(e.pointerId); pinch = 0; },
@@ -126,47 +130,57 @@ export function explore(mw, far, canvas, fov) {
 
   // ---------- frame ----------
 
-  // Labels: the chosen one first, then landmarks before minor places, nearest first. A label that would overlap a
-  // placed one waits its turn. Minor labels wait until the camera is close.
+  // Labels: the chosen one first, then landmarks before minor places, then labels already showing, nearest first.
+  // A label that would overlap a placed one fades out until it has room. Showing labels go first, so two labels
+  // that overlap do not take turns. Minor labels wait until the camera is close. Each label moves by a transform,
+  // set from this frame's camera.
 
-  const order = labels.map(l => ({ l, d: 0 })), shown = [];
+  const order = labels.map(l => ({ l, d: 0, on: false })), shown = [];
   function place() {
     shown.length = 0;
+    cam.updateMatrixWorld();
     for (const o of order) o.d = cam.position.distanceTo(o.l.p.at);
-    order.sort((a, b) => (a.l.p === chosen ? -1 : b.l.p === chosen ? 1 : a.l.p.pri - b.l.p.pri || a.d - b.d));
-    for (const { l: { p, el, w } } of order) {
+    order.sort((a, b) => (a.l.p === chosen ? -1 : b.l.p === chosen ? 1 : a.l.p.pri - b.l.p.pri || b.on - a.on || a.d - b.d));
+    for (const o of order) {
+      const { p, el, w } = o.l;
       v.copy(p.at).project(cam);
-      const x = (v.x + 1) / 2 * innerWidth, y = (1 - v.y) / 2 * innerHeight, rect = [x - w / 2, y - 22, x + w / 2, y];
+      const x = (v.x + 1) / 2 * innerWidth, y = (1 - v.y) / 2 * innerHeight, rect = [x - w / 2 - 4, y - 24, x + w / 2 + 4, y + 2];
       const hit = shown.some(r => rect[0] < r[2] && rect[2] > r[0] && rect[1] < r[3] && rect[3] > r[1]);
-      const off = v.z > 1 || hit || (p.pri > 1 && p !== chosen && ctl.dist > 1600) || (p.inside && opened !== p.m);
-      el.style.display = off ? 'none' : '';
-      if (off) continue;
-      shown.push(rect);
-      el.style.left = `${x}px`; el.style.top = `${y}px`;
+      const behind = v.z > 1 || Math.abs(v.x) > 1.3 || Math.abs(v.y) > 1.3;
+      o.on = !behind && !hit && !(p.pri > 1 && p !== chosen && ctl.dist > 1600) && !(p.inside && opened !== p.m);
+      el.classList.toggle('off', !o.on);
       el.classList.toggle('on', p === chosen);
+      if (behind) continue;
+      if (o.on) shown.push(rect);
+      el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`;
     }
   }
 
   return {
     scene, cam,
     home() { Object.assign(goal, homeOf()); select(null); },
+    select,
 
-    // Takes over from a camera at the same place in station coordinates, so the view eases on from where it is.
+    // Takes over from a camera at pos, turned by quat, in station coordinates, and holds that view: the orbit's
+    // pivot is the point on the line of sight nearest the tether, and the view moves only when the visitor moves
+    // it. The docked pod joins the station. Without a camera the view starts at home.
 
-    enter(from) {
+    enter(pos, quat, pod) {
       on = true;
       scene.add(mw.group);
       mw.group.position.set(0, 0, 0);
       mw.group.visible = true;
+      if (pod) { scene.add(pod); pod.position.set(0, mw.dockY, 0); }
       cam.aspect = innerWidth / innerHeight;
       cam.updateProjectionMatrix();
-      const g = homeOf();
-      if (from) {
-        v.copy(from).sub(pivot.set(g.px, g.py, g.pz));
-        Object.assign(ctl, g, { dist: v.length(), pol: Math.acos(clampN(v.y / v.length(), -1, 1)), az: Math.atan2(v.z, v.x) });
-        ctl.az += Math.round((g.az - ctl.az) / (2 * Math.PI)) * 2 * Math.PI;
-      } else Object.assign(ctl, g);
-      Object.assign(goal, g);
+      if (pos) {
+        v.set(0, 0, -1).applyQuaternion(quat);
+        const flat = v.x * v.x + v.z * v.z, s = flat > 1e-4 ? clampN(-(pos.x * v.x + pos.z * v.z) / flat, 40, 4000) : PIVOT;
+        pivot.copy(pos).addScaledVector(v, s);
+        v.copy(pos).sub(pivot);
+        Object.assign(ctl, { px: pivot.x, py: pivot.y, pz: pivot.z, dist: s, pol: Math.acos(clampN(v.y / s, -1, 1)), az: Math.atan2(v.z, v.x) });
+      } else Object.assign(ctl, homeOf());
+      Object.assign(goal, ctl);
       for (const [k, f] of Object.entries(handlers)) (k === 'keydown' ? window : canvas).addEventListener(k, f, { passive: !['wheel', 'contextmenu'].includes(k) });
       layer.hidden = false;
     },
@@ -187,6 +201,8 @@ export function explore(mw, far, canvas, fov) {
       pivot.set(ctl.px, ctl.py, ctl.pz);
       cam.position.set(Math.sin(ctl.pol) * Math.cos(ctl.az), Math.cos(ctl.pol), Math.sin(ctl.pol) * Math.sin(ctl.az)).multiplyScalar(ctl.dist).add(pivot);
       cam.lookAt(pivot);
+      cam.near = clampN(ctl.dist * .004, .5, 20);
+      cam.updateProjectionMatrix();
       autoOpen();
       mw.update(now);
       const view = far.update(cam, GEO * 1000 + cam.position.y);

@@ -92,7 +92,7 @@ An engine change for a new pack must leave New Angeles as it was. `node spikes/m
 | `walks` | optional walking tours, each `{ title, summary, stops: [{ slug, h, text }] }`. A stop's slug names a place card, a landmark (its label, slugged) or a district id. They show under Tours and play in the stop-by-stop tour panel |
 | `cards` | `districts` and `landmarks` card files. Each find family adds `content/<family>.json`. `site: true` says the places have pages and images on the archive site |
 | `layers` | optional extra layers, each `{ module, clip, mistBase }` plus, for a dungeon level, `cut`, `floor`, `follow`, `background`, `underground`, `labels` and `cards`. The module exports `group`, `labels`, `build()` and optionally `update(t, dt, layer)`. Several layers may share one module. Buttons with `data-layer` switch them |
-| `offworld` | optional `{ tab, module, gate }`. The rail gets a tab named `tab`, which imports `module` from the pack and calls its `open()`. With `gate` the tab shows only when the URL sets that parameter to 1, such as `?beanstalk=1`. The module runs a trip off the map through `OFFWORLD` in `engine/offworld.js`. New Angeles uses it for the Beanstalk ride to Midway Station |
+| `offworld` | optional `{ tab, module, gate }`. The rail gets a tab named `tab` with a body in the menu, like Atlas. Each time the tab opens, the map imports `module` from the pack and calls its `open(body, hooks)`. With `gate` the tab shows only when the URL sets that parameter to 1, such as `?beanstalk=1`. The module runs a trip off the map through `OFFWORLD` in `engine/offworld.js`. New Angeles uses it for the Beanstalk ride to Midway Station |
 
 ### Styles
 

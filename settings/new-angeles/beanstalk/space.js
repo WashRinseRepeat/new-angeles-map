@@ -106,14 +106,15 @@ export function space(cityUrl = new URL('topdown-night.jpg', import.meta.url).hr
         col = mix(col, mix(moon * 1.6, vec3(1.2), lit), cloud * .85);
         float n = dot(night, vec3(.3, .5, .2));
         // Towns as sparks: one jittered dot per 1.2 km cell breaks the blurred lights map up close. The dots fade
-        // into the plain map once a cell is smaller than a pixel.
+        // into the plain map once a cell is smaller than a pixel. Low down, where the map is coarse beside the
+        // city's own render, the lights dim.
 
         vec2 cell = uv * vec2(32768., 16384.), id = floor(cell);
         vec2 off = fract(cell) - .5 - (vec2(hash(id), hash(id + 7.)) - .5) * .6;
         float fw = length(fwidth(cell)), size = min(.08 + .22 * hash(id + 3.), fw * 1.4);
         float dotv = smoothstep(size + fw, size - fw, length(off)) * step(.45, hash(id + 11.)) * (.6 + 2. * hash(id + 5.));
         float spark = mix(1., dotv * 4.5, 1. - smoothstep(.25, .8, fw));
-        col += vec3(1., .62, .3) * pow(n, 1.8) * 1.7 * spark * (1. - lit) * (1. - cloud * .5);
+        col += vec3(1., .62, .3) * pow(n, 1.8) * 1.7 * spark * (1. - lit) * (1. - cloud * .5) * mix(.25, 1., smoothstep(150., 2500., uAlt));
 
         // The city render, by gnomonic meters east and south of the Root. Low down it shows as rendered, so it
         // matches the map's own view where the climb leaves it; the sea in it gives way to Earth's. Higher up

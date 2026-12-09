@@ -231,7 +231,7 @@ body.underground .district:not(.under), body.underground .place { display: none 
 #results mark { background: none; color: var(--accent); font-weight: 700; }
 #results .none { color: var(--muted); padding: 4px 8px; }
 #nav .body { display: none; overflow: auto; margin-top: 8px; }
-#nav[data-tab=atlas] #atlas, #nav[data-tab=sessions] #sessions, #nav[data-tab=ride] #ridePick { display: block; }
+#nav[data-tab=atlas] #atlas, #nav[data-tab=sessions] #sessions, #nav[data-tab=ride] #ridePick, #nav[data-tab=offworld] #offworld { display: block; }
 #nav .tabs { display: flex; gap: 4px; margin-top: 8px; }
 #nav .tabs button { flex: 1; }
 details.d { border-top: 1px solid var(--line); }

@@ -1,10 +1,10 @@
-// The Beanstalk tab: a panel with the tether's stops, the ride up to Midway Station, Midway itself, and the ride
-// back down. A trip runs in three phases:
-//   city: the map draws the frame, and this module puts the map's camera on the climb's keys round the tour pod.
-//   space: the map rests, and this module draws the far scene and the near scene round the pod.
+// The Beanstalk tab: the tether's stops in the map's menu, the ride up to Midway Station, Midway itself, and the
+// ride back down. A trip runs in three phases:
+//   city: the map draws the frame. This module flies the map's camera to the docked pod, boards it and rides it.
+//   space: the map rests, and this module draws the far scene and the near scene round the climber.
 //   midway: the map rests, and this module draws Midway with its own orbit, labels and card.
-// The step from city to space dissolves: the last frame of one phase is copied and fades out over the first frames
-// of the next. The city stays in memory for the trip.
+// Two steps dissolve: boarding the pod, and the step from city to space. The last frame of one is copied and fades
+// out over the first frames of the next. The city stays in memory for the trip.
 
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -12,25 +12,34 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { OFFWORLD } from '../../../engine/offworld.js';
-import { NEAR, camera, controls, labels, renderer } from '../../../engine/render.js';
+import { NEAR, camera, controls, labels, renderer, scene } from '../../../engine/render.js';
 import { CENTRE } from '../../../engine/core.js';
 import { CENTRE_API } from '../../../engine/api.js';
 import { groundAt } from '../../../engine/relief.js';
 import { flyTo } from '../../../engine/ui.js';
 import { space } from './space.js';
 import { midway } from './station.js';
-import { BEATS, DOCKED, END, HANDOVER, climb } from './climb.js';
+import { AIM, BEATS, DEPART, DOCKED, END, ENTER, HANDOVER, climb, podFrame } from './climb.js';
 import { explore } from './midway.js';
 
 const smooth = THREE.MathUtils.smoothstep, clamp = THREE.MathUtils.clamp, $ = id => document.getElementById(id);
-const FADE = .8, BLEND = 1.6;
+const FADE = .7, FLY = 2.4, BACK = 2.6;
 
 // ---------- page ----------
 
 document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: new URL('beanstalk.css', import.meta.url).href }));
 document.body.insertAdjacentHTML('beforeend', `
-<div id="bsBoard" class="panel bs" hidden>
-  <header><b>Beanstalk</b><button id="bsClose" aria-label="Close">×</button></header>
+<div id="bsHud" class="panel bs" hidden><div id="bsAlt"></div><div id="bsTo"></div></div>
+<div id="bsCap" class="bs" hidden><h2></h2><p></p></div>
+<div id="bsBar" class="panel bs" hidden><button id="bsSkip">Skip the ride</button><button id="bsStop">Cancel ride</button></div>
+<div id="bsLabels" class="bs" hidden></div>
+<div id="bsCard" class="panel bs" hidden><button class="x" aria-label="Close">×</button><h3></h3><p></p>
+  <div class="note">Name and facts from Shadow of the Beanstalk. Shape and placement invented.</div></div>`);
+
+// The tab's body in the map's menu: the stops, and in their place Midway's own controls while there.
+
+const TAB = `
+<div class="bsStops">
   <ol>
     <li class="later"><span class="dot"></span><div><b>The Castle</b><small>70,000 km · counterweight</small></div><span class="tag">Later</span></li>
     <li><span class="dot"></span><div><b>Midway Station</b><small>35,786 km · geostationary · 30 s</small></div><button id="bsGo">Ride up</button></li>
@@ -38,21 +47,16 @@ document.body.insertAdjacentHTML('beforeend', `
   </ol>
   <p class="beyond">Shuttles to Heinlein on the Moon leave from the Castle. Later.</p>
 </div>
-<div id="bsHud" class="panel bs" hidden><div id="bsAlt"></div><div id="bsTo"></div></div>
-<div id="bsCap" class="bs" hidden><h2></h2><p></p></div>
-<div id="bsBar" class="panel bs" hidden><button id="bsSkip">Skip</button><button id="bsStop">Leave the pod</button></div>
-<div id="bsMid" class="panel bs" hidden>
-  <div class="kicker">Midway Station · 35,786 km</div>
-  <button id="bsHome">Home</button><button id="bsDown">Ride down</button>
+<div class="bsMid">
+  <div class="row"><button id="bsHome">Home</button><button id="bsDown">Ride down</button></div>
   <small>Drag to turn. Right-drag or two fingers slide along the tether. Landmarks worth seeing inside open as you come close.</small>
-</div>
-<div id="bsLabels" class="bs" hidden></div>
-<div id="bsCard" class="panel bs" hidden><button class="x" aria-label="Close">×</button><h3></h3><p></p>
-  <div class="note">Name and facts from Shadow of the Beanstalk. Shape and placement invented.</div></div>`);
+  <div class="hd">Midway Station · 35,786 km</div>
+  <div id="bsPlaces"></div>
+</div>`;
 
-// ---------- scenes, built when the panel first opens ----------
+// ---------- scenes, built when the tab first opens ----------
 
-let S = null;
+let S = null, ctx = null, building = null;
 async function build() {
   await new Promise(r => setTimeout(r, 30));
   const far = space(), mw = midway();
@@ -63,23 +67,30 @@ async function build() {
   composer.addPass(near);
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
-  S = { far, mw, up, ex, composer, near, bloom };
+
+  // The map's copy of the pod's frame, which the rider sees until the city gives way to space.
+
+  const cityFrame = new THREE.Group().add(podFrame());
+  cityFrame.visible = false;
+  S = { far, mw, up, ex, composer, near, bloom, cityFrame };
+  $('bsPlaces').innerHTML = [...mw.places].sort((a, b) => a.pri - b.pri).map(p => `<button class="leaf" data-i="${mw.places.indexOf(p)}"><i style="background:#bfefff"></i>${p.name}</button>`).join('');
+  $('bsPlaces').onclick = e => { const b = e.target.closest('.leaf'); if (b) ex.select(mw.places[b.dataset.i]); };
   await Promise.all([far.ready, renderer.compileAsync(up.scene, up.cam), renderer.compileAsync(far.scene, far.camera)]);
 }
-let building = null;
 
-export function open() {
-  if (OFFWORLD.active) return;
-  const board = $('bsBoard');
-  board.hidden = !board.hidden;
-  if (board.hidden) return;
-  if (!S) {
-    $('bsGo').disabled = true; $('bsGo').textContent = 'Loading…';
-    building ??= build().then(() => { $('bsGo').disabled = false; $('bsGo').textContent = 'Ride up'; });
-  }
+// nav.js calls open each time the tab opens, with the tab's body and the menu's hooks: stop ends the map's own
+// tours and cards, show opens the tab.
+
+export function open(body, hooks) {
+  ctx = hooks;
+  if (body.childElementCount) return;
+  body.innerHTML = TAB;
+  $('bsGo').disabled = true; $('bsGo').textContent = 'Loading…';
+  $('bsGo').onclick = () => S && !trip && start();
+  $('bsHome').onclick = () => S.ex.home();
+  $('bsDown').onclick = rideDown;
+  building ??= build().then(() => { $('bsGo').disabled = false; $('bsGo').textContent = 'Ride up'; });
 }
-$('bsClose').onclick = () => { $('bsBoard').hidden = true; };
-$('bsGo').onclick = () => S && start();
 
 // ---------- the dissolve: a copy of the last frame fades over the next ----------
 
@@ -112,10 +123,15 @@ function laySnapshot(a) {
 // ---------- trips ----------
 
 let trip = null;
-const W = new THREE.Vector3(), _v = new THREE.Vector3(), _q = new THREE.Quaternion();
+const W = new THREE.Vector3(), _v = new THREE.Vector3(), _q = new THREE.Quaternion(), _o = new THREE.Object3D();
 const G = () => groundAt(CENTRE.x, CENTRE.y);
 const fmt = h => h < 1e4 ? `${Math.round(h).toLocaleString('en-US')} m` : h < 1e6 ? `${(h / 1000).toFixed(1)} km` : `${Math.round(h / 1000).toLocaleString('en-US')} km`;
 const show = (ids, on) => { for (const id of ids) $(id).hidden = !on; };
+const mode = m => {
+  document.body.classList.toggle('focus', m === 'ride');
+  document.body.classList.toggle('offworld', m === 'ride');
+  document.body.classList.toggle('midway', m === 'midway');
+};
 
 function resize() {
   if (!S) return;
@@ -127,10 +143,10 @@ function resize() {
 addEventListener('resize', resize);
 
 function start() {
-  $('bsBoard').hidden = true;
+  ctx?.stop();
   resize();
   trip = {
-    dir: 1, t: 0, phase: 'city', fade: Infinity, beat: -1,
+    dir: 1, t: 0, phase: 'city', entered: false, fade: Infinity, beat: -1,
     from: { C: camera.position.clone(), T: controls.target.clone(), Q: camera.quaternion.clone() },
     keep: { near: NEAR.floor, exposure: renderer.toneMappingExposure, local: renderer.localClippingEnabled },
   };
@@ -139,57 +155,73 @@ function start() {
   controls.enabled = false;
   NEAR.floor = .4;
   labels.domElement.style.display = 'none';
-  document.body.classList.add('focus', 'offworld');
+  scene.add(S.cityFrame);
+  mode('ride');
   show(['bsHud', 'bsCap', 'bsBar'], true);
 }
 
-// Back in the city: the map gets its camera, and the view flies to where the trip set off.
+// Back in the city. A ride down that ran to the end has already flown back to where the trip began. Any other end
+// flies there now.
 
-function finish() {
+function finish(arrived = false) {
   const { from, keep } = trip;
-  if (trip.phase === 'midway') S.ex.exit();
+  if (trip.phase === 'midway') leaveMidway();
   trip = null;
   Object.assign(OFFWORLD, { active: false, frame: null, tick: null, after: null });
   CENTRE_API.pod?.(null);
+  scene.remove(S.cityFrame);
   controls.enabled = true;
   NEAR.floor = keep.near;
   renderer.toneMappingExposure = keep.exposure;
   renderer.localClippingEnabled = keep.local;
   labels.domElement.style.display = '';
   camera.up.set(0, 1, 0);
-  document.body.classList.remove('focus', 'offworld');
-  show(['bsHud', 'bsCap', 'bsBar', 'bsMid'], false);
+  mode('');
+  show(['bsHud', 'bsCap', 'bsBar'], false);
+  if (arrived) return controls.target.copy(from.T);
   controls.target.copy(camera.position).add(camera.getWorldDirection(_v).multiplyScalar(300));
-  const d = from.C.distanceTo(from.T);
-  flyTo(from.T, d, from.C.clone().sub(from.T).normalize(), 1.8);
+  flyTo(from.T, from.C.distanceTo(from.T), from.C.clone().sub(from.T).normalize(), 1.8);
 }
+
+// At Midway the camera stays where the pod brought it, and the station's orbit takes over from there.
 
 function arrive() {
+  const { up, ex, mw, near } = S;
   trip.phase = 'midway';
-  S.ex.enter(S.up.cam.position.clone().setY(S.up.cam.position.y + S.mw.dockY));
-  S.near.scene = S.ex.scene; S.near.camera = S.ex.cam;
+  up.pose(END, up.heightAt(END));
+  up.shell.visible = true;
+  ex.enter(up.cam.position.clone().setY(up.cam.position.y + mw.dockY), up.cam.quaternion, up.pod);
+  near.scene = ex.scene; near.camera = ex.cam;
   renderer.localClippingEnabled = true;
   show(['bsHud', 'bsCap', 'bsBar'], false);
-  show(['bsMid'], true);
+  mode('midway');
+  ctx?.show();
+}
+function leaveMidway() {
+  const { up, ex, mw, near } = S;
+  ex.exit();
+  near.scene = up.scene; near.camera = up.cam;
+  up.scene.add(mw.group, up.pod);
+  up.pod.position.set(0, 0, 0);
 }
 
+// The ride down eases from wherever Midway's camera is onto the ride's view, then runs the ride backwards.
+
 function rideDown() {
-  S.ex.exit();
-  S.near.scene = S.up.scene; S.near.camera = S.up.cam;
-  S.up.scene.add(S.mw.group);
-  trip.blend = { P: S.ex.cam.position.clone().setY(S.ex.cam.position.y - S.mw.dockY), Q: S.ex.cam.quaternion.clone() };
-  Object.assign(trip, { dir: -1, t: END, phase: 'space', beat: -1 });
-  show(['bsMid'], false);
+  if (trip?.phase !== 'midway') return;
+  const { ex, mw } = S;
+  trip.back = { P: ex.cam.position.clone().setY(ex.cam.position.y - mw.dockY), Q: ex.cam.quaternion.clone() };
+  leaveMidway();
+  Object.assign(trip, { dir: -1, t: END, phase: 'space', entered: true, beat: -1 });
+  mode('ride');
   show(['bsHud', 'bsCap', 'bsBar'], true);
 }
 
-$('bsHome').onclick = () => S.ex.home();
-$('bsDown').onclick = rideDown;
 $('bsSkip').onclick = () => {
   if (!trip) return;
   if (trip.dir < 0) return finish();
-  if (trip.phase === 'city') { trip.phase = 'space'; CENTRE_API.pod?.(null); }
-  trip.t = END;
+  if (trip.phase === 'city') { CENTRE_API.pod?.(null); S.cityFrame.visible = false; }
+  Object.assign(trip, { phase: 'space', entered: true, t: END, fade: Infinity });
 };
 $('bsStop').onclick = () => trip && finish();
 addEventListener('keydown', e => { if (e.key === 'Escape' && trip && trip.phase !== 'midway') finish(); });
@@ -199,7 +231,7 @@ addEventListener('keydown', e => { if (e.key === 'Escape' && trip && trip.phase 
 
 const DOWN = [[0, 'Down the Beanstalk', 'Back to Earth.'], [0, 'New Angeles', 'The Root waits below.']];
 function caption(dt) {
-  const t = trip.t, b = trip.dir > 0 ? BEATS.findLastIndex(([bt]) => t >= bt) : t > 9 ? 0 : 1, cap = $('bsCap');
+  const t = trip.t, b = trip.dir > 0 ? BEATS.findLastIndex(([bt]) => t >= bt) : t > 14 ? 0 : 1, cap = $('bsCap');
   if (b !== trip.beat) { trip.beat = b; trip.capWait = .3; cap.style.opacity = 0; }
   if (!(trip.capWait > 0) || (trip.capWait -= dt) > 0) return;
   const [, h, p] = (trip.dir > 0 ? BEATS : DOWN)[trip.beat];
@@ -209,8 +241,8 @@ function hud(h) {
   const t = trip.t;
   $('bsAlt').textContent = fmt(h);
   $('bsTo').textContent = trip.dir > 0
-    ? (t >= DOCKED ? 'Docked at Midway Station Down' : t > 13 ? `Midway in ${fmt(S.up.HD - h)}` : '')
-    : (t > 9 ? `New Angeles in ${fmt(h)}` : '');
+    ? (t >= DOCKED ? 'Docked at Midway Station Down' : t > 17 ? `Midway in ${fmt(S.up.HD - h)}` : '')
+    : (t > 14 ? `New Angeles in ${fmt(h)}` : '');
 }
 
 // ---------- frames ----------
@@ -221,10 +253,10 @@ function frame(dt, now) {
   if (trip.phase !== 'midway') trip.t = clamp(trip.t + dt * trip.dir, 0, END);
   trip.fade += dt;
   if (trip.phase === 'city') {
-    if (trip.dir < 0 && trip.t <= 0) { finish(); return false; }
+    if (trip.dir < 0 && trip.t <= 0) finish(true);
     return false;
   }
-  const { up, ex, far, composer, bloom } = S;
+  const { up, ex, composer, bloom } = S;
   if (trip.phase === 'midway') {
     const view = ex.frame(dt, now);
     renderer.toneMappingExposure = THREE.MathUtils.lerp(1, .95, view.sun);
@@ -234,16 +266,25 @@ function frame(dt, now) {
   }
   if (trip.dir > 0 && trip.t >= END) { arrive(); return frame(0, now); }
 
-  const h = up.heightAt(trip.t);
+  // Stepping out of the pod, either way, dissolves: the frame from the old side is drawn once more and copied.
+
+  const h = up.heightAt(trip.t), side = up.side(trip.t);
+  if (trip.side && side !== trip.side) {
+    up.pose(trip.t, h, trip.side);
+    up.update(trip.t, now, h, dt);
+    composer.render(dt);
+    grab(); trip.fade = 0;
+  }
+  trip.side = side;
   up.pose(trip.t, h);
 
-  // Leaving Midway, the view eases from where it was onto the ride's keys.
+  // Leaving Midway, the view eases from where it was onto the ride's own.
 
-  if (trip.blend) {
-    const w = smooth(END - trip.t, 0, BLEND);
-    up.cam.position.lerpVectors(trip.blend.P, up.cam.position, w);
-    up.cam.quaternion.slerpQuaternions(trip.blend.Q, _q.copy(up.cam.quaternion), w);
-    if (w >= 1) trip.blend = null;
+  if (trip.back) {
+    const w = smooth(END - trip.t, 0, BACK);
+    up.cam.position.lerpVectors(trip.back.P, up.cam.position, w);
+    up.cam.quaternion.slerpQuaternions(trip.back.Q, _q.copy(up.cam.quaternion), w);
+    if (w >= 1) trip.back = null;
   }
   renderer.toneMappingExposure = up.update(trip.t, now, h, dt);
   bloom.strength = .85; bloom.radius = .55; bloom.threshold = .62;
@@ -257,37 +298,56 @@ function frame(dt, now) {
   return true;
 }
 
-// The city phase: the map has done its own camera work, and the trip sets the camera on the climb's keys. On the
-// way up the view eases from where the map was. The orbit target lies ahead along the view, about as far as the
-// ground, so the fog opens with height.
+// The city phase: the map has done its own camera work, and the trip sets the camera. Before boarding it flies
+// from where the map was to the docked pod. In the pod it takes the climb's pose. The orbit target lies on what
+// the camera looks at, so the map's fog fits the view.
 
 function tick(dt) {
   if (trip?.phase !== 'city') return;
-  const { up } = S, t = trip.t, h = up.heightAt(t);
-  up.pose(t, h);
+  const { up, cityFrame } = S, t = trip.t, h = up.heightAt(t);
   W.set(CENTRE.x, G() + h, CENTRE.y);
-  camera.position.copy(up.cam.position).add(W);
-  camera.quaternion.copy(up.cam.quaternion);
-  if (trip.dir > 0 && t < BLEND) {
-    const w = smooth(t, 0, BLEND), hop = Math.sin(w * Math.PI) * Math.min(400, trip.from.C.distanceTo(camera.position) * .25);
-    camera.position.lerpVectors(trip.from.C, camera.position, w).y += hop;
-    camera.quaternion.slerpQuaternions(trip.from.Q, _q.copy(camera.quaternion), w);
+  cityFrame.position.copy(W);
+  const board = trip.entered ? t <= ENTER && trip.dir < 0 : t >= ENTER && trip.dir > 0;
+  if (trip.entered) {
+    up.pose(Math.max(t, ENTER), h);
+    camera.position.copy(up.cam.position).add(W);
+    camera.quaternion.copy(up.cam.quaternion);
+    controls.target.set(CENTRE.x + AIM.x, groundAt(CENTRE.x + AIM.x, CENTRE.y + AIM.z), CENTRE.y + AIM.z);
+  } else {
+    const fly = smooth(t, 0, FLY), hop = Math.sin(fly * Math.PI) * Math.min(300, trip.from.C.distanceTo(W) * .2);
+    up.outside(smooth(t, FLY, ENTER), _o);
+    _o.position.add(W);
+    camera.position.lerpVectors(trip.from.C, _o.position, fly).y += hop;
+    camera.quaternion.slerpQuaternions(trip.from.Q, _o.quaternion, smooth(t, 0, FLY * .8));
+    controls.target.copy(W).add(_v.set(0, -18, 10));
   }
-  controls.target.copy(camera.position).add(camera.getWorldDirection(_v).multiplyScalar(clamp(h * 1.4, 400, 15000)));
-  CENTRE_API.pod?.(h, 1);
+  // Inside, the map's pod shrinks to nothing and only the frame shows. It keeps its place, so the other climbers
+  // stay off the ribbon.
+
+  cityFrame.visible = trip.entered;
+  CENTRE_API.pod?.(h, trip.entered ? 1e-4 : 1);
   caption(dt); hud(h);
-  if (trip.dir > 0 && t >= HANDOVER) trip.grab = true;
+  if (board) trip.cut = true;
+  if (trip.dir > 0 && t >= HANDOVER) trip.toSpace = true;
 }
 
-// After the map has drawn a city frame: on the way up past HANDOVER it becomes the snapshot the space phase fades
-// from. On the way down the space snapshot fades over it.
+// After the map has drawn a city frame. Boarding, either way, swaps inside and outside under a dissolve. On the
+// way up past HANDOVER the frame becomes the snapshot the space phase fades from. Otherwise a fading snapshot
+// lies over the frame.
 
 function after() {
   if (trip?.phase !== 'city') return;
-  if (trip.grab) {
-    trip.grab = false;
+  if (trip.cut) {
+    trip.cut = false;
+    grab();
+    trip.entered = !trip.entered; trip.fade = 0;
+    return;
+  }
+  if (trip.toSpace) {
+    trip.toSpace = false;
     grab();
     CENTRE_API.pod?.(null);
+    S.cityFrame.visible = false;
     trip.phase = 'space'; trip.fade = 0;
     return;
   }
