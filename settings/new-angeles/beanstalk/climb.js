@@ -25,7 +25,7 @@ export const BEATS = [
   [DEPART, 'Leaving the Root', 'New Angeles falls away.'],
   [7, 'Through the clouds', 'The city lights them from below.'],
   [12, 'The night side', 'City lights trace the coasts.'],
-  [19.5, 'First light', 'The sun clears Earth\'s northern limb.'],
+  [19.5, 'First light', 'The sun clears Earth\'s southern limb.'],
   [CUT, 'Midway Station', '35,786 km up.'],
 ];
 
@@ -52,16 +52,18 @@ const LIFT = -10 * Math.PI / 180;
 const OUT_0 = AIM_H.clone().multiplyScalar(260).setY(-110), OUT_1 = AIM_H.clone().multiplyScalar(620).setY(-360), LOOK_Y = -700;
 
 // The glass pod's frame, seen from inside: rings where the walls meet the domes, mullions up the walls and ribs
-// over both domes. The rings carry a faint cyan. Both the map and the near scene show a copy.
+// over both domes. All of it is thin and faint, so the view shows through. Both the map and the near scene show a
+// copy.
 
 export function podFrame() {
-  const g = new THREE.Group(), r = POD.r - .08, half = POD.h - POD.r, dark = new THREE.MeshBasicMaterial({ color: 0x0c1016 });
-  const glow = new THREE.MeshBasicMaterial({ color: new THREE.Color(.05, .14, .2) });
-  for (const y of [-half, half]) g.add(new THREE.Mesh(new THREE.TorusGeometry(r, .07, 6, 72).rotateX(Math.PI / 2).translate(0, y, 0), glow));
+  const g = new THREE.Group(), r = POD.r - .08, half = POD.h - POD.r;
+  const faint = { transparent: true, depthWrite: false, fog: false };
+  const dark = new THREE.MeshBasicMaterial({ color: 0x0c1016, opacity: .16, ...faint });
+  for (const y of [-half, half]) g.add(new THREE.Mesh(new THREE.TorusGeometry(r, .04, 6, 72).rotateX(Math.PI / 2).translate(0, y, 0), dark));
   for (let k = 0; k < 12; k++) {
     const a = k / 12 * Math.PI * 2;
-    g.add(new THREE.Mesh(new THREE.BoxGeometry(.12, 2 * half, .12).translate(r * Math.cos(a), 0, r * Math.sin(a)), dark));
-    for (const s of [1, -1]) g.add(new THREE.Mesh(new THREE.TorusGeometry(r, .07, 5, 18, Math.PI / 2).scale(1, s, 1).rotateY(-a).translate(0, s * half, 0), dark));
+    g.add(new THREE.Mesh(new THREE.BoxGeometry(.08, 2 * half, .08).translate(r * Math.cos(a), 0, r * Math.sin(a)), dark));
+    for (const s of [1, -1]) g.add(new THREE.Mesh(new THREE.TorusGeometry(r, .04, 5, 18, Math.PI / 2).scale(1, s, 1).rotateY(-a).translate(0, s * half, 0), dark));
   }
   g.position.copy(PODC);
   return g;

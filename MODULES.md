@@ -169,7 +169,7 @@ A pack with `offworld` in `setting.js` gets a rail tab with a body in the menu. 
 - `frame(dt, t)` runs first. When it returns true the trip has drawn the frame, and the city neither moves nor renders.
 - `tick(dt, t)` runs after the map's own camera work, so the trip can own the map's camera.
 - `after()` runs right after the city's frame is drawn, while the canvas still holds it.
-- `active` makes the map ignore clicks on its places.
+- `active` makes the map ignore clicks on its places, and holds the map's automatic quality still, since the trip's own frame rate says nothing about the city's.
 
 New Angeles' Beanstalk ride lives in `settings/new-angeles/beanstalk/`:
 
@@ -181,7 +181,7 @@ New Angeles' Beanstalk ride lives in `settings/new-angeles/beanstalk/`:
 | `station.js` | Midway Station and its neighbors, its places and their interiors |
 | `midway.js` | exploring Midway: orbit, labels, cards, interiors that open up close |
 
-The camera flies to the docked pod and boards it. The climb up to about 8 km is the map itself, with its camera in the pod. Above that the module draws its own frames, and the city stays in memory. Near the top the view steps outside the pod, and Midway's orbit takes over from the ride's last view. To redraw `topdown-night.jpg`, see the comment above `CITY` in `space.js`.
+The camera flies to the docked pod and boards it. The climb up to about 8 km is the map itself, with its camera in the pod. Above that the module draws its own frames, and the city stays in memory. Near the top the view steps outside the pod, and Midway's orbit takes over from the ride's last view. The ride down ends with the camera leaving the pod for a view over the top of the Root (`LAND` in `beanstalk.js`), where the map takes over. To redraw `topdown-night.jpg`, see the comment above `CITY` in `space.js`.
 
 ## Helper API `H`
 

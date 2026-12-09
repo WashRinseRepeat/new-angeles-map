@@ -3,8 +3,9 @@
 //   city: the map draws the frame. This module flies the map's camera to the docked pod, boards it and rides it.
 //   space: the map rests, and this module draws the far scene and the near scene round the climber.
 //   midway: the map rests, and this module draws Midway with its own orbit, labels and card.
-// Two steps dissolve: boarding the pod, and the step from city to space. The last frame of one is copied and fades
-// out over the first frames of the next. The city stays in memory for the trip.
+// Two steps dissolve: boarding the pod, and the step between city and space. The last frame of one is copied and
+// fades out over the first frames of the next. The city stays in memory for the trip. The ride down ends with
+// the camera leaving the pod for a view over the top of the Root, where the map takes over.
 
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -15,15 +16,20 @@ import { OFFWORLD } from '../../../engine/offworld.js';
 import { NEAR, camera, controls, labels, renderer, scene } from '../../../engine/render.js';
 import { CENTRE } from '../../../engine/core.js';
 import { CENTRE_API } from '../../../engine/api.js';
-import { groundAt } from '../../../engine/relief.js';
+import { groundAt, softAt } from '../../../engine/relief.js';
 import { flyTo } from '../../../engine/ui.js';
 import { space } from './space.js';
 import { midway } from './station.js';
-import { AIM, BEATS, DEPART, DOCKED, END, ENTER, HANDOVER, climb, podFrame } from './climb.js';
+import { AIM, BEATS, DEPART, DOCKED, END, ENTER, HANDOVER, IN, climb, podFrame } from './climb.js';
 import { explore } from './midway.js';
 
-const smooth = THREE.MathUtils.smoothstep, clamp = THREE.MathUtils.clamp, $ = id => document.getElementById(id);
+const smooth = THREE.MathUtils.smoothstep, smoother = THREE.MathUtils.smootherstep, clamp = THREE.MathUtils.clamp, $ = id => document.getElementById(id);
 const FADE = .7, FLY = 2.4, BACK = 2.6;
+
+// Where the ride down ends: the eye and a point ahead on its line of sight, in meters east, up and south of the
+// Root's ground.
+
+const LAND = { C: new THREE.Vector3(-11.6, 1062.7, 56.6), T: new THREE.Vector3(-39.9, 1042, 92.3) };
 
 // ---------- page ----------
 
@@ -72,7 +78,11 @@ async function build() {
 
   const cityFrame = new THREE.Group().add(podFrame());
   cityFrame.visible = false;
-  S = { far, mw, up, ex, composer, near, bloom, cityFrame };
+  // The ride down reaches LAND as the pod's eye passes its height, so the camera never sinks below it.
+
+  let a = DEPART, b = HANDOVER;
+  for (let i = 0; i < 40; i++) { const m = (a + b) / 2; if (up.heightAt(m) + IN.y < LAND.C.y) a = m; else b = m; }
+  S = { far, mw, up, ex, composer, near, bloom, cityFrame, landT: (a + b) / 2 };
   $('bsPlaces').innerHTML = [...mw.places].sort((a, b) => a.pri - b.pri).map(p => `<button class="leaf" data-i="${mw.places.indexOf(p)}"><i style="background:#bfefff"></i>${p.name}</button>`).join('');
   $('bsPlaces').onclick = e => { const b = e.target.closest('.leaf'); if (b) ex.select(mw.places[b.dataset.i]); };
   await Promise.all([far.ready, renderer.compileAsync(up.scene, up.cam), renderer.compileAsync(far.scene, far.camera)]);
@@ -160,10 +170,10 @@ function start() {
   show(['bsHud', 'bsCap', 'bsBar'], true);
 }
 
-// Back in the city. A ride down that ran to the end has already flown back to where the trip began. Any other end
-// flies there now.
+// Back in the city. A ride down that ran to the end is already where the map takes over ('here'). Skipping the
+// ride down flies to the same view ('land'). Any other end flies back to where the trip began.
 
-function finish(arrived = false) {
+function finish(how = 'back') {
   const { from, keep } = trip;
   if (trip.phase === 'midway') leaveMidway();
   trip = null;
@@ -178,10 +188,22 @@ function finish(arrived = false) {
   camera.up.set(0, 1, 0);
   mode('');
   show(['bsHud', 'bsCap', 'bsBar'], false);
-  if (arrived) return controls.target.copy(from.T);
+  if (how === 'here') return;
+  const { C, T } = how === 'land' ? landing() : from;
   controls.target.copy(camera.position).add(camera.getWorldDirection(_v).multiplyScalar(300));
-  flyTo(from.T, from.C.distanceTo(from.T), from.C.clone().sub(from.T).normalize(), 1.8);
+  flyTo(T, C.distanceTo(T), C.clone().sub(T).normalize(), 1.8);
 }
+
+// The map keeps its orbit target on the smooth ground, so LAND's target is where the line of sight meets it.
+
+const landing = () => {
+  const root = new THREE.Vector3(CENTRE.x, G(), CENTRE.y), C = LAND.C.clone().add(root), d = LAND.T.clone().add(root).sub(C).normalize();
+  const above = s => C.y + d.y * s > softAt(C.x + d.x * s, C.z + d.z * s);
+  let a = 0, b = 20;
+  while (b < 2e4 && above(b)) { a = b; b += 20; }
+  for (let i = 0; i < 20; i++) { const m = (a + b) / 2; if (above(m)) a = m; else b = m; }
+  return { C, T: C.clone().addScaledVector(d, b) };
+};
 
 // At Midway the camera stays where the pod brought it, and the station's orbit takes over from there.
 
@@ -200,6 +222,7 @@ function arrive() {
 function leaveMidway() {
   const { up, ex, mw, near } = S;
   ex.exit();
+  renderer.localClippingEnabled = trip.keep.local;
   near.scene = up.scene; near.camera = up.cam;
   up.scene.add(mw.group, up.pod);
   up.pod.position.set(0, 0, 0);
@@ -219,7 +242,7 @@ function rideDown() {
 
 $('bsSkip').onclick = () => {
   if (!trip) return;
-  if (trip.dir < 0) return finish();
+  if (trip.dir < 0) return finish('land');
   if (trip.phase === 'city') { CENTRE_API.pod?.(null); S.cityFrame.visible = false; }
   Object.assign(trip, { phase: 'space', entered: true, t: END, fade: Infinity });
 };
@@ -253,7 +276,7 @@ function frame(dt, now) {
   if (trip.phase !== 'midway') trip.t = clamp(trip.t + dt * trip.dir, 0, END);
   trip.fade += dt;
   if (trip.phase === 'city') {
-    if (trip.dir < 0 && trip.t <= 0) finish(true);
+    if (trip.dir < 0 && (trip.landed || trip.t <= 0)) finish('here');
     return false;
   }
   const { up, ex, composer, bloom } = S;
@@ -299,20 +322,21 @@ function frame(dt, now) {
 }
 
 // The city phase: the map has done its own camera work, and the trip sets the camera. Before boarding it flies
-// from where the map was to the docked pod. In the pod it takes the climb's pose. The orbit target lies on what
-// the camera looks at, so the map's fog fits the view.
+// from where the map was to the docked pod. In the pod it takes the climb's pose. On the way down the camera
+// leaves the pod for LAND. The orbit target lies on what the camera looks at, so the map's fog fits the view.
 
 function tick(dt) {
   if (trip?.phase !== 'city') return;
   const { up, cityFrame } = S, t = trip.t, h = up.heightAt(t);
   W.set(CENTRE.x, G() + h, CENTRE.y);
   cityFrame.position.copy(W);
-  const board = trip.entered ? t <= ENTER && trip.dir < 0 : t >= ENTER && trip.dir > 0;
-  if (trip.entered) {
+  let inPod = trip.entered;
+  if (trip.dir < 0) inPod = land(t, h);
+  else if (trip.entered) {
     up.pose(Math.max(t, ENTER), h);
     camera.position.copy(up.cam.position).add(W);
     camera.quaternion.copy(up.cam.quaternion);
-    controls.target.set(CENTRE.x + AIM.x, groundAt(CENTRE.x + AIM.x, CENTRE.y + AIM.z), CENTRE.y + AIM.z);
+    controls.target.copy(aimGround());
   } else {
     const fly = smooth(t, 0, FLY), hop = Math.sin(fly * Math.PI) * Math.min(300, trip.from.C.distanceTo(W) * .2);
     up.outside(smooth(t, FLY, ENTER), _o);
@@ -324,15 +348,35 @@ function tick(dt) {
   // Inside, the map's pod shrinks to nothing and only the frame shows. It keeps its place, so the other climbers
   // stay off the ribbon.
 
-  cityFrame.visible = trip.entered;
-  CENTRE_API.pod?.(h, trip.entered ? 1e-4 : 1);
-  caption(dt); hud(h);
-  if (board) trip.cut = true;
+  cityFrame.visible = inPod;
+  CENTRE_API.pod?.(h, inPod ? 1e-4 : 1);
+  caption(dt); hud(trip.dir < 0 ? camera.position.y - G() : h);
+  if (trip.dir > 0 && !trip.entered && t >= ENTER) trip.cut = true;
   if (trip.dir > 0 && t >= HANDOVER) trip.toSpace = true;
 }
 
-// After the map has drawn a city frame. Boarding, either way, swaps inside and outside under a dissolve. On the
-// way up past HANDOVER the frame becomes the snapshot the space phase fades from. Otherwise a fading snapshot
+// On the way down the camera eases from the pod's eye onto LAND over the stretch from HANDOVER to S.landT, and
+// turns from the pod's heading a little right onto LAND's. The pod goes on to the dock alone. Returns whether the
+// eye is still in the pod.
+
+const _e = new THREE.Euler(0, 0, 0, 'YXZ');
+function land(t, h) {
+  const { up } = S, w = smoother(HANDOVER - t, 0, HANDOVER - S.landT), L = trip.land ??= landing();
+  up.pose(t, h);
+  _v.copy(up.cam.position).add(W);
+  camera.position.lerpVectors(_v, L.C, w);
+  _e.setFromQuaternion(up.cam.quaternion, 'YXZ');
+  const d = L.T.clone().sub(L.C), yaw = Math.atan2(-d.x, -d.z), pitch = Math.atan2(d.y, Math.hypot(d.x, d.z));
+  const dy = Math.atan2(Math.sin(yaw - _e.y), Math.cos(yaw - _e.y));
+  camera.quaternion.setFromEuler(_e.set(THREE.MathUtils.lerp(_e.x, pitch, w), _e.y + dy * w, 0, 'YXZ'));
+  controls.target.lerpVectors(aimGround(), L.T, w);
+  if (w >= 1) trip.landed = true;
+  return camera.position.distanceTo(_v) < 4;
+}
+const _a = new THREE.Vector3(), aimGround = () => _a.set(CENTRE.x + AIM.x, groundAt(CENTRE.x + AIM.x, CENTRE.y + AIM.z), CENTRE.y + AIM.z);
+
+// After the map has drawn a city frame. Boarding swaps outside for inside under a dissolve. On the way up past
+// HANDOVER the frame becomes the snapshot the space phase fades from. Otherwise a fading snapshot
 // lies over the frame.
 
 function after() {

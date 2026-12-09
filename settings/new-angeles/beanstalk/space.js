@@ -11,10 +11,11 @@ const D = Math.PI / 180;
 let seed = 7;
 const rand = () => { seed = seed + 0x6d2b79f5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 
-// The sun stands 9.6° from straight down, toward the north: late April at local midnight. Seen from the
-// tether, it clears Earth's northern limb between 30,800 and 32,900 km, just short of Midway.
+// The sun stands 9.6° from straight down, toward the south-southwest, where the rider in the pod faces:
+// mid-October, a quarter hour before local midnight. Seen from the tether, it clears Earth's southern limb
+// between 30,800 and 32,900 km, just short of Midway, ahead of the rider and clear of the ribbon.
 
-export const SUN = new THREE.Vector3(0, -Math.cos(9.6 * D), -Math.sin(9.6 * D));
+export const SUN = new THREE.Vector3(-.435 * Math.sin(9.6 * D), -Math.cos(9.6 * D), .9 * Math.sin(9.6 * D)).normalize();
 
 // The Root stands on the equator at 78° W. toEarth turns a world direction into Earth's own frame, where
 // lon 0 lies on +x, north on +y and 90° E on -z.

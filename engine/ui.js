@@ -600,7 +600,11 @@ viewEl.onclick = () => { const u = new URL(location.href); u.searchParams.set('v
 
 const ORDER = ['low', 'medium', 'high'], START = QUALITY.level;
 let slow = 0, fast = 0;
+// A trip off the map draws its own scenes, so its frame rate says nothing about the city's. Quality holds still
+// until the trip ends.
+
 function autoQuality(fps) {
+  if (OFFWORLD.active) { slow = fast = 0; return; }
   if (QUALITY.mode !== 'auto' || document.hidden) return;
   slow = fps < 28 ? slow + 1 : 0;
   fast = fps > 52 ? fast + 1 : 0;
