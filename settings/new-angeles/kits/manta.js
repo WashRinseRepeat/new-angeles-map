@@ -700,7 +700,9 @@ export function kits(H) {
         glow(px, py, pz, ...wh(pw, .15, ph), dim(pc, .28));
         const [tx, tz] = at(u, depth / 2 - 6 + .45);
         textSign(pick(r, FILMS), tx, py + ph * .18, tz, pw * .9, pw * .18, ry, dim(pc, 1.3));
-        for (let q = 0, m = Math.floor(pw / 1.6); q <= m; q++) for (const yy of [py - ph / 2 - .4, py + ph / 2 + .4]) {
+        // A poster under 1.6 m wide (a stage squeezed onto a small lot) has no room for bulbs; q * pw / m would be NaN.
+
+        for (let q = 0, m = Math.floor(pw / 1.6); m > 0 && q <= m; q++) for (const yy of [py - ph / 2 - .4, py + ph / 2 + .4]) {
           const [qx, qz] = at(u - pw / 2 + q * pw / m, depth / 2 - 6 + .4);
           glow(qx, yy, qz, .35, .35, .35, [1.8, 1.4, .8]);
         }

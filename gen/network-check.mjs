@@ -1184,10 +1184,13 @@ try {
     return !out.length || `${out.length} frames\n    ${out.slice(0, 8).join('\n    ')}`;
   }));
   // A rider boards the Grand Loop at The Beanstalk and rides two full laps at 8x in 17 ms frames. No frame turns
-  // the view more than 4°, so neither a kink nor the lap's end jerks it.
+  // the view more than 4°, so neither a kink nor the lap's end jerks it. The view comes from rideTick alone, which
+  // runs after everything else that moves the camera in a frame (ui.js), so the laps step rideTick(.017) directly
+  // instead of pumping some 16,000 whole frames. The rest of the map does not move meanwhile.
 
   await check('kinks: the view turns at most 4° a frame over two laps', inPage(async () => {
-    const { ride, pump, speed, ROUTES, $ } = window.__ride, { camera } = window.spike;
+    const { ride, speed, ROUTES } = window.__ride, { camera } = window.spike;
+    const { rideTick } = await import(new URL('engine/ride.js', location.href).href);
     const R = ROUTES.find(R => R.name === 'Grand Loop');
     if (R.stops[0].name !== 'The Beanstalk') return `the ride starts at ${R.stops[0].name}`;
     await ride(R.name);
@@ -1195,7 +1198,7 @@ try {
     const yaw = () => { const f = camera.getWorldDirection(new camera.position.constructor()); return Math.atan2(f.x, f.z); }, bad = [];
     let prev = yaw(), worst = 0;
     for (const t0 = R.t; R.t - t0 < 2 * R.P;) {
-      await pump(1);
+      rideTick(.017);
       const y = yaw(), d = Math.abs(y - prev - Math.round((y - prev) / (2 * Math.PI)) * 2 * Math.PI) * 180 / Math.PI;
       prev = y;
       worst = Math.max(worst, d);
