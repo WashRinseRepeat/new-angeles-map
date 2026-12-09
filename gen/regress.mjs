@@ -55,65 +55,76 @@ const VIEWS = [
 // ---------- static server and browser: see harness.mjs ----------
 
 
-async function capture(root, dir) {
+// capture loads each query's page for every tree at once, so the pages a run compares load under the same machine
+// load: a few views hang on real timers, so a page loading alone can draw differently from one loading beside others.
+// Queries run in order, and each page runs its views in order. It returns each tree's draw-call lines.
+
+async function capture(trees) {
   const { chromium } = await playwright();
-  const { server, url } = await serve(root);
-  const browser = await chromium.launch(LAUNCH);
-  mkdirSync(dir, { recursive: true });
-  const result = { views: {}, runs: {} };
-  try {
-    for (const query of [...new Set(VIEWS.map(v => v.query))]) {
-      const page = await browser.newPage({ viewport: { width: 640, height: 400 }, deviceScaleFactor: 1 });
-      page.setDefaultTimeout(600000);
-      const errors = [], host = t => t.replace(/(\d+\.\d+\.\d+\.\d+|localhost):\d+/g, 'HOST');
-      page.on('console', m => { if (m.type() === 'error') errors.push(host(m.text())); });
-      page.on('pageerror', e => errors.push(host(`pageerror: ${e.message}`)));
-      page.on('response', r => { if (r.status() >= 400) errors.push(`http ${r.status()}: ${new URL(r.url()).pathname}`); });
-      await routeThree(page);
-      await page.addInitScript(INIT);
-      await page.goto(`${url}${MAP_PATH ? `${MAP_PATH}/` : ''}${PAGE === 'index.html' ? '' : PAGE}${query}`);
-      await page.waitForFunction(() => window.spike && document.getElementById('loading')?.classList.contains('done') !== false, null, { polling: 250 });
-      await page.waitForFunction(READY, null, { polling: 250 });
+  const open = await Promise.all(trees.map(async ({ root, dir }) => {
+    mkdirSync(dir, { recursive: true });
+    return { dir, ...await serve(root), browser: await chromium.launch(LAUNCH), result: { views: {}, runs: {} }, lines: [] };
+  }));
+  const one = async ({ url, browser, dir, result, lines }, query) => {
+    const page = await browser.newPage({ viewport: { width: 640, height: 400 }, deviceScaleFactor: 1 });
+    page.setDefaultTimeout(600000);
+    const errors = [], host = t => t.replace(/(\d+\.\d+\.\d+\.\d+|localhost):\d+/g, 'HOST');
+    page.on('console', m => { if (m.type() === 'error') errors.push(host(m.text())); });
+    page.on('pageerror', e => errors.push(host(`pageerror: ${e.message}`)));
+    page.on('response', r => { if (r.status() >= 400) errors.push(`http ${r.status()}: ${new URL(r.url()).pathname}`); });
+    await routeThree(page);
+    await page.addInitScript(INIT);
+    await page.goto(`${url}${MAP_PATH ? `${MAP_PATH}/` : ''}${PAGE === 'index.html' ? '' : PAGE}${query}`);
+    await page.waitForFunction(() => window.spike && document.getElementById('loading')?.classList.contains('done') !== false, null, { polling: 250 });
+    await page.waitForFunction(READY, null, { polling: 250 });
 
-      // The terrain heightmap and a first layer build finish after load. Network idle and a short wait cover both.
+    // The terrain heightmap and a first layer build finish after load. Network idle and a short wait cover both.
 
-      await page.waitForLoadState('networkidle');
-      await page.waitForFunction(() => !document.body.classList.contains('busy'), null, { polling: 250 });
-      await page.waitForTimeout(2000);
-      for (const v of VIEWS.filter(v => v.query === query)) {
-        const r = await page.evaluate(async ({ setup, steps }) => {
-          const R = await import(new URL('engine/render.js', location.href).href), spike = window.spike;
-          await (new Function('R', 'spike', `return (async () => { ${setup} })()`))(R, spike);
-          for (let i = 0; i < steps; i++) { window.__t += 100; await window.__pump(1); }
-          await window.__pump(7);
-          R.renderer.info.autoReset = false; R.renderer.info.reset();
-          R.composer.render();
-          const png = R.renderer.domElement.toDataURL('image/png'), calls = R.renderer.info.render.calls;
-          R.renderer.info.autoReset = true;
-          const labels = [...R.labels.domElement.querySelectorAll('div')]
-            .filter(el => el.textContent && !el.classList.contains('faded') && !el.classList.contains('off') && el.obj?.visible !== false).map(el => el.textContent).sort();
-          return { calls, labels, png };
-        }, { setup: v.setup, steps: v.steps ?? 0 });
-        writeFileSync(join(dir, `${v.name}.png`), Buffer.from(r.png.split(',')[1], 'base64'));
-        result.views[v.name] = { calls: r.calls, labels: r.labels };
-        console.log(`  ${v.name}: ${r.calls} draw calls`);
-      }
-      result.runs[query || 'main'] = {
-        errors: [...new Set(errors)].sort(),
-        ...await page.evaluate(async () => {
-          const ride = await import(new URL('engine/ride.js', location.href).href);
-          return { stats: document.getElementById('stats')?.textContent ?? '',
-            tours: ride.TOURS.map(t => `${t.name} | ${t.music} | ${Math.round(t.len)} m | ${t.stops.map(s => s.name).join(', ')}`) };
-        }),
-      };
-      await page.close();
+    await page.waitForLoadState('networkidle');
+    await page.waitForFunction(() => !document.body.classList.contains('busy'), null, { polling: 250 });
+
+    // New Angeles' land joins the scene on real-time frames after load and marks na:ground once whole. Both trees
+    // wait for it, so a view never catches one tree's land half joined, as the showcase view did with two loads at once.
+
+    if (await page.evaluate(() => document.querySelector('meta[name=setting]')?.content === 'new-angeles'))
+      await page.waitForFunction(() => performance.getEntriesByName('na:ground').length, null, { polling: 250, timeout: 60000 })
+        .catch(() => lines.push(`  ${query || 'main'}: no na:ground mark within 60 s, captured anyway`));
+    await page.waitForTimeout(2000);
+    for (const v of VIEWS.filter(v => v.query === query)) {
+      const r = await page.evaluate(async ({ setup, steps }) => {
+        const R = await import(new URL('engine/render.js', location.href).href), spike = window.spike;
+        await (new Function('R', 'spike', `return (async () => { ${setup} })()`))(R, spike);
+        for (let i = 0; i < steps; i++) { window.__t += 100; await window.__pump(1); }
+        await window.__pump(7);
+        R.renderer.info.autoReset = false; R.renderer.info.reset();
+        R.composer.render();
+        const png = R.renderer.domElement.toDataURL('image/png'), calls = R.renderer.info.render.calls;
+        R.renderer.info.autoReset = true;
+        const labels = [...R.labels.domElement.querySelectorAll('div')]
+          .filter(el => el.textContent && !el.classList.contains('faded') && !el.classList.contains('off') && el.obj?.visible !== false).map(el => el.textContent).sort();
+        return { calls, labels, png };
+      }, { setup: v.setup, steps: v.steps ?? 0 });
+      writeFileSync(join(dir, `${v.name}.png`), Buffer.from(r.png.split(',')[1], 'base64'));
+      result.views[v.name] = { calls: r.calls, labels: r.labels };
+      lines.push(`  ${v.name}: ${r.calls} draw calls`);
     }
+    result.runs[query || 'main'] = {
+      errors: [...new Set(errors)].sort(),
+      ...await page.evaluate(async () => {
+        const ride = await import(new URL('engine/ride.js', location.href).href);
+        return { stats: document.getElementById('stats')?.textContent ?? '',
+          tours: ride.TOURS.map(t => `${t.name} | ${t.music} | ${Math.round(t.len)} m | ${t.stops.map(s => s.name).join(', ')}`) };
+      }),
+    };
+    await page.close();
+  };
+  try {
+    for (const query of [...new Set(VIEWS.map(v => v.query))]) await Promise.all(open.map(t => one(t, query)));
   } finally {
-    await browser.close();
-    server.close();
+    for (const t of open) { await t.browser.close(); t.server.close(); }
   }
-  writeFileSync(join(dir, 'result.json'), JSON.stringify(result, null, 2));
-  return result;
+  for (const t of open) writeFileSync(join(t.dir, 'result.json'), JSON.stringify(t.result, null, 2));
+  return open.map(t => t.lines.join('\n'));
 }
 
 // ---------- compare ----------
@@ -163,7 +174,7 @@ async function compare(a, b) {
 // ---------- commands ----------
 
 if (pos[0] === 'capture') {
-  await capture(ROOT, resolve(pos[1] ?? join(OUT, 'work')));
+  console.log((await capture([{ root: ROOT, dir: resolve(pos[1] ?? join(OUT, 'work')) }]))[0]);
 } else if (pos[0] === 'compare') {
   process.exitCode = await compare(resolve(pos[1]), resolve(pos[2])) ? 0 : 1;
 } else {
@@ -171,12 +182,10 @@ if (pos[0] === 'capture') {
   rmSync(OUT, { recursive: true, force: true });
   execFileSync('git', ['-C', ROOT, 'worktree', 'add', '--detach', '--quiet', tree, ref]);
   try {
-    console.log(`Capturing ${ref}`);
-    await capture(tree, join(OUT, 'ref'));
+    const [a, b] = await capture([{ root: tree, dir: join(OUT, 'ref') }, { root: ROOT, dir: join(OUT, 'work') }]);
+    console.log(`Captured ${ref}\n${a}\nCaptured the working tree\n${b}`);
   } finally {
     execFileSync('git', ['-C', ROOT, 'worktree', 'remove', '--force', tree]);
   }
-  console.log('Capturing the working tree');
-  await capture(ROOT, join(OUT, 'work'));
   process.exitCode = await compare(join(OUT, 'ref'), join(OUT, 'work')) ? 0 : 1;
 }

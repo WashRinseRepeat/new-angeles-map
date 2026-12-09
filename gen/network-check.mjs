@@ -13,8 +13,21 @@ import { validPlaces } from './places-shape.mjs';
 
 const K = Number(readFileSync(new URL('../settings/new-angeles/map.js', import.meta.url), 'utf8').match(/scale:\s*([\d.]+)/)[1]) / 3.6;
 
-const grab = async query => {
-  const { page, browser, server, errors } = await openMap(query);
+// Every page the run needs starts loading at once, so the loads overlap. A load for a check that --only leaves out
+// never starts. An early load that fails rejects only when its check awaits it.
+
+const ONLY = process.argv.find(a => a.startsWith('--only='))?.slice(7).split(',');
+const early = (name, query) => !ONLY || ONLY.some(w => name.includes(w)) ? openMap(query).catch(e => e) : null;
+const loaded = async m => { m = await m; if (m instanceof Error) throw m; return m; };
+const POSE = [401.2, -11.3, -953.8, 355.3, -4.1, -972.2];
+const LOADS = { live: openMap(), loops: openMap('?loops=0'), twin: early('portals: twin track shares one wide portal', '?twin=682,-1646,6.5'),
+  view: early('view: underground pose holds', `?view=${POSE.join(',')}`),
+  gfx: early('settings: graphics panel', ''), tour: early('settings: guided tour', '?new=1') };
+
+// grab reads the routes from a loaded page. The default page stays open as the live page for the ride checks below.
+
+const grab = async (load, query, keep) => {
+  const { page, browser, server, errors } = await load;
   try {
     return await page.evaluate(async () => {
       const { ROUTES, STATIONS, HIGHWAYS } = await import(new URL('engine/transport.js', location.href).href);
@@ -36,11 +49,13 @@ const grab = async query => {
     });
   } finally {
     if (errors.length) console.log(`page errors (${query || 'default'}):\n  ${errors.join('\n  ')}`);
-    await browser.close();
-    server.close();
+    if (!keep) {
+      await browser.close();
+      server.close();
+    }
   }
 };
-const [{ routes: ROUTES, stations: ST, units: UNITS, highways: HIGHWAYS, want: WANT }, { routes: BASE }] = await Promise.all([grab(''), grab('?loops=0')]);
+const [{ routes: ROUTES, stations: ST, units: UNITS, highways: HIGHWAYS, want: WANT }, { routes: BASE }] = await Promise.all([grab(LOADS.live, '', true), grab(LOADS.loops, '?loops=0')]);
 
 // ---------- helpers ----------
 
@@ -111,7 +126,6 @@ const runs = bad => {
 // ---------- checks ----------
 
 let failed = 0;
-const ONLY = process.argv.find(a => a.startsWith('--only='))?.slice(7).split(',');
 const ran = new Set();
 async function check(name, fn) {
   if (ONLY && !ONLY.some(w => name.includes(w))) return;
@@ -440,7 +454,7 @@ await check('highway: track clearance', () => {
 // ---------- rides (live page) ----------
 // One page runs every ride check. The in-page helpers pump frames and read the rider's train with rideInfo.
 
-const live = await openMap();
+const live = await LOADS.live;
 
 // The harness serves no ride audio. A clip the page asks for comes from static/podcasts/ride when it is there,
 // else as 3 s of silence, so the sound checks can play it.
@@ -527,7 +541,7 @@ await check('portals: one per track bundle', inPage(async () => {
 // it pierces gets one portal that holds both crossings, wide enough for both decks.
 
 await check('portals: twin track shares one wide portal', async () => {
-  const twin = await openMap('?twin=682,-1646,6.5');
+  const twin = await loaded(LOADS.twin);
   try {
     return await twin.page.evaluate(async () => {
       const { TUNNELS } = await import(new URL('engine/generator.js', location.href).href);
@@ -1048,10 +1062,11 @@ try {
     const { ROUTES } = await import(new URL('engine/transport.js', location.href).href);
     const { startRide, rideInfo } = await import(new URL('engine/ride.js', location.href).href);
     // The page clock only moves when the harness moves it, so each pumped frame also moves it ms, 17 by default.
-    // A frame of FAST ms is the longest step the map takes, so waits and flights cost the fewest frames.
+    // A frame of FAST ms is the longest step the map takes, so waits and flights cost the fewest frames. The rides
+    // need no browser frames between pumped ones, so pump yields without them (harness.mjs), about 3x faster.
 
     const FAST = 100, $ = id => document.getElementById(id);
-    const pump = async (n, ms = 17) => { for (let i = 0; i < n; i++) { window.__t += ms; await window.__pump(1); } };
+    const pump = async (n, ms = 17) => { for (let i = 0; i < n; i++) { window.__t += ms; await window.__pump(1, true); } };
     const ride = name => { startRide(ROUTES.find(R => R.name === name).stops[0]); return pump(34, FAST); };
     const moved = async (n, ms) => { const a = rideInfo(); await pump(n, ms); const b = rideInfo(); return { dir: b.dir, ds: b.s - a.s }; };
     const speed = async mul => { for (let n = 0; n < 3 && $('rSpeed').textContent !== `${mul}×`; n++) $('rSpeed').click(); };
@@ -1616,7 +1631,7 @@ try {
 // A ?view pose below ground holds for 60 frames. Neither the orbit's limits nor the relief move it.
 
 await check('view: underground pose holds', async () => {
-  const V = [401.2, -11.3, -953.8, 355.3, -4.1, -972.2], { page, browser, server } = await openMap(`?view=${V.join(',')}`);
+  const V = POSE, { page, browser, server } = await loaded(LOADS.view);
   try {
     const p = await page.evaluate(async () => { for (let i = 0; i < 60; i++) { window.__t += 17; await window.__pump(1); } return window.spike.camera.position.toArray(); });
     const d = Math.hypot(p[0] - V[0], p[1] - V[1], p[2] - V[2]);
@@ -1630,7 +1645,7 @@ await check('view: underground pose holds', async () => {
 // sets and survive a reload. On a phone the button sits beside "?" and the panel fits.
 
 await check('settings: graphics panel', async () => {
-  const g = await openMap();
+  const g = await loaded(LOADS.gfx);
   try {
     const p = g.page, bad = [];
     const state = () => p.evaluate(async () => {
@@ -1702,7 +1717,7 @@ await check('settings: graphics panel', async () => {
 // gesture. Next and Back walk the rest, and the help panel's link replays the tour.
 
 await check('settings: guided tour', async () => {
-  const g = await openMap('?new=1');
+  const g = await loaded(LOADS.tour);
   try {
     const p = g.page, bad = [];
     const state = () => p.evaluate(() => ({ welcome: !document.getElementById('welcome').hidden, on: !document.getElementById('obBox').hidden,

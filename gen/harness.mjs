@@ -40,6 +40,9 @@ export async function playwright() {
 
 // The page runs on a frozen clock. performance.now returns __t, which only the harness moves. requestAnimationFrame
 // queues its callbacks, and __pump(n) runs the queue n times, one browser frame each, with 17 ms timestamps.
+// __pump(n, true) yields to the event loop through a MessageChannel instead of waiting for browser frames. Headless
+// Chromium draws at 60 Hz, so a frame-bound __pump(1) costs 33 ms however little work it holds. Use it only where
+// the page needs no browser rendering steps (resize events, observers) between pumped frames.
 
 // READY holds once the city has built. A sliced first build marks na:sliced at start and na:built at its end;
 // an older tree builds whole before window.spike exists.
@@ -57,19 +60,22 @@ export const INIT = () => {
   window.__threeRandom = () => { let v; [u, v] = next(u); return v; };
   window.__t = 1000;
   performance.now = () => window.__t;
-  const real = window.requestAnimationFrame.bind(window), queue = new Map();
+  const real = window.requestAnimationFrame.bind(window), queue = new Map(), ch = new MessageChannel(), yields = [];
+  ch.port1.onmessage = () => yields.shift()();
+  const tick = f => { yields.push(f); ch.port2.postMessage(0); };
   let id = 0, ft = 0;
   window.requestAnimationFrame = cb => { queue.set(++id, cb); return id; };
   window.cancelAnimationFrame = k => queue.delete(k);
-  window.__pump = n => new Promise(done => {
+  window.__pump = (n, fast) => new Promise(done => {
+    const step = fast ? tick : real;
     const frame = () => {
       const due = [...queue.values()];
       queue.clear();
       ft += 17;
       for (const cb of due) try { cb(ft); } catch (e) { console.error(e); }
-      if (--n > 0) real(frame); else real(() => done());
+      if (--n > 0) step(frame); else step(() => done());
     };
-    real(frame);
+    step(frame);
   });
   try { localStorage.setItem('na-map-quality', 'high'); localStorage.setItem('na-map-welcomed', '1'); } catch {}
 };
@@ -95,26 +101,46 @@ export const LAUNCH = GL === 'swiftshader'
   ? { args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }
   : { headless: GL !== 'headed', args: ['--ignore-gpu-blocklist', '--enable-gpu'] };
 
-// Opens the map folder on a frozen clock, waits for window.spike and pumps 60 frames. The caller closes browser and server.
-// MAP_QUERY adds URL parameters to every page, such as MAP_QUERY=ground=0 for a whole run on flat ground.
+// MAP_PAGES caps the maps open at once in one run, 3 by default and at least 2. A loaded map holds 1.5 GB or more,
+// so a check that starts its loads early waits here for a slot. slot() resolves to a function that frees it.
+
+const PAGES = Math.max(2, +(process.env.MAP_PAGES ?? 3)), waiting = [];
+let open = 0;
+export async function slot() {
+  if (open < PAGES) open++; else await new Promise(ok => waiting.push(ok));
+  let held = true;
+  return () => { if (!held) return; held = false; const next = waiting.shift(); if (next) next(); else open--; };
+}
+
+// Opens the map folder on a frozen clock, waits for window.spike and pumps 60 frames. The caller closes browser and
+// server, and closing the browser frees its slot. MAP_QUERY adds URL parameters to every page, such as
+// MAP_QUERY=worker=0 for a whole run with the land built on the main thread.
 
 export async function openMap(query = '', page = 'index.html') {
   if (process.env.MAP_QUERY) query = `${query || '?'}${query ? '&' : ''}${process.env.MAP_QUERY}`;
+  const free = await slot();
   const { chromium } = await playwright();
   const { server, url } = await serve(MAP);
-  const browser = await chromium.launch(LAUNCH);
-  const p = await browser.newPage({ viewport: { width: 640, height: 400 }, deviceScaleFactor: 1 });
-  p.setDefaultTimeout(0);
-  const errors = [], warnings = [];
-  p.on('console', m => { if (m.type() === 'error') errors.push(m.text()); else if (m.type() === 'warning') warnings.push(m.text()); });
-  p.on('pageerror', e => errors.push(`pageerror: ${e.message}`));
-  await routeThree(p);
-  await p.addInitScript(INIT);
-  await p.goto(`${url}${page === 'index.html' ? '' : page}${query}`);
-  await p.waitForFunction(READY, null, { polling: 250 });
-  await p.waitForLoadState('networkidle');
-  await p.waitForFunction(() => !document.body.classList.contains('busy'), null, { polling: 250 });
-  await p.waitForTimeout(2000);
-  await p.evaluate(() => window.__pump(60));
-  return { page: p, browser, server, errors, warnings };
+  const browser = await chromium.launch(LAUNCH), close = browser.close.bind(browser);
+  browser.close = () => { free(); return close(); };
+  try {
+    const p = await browser.newPage({ viewport: { width: 640, height: 400 }, deviceScaleFactor: 1 });
+    p.setDefaultTimeout(0);
+    const errors = [], warnings = [];
+    p.on('console', m => { if (m.type() === 'error') errors.push(m.text()); else if (m.type() === 'warning') warnings.push(m.text()); });
+    p.on('pageerror', e => errors.push(`pageerror: ${e.message}`));
+    await routeThree(p);
+    await p.addInitScript(INIT);
+    await p.goto(`${url}${page === 'index.html' ? '' : page}${query}`);
+    await p.waitForFunction(READY, null, { polling: 250 });
+    await p.waitForLoadState('networkidle');
+    await p.waitForFunction(() => !document.body.classList.contains('busy'), null, { polling: 250 });
+    await p.waitForTimeout(2000);
+    await p.evaluate(() => window.__pump(60));
+    return { page: p, browser, server, errors, warnings };
+  } catch (e) {
+    await browser.close();
+    server.close();
+    throw e;
+  }
 }
