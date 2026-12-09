@@ -141,15 +141,15 @@ function laySnapshot(a) {
 
 // ---------- the cloud deck over the step between city and space ----------
 
-// Around HANDOVER the view passes through a cloud deck, lit from below by the city. Thin wisps thicken to a full
-// cover for about a second, which hides the swap, and thin out again. The wisps shrink toward the point straight
-// below as the pod rises, and grow out of it on the way down.
+// Around HANDOVER the view passes through a cloud deck, lit from below by the city. Small wisps fly past for a
+// second, then haze thickens to a full cover for about a second, which hides the swap, and it all thins out the
+// same way. The clouds shrink toward the point straight below as the pod rises, and grow out of it on the way down.
 
 const cloudMat = new THREE.ShaderMaterial({
-  uniforms: { uK: { value: 0 }, uZ: { value: 0 }, uAspect: { value: 1 }, uC: { value: new THREE.Vector2() } },
+  uniforms: { uK: { value: 0 }, uW: { value: 0 }, uZ: { value: 0 }, uAspect: { value: 1 }, uC: { value: new THREE.Vector2() } },
   vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
   fragmentShader: `
-    uniform float uK, uZ, uAspect;
+    uniform float uK, uW, uZ, uAspect;
     uniform vec2 uC;
     varying vec2 vUv;
     float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -171,20 +171,32 @@ const cloudMat = new THREE.ShaderMaterial({
       float alpha = mix(uK * (.2 + .8 * wisp), 1., smoothstep(.75, 1., uK));
       float below = exp(-dot(p, p) * 1.2);
       vec3 col = mix(vec3(.04, .04, .08), vec3(.44, .34, .48), smoothstep(.22, .82, d)) + vec3(.2, .12, .1) * below * d;
-      gl_FragColor = vec4(col, alpha);
+
+      // Small wisps at three depths in an endless zoom: each grows fourfold and fades, and a new one takes its place.
+
+      float puff = 0.;
+      for (int i = 0; i < 3; i++) {
+        float ph = uZ * 1.2 + float(i) / 3., f = fract(ph), cyc = floor(ph);
+        float c = fbm(p * 5. * exp2(2. * f) + vec2(cyc * 7.3, cyc * 3.1 + float(i) * 11.));
+        puff += smoothstep(.64, .8, c) * sin(3.14159 * f);
+      }
+      puff = clamp(puff, 0., 1.) * .7 * uW;
+      float A = puff + alpha * (1. - puff);
+      vec3 C = (vec3(.46, .37, .5) * puff + col * alpha * (1. - puff)) / max(A, 1e-4);
+      gl_FragColor = vec4(C, A);
     }`,
   transparent: true, depthTest: false, depthWrite: false,
 });
 const cloudScene = new THREE.Scene(), _n = new THREE.Vector3(), _cq = new THREE.Quaternion();
 cloudScene.add(Object.assign(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), cloudMat), { frustumCulled: false }));
 function cloud(cam) {
-  const k = 1 - smooth(Math.abs(trip.t - HANDOVER), .45, 1.45);
-  if (k <= 0) return;
+  const dt = Math.abs(trip.t - HANDOVER), k = 1 - smooth(dt, .45, 1.45), w = 1 - smooth(dt, 1.6, 2.45);
+  if (w <= 0) return;
   _n.set(0, -1, 0).applyQuaternion(_cq.copy(cam.quaternion).invert());
   const f = Math.tan(cam.fov * Math.PI / 360) / .5, z = Math.max(-_n.z, .05);
   const u = cloudMat.uniforms;
   u.uC.value.set(_n.x / z / f, _n.y / z / f).clampLength(0, 3);
-  u.uK.value = k; u.uZ.value = trip.t - HANDOVER; u.uAspect.value = innerWidth / innerHeight;
+  u.uK.value = k; u.uW.value = w; u.uZ.value = trip.t - HANDOVER; u.uAspect.value = innerWidth / innerHeight;
   const auto = renderer.autoClear;
   renderer.autoClear = false;
   renderer.setRenderTarget(null);
