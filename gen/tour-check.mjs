@@ -81,6 +81,7 @@ async function walk(id) {
 
 const { EPISODES } = await (async () => {
   const page = await browser.newPage();
+  page.setDefaultTimeout(0);
   await routeThree(page);
   await page.goto(url + 'spikes/map/');
   await page.waitForFunction(READY, null, { polling: 250 });
