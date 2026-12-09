@@ -7,7 +7,7 @@
 
 import { MAP } from '../map.js';
 import { FOREST } from '../outskirts.js';
-import { CX, CZ, EXT, K, V, VAST, boost } from '../ground.js';
+import { CX, CZ, EXT, K, V, boost } from '../ground.js';
 import { hash, rng, smooth } from '../../../engine/maths.js';
 
 export const px = (x, y) => [(x - MAP.cx) * MAP.scale, (y - MAP.cy) * MAP.scale];
@@ -15,18 +15,15 @@ export const SEA = -2;                 // sea surface
 export const FLAT = 40, BLEND = 450 * K; // flat margin round the city, then the ramp up to real terrain
 export const FRAME = [...px(0, 0), ...px(1272, 1600)];
 
-// The Andes behind the suburbs stand steeper: height scales up by 1 + k near at, fading over r. The ground mesh
-// keeps its 18 m grid out to x 3700 there, so the forest on those slopes sits on fine ground.
+// The ground mesh keeps its 18 m grid out to x 3700, so the forest on the Andes slopes behind the suburbs sits on fine
+// ground.
 
-const STEEP = { at: px(1050, 900), r: 2200 * K, k: VAST ? 0 : .6 };
 const MESH = [FRAME[0], FRAME[1], 3700 * K, FRAME[3]];
-const steep = (x, z) => 1 + STEEP.k * Math.exp(-((x - STEEP.at[0]) ** 2 + (z - STEEP.at[1]) ** 2) / STEEP.r ** 2);
 
-// In the vast feel (the default) ground above 800 real metres rises up to PEAK times higher by 4500 m, so the
-// foothills stay low, Cayambe and Cotopaxi stand about 700 m over the city, and their peaks keep more of their
-// outline in the haze.
+// Ground above 800 real metres rises up to PEAK times higher by 4500 m, so the foothills stay low, Cayambe and
+// Cotopaxi stand about 700 m over the city, and their peaks keep more of their outline in the haze.
 
-const PEAK = VAST ? 2.5 : 1;
+const PEAK = 2.5;
 export const lift = e => 1 + (PEAK - 1) * smooth01((e - 800) / 3700);
 const smooth01 = t => (t = Math.min(1, Math.max(0, t))) * t * (3 - 2 * t);
 
@@ -84,7 +81,7 @@ export function landField({ n, e }, CITY, relief) {
     const r = real(x, z), base = relief.on ? relief.channel(x, z, relief.reliefAt(x, z)) - (d === 0 ? 3 : .5) : -.5;
     if (r < 0) return d === 0 ? base : SEA - .5 + r * V * .3;
     const t = smooth(FLAT, reach, d);
-    return d <= FLAT ? base : (r * V * steep(x, z) * lift(r) + boost(r)) * t + base * (1 - t);
+    return d <= FLAT ? base : (r * V * lift(r) + boost(r)) * t + base * (1 - t);
   };
   return { real, height, cityDist };
 }

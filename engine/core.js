@@ -21,11 +21,10 @@ export const loadMsg = t => { document.getElementById('loadMsg').textContent = t
 
 // city.json streams in with a progress count. The server compresses it, so the count is in uncompressed MB.
 
-// The baked network (netbake.js) loads alongside the city, and transport.js waits for it. ?bake=0 skips it, as do
-// the switches that change what the network lays on or along: loops, streets, ground, gv and gs.
+// The baked network (netbake.js) loads alongside the city, and transport.js waits for it. ?bake=0 skips it, as does
+// ?loops, which changes what the network lays.
 
-const NET_OFF = ['loops', 'streets', 'ground', 'gv', 'gs'].some(k => new URLSearchParams(location.search).has(k))
-  || new URLSearchParams(location.search).get('bake') === '0';
+const NET_OFF = new URLSearchParams(location.search).has('loops') || new URLSearchParams(location.search).get('bake') === '0';
 export const NET_TEXT = SETTING.data.net && !NET_OFF ? fetch(atRoot(SETTING.data.net)).then(r => r.ok ? r.text() : null).catch(() => null) : Promise.resolve(null);
 
 performance.mark('na:core');

@@ -400,7 +400,7 @@ export function* fillCells() {
   const free = (x, z) => { const k = at(x, z); return k >= 0 && open[k] === 1; };
   const siteFree = (x, z) => { const k = at(x, z); return k >= 0 && siteOpen[k] === 1; };
   INFILL = [];
-  if (!NO_INFILL && Object.values(STYLES).some(st => st.infill)) {
+  if (Object.values(STYLES).some(st => st.infill)) {
     const edge = yield* chamferSteps(city, W, D);
 
     // Outskirts take lane plots, and infill sites keep out of them.
@@ -427,7 +427,7 @@ export function* fillCells() {
   // thicken outward, so the city fades into the jungle. Pixels painted for roads or water stay bare.
 
   BAND = [];
-  if (!NO_INFILL && KITS.grove) {
+  if (KITS.grove) {
     const out = new Uint8Array(W * D);
     for (let i = 0; i < W * D; i++) { out[i] = city[i] ? 0 : 1; if (!(i & PAUSE)) yield; }
     const od = yield* chamferSteps(out, W, D), bare = (x, z) => { const k = at(x, z); return k >= 0 && !city[k] && !px[k * 4 + 3]; };
@@ -625,7 +625,6 @@ function* lanePlots(o, open, at, edgeOf) {
 }
 
 export let INFILL = null, BAND = null;
-const NO_INFILL = new URLSearchParams(location.search).get('infill') === '0';
 export let FILL = null;
 
 // One lot. f seeds the draws, g is the frame it builds in: the lot itself, or a part trimmed off a corridor.

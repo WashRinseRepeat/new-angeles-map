@@ -5,9 +5,6 @@
 // under the Root, so the Plaza del Cielo stands at its canon 4,700 m. It reaches the engine as city.relief.grid in
 // world metres (engine/relief.js). Lots level on 1.5 m terraces.
 //
-// ?ground=0 lays the city flat. gv sets world metres per real metre (default V), gs the blur in world metres (default
-// 300 K), boost the lowland's steepness (below).
-//
 // K turns horizontal 1x metres (3.6 m per map px) into metres at the current scale. The heightmap is warped onto
 // map px, so it stretches with the map. Heights stay in metres.
 
@@ -16,21 +13,16 @@ import { MAP } from './map.js';
 export const K = MAP.scale / 3.6;
 export const CX = -158 * K, CZ = 1476 * K, EXT = 13000 * K;
 export const V = .05;
-const Q = new URLSearchParams(globalThis.location?.search ?? '');
-export const GROUND = Q.get('ground') !== '0';
 
-// ?vast=0 keeps the Andes at their real height (setting.js tells the rest). It lives here, with the heightmap, so the
-// land worker reads it too.
+// GV sets the city ground's world metres per real metre and BLUR its blur in world metres.
 
-export const VAST = Q.get('vast') !== '0';
-const GV = +(Q.get('gv') ?? V), BLUR = +(Q.get('gs') ?? 300 * K);
+const GV = V, BLUR = 300 * K;
 
 // The lowland boost makes the low ground BOOST times as steep, 8 by default, so the hills read beside full-size
 // towers. It adds world metres that grow with the real height and level off past LOW, so the slopes above stay as
 // they are and the mountains rise by at most (BOOST - 1) LOW V. Both the land and the city ground add it.
-// ?boost=1 turns it off.
 
-const BOOST = Math.max(1, +(Q.get('boost') ?? 8) || 1), LOW = 600;
+const BOOST = 8, LOW = 600;
 export const boost = e => V * (BOOST - 1) * LOW * Math.tanh(Math.max(0, e) / LOW);
 
 // The Root's plaza level in real metres, and the massif round it: flat to TOP metres from the Root, then down to the

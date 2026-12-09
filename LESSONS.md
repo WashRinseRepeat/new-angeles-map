@@ -19,7 +19,7 @@ Read `MODULES.md` (files and tools) and `SETTINGS.md` (every pack field) alongsi
 
 **Build the smallest possible test pack first.** The sandbox, a 480 m town, had to fake a water body, a green, a crop field and a maglev station before it would even load. Each fake was a hidden assumption in the engine, and each became optional. [a4db466, 63690a7]
 
-**Put alternatives behind URL flags and compare them before choosing a default.** `?streets=bend|stitch|blend|grid`, `?infill=0`, `?look=day|night`, `?time=`, `?cycle=`. Keep the old behaviour reachable after the switch. [e0f7b36, c46216d, 51ccdd1, 2431c99, de7675d]
+**Put alternatives behind URL flags and compare them before choosing a default.** `?look=day|night`, `?time=`, `?cycle=`; `?streets` and `?infill=0` did this before they were settled. Once the default is settled, remove the flag: flags that change the city's inputs complicate the bakes and the land worker, and nobody visits them. [e0f7b36, c46216d, 51ccdd1, 2431c99, de7675d]
 
 **Measure performance at fixed views, and compare only within one session.** `?probe=gpu` times seven fixed views with GPU timer queries. `?probe=live` shows CPU per state, upload sizes and an animation toggle. CPU timing in the browser pane varies by about ±30% between runs. [bb76e22, ff09ab7, 02b37c3, 7f89645]
 

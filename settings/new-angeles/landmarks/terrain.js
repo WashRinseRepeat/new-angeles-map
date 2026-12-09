@@ -6,7 +6,7 @@ import { CLOUD_SCENE, gpuOnly } from '../../../engine/render.js';
 import { cloudLayer } from '../../../engine/clouds.js';
 import { edgeAt } from '../../../engine/edge.js';
 import { FOREST } from '../outskirts.js';
-import { CX, CZ, EXT, K, V, VAST, boost, heightmap } from '../ground.js';
+import { CX, CZ, EXT, K, V, boost, heightmap } from '../ground.js';
 import { RELIEF, RELIEF_DATA, channel, groundAt, reliefAt, walls } from '../../../engine/relief.js';
 import { BLEND, FLAT, FRAME, SEA, forestCrowns, inside, landField, lift, meshHeights, px } from './land.js';
 
@@ -58,14 +58,13 @@ export function build(H, group) {
 }
 
 // landWork posts the heightmap, the city's outlines and highways and the relief to land.worker.js, and resolves with
-// its { mesh, forest }, or null where a worker cannot run, so the steps compute them instead. The worker's URL
-// carries the page's query, so ground.js reads the same switches there.
+// its { mesh, forest }, or null where a worker cannot run, so the steps compute them instead.
 
 function landWork(H, hm) {
   if (typeof Worker === 'undefined' || new URLSearchParams(location.search).get('worker') === '0') return Promise.resolve(null);
   return new Promise(done => {
     let w;
-    try { w = new Worker(new URL(`./land.worker.js${location.search}`, import.meta.url), { type: 'module' }); } catch { return done(null); }
+    try { w = new Worker(new URL('./land.worker.js', import.meta.url), { type: 'module' }); } catch { return done(null); }
     const end = v => { w.terminate(); done(v); };
     w.onmessage = ({ data }) => end(data);
     w.onerror = e => { e.preventDefault?.(); end(null); };
@@ -150,7 +149,7 @@ function* terrainMesh(H, { W, D, pos, elev }) {
         // Engine fog near the city. High ground keeps more of its silhouette. The rim fades into the sky.
         vec3 f = fogged(lit, vW);
         float dist = distance(cameraPosition, vW);
-        vec3 thin = mix(lit, uFog * 1.2, smoothstep(uFogNear, uFogFar * ${VAST ? 3.5 : 1.7}, dist) * ${VAST ? .7 : .9});
+        vec3 thin = mix(lit, uFog * 1.2, smoothstep(uFogNear, uFogFar * 3.5, dist) * 0.7);
         f = mix(f, thin, smoothstep(60., 600., vW.y));
         f = mix(f, uFog, smoothstep(${(7000 * K).toFixed(1)}, ${(12500 * K).toFixed(1)}, length(vW.xz - uCentre)));
         gl_FragColor = vec4(f, 1.);
@@ -275,12 +274,11 @@ function* jungle(H, land) {
   const sum = [];
   edges.reduce((t, [[ax, az], [bx, bz]]) => (sum.push(t + Math.hypot(bx - ax, bz - az)), sum.at(-1)), 0);
   const byLength = q => { let lo = 0, hi = sum.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (sum[m] < q * sum.at(-1)) lo = m + 1; else hi = m; } return lo; };
-  const OLD = new URLSearchParams(location.search).get('infill') === '0';
 
   // Trees keep off the city, but grow up to its edge and into the ground where the edge frays. Outside the city
   // they also keep off the ground a landmark holds, such as the power plant's clearing.
 
-  const tooClose = (x, z, d, gap) => OLD ? d < gap : d > 0 ? d < 3 || edgeAt(x, z) > .3 : edgeAt(x, z) > -.05;
+  const tooClose = (x, z, d) => d > 0 ? d < 3 || edgeAt(x, z) > .3 : edgeAt(x, z) > -.05;
 
   // Inside a district the land mesh sinks under the city ground, so on a relief the trees there stand on the city ground.
 
@@ -292,18 +290,18 @@ function* jungle(H, land) {
   let nc = 0, nh = 0;
   for (let tries = 0; tries < 120000 && nc < crowns.instanceMatrix.count; tries++) {
     if (tries % 2000 === 1999) yield;
-    const q = r(), [[ax, az], [bx, bz]] = edges[OLD ? Math.floor(q * edges.length) : byLength(q)], t = r();
-    const dir = r() * Math.PI * 2, u = r(), out = 20 + (OLD ? u : u * u) * 900;
+    const q = r(), [[ax, az], [bx, bz]] = edges[byLength(q)], t = r();
+    const dir = r() * Math.PI * 2, u = r(), out = 20 + u * u * 900;
     const x = ax + (bx - ax) * t + Math.cos(dir) * out, z = az + (bz - az) * t + Math.sin(dir) * out;
     const d = land.cityDist(x, z);
-    if (tooClose(x, z, d, 15) || r() > Math.exp(-d / 380) || land.real(x, z) < 2) continue;
+    if (tooClose(x, z, d) || r() > Math.exp(-d / 380) || land.real(x, z) < 2) continue;
     const y = top(x, z, d);
 
     // A clump of four to eight crowns. On the low flats by the water they are mangroves, wide, flat and olive.
 
     for (let k = 4 + Math.floor(r() * 5); k > 0 && nc < crowns.instanceMatrix.count; k--) {
       const tx = x + (r() - .5) * 26, tz = z + (r() - .5) * 26, s = 4 + r() * 5, e = land.real(tx, tz), td = land.cityDist(tx, tz);
-      if (tooClose(tx, tz, td, 12) || e < 2) continue;
+      if (tooClose(tx, tz, td) || e < 2) continue;
       const m = e < 12, w = m ? 1.4 : 1, tall = m ? .4 : 1;
       o.position.set(tx, top(tx, tz, td) + s * .6 * tall, tz); o.rotation.set(0, r() * 6, 0);
       o.scale.set(s * w * (.8 + r() * .5), s * tall * (.55 + r() * .4), s * w * (.8 + r() * .5));

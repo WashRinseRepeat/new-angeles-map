@@ -8,16 +8,11 @@ import { stationKits } from './stations.js';
 import { LABELS, moves } from './moves.js';
 import { joinIsle } from './isle.js';
 import { addOutskirts } from './outskirts.js';
-import { GROUND, VAST, cityGround } from './ground.js';
+import { cityGround } from './ground.js';
 
 // K turns sizes tuned at 3.6 m per map px into the current scale.
 
 const K = MAP.scale / 3.6;
-
-// The vast feel: haze that stays thicker as the camera pulls back, and landmarks/terrain.js raises the high Andes
-// up to 2.5x, so they read as mountains beside the 2x city. ?vast=0 turns it off.
-
-export { VAST } from './ground.js';
 
 export default {
   id: 'new-angeles',
@@ -30,7 +25,7 @@ export default {
 
   // A Nihongai main street runs on into the tunnel under Jinteki's island. The suburbs past La Costa join as outskirts.
 
-  editCity: async city => { joinIsle(city); addOutskirts(city); if (GROUND) await cityGround(city); },
+  editCity: async city => { joinIsle(city); addOutskirts(city); await cityGround(city); },
 
   // The settings panel's music picker offers these loops from the ride audio folder.
 
@@ -78,7 +73,8 @@ export default {
   scale: {
     detail: { ultra: 1400, high: 1400, medium: 1000, low: 650 }, tile: 1600, layerTop: 600,
     labels: { place: 2200 * K, landmark: 1600 * K, quarter: 3000 * K, districtY: 160, quarterY: 70, landmarkY: 80, pinLift: 14 },
-    fogZoom: VAST ? { from: 800, near: .6, far: 1.2 } : { from: 800, near: .9, far: 1.8 },
+    // Haze stays thicker as the camera pulls back, so the high Andes (landmarks/land.js) read as mountains beside the 2x city.
+    fogZoom: { from: 800, near: .6, far: 1.2 },
     traffic: { ground: 1300, sky: 1900, highwayNear: 700 }, reach: K,
   },
 

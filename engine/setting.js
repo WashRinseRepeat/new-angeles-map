@@ -55,10 +55,10 @@ export const CLOCK = !LOOK_MODE && S.look.clock ? {
   ...Q.has('cycle') && { cycle: Math.max(0, +Q.get('cycle') || 0) },
 } : null;
 
-// ?streets=<variant> loads city-<variant>.json, a street layout that gen.ts writes next to city.json. The pack's
-// data.streets names the default variant, and ?streets=grid loads city.json itself.
+// A pack's data.streets names the street layout it loads: city-<streets>.json, which gen.ts writes next to city.json.
+// Without it, or with 'grid', the map loads city.json itself.
 
-const streets = new URLSearchParams(location.search).get('streets') ?? S.data.streets;
+const streets = S.data.streets;
 if (/^\w+$/.test(streets ?? '') && streets !== 'grid') S.data.city = S.data.city.replace(/\.json$/, `-${streets}.json`);
 export const inPack = path => new URL(path, PACK).href;
 export const atRoot = path => new URL(path, ROOT).href;
