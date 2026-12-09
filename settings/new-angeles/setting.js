@@ -21,7 +21,7 @@ export default {
   // Saved choices (tuning, quality, the welcome card, audio positions) use this prefix in localStorage.
 
   storage: 'na',
-  data: { city: 'city.json', streets: 'blend', seats: 'places.json', summaries: 'districts.json', fill: 'fill.bin', net: 'net.json' },
+  data: { city: 'city.json', streets: 'blend', seats: 'places.json', summaries: 'districts.json', fill: 'fill.bin', net: 'net.json', build: 'build.json' },
 
   // A Nihongai main street runs on into the tunnel under Jinteki's island. The suburbs past La Costa join as outskirts.
 

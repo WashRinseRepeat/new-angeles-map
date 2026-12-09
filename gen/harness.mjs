@@ -51,9 +51,10 @@ export const READY = () => window.spike && (!performance.getEntriesByName('na:sl
 
 // Math.random draws from two seeded streams. Calls with three.js on the stack draw from u, so three's object ids
 // never shift the map's own stream s. three.js itself calls __threeRandom (see routeThree), which draws from u
-// without reading the stack.
+// without reading the stack. INIT with { clock: true } stamps each frame with __t instead of 17 ms steps, for a
+// page whose own code times itself by frame stamps and must keep pace with a clock the caller moves (tour-check).
 
-export const INIT = () => {
+export const INIT = (o = {}) => {
   let s = 12345, u = 999;
   const next = k => { k = (k + 0x6D2B79F5) | 0; let t = Math.imul(k ^ (k >>> 15), 1 | k); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return [k, ((t ^ (t >>> 14)) >>> 0) / 4294967296]; };
   Math.random = () => { let v; if (new Error().stack.includes('three.module')) [u, v] = next(u); else [s, v] = next(s); return v; };
@@ -72,7 +73,7 @@ export const INIT = () => {
       const due = [...queue.values()];
       queue.clear();
       ft += 17;
-      for (const cb of due) try { cb(ft); } catch (e) { console.error(e); }
+      for (const cb of due) try { cb(o.clock ? window.__t : ft); } catch (e) { console.error(e); }
       if (--n > 0) step(frame); else step(() => done());
     };
     step(frame);

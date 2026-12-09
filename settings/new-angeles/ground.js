@@ -36,17 +36,29 @@ const PLAZA = 4700, TOP = 220, FOOT = 1500 * K;
 const SOUTH = [800 * K, 1800 * K], COAST = 12, SEA_BED = -4;
 const sm = t => (t = Math.min(1, Math.max(0, t))) * t * (3 - 2 * t);
 
-// The decoded heightmap: n texels a side, e in real metres, and the bitmap for the shaders. It loads once.
+// The decoded heightmap: n texels a side, e in real metres, and the bitmap for the shaders. It loads once, and
+// HEIGHTMAP holds it from then on, for code that must not wait a microtask for it.
 
+export let HEIGHTMAP = null;
+
+// The land worker (landmarks/land.worker.js) starts with the heightmap, while the city still loads. A module worker
+// loads its script through the page's main thread, so one started later waits until the landmarks have built.
+// terrain.js posts it its work. failed marks a worker whose script did not load before anyone listened.
+
+export let LAND_WORKER = null;
 let hm = null;
 export const heightmap = () => hm ??= (async () => {
+  if (typeof Worker !== 'undefined' && new URLSearchParams(location.search).get('worker') !== '0') try {
+    LAND_WORKER = new Worker(new URL('./landmarks/land.worker.js', import.meta.url), { type: 'module' });
+    LAND_WORKER.onerror = e => { e.preventDefault?.(); LAND_WORKER.failed = true; };
+  } catch { LAND_WORKER = null; }
   const url = new URL('./landmarks/terrain.png', import.meta.url);
   const bmp = await createImageBitmap(await (await fetch(url)).blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
   const cv = new OffscreenCanvas(bmp.width, bmp.height), g = cv.getContext('2d');
   g.drawImage(bmp, 0, 0);
   const px = g.getImageData(0, 0, bmp.width, bmp.height).data, n = bmp.width, e = new Float32Array(n * n);
   for (let i = 0; i < n * n; i++) e[i] = px[i * 4] * 256 + px[i * 4 + 1] - 11000;
-  return { n, e, bmp };
+  return HEIGHTMAP = { n, e, bmp };
 })();
 
 // Three box blurs of radius r make a near-Gaussian of sigma sqrt(r (r + 1)), in texels.

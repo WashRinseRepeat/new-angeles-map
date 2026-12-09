@@ -15,6 +15,7 @@ import { packClouds } from './clouds.js';
 import { keep } from './edge.js';
 import { BUNDLES, FOOTPRINTS, STREETS, buildPylons, centre, clearOfTrains, corridorIn, inTrain, onFootprint, solid, traffic } from './transport.js';
 import { buildStations } from './ride.js';
+import { cityKey, readCity } from './citycache.js';
 import { ALL_BLOCK_FRAMES, BLOCK_FRAMES, BLOCK_KITS, BLOCK_MAX, CLAIMS, FAMILY_KITS, SC, FRAMES, HUSH, frontOf, LANDMARKS_KITS, OWN_TIERS, SHOWCASE, SMALL_LOTS, inRect, own, showcase, slices, startBuild } from './generator.js';
 
 // ---------- module API: what place and kit files may use ----------
@@ -166,6 +167,15 @@ export const KIT_FAMILIES = [...K.families, ...NEW_DISTRICTS, ...FIND_FAMILIES];
 // Kit, centre and terrain modules load in parallel, and the kits register in family order.
 
 performance.mark('na:api');
+
+// The browser may keep this city from an earlier visit (citycache.js). Its read starts now, under the start view as
+// the URL gives it (?focus, ?view or neither), so it is ready by the time the city builds. A stored city also keeps
+// the exact view it was built from, and restores only for that view.
+
+const START = new URLSearchParams(location.search), STORED = SHOWCASE ? Promise.resolve({}) : (async () => {
+  const key = await cityKey(`${START.get('focus') ?? ''}|${START.get('view') ?? ''}`);
+  return { key, state: await readCity(key) };
+})();
 const KIT_MODS = Promise.all(KIT_FAMILIES.map(fam => import(inPack(`kits/${fam}.js`))));
 const CENTRE_MOD = SETTING.centre.module && import(inPack(SETTING.centre.module));
 const TERRAIN_MOD = SETTING.terrain && import(inPack(SETTING.terrain));
@@ -598,7 +608,9 @@ const Q = new URLSearchParams(location.search), FOCUS = PLACES.find(p => p.slug 
 const [eye, look] = FOCUS ? [[FOCUS.x + 110, 190, FOCUS.z + 150], [FOCUS.x, 10, FOCUS.z]]
   : VIEW?.length === 6 && VIEW.every(Number.isFinite) ? [VIEW.slice(0, 3), VIEW.slice(3)] : [camera.position.toArray(), controls.target.toArray()];
 const reach = 1.3 * Math.hypot(eye[0] - look[0], eye[1] - look[1], eye[2] - look[2]);
+const view = [...eye, ...look].map(v => Math.round(v * 100) / 100).join(','), stored = await STORED;
+if (stored.state && stored.state.view !== view) stored.state = null;
 if (SHOWCASE) { showcase(SHOWCASE); performance.mark('na:built'); }
-else startBuild(U.uBlend.value, (x, z) => Math.hypot(x - look[0], z - look[2]) < reach);
+else startBuild(U.uBlend.value, (x, z) => Math.hypot(x - look[0], z - look[2]) < reach, { ...stored, view });
 performance.mark('na:gen1');
 

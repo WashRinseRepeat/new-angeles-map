@@ -8,8 +8,9 @@ import { SETTING, atRoot, inPack } from './setting.js';
 import { decode, encode, snap } from './fillbake.js';
 import { chamferSteps, edgeAt, finish } from './edge.js';
 import { camera, controls, label } from './render.js';
-import { DECOR, INSTANCED, PROPS, SHAPES, SKINS, beacon, bld, glow, glows, holo, neon, pool, pools, prop, puffs, put, roof, sign, signs, tiling, untile, FRAME } from './instances.js';
-import { KITS, M, buildTall, flushMerged, pick, prism, resetMerged, scalePoly, yard } from './grammar.js';
+import { DECOR, INSTANCED, PROPS, SHAPES, SKINS, beacon, bld, glow, glows, holo, neon, pool, pools, prop, puffs, put, restoreTiles, roof, sign, signs, tileState, tiling, untile, FRAME } from './instances.js';
+import { KITS, M, buildTall, flushMerged, merged, pick, prism, resetMerged, scalePoly, yard } from './grammar.js';
+import { saveCity } from './citycache.js';
 import { CORRIDORS, HIGHWAYS, PILLARS, STREETS, corridorIn, traffic } from './transport.js';
 import { RELIEF, surfaceAt } from './relief.js';
 
@@ -1241,12 +1242,21 @@ export function generate(blend) {
   BUILD.token++;
   finish(building(blend));
 }
-export function startBuild(blend, near) {
-  const token = ++BUILD.token, it = building(blend, near);
+// startBuild(blend, near, cache) restores cache.state when the browser kept this city (citycache.js), and else builds
+// and, once the build is whole, stores it with its start view cache.view under cache.key.
+
+export function startBuild(blend, near, cache = {}) {
+  const token = ++BUILD.token, stop = () => BUILD.token !== token;
+  if (cache.state?.tiles.sources.length === INSTANCED.length) {
+    performance.mark('na:sliced');
+    console.info('city: restored from the browser cache');
+    return slices(restoring(cache.state), stop);
+  }
+  const it = building(blend, near);
   performance.mark('na:sliced');
   for (let r = it.next(); !r.done && r.value !== PAINT; r = it.next());
   settle(false);
-  return slices(it, () => BUILD.token !== token);
+  return slices(it, stop).then(done => { if (done && cache.key) saveCity(cache.key, { ...buildState(), view: cache.view }); return done; });
 }
 
 // settle uploads the build, merges the prisms, lays the soil and tiles the instances. A final settle releases the
@@ -1267,6 +1277,44 @@ function* settling(final) {
   if (final) { performance.mark('na:built'); slice = SLICE; }
 }
 const settle = final => finish(settling(final));
+
+// buildState gives everything a finished build leaves, as arrays and plain values: the instances and tiles
+// (instances.js tileState), the merged prisms, the soil, the owners of the boxes, the tunnels and the bored boxes,
+// the block sites with their block frames by index, and the open-ground analysis as fillbake packs it.
+// restoring puts it all back in the order settling does, so a restored city is the city that was stored.
+
+export function buildState() {
+  const A = merged.geometry.attributes, frame = new Map(ALL_BLOCK_FRAMES.map((f, i) => [f, i]));
+  return {
+    tiles: tileState(),
+    merged: { pos: A.position.array, nrm: A.normal.array, base: A.aBase.array, win: A.aWin.array, p: A.aP.array, skin: A.aSkin.array, u: A.aU.array, len: A.aLen.array },
+    soil: SOIL.slice(), owner: OWNER.slice(0, SHAPES.box.count), owners, tunnels: TUNNELS, bored: BORED.slice(),
+    sites: SITES.map(st => ({ ...st, f: frame.get(st.f) })), fill: new Uint8Array(fillBytes()), build: S.build,
+  };
+}
+function* restoring(state) {
+  S.build = state.build;
+  if (!FRAMES[0]?.front) for (const f of [...FRAMES, ...ALL_BLOCK_FRAMES]) f.front = frontOf(f);
+  resetMerged();
+  Object.assign(M, state.merged);
+  flushMerged(true);
+  SOIL.length = 0;
+  SOIL.push(...state.soil);
+  buildSoil();
+  OWNER = new Int32Array(Math.max(SHAPES.box.instanceMatrix.count, state.owner.length));
+  OWNER.set(state.owner);
+  owners = state.owners;
+  TUNNELS.length = 0; TUNNELS.push(...state.tunnels);
+  BORED.length = 0; BORED.push(...state.bored);
+  SITES = state.sites.map(st => ({ ...st, f: ALL_BLOCK_FRAMES[st.f] }));
+  ({ cells: FILL, infill: INFILL, band: BAND } = decode(state.fill.buffer.slice(state.fill.byteOffset, state.fill.byteOffset + state.fill.byteLength)));
+  yield* restoreTiles(state.tiles);
+  const nb = Object.values(SHAPES).reduce((s, m) => s + m.count, 0);
+  const np = Object.values(PROPS).reduce((s, m) => s + m.count, 0);
+  document.getElementById('stats').textContent = `${nb} building parts · ${np} props · ${signs.count} signs · ${traffic.length} vehicles`;
+  performance.mark('na:built');
+  slice = SLICE;
+}
 
 export function* building(blend, near = null) {
   untile();

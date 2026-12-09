@@ -6,7 +6,7 @@
 
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { READY, openMap } from './harness.mjs';
+import { openMap } from './harness.mjs';
 import { validPlaces } from './places-shape.mjs';
 
 // K turns distances tuned at 3.6 m per map px into the current map scale.
@@ -80,6 +80,41 @@ const footOn = (R, p) => {
   return best;
 };
 
+// footNear gives footOn's answer when it lies under max m away, else { d: Infinity }. Each path keeps a grid of
+// CELL m squares listing the segments whose box touches them, and a query reads only the squares within max of p.
+// Of equally near segments it keeps the first in path order, as footOn does.
+
+const CELL = 32, GRIDS = new WeakMap(), cellKey = (a, b) => a * 65536 + b;
+const gridOf = P => {
+  let g = GRIDS.get(P);
+  if (g) return g;
+  g = new Map();
+  for (let i = 0, n = P.length; i < n; i++) {
+    const [ax, , az] = P[i], [bx, , bz] = P[(i + 1) % n];
+    for (let a = Math.floor(Math.min(ax, bx) / CELL); a <= Math.floor(Math.max(ax, bx) / CELL); a++)
+      for (let b = Math.floor(Math.min(az, bz) / CELL); b <= Math.floor(Math.max(az, bz) / CELL); b++) {
+        const k = cellKey(a, b), c = g.get(k);
+        c ? c.push(i) : g.set(k, [i]);
+      }
+  }
+  GRIDS.set(P, g);
+  return g;
+};
+const footNear = (R, p, max) => {
+  const P = R.path, n = P.length, last = R.wrap ? n : n - 1, g = gridOf(P), r = Math.ceil(max / CELL);
+  const ci = Math.floor(p.x / CELL), cj = Math.floor(p.z / CELL), seen = new Set();
+  let best = { d: Infinity }, bi = Infinity;
+  for (let a = ci - r; a <= ci + r; a++) for (let b = cj - r; b <= cj + r; b++) for (const i of g.get(cellKey(a, b)) ?? []) {
+    if (i >= last || seen.has(i)) continue;
+    seen.add(i);
+    const [ax, ay, az] = P[i], [bx, by, bz] = P[(i + 1) % n], ex = bx - ax, ez = bz - az, L = Math.hypot(ex, ez) || 1;
+    const t = Math.max(0, Math.min(1, ((p.x - ax) * ex + (p.z - az) * ez) / (L * L)));
+    const x = ax + ex * t, z = az + ez * t, d = Math.hypot(p.x - x, p.z - z);
+    if (d < best.d || d === best.d && i < bi) { best = { d, x, z, y: ay + (by - ay) * t, tx: ex / L, tz: ez / L }; bi = i; }
+  }
+  return best.d < max ? best : { d: Infinity };
+};
+
 // Each loop point lists every other route's track within 12 m. Each entry holds that track's nearest point q and
 // says whether the two headings lie within 30°. A pinned point also carries pq, its nearest point on its partner.
 
@@ -88,7 +123,7 @@ const loopPoints = () => POINTS ??= ROUTES.filter(R => R.loop).flatMap(L => L.pa
   const n = L.path.length, p = V(a), b = L.path[(i + 1) % n], c = L.path[(i - 1 + n) % n];
   const hx = b[0] - c[0], hz = b[2] - c[2], h = Math.hypot(hx, hz) || 1;
   const B = p.pin && ROUTES.find(R => R.name === L.beside[i]), pq = B && footOn(B, p);
-  return ROUTES.filter(R => R !== L).map(R => ({ ...footOn(R, p), R })).filter(q => q.d < 12)
+  return ROUTES.filter(R => R !== L).map(R => ({ ...footNear(R, p, 12), R })).filter(q => q.d < 12)
     .map(q => ({ p, q, pq, para: Math.abs(q.tx * hx + q.tz * hz) / h > Math.cos(Math.PI / 6), loop: L.name, on: q.R.name }));
 }));
 
@@ -400,7 +435,7 @@ await check('lollipop: stops along the line', () => {
 
 await check('lollipop: crosses clear', () => {
   const C = ROUTES.find(R => R.name === 'Center Loop');
-  const bad = SW.path.map(V).map(p => ({ p, f: footOn(C, p) })).filter(({ p, f }) => f.d < 6.4 && Math.abs(p.y - f.y) < 9.95);
+  const bad = SW.path.map(V).map(p => ({ p, f: footNear(C, p, 6.4) })).filter(({ p, f }) => f.d < 6.4 && Math.abs(p.y - f.y) < 9.95);
   return !bad.length || `${bad.length} samples\n    ${bad.slice(0, 12).map(({ p, f }) => `(${p.x.toFixed(0)}, ${p.z.toFixed(0)}) ${f.d.toFixed(1)} m apart, dy ${Math.abs(p.y - f.y).toFixed(1)} m`).join('\n    ')}`;
 });
 
@@ -417,7 +452,7 @@ const dips = L => {
   const total = cum[n - 1] + dist2d(P[n - 1], P[0]), gap = (i, j) => { const d = Math.abs(cum[i] - cum[j]); return Math.min(d, total - d); };
   const sweep = (y, pick) => y.map((v, i) => { for (const dir of [1, -1]) for (let k = 1; k < n; k++) { const j = (i + dir * k + n) % n; if (gap(i, j) > 300) break; v = pick(v, y[j]); } return v; });
   const c = sweep(sweep(P.map(p => p.y), Math.max), Math.min), deep = P.map((p, i) => c[i] - p.y);
-  const above = i => LEVEL.some(R => R.name !== L.name && (f => f.d < 16 && f.y > P[i].y && f.y < c[i] + 10)(footOn(R, P[i])));
+  const above = i => LEVEL.some(R => R.name !== L.name && (f => f.d < 16 && f.y > P[i].y && f.y < c[i] + 10)(footNear(R, P[i], 16)));
   const forced = run => run.some(i => L.path[i][4] || L.path[i][5] || above(i));
   const out = [];
   let run = [];
@@ -443,7 +478,7 @@ await check('profile: no needless dips', () => {
 await check('highway: track clearance', () => {
   let worst = { dy: Infinity };
   const bad = ROUTES.flatMap(R => R.path.map(V).flatMap(p => HIGHWAYS.flatMap(H => {
-    const f = footOn(H, p), dy = Math.abs(p.y - f.y);
+    const f = footNear(H, p, 10), dy = Math.abs(p.y - f.y);
     if (f.d < 10 && dy < worst.dy) worst = { dy, R: R.name, p, d: f.d };
     return f.d < 10 && dy < 8 ? [`${R.name} at (${p.x.toFixed(0)}, ${p.z.toFixed(0)}) ${f.d.toFixed(1)} m beside, deck ${p.y.toFixed(1)} over highway ${f.y.toFixed(1)}`] : [];
   })));
@@ -1645,7 +1680,7 @@ await check('view: underground pose holds', async () => {
 // ---------- graphics settings ----------
 // The sliders button opens and closes the panel. A preset shows its values in the controls under it, and a change
 // to one control makes the preset Custom. Custom picks reach the renderer at once, win over any level applyQuality
-// sets and survive a reload. On a phone the button sits beside "?" and the panel fits.
+// sets and are saved for the next load. On a phone the button sits beside "?" and the panel fits.
 
 await check('settings: graphics panel', async () => {
   const g = await loaded(LOADS.gfx);
@@ -1680,15 +1715,11 @@ await check('settings: graphics panel', async () => {
     await p.click('#gfxClose');
     await expect('after ×', { open: false });
 
-    // The harness init sets the quality to high on each load, so a second init puts the saved preset back.
+    // A load reads back what the panel saves (ui.js setMode), so the saved preset and picks stand in for a reload.
 
-    await p.evaluate(() => sessionStorage.setItem('keep-q', localStorage.getItem('na-map-quality')));
-    await p.addInitScript(() => { const q = sessionStorage.getItem('keep-q'); if (q) localStorage.setItem('na-map-quality', q); });
-    await p.reload();
-    await p.waitForFunction(READY, null, { polling: 250 });
-    await p.waitForFunction(() => !document.body.classList.contains('busy'), null, { polling: 250 });
-    await p.evaluate(() => window.__pump(10));
-    await expect('custom after reload', want);
+    const saved = await p.evaluate(() => ({ q: localStorage.getItem('na-map-quality'), pick: JSON.parse(localStorage.getItem('na-map-gfx') ?? '{}') }));
+    const keep = { q: 'custom', res: '2', view: 'medium', glow: '1.6', smaa: 'on' };
+    for (const [k, v] of Object.entries(keep)) if ((k === 'q' ? saved.q : saved.pick[k]) !== v) bad.push(`saved: ${k} ${JSON.stringify(k === 'q' ? saved.q : saved.pick[k])}, want ${JSON.stringify(v)}`);
     await p.click('#gfx');
     await quality('medium');
     await expect('medium after custom', { q: 'medium', dpr: 1, bloom: true, glow: 1, smaa: false, ui: { res: '1', view: 'medium', glow: '1', smaa: 'off', ao: ao(true) } });

@@ -6,7 +6,7 @@ import { CLOUD_SCENE, gpuOnly } from '../../../engine/render.js';
 import { cloudLayer } from '../../../engine/clouds.js';
 import { edgeAt } from '../../../engine/edge.js';
 import { FOREST } from '../outskirts.js';
-import { CX, CZ, EXT, K, V, boost, heightmap } from '../ground.js';
+import { CX, CZ, EXT, HEIGHTMAP, K, LAND_WORKER, V, boost, heightmap } from '../ground.js';
 import { RELIEF, RELIEF_DATA, channel, groundAt, reliefAt, walls } from '../../../engine/relief.js';
 import { BLEND, FLAT, FRAME, SEA, forestCrowns, inside, landField, lift, meshHeights, px } from './land.js';
 
@@ -19,11 +19,13 @@ export function build(H, group) {
   // The land builds in steps after the first frame (H.slices). Once its shaders compile, its parts join the scene a
   // few per frame, so the GPU takes their buffers over several frames.
 
-  // The land's heights and the forest's crowns come from land.worker.js, which starts as soon as the heightmap has
-  // loaded and runs while the city builds. Without a worker, or with ?worker=0, they compute here in the steps.
+  // The land's heights and the forest's crowns come from land.worker.js, which starts here when the city ground has
+  // already decoded the heightmap, and else as soon as it has, and runs while the landmarks and the city build. A
+  // start in a .then would wait until api.js next yields, seconds later. Without a worker, or with ?worker=0, they
+  // compute here in the steps.
 
   let parts = null, clouds = null;
-  const loaded = load(H), work = loaded.then(hm => landWork(H, hm));
+  const loaded = load(H), work = HEIGHTMAP ? landWork(H, HEIGHTMAP) : loaded.then(hm => landWork(H, hm));
   Promise.all([loaded, work]).then(([hm, done]) => H.slices((function* () {
     const land = landField(hm, H.CITY, RELIEF_FNS);
     yield;
@@ -57,14 +59,13 @@ export function build(H, group) {
   return { update: t => { ships?.update(t); hidden?.update(t); } };
 }
 
-// landWork posts the heightmap, the city's outlines and highways and the relief to land.worker.js, and resolves with
-// its { mesh, forest }, or null where a worker cannot run, so the steps compute them instead.
+// landWork posts the heightmap, the city's outlines and highways and the relief to the land worker ground.js started,
+// and resolves with its { mesh, forest }, or null where no worker runs, so the steps compute them instead.
 
 function landWork(H, hm) {
-  if (typeof Worker === 'undefined' || new URLSearchParams(location.search).get('worker') === '0') return Promise.resolve(null);
+  const w = LAND_WORKER;
+  if (!w || w.failed) return Promise.resolve(null);
   return new Promise(done => {
-    let w;
-    try { w = new Worker(new URL('./land.worker.js', import.meta.url), { type: 'module' }); } catch { return done(null); }
     const end = v => { w.terminate(); done(v); };
     w.onmessage = ({ data }) => end(data);
     w.onerror = e => { e.preventDefault?.(); end(null); };

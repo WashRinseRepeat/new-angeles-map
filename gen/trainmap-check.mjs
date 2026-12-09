@@ -15,6 +15,49 @@ const fallback = wanted('map-fallback') ? openMap('', 'emberford.html').catch(e 
 const { page, browser, server, errors } = await openMap('');
 console.log(`load ${secs(T0)}`);
 
+// __path(p) stands in for an SVG path's getTotalLength and getPointAtLength, which are slow at thousands of calls.
+// The train map draws its paths from M, L, H, V and Q, so it flattens each path once, a quadratic into 32 straight
+// pieces, and finds a point by length with a binary search. A path with other commands uses the browser's own.
+
+await page.evaluate(() => {
+  const cache = new Map();
+  window.__path = p => {
+    const d = p.getAttribute('d') ?? '';
+    if (cache.has(d)) return cache.get(d);
+    const tok = d.match(/[A-Za-z]|-?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/g) ?? [], seg = [];
+    let i = 0, x = 0, y = 0, ok = true;
+    const num = () => +tok[i++], to = (nx, ny) => { seg.push([x, y, nx, ny]); x = nx; y = ny; };
+    while (i < tok.length && ok) {
+      const c = tok[i++];
+      if (c === 'M') { x = num(); y = num(); }
+      else if (c === 'L') to(num(), num());
+      else if (c === 'H') to(num(), y);
+      else if (c === 'V') to(x, num());
+      else if (c === 'Q') {
+        const [cx, cy, ex, ey] = [num(), num(), num(), num()], [sx, sy] = [x, y];
+        for (let k = 1; k <= 32; k++) { const t = k / 32, w = 1 - t; to(w * w * sx + 2 * w * t * cx + t * t * ex, w * w * sy + 2 * w * t * cy + t * t * ey); }
+      } else ok = false;
+    }
+    let out;
+    if (!ok) out = { len: p.getTotalLength(), at: s => p.getPointAtLength(s) };
+    else {
+      const cum = [0];
+      for (const [x0, y0, x1, y1] of seg) cum.push(cum.at(-1) + Math.hypot(x1 - x0, y1 - y0));
+      const len = cum.at(-1);
+      out = { len, at: s => {
+        if (!seg.length) return new DOMPoint(x, y);
+        s = Math.max(0, Math.min(len, s));
+        let a = 0, b = seg.length - 1;
+        while (a < b) { const m = (a + b) >> 1; if (cum[m + 1] < s) a = m + 1; else b = m; }
+        const [x0, y0, x1, y1] = seg[a], L = cum[a + 1] - cum[a], t = L ? (s - cum[a]) / L : 0;
+        return new DOMPoint(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t);
+      } };
+    }
+    cache.set(d, out);
+    return out;
+  };
+});
+
 // The harness waits without limit. Here a missing element fails its check after 5 s instead of hanging the run.
 
 page.setDefaultTimeout(5000);
@@ -244,9 +287,9 @@ await check('map-open-preselect', async () => {
           for (const [name, sel] of sels)
             for (const o of el.querySelectorAll(sel)) if (meets(t, o.getBoundingClientRect())) hits.push(`${who} x ${name} ${o.textContent.trim().slice(0, 20)}`);
           for (const p of el.querySelectorAll(paths)) {
-            const M = p.getScreenCTM(), n = p.getTotalLength(), w = parseFloat(getComputedStyle(p).strokeWidth) / 2 * M.a;
+            const M = p.getScreenCTM(), n = __path(p).len, w = parseFloat(getComputedStyle(p).strokeWidth) / 2 * M.a;
             for (let s = 0; s <= n; s += Math.max(.5, n / 4000)) {
-              const q = p.getPointAtLength(s).matrixTransform(M);
+              const q = __path(p).at(s).matrixTransform(M);
               if (q.x > t.left - w && q.x < t.right + w && q.y > t.top - w && q.y < t.bottom + w) { hits.push(`${who} x ${p.dataset.line ?? 'cable'}`); break; }
             }
           }
@@ -369,21 +412,21 @@ await check('style-ticks', async () => {
   return page.evaluate(() => {
     const el = document.getElementById('trainmap'), bad = new Set(), ends = p => p.getAttribute('d').match(/-?[\d.]+/g).map(Number);
 
-    // getPointAtLength is slow, so each path shape is sampled once.
+    // Each path shape is sampled once.
 
     let ticks = 0, caps = 0;
     const samples = new Map(), sample = line => {
       const d = line.getAttribute('d');
-      return samples.get(d) ?? samples.set(d, Array.from({ length: Math.floor(line.getTotalLength() * 4) + 1 }, (_, k) => line.getPointAtLength(k / 4))).get(d);
+      return samples.get(d) ?? samples.set(d, Array.from({ length: Math.floor(__path(line).len * 4) + 1 }, (_, k) => __path(line).at(k / 4))).get(d);
     };
     for (const name of [...el.querySelectorAll('.row')].map(r => r.dataset.line)) {
       el.querySelector(`.row[data-line="${name}"]`).click();
       for (const t of el.querySelectorAll('path.tick')) {
         ticks++;
-        const [x0, y0, x1, y1] = ends(t), line = el.querySelector(`path.line[data-line="${t.dataset.line}"]`), n = line.getTotalLength(), pts = sample(line);
+        const [x0, y0, x1, y1] = ends(t), line = el.querySelector(`path.line[data-line="${t.dataset.line}"]`), n = __path(line).len, pts = sample(line);
         let best = 0, dist = Infinity;
         pts.forEach((q, k) => { const h = Math.hypot(q.x - x0, q.y - y0); if (h < dist) [best, dist] = [k / 4, h]; });
-        const a = line.getPointAtLength(Math.max(0, best - 2)), b = line.getPointAtLength(Math.min(n, best + 2));
+        const a = __path(line).at(Math.max(0, best - 2)), b = __path(line).at(Math.min(n, best + 2));
         const cos = ((x1 - x0) * (b.x - a.x) + (y1 - y0) * (b.y - a.y)) / Math.hypot(x1 - x0, y1 - y0) / Math.hypot(b.x - a.x, b.y - a.y);
         if (dist > 1 || Math.abs(cos) > .01) bad.add(`${t.dataset.line} tick ${t.dataset.name}: off ${dist.toFixed(1)}, cos ${cos.toFixed(3)}`);
       }
@@ -443,12 +486,12 @@ await check('style-capsule-cover', async () => {
       return Math.hypot(p[0] - a[0] - v[0] * t, p[1] - a[1] - v[1] * t);
     };
 
-    // getPointAtLength is slow, so each path shape is sampled once.
+    // Each path shape is sampled once.
 
     let caps = 0;
     const samples = new Map(), sample = p => {
       const d = p.getAttribute('d');
-      return samples.get(d) ?? samples.set(d, Array.from({ length: Math.floor(p.getTotalLength() * 4) + 1 }, (_, k) => p.getPointAtLength(k / 4))).get(d);
+      return samples.get(d) ?? samples.set(d, Array.from({ length: Math.floor(__path(p).len * 4) + 1 }, (_, k) => __path(p).at(k / 4))).get(d);
     };
     for (const name of [...el.querySelectorAll('.row')].map(r => r.dataset.line)) {
       el.querySelector(`.row[data-line="${name}"]`).click();
@@ -574,9 +617,9 @@ await check('style-labels', async () => {
     const test = state => {
       const M = svg.getScreenCTM(), labels = [...svg.querySelectorAll('.base text')].map(box);
       for (const p of svg.querySelectorAll('path.line')) {
-        const len = p.getTotalLength(), r = parseFloat(getComputedStyle(p).strokeWidth) / 2 * M.a;
+        const len = __path(p).len, r = parseFloat(getComputedStyle(p).strokeWidth) / 2 * M.a;
         for (let s = 0; s <= len; s += 1) {
-          const q = p.getPointAtLength(s).matrixTransform(M);
+          const q = __path(p).at(s).matrixTransform(M);
           for (const b of labels) if (q.x > b.x0 - r && q.x < b.x1 + r && q.y > b.y0 - r && q.y < b.y1 + r) bad.add(`${state}: ${b.name} x ${p.dataset.line}`);
         }
       }
@@ -653,7 +696,7 @@ await check('style-ride-buttons', async () => {
             const P = sc.lines[row].path.map(e => e.replace('|', '')), k = P.indexOf(P.at(-1));
             if (k < P.length - 1 && i === order.length - 1) next.push(P.slice(0, k).reverse().find(e => sc.stations[e]));
             const lit = svg.querySelector('path.line.lit'), key = `${lit.getAttribute('d')} ${M.a} ${M.b} ${M.c} ${M.d} ${M.e} ${M.f}`;
-            const track = tracks.get(key) ?? tracks.set(key, Array.from({ length: Math.floor(lit.getTotalLength() * 4) + 1 }, (_, i) => lit.getPointAtLength(i / 4).matrixTransform(M))).get(key);
+            const track = tracks.get(key) ?? tracks.set(key, Array.from({ length: Math.floor(__path(lit).len * 4) + 1 }, (_, i) => __path(lit).at(i / 4).matrixTransform(M))).get(key);
             const closed = gap(track[0], track.at(-1)) < 8, j = track.reduce((b, q, k) => k < track.length - 80 && gap(q, track.at(-1)) < 3 && (b < 0 || gap(q, track.at(-1)) < gap(track[b], track.at(-1))) ? k : b, -1);
             const parts = [...svg.querySelectorAll(`.stn.mark text, .ln.lit .tick[data-name="${CSS.escape(st)}"], .stn.mark .ring, .stn.mark .cap-o`)].map(e => ({ e, r: e.getBoundingClientRect() }));
             const near = name => {

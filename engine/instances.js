@@ -733,6 +733,80 @@ export function* tiling(free = true) {
   if (free) for (const m of tiled) if (POOLED.has(m)) release(m);
 }
 
+// ---------- the city cache (citycache.js) ----------
+// tileState gives a finished build's instances as arrays and plain values: each source's count, pool size and
+// visibility, the arrays of sources that keep theirs, the tiles in order with their arrays and bounding spheres,
+// the flickering lights with their tile slots, and the sign texts in slot order. restoreTiles puts that back: the
+// same tiles in the same order, swapped in about SWAP bytes a frame, and the pools released as tiling leaves them.
+
+const arraysOf = m => Object.fromEntries(instanced(m).map(([name, at]) => [name, at.array]));
+export function tileState() {
+  const src = new Map(INSTANCED.map((m, i) => [m, i])), tile = new Map(TILES.map((t, i) => [t.mesh, i]));
+  return {
+    sources: INSTANCED.map(m => ({ count: m.count, cap: m.userData.cap ?? 0, visible: m.visible, color: !!m.instanceColor,
+      arrays: m.userData.cap ? null : Object.fromEntries(instanced(m).map(([name, at]) => [name, at.array.slice(0, m.count * at.itemSize)])) })),
+    tiles: TILES.map(t => {
+      const { center: c, radius } = t.mesh.boundingSphere;
+      return { src: src.get(t.src), key: t.key, idx: t.idx, sphere: [c.x, c.y, c.z, radius], arrays: arraysOf(t.mesh) };
+    }),
+    flicker: S.flicker.map(f => ({ m: src.get(f[0]), f: f.slice(1), tm: f.tm ? tile.get(f.tm) : -1, j: f.j ?? -1 })),
+    texts: [...TEXT.slots.keys()], full: !!TEXT.full,
+  };
+}
+export function* restoreTiles({ sources, tiles, flicker, texts, full }) {
+
+  // three gives a mesh its colours on its first setColorAt, so a source the build first coloured gets them here.
+
+  for (const [i, s] of sources.entries()) {
+    const m = INSTANCED[i];
+    if (s.color && !m.instanceColor) m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(m.instanceMatrix.count * 3), 3);
+    m.count = s.count;
+    if (s.arrays) for (const [name, was] of instanced(m)) {
+      const a = s.arrays[name], at = a.length > was.array.length ? sized(was, s.count) : was;
+      if (at !== was) setAt(m, name, at);
+      at.array.set(a);
+      at.needsUpdate = true;
+    }
+  }
+  if (POOL_SINK.take) POOL_SINK.take(pools);
+  const next = tiles.map(t => {
+    const src = INSTANCED[t.src], g = new THREE.BufferGeometry(), n = t.idx.length;
+    g.index = src.geometry.index;
+    for (const [name, at] of Object.entries(src.geometry.attributes)) g.setAttribute(name, at.isInstancedBufferAttribute ? new THREE.InstancedBufferAttribute(t.arrays[name], at.itemSize) : at);
+    const m = new THREE.InstancedMesh(g, src.material, 0);
+    m.instanceMatrix = new THREE.InstancedBufferAttribute(t.arrays.instanceMatrix, 16);
+    m.count = n;
+    if (t.arrays.instanceColor) m.instanceColor = new THREE.InstancedBufferAttribute(t.arrays.instanceColor, 3);
+    m.renderOrder = src.renderOrder;
+    m.matrixAutoUpdate = false;
+    m.boundingSphere = new THREE.Sphere(new THREE.Vector3(t.sphere[0], t.sphere[1], t.sphere[2]), t.sphere[3]);
+    const [kind, kx, kz] = t.key.split(','), T = kind === 'd' ? TILE / 2 : TILE;
+    return { mesh: m, src, key: t.key, idx: t.idx, detail: kind === 'd', x: (+kx + .5) * T, z: (+kz + .5) * T, half: T / 2 };
+  });
+  for (const [i, s] of sources.entries()) {
+    const m = INSTANCED[i];
+    m.visible = s.visible;
+    if (s.cap) { m.userData.cap = s.cap; for (const [name, at] of instanced(m)) setAt(m, name, sized(at, 1)); }
+  }
+  S.flicker = flicker.map(({ m, f, tm, j }) => {
+    const e = [INSTANCED[m], ...f];
+    if (tm >= 0) { e.tm = next[tm].mesh; e.j = j; }
+    return e;
+  });
+  for (const t of texts) textSlot(t);
+  TEXT.full = full || undefined;
+  for (let i = 0, bytes = 0; i < next.length; i++) {
+    const t = next[i];
+    t.mesh.parent = scene; scene.children.push(t.mesh);
+    bytes += t.mesh.count * 76;
+    if (bytes < SWAP && i < next.length - 1) continue;
+    TILES = next.slice(0, i + 1);
+    bytes = 0;
+    yield FRAME;
+  }
+  TILES = next;
+}
+
 // ---------- shared kit helpers: beams, smoke puffs, text signs ----------
 
 // A box from point a to point b, t thick. kind 'glow' makes it an unlit light strip.
