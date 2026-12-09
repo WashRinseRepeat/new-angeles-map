@@ -119,24 +119,30 @@ function landField(H, { n, e }) {
   // The distance to the city: 0 inside a district, else the nearest edge of a district whose box lies within reach,
   // or the nearest highway plus FLAT / 2, whichever is less.
 
-  const near = nearest([
+  const segs = [
     ...polys.flatMap(({ p }, k) => p.map((a, i) => [a, p[(i + 1) % p.length], 0, k])),
     ...roads.flatMap(l => l.slice(1).map((b, i) => [l[i], b, FLAT * .5])),
-  ], ([, , , k], [x0, z0, x1, z1]) => k === undefined || polys[k].box[0] - reach <= x0 && x1 <= polys[k].box[2] + reach && polys[k].box[1] - reach <= z0 && z1 <= polys[k].box[3] + reach);
+  ], sure = ([, , , k], [x0, z0, x1, z1]) => k === undefined || polys[k].box[0] - reach <= x0 && x1 <= polys[k].box[2] + reach && polys[k].box[1] - reach <= z0 && z1 <= polys[k].box[3] + reach;
   const on = polys.map(() => false), live = s => s[3] === undefined || on[s[3]];
-  const cityDist = (x, z) => {
+  const distBy = near => (x, z) => {
     for (const [k, { p, box }] of polys.entries()) {
       on[k] = !(x < box[0] - reach || x > box[2] + reach || z < box[1] - reach || z > box[3] + reach);
       if (on[k] && inside(x, z, p)) return 0;
     }
     return near(x, z, live);
   };
+  const cityDist = distBy(nearest(segs, sure));
+
+  // height tells distances apart only up to reach, so its own grid drops every segment past reach and gives reach
+  // for anything farther. Far from the city its cells hold nothing.
+
+  const reachDist = distBy(nearest(segs, sure, reach));
 
   // Sea floor stays down, so the shore meets the city edge without a strip of raised ground. On a relief the city
   // ground is the relief, and the ramp runs from it up to real terrain. Under the districts' own ground it sinks 3 m,
   // so the coarse grid never shows through a terrace. Under a lake it sinks with the lake's channel.
 
-  const height = (x, z, d = cityDist(x, z)) => {
+  const height = (x, z, d = reachDist(x, z)) => {
     const r = real(x, z), base = RELIEF ? channel(x, z, reliefAt(x, z)) - (d === 0 ? 3 : .5) : -.5;
     if (r < 0) return d === 0 ? base : SEA - .5 + r * V * .3;
     const t = H.smooth(FLAT, reach, d);
@@ -152,12 +158,13 @@ function inside(x, z, p) {
   return c;
 }
 
-// nearest(segs, sure) gives (x, z, live) => the least segDist(x, z, a, b) + add over the segments [a, b, add] that
-// live passes, the same value a full scan gives. Lazy grids of 512 m and then 64 m cells keep, per cell, only the
-// segments that can be nearest somewhere in it. A segment that sure(s, box) counts at every point of the cell
-// bounds the answer there by its farthest corner, and a segment whose box lies past that bound is dropped.
+// nearest(segs, sure, cap) gives (x, z, live) => the least segDist(x, z, a, b) + add over the segments [a, b, add]
+// that live passes, the same value a full scan gives, or cap where that is less. Lazy grids of 512 m and then 64 m
+// cells keep, per cell, only the segments that can be nearest somewhere in it. A segment that sure(s, box) counts
+// at every point of the cell bounds the answer there by its farthest corner, as does cap, and a segment whose box
+// lies past that bound is dropped.
 
-function nearest(segs, sure) {
+function nearest(segs, sure, cap = Infinity) {
   const keep = (from, x0, z0, S) => {
     const x1 = x0 + S, z1 = z0 + S, box = [x0, z0, x1, z1];
     let U = Infinity;
@@ -165,7 +172,7 @@ function nearest(segs, sure) {
       const [a, b, add] = s;
       U = Math.min(U, add + Math.max(segDist(x0, z0, a, b), segDist(x1, z0, a, b), segDist(x0, z1, a, b), segDist(x1, z1, a, b)));
     }
-    U += 1e-3;
+    U = Math.min(U, cap) + 1e-3;
     return from.filter(([a, b, add]) => add + Math.max(0, Math.min(a[0], b[0]) - x1, x0 - Math.max(a[0], b[0]), Math.min(a[1], b[1]) - z1, z0 - Math.max(a[1], b[1])) <= U);
   };
   const grid = (S, from) => {
@@ -181,7 +188,7 @@ function nearest(segs, sure) {
   return (x, z, live) => {
     let d = Infinity;
     for (const s of fine(x, z)) if (live(s)) d = Math.min(d, segDist(x, z, s[0], s[1]) + s[2]);
-    return d;
+    return Math.min(d, cap);
   };
 }
 function segDist(x, z, a, b) {

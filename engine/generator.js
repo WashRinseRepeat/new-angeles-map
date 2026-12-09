@@ -1116,7 +1116,7 @@ function nearBore(k) {
   if (!BORED.length) return false;
   const a = SHAPES.box.instanceMatrix.array;
   for (let i = k.n[INSTANCED.indexOf(SHAPES.box)]; i < SHAPES.box.count; i++) if (tallOf(i))
-    for (const j of BORED) if (Math.hypot(a[i * 16 + 12] - a[j * 16 + 12], a[i * 16 + 14] - a[j * 16 + 14]) < 200 && boxGap(i, j) < 1) return true;
+    for (const j of BORED) if (Math.hypot(a[i * 16 + 12] - a[j * 16 + 12], a[i * 16 + 14] - a[j * 16 + 14]) < 200 && near1(i, j)) return true;
   return false;
 }
 
@@ -1167,6 +1167,21 @@ export function boxGap(i, j) {
   return Math.max(plan, Math.max(p.y0, q.y0) - Math.min(p.y1, q.y1));
 }
 
+// near1(i, j) is boxGap(i, j) < 1, but most pairs settle without boxGap. A height gap of 1 m or more keeps them
+// apart. So do plan centres more than √2 × (1 m + both half widths and depths) apart: box i's two plan axes are
+// square, so one of them sees at least 1 / √2 of the distance. A sheared box takes the full test.
+
+function near1(i, j) {
+  const a = SHAPES.box.instanceMatrix.array, p = i * 16, q = j * 16, hp = Math.abs(a[p + 5]) / 2, hq = Math.abs(a[q + 5]) / 2;
+  if (Math.max(a[p + 13] - hp, a[q + 13] - hq) - Math.min(a[p + 13] + hp, a[q + 13] + hq) >= 1) return false;
+  const sx = Math.hypot(a[p], a[p + 2]), sz = Math.hypot(a[p + 8], a[p + 10]);
+  if (Math.abs(a[p] * a[p + 8] + a[p + 2] * a[p + 10]) < 1e-9 * sx * sz) {
+    const r = (sx + sz + Math.hypot(a[q], a[q + 2]) + Math.hypot(a[q + 8], a[q + 10])) / 2;
+    if (Math.hypot(a[q + 12] - a[p + 12], a[q + 14] - a[p + 14]) / Math.SQRT2 - r >= 1.001) return false;
+  }
+  return boxGap(i, j) < 1;
+}
+
 // True when a box above 30 m added since k comes within 1 m of a box above 30 m that stood before k.
 
 // TALL grids the tall boxes below index TALL_N in 200 m cells. It rebuilds when the box count falls below TALL_N.
@@ -1186,7 +1201,7 @@ function crowds(k) {
   for (let i = j0; i < SHAPES.box.count; i++) if (tall(i)) {
     const cx = Math.floor(a[i * 16 + 12] / 200), cz = Math.floor(a[i * 16 + 14] / 200);
     for (let u = cx - 1; u <= cx + 1; u++) for (let v = cz - 1; v <= cz + 1; v++) for (const j of TALL.get(`${u},${v}`) ?? [])
-      if (tall(j) && Math.hypot(a[i * 16 + 12] - a[j * 16 + 12], a[i * 16 + 14] - a[j * 16 + 14]) < 200 && boxGap(i, j) < 1) return true;
+      if (tall(j) && Math.hypot(a[i * 16 + 12] - a[j * 16 + 12], a[i * 16 + 14] - a[j * 16 + 14]) < 200 && near1(i, j)) return true;
   }
   return false;
 }

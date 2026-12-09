@@ -63,9 +63,14 @@ if (EDGE) {
   for (let i = 0; i < W * D; i++) inside[i] = px[i * 4] > 128;
   const dist = chamfer(inside, W, D);
   for (let j = 0; j < D; j++) for (let i = 0; i < W; i++) {
-    const k = j * W + i, x = OX + (i + .5) * S, z = OZ + (j + .5) * S;
+    const k = j * W + i, a = dist[k] * S / 3 / EDGE;
+
+    // The noise takes off at most .95, so a cell more than 1.96 widths in stays at 255 and skips it.
+
+    if (a >= 1.96) continue;
+    const x = OX + (i + .5) * S, z = OZ + (j + .5) * S;
     const n = .6 * vnoise(x / 110, z / 110) + .28 * vnoise(x / 34 + 5, z / 34 + 9) + .12 * vnoise(x / 11 + 3, z / 11 + 1);
-    const v = dist[k] * S / 3 / EDGE - smooth(.3, .7, n) * .95;
+    const v = a - smooth(.3, .7, n) * .95;
     MASK[k] = Math.max(0, Math.min(255, Math.round(128 + v * 127)));
   }
 }

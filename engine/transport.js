@@ -95,10 +95,19 @@ for (const h of HIGHWAYS) {
 // ---------- maglev: guideway height follows the style weight ----------
 // Where the maglev crosses a highway its deck rises to 10 m above the highway's deck, on an 8% grade each side.
 
-const HW_PTS = HIGHWAYS.flatMap(h => h.path.filter((_, k) => k % 2 === 0));
+// HW_NEAR(x, z) lists the highway samples within a 16 m cell of the point's, so any sample within 16 m is among
+// them. The samples keep their plan, so the grid holds; their heights are read as they stand.
+
+const HW_PTS = HIGHWAYS.flatMap(h => h.path.filter((_, k) => k % 2 === 0)), HW_CELLS = new Map();
+for (const q of HW_PTS) { const k = Math.floor(q.x / 16) * 65536 + Math.floor(q.z / 16); (HW_CELLS.get(k) ?? HW_CELLS.set(k, []).get(k)).push(q); }
+const HW_NEAR = (x, z) => {
+  const i = Math.floor(x / 16), j = Math.floor(z / 16), out = [];
+  for (let u = i - 1; u <= i + 1; u++) for (let v = j - 1; v <= j + 1; v++) for (const q of HW_CELLS.get(u * 65536 + v) ?? []) out.push(q);
+  return out;
+};
 const overHighway = path => path.map(p => {
   let y = 0;
-  for (const q of HW_PTS) if (q.y > 5 && Math.abs(q.x - p.x) < 16 && Math.abs(q.z - p.z) < 16 && Math.hypot(q.x - p.x, q.z - p.z) < 16) y = Math.max(y, q.y + 10);
+  for (const q of HW_NEAR(p.x, p.z)) if (q.y > 5 && Math.abs(q.x - p.x) < 16 && Math.abs(q.z - p.z) < 16 && Math.hypot(q.x - p.x, q.z - p.z) < 16) y = Math.max(y, q.y + 10);
   return y;
 });
 const clearHighways = (path, closed) => rise(path, closed, overHighway(path));
@@ -1455,7 +1464,7 @@ export const onFootprint = (x, z, fs = FOOTPRINTS) => fs.some(f => {
 // clears the highways, every train envelope and every landmark. A pylon that does not clear drops, and the deck
 // spans the gap. A pylon at sea stands on the sea bed.
 
-const onHighway = (x, z) => HW_PTS.some(q => q.y > 5 && Math.hypot(q.x - x, q.z - z) < 11);
+const onHighway = (x, z) => HW_NEAR(x, z).some(q => q.y > 5 && Math.hypot(q.x - x, q.z - z) < 11);
 function pylon(curve, u, sea) {
   const p = curve.getPointAt(u), t = curve.getTangentAt(u), top = p.y - 2.8, foot = top - 1.8;
   const wet = sea && offshore(p.x, p.z), g = wet ? SEA_Y - 8 : groundAt(p.x, p.z);
