@@ -670,11 +670,15 @@ export function* tiling(free = true) {
       if (!(i & 0xffff)) yield;
       const o = i * 16, size = Math.max(Math.hypot(a[o], a[o + 1], a[o + 2]), Math.hypot(a[o + 4], a[o + 5], a[o + 6]), Math.hypot(a[o + 8], a[o + 9], a[o + 10]));
       const d = (detail.has(src) && size < 20) || (smallOK && size < 1.2), T = d ? TILE / 2 : TILE;
-      const key = `${d ? 'd' : 'm'},${Math.floor(a[o + 12] / T)},${Math.floor(a[o + 14] / T)}`;
-      if (!buckets.has(key)) buckets.set(key, []);
-      buckets.get(key).push(i);
+
+      // Buckets go by a number; each keeps its tile key, written once.
+
+      const kx = Math.floor(a[o + 12] / T), kz = Math.floor(a[o + 14] / T), nk = (kx * 65536 + kz) * 2 + (d ? 1 : 0);
+      let b = buckets.get(nk);
+      if (!b) buckets.set(nk, b = { key: `${d ? 'd' : 'm'},${kx},${kz}`, idx: [] });
+      b.idx.push(i);
     }
-    for (const [key, idx] of buckets) {
+    for (const { key, idx } of buckets.values()) {
       const g = new THREE.BufferGeometry();
       g.index = src.geometry.index;
       for (const [name, at] of Object.entries(src.geometry.attributes)) {

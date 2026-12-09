@@ -546,7 +546,20 @@ for (const f of FOOTPRINTS) if (f.claim) for (const st of STREETS) st.path.forEa
 
 // Retaining walls and steps also go from a hood's footprint, so none hangs in the trench.
 
-const inHood = (x, z) => BUNDLES.some(b => b.line.some(q => Math.hypot(x - q.x, z - q.z) < b.hw + 1));
+// HOOD files the hoods' line points in cells as wide as the widest hood's reach, so any point within reach lies in
+// the 3 × 3 cells round the asked point.
+
+const HOOD_C = Math.max(1, ...BUNDLES.map(b => b.hw + 1)), HOOD = new Map();
+for (const b of BUNDLES) for (const q of b.line) {
+  const k = Math.floor(q.x / HOOD_C) * 65536 + Math.floor(q.z / HOOD_C);
+  (HOOD.get(k) ?? HOOD.set(k, []).get(k)).push([q, b.hw + 1]);
+}
+const inHood = (x, z) => {
+  const i = Math.floor(x / HOOD_C), j = Math.floor(z / HOOD_C);
+  for (let u = i - 1; u <= i + 1; u++) for (let v = j - 1; v <= j + 1; v++)
+    for (const [q, r] of HOOD.get(u * 65536 + v) ?? []) if (Math.hypot(x - q.x, z - q.z) < r) return true;
+  return false;
+};
 clearWalls((x, z) => FOOTPRINTS.some(f => f.claim && onFootprint(x, z, [f])) || inHood(x, z));
 for (const c of traffic) if (!c.hover && c.st.block[Math.floor(c.u)]) c.rank = 2;
 

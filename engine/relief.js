@@ -69,7 +69,8 @@ export function softAt(x, z) {
   return h;
 }
 
-// Lot platforms, found through a 16 m grid of the lots that overlap each cell. relief.platforms 'lots' levels each
+// Lot platforms, found through a 16 m grid of the lots that overlap each cell, keyed i * 65536 + j, which stays
+// unique while |j| < 32768 (cells out to 500 km). relief.platforms 'lots' levels each
 // lot of the city file; by default each block is one platform.
 
 const CELL = 16;
@@ -82,7 +83,7 @@ const GRID = new Map();
 for (const l of LOTS) {
   for (let i = Math.floor(l.box[0] / CELL); i <= Math.floor(l.box[2] / CELL); i++)
     for (let j = Math.floor(l.box[1] / CELL); j <= Math.floor(l.box[3] / CELL); j++) {
-      const k = `${i},${j}`;
+      const k = i * 65536 + j;
       if (!GRID.has(k)) GRID.set(k, []);
       GRID.get(k).push(l);
     }
@@ -106,7 +107,7 @@ export function levelUnder(f, pad = 2) {
     if (Math.abs(dx * f.c - dz * f.s) <= f.w / 2 + pad && Math.abs(dx * f.s + dz * f.c) <= f.d / 2 + pad) l.level = level;
   }
 }
-export const lotAt = (x, z) => GRID.get(`${Math.floor(x / CELL)},${Math.floor(z / CELL)}`)
+export const lotAt = (x, z) => GRID.get(Math.floor(x / CELL) * 65536 + Math.floor(z / CELL))
   ?.find(({ P, box }) => x >= box[0] && z >= box[1] && x <= box[2] && z <= box[3] && inPoly(P, x, z));
 
 // The moat: relief.moat cuts a ditch round the outside of the town wall, offset metres out (default 9), width wide

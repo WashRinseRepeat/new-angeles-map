@@ -125,18 +125,21 @@ function landField(H, { n, e }) {
   ], sure = ([, , , k], [x0, z0, x1, z1]) => k === undefined || polys[k].box[0] - reach <= x0 && x1 <= polys[k].box[2] + reach && polys[k].box[1] - reach <= z0 && z1 <= polys[k].box[3] + reach;
   const on = polys.map(() => false), live = s => s[3] === undefined || on[s[3]];
   const distBy = near => (x, z) => {
-    for (const [k, { p, box }] of polys.entries()) {
+    for (let k = 0; k < polys.length; k++) {
+      const { p, box } = polys[k];
       on[k] = !(x < box[0] - reach || x > box[2] + reach || z < box[1] - reach || z > box[3] + reach);
       if (on[k] && inside(x, z, p)) return 0;
     }
     return near(x, z, live);
   };
-  const cityDist = distBy(nearest(segs, sure));
 
-  // height tells distances apart only up to reach, so its own grid drops every segment past reach and gives reach
-  // for anything farther. Far from the city its cells hold nothing.
+  // cityDist(x, z, cap) gives the distance, or cap where that is less. A caller that tells distances apart only up to
+  // some cap asks with it, and gets a grid of its own that drops every segment past the cap. Far from the city its
+  // cells hold nothing. height tells them apart up to reach.
 
-  const reachDist = distBy(nearest(segs, sure, reach));
+  const capped = new Map(), full = distBy(nearest(segs, sure));
+  const cityDist = (x, z, cap) => cap === undefined ? full(x, z) : (capped.get(cap) ?? capped.set(cap, distBy(nearest(segs, sure, cap))).get(cap))(x, z);
+  const reachDist = (x, z) => cityDist(x, z, reach);
 
   // Sea floor stays down, so the shore meets the city edge without a strip of raised ground. On a relief the city
   // ground is the relief, and the ramp runs from it up to real terrain. Under the districts' own ground it sinks 3 m,
@@ -450,14 +453,14 @@ function* forest(H, land) {
   const { THREE } = H, r = H.rng(H.hash(7177, 233)), { smooth } = H;
   const xs = FOREST.map(p => p[0]), zs = FOREST.map(p => p[1]), at = [];
   const edges = FOREST.map((q, i) => [q, FOREST[(i + 1) % FOREST.length]]);
-  const outside = (x, z) => { let d = Infinity; for (const [a, b] of edges) d = Math.min(d, segDist(x, z, a, b)); return d; };
+  const belt = nearest(edges.map(([a, b]) => [a, b, 0]), () => true), all = () => true, outside = (x, z) => belt(x, z, all);
   for (let z = Math.min(...zs) - CLIMB; z < Math.max(...zs) + CLIMB; z += 8, yield) for (let x = Math.min(...xs) - CLIMB; x < Math.max(...xs) + CLIMB; x += 8) {
     const tx = x + (r() - .5) * 6, tz = z + (r() - .5) * 6, roll = r(), e = land.real(tx, tz);
     if (e < 2) continue;
     const line = 1 - smooth(TREELINE[0], TREELINE[1], e + 250 * (Math.sin(tx * .0041 + tz * .0017) * .6 + Math.sin(tz * .0063 - tx * .0029) * .4));
     if (roll > line) continue;
     const near = inside(tx, tz, FOREST) ? 1 : Math.exp(-outside(tx, tz) / 900);
-    if (roll > line * near || land.cityDist(tx, tz) <= 4) continue;
+    if (roll > line * near || land.cityDist(tx, tz, 5) <= 4) continue;
     at.push([tx, tz, line]);
   }
   const crowns = new THREE.InstancedMesh(new THREE.OctahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true }), at.length);

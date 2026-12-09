@@ -1755,11 +1755,11 @@ if (TWIN) {
   }));
 }
 
-// Samples in 40 m cells, for quick lookups round a lot.
+// Samples in 40 m cells, keyed a * 65536 + b, for quick lookups round a lot.
 
 const CELL = 40, CELLS = new Map();
 for (const { s } of CORRIDORS) for (const q of s) {
-  const k = `${Math.floor(q.x / CELL)},${Math.floor(q.z / CELL)}`;
+  const k = Math.floor(q.x / CELL) * 65536 + Math.floor(q.z / CELL);
   if (!CELLS.has(k)) CELLS.set(k, []);
   CELLS.get(k).push(q);
 }
@@ -1767,7 +1767,7 @@ export function corridorNear(x, z, R) {
   const out = [];
   for (let a = Math.floor((x - R) / CELL); a <= Math.floor((x + R) / CELL); a++)
     for (let b = Math.floor((z - R) / CELL); b <= Math.floor((z + R) / CELL); b++)
-      for (const q of CELLS.get(`${a},${b}`) ?? []) if (Math.hypot(q.x - x, q.z - z) < R) out.push(q);
+      for (const q of CELLS.get(a * 65536 + b) ?? []) if (Math.hypot(q.x - x, q.z - z) < R) out.push(q);
   return out;
 }
 
