@@ -2,17 +2,18 @@
 // stitched in the page. North is up.
 //
 //   node spikes/map/gen/topdown.mjs --page=gareth.html --rect=-5004,-2446,3675,3684 --mpp=1.39 \
-//     --out=spikes/map/settings/gareth/compare/built.jpg [--hour=12] [--tile=960]
+//     --out=spikes/map/settings/gareth/compare/built.jpg [--hour=12] [--tile=960] [--glow=off]
 //
 // --rect is x0,z0,x1,z1 in world metres and --mpp the metres per pixel. Each tile is at most 1400 m wide, so the
 // sun's shadow map, which reaches 700 m round the view's target, covers it. A .jpg out is written at quality .9,
-// anything else as PNG. It exits with 1 on a page error.
+// anything else as PNG. It exits with 1 on a page error. --glow=off renders without bloom, which each tile would
+// otherwise cut off at its edge.
 
 import { writeFileSync } from 'node:fs';
 import { openMap } from './harness.mjs';
 
 const arg = k => process.argv.find(a => a.startsWith(`--${k}=`))?.slice(k.length + 3);
-const page = arg('page') ?? 'index.html', out = arg('out'), hour = Number(arg('hour') ?? 12), mpp = Number(arg('mpp') ?? 2);
+const page = arg('page') ?? 'index.html', out = arg('out'), hour = Number(arg('hour') ?? 12), mpp = Number(arg('mpp') ?? 2), glow = arg('glow') !== 'off';
 const rect = arg('rect')?.split(',').map(Number), tile = Math.min(Number(arg('tile') ?? 960), Math.floor(1360 / mpp));
 if (!out || rect?.length !== 4) { console.error('Give --out=file and --rect=x0,z0,x1,z1'); process.exit(2); }
 
@@ -46,8 +47,9 @@ for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
   // One render through an orthographic projection, without fog, clouds or AO, copied into the stitched image
   // in the same task, before the browser clears the drawing buffer.
 
-  await p.evaluate(async ([x, z, half, px, py, n]) => {
+  await p.evaluate(async ([x, z, half, px, py, n, glow]) => {
     const R = await import('/engine/render.js'), s = window.spike, cam = s.camera;
+    if (!glow && R.QUALITY.bloom) { R.PICK.bloom = false; R.applyQuality(R.QUALITY.level); }
     s.renderer.setPixelRatio(1); s.composer.setPixelRatio(1);
     s.renderer.setSize(n, n, false); s.composer.setSize(n, n);
     for (const t of s.TILES()) t.mesh.visible = true;
@@ -65,7 +67,7 @@ for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
     R.NEAR.hold = true; s.composer.render(); R.NEAR.hold = false;
     window.__top.getContext('2d').drawImage(s.renderer.domElement, px, py);
     cam.up.set(0, 1, 0); cam.updateProjectionMatrix();
-  }, [cx, cz, span / 2, c * tile, r * tile, tile]);
+  }, [cx, cz, span / 2, c * tile, r * tile, tile, glow]);
   console.log(`tile ${r * cols + c + 1}/${rows * cols}`);
 }
 

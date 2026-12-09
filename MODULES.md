@@ -42,6 +42,7 @@ The engine (`engine/`) is generic. Everything that belongs to New Angeles lives 
 | `engine/grammar.js` | lot prisms, tower grammar, archetypes, core kits, named-location helpers |
 | `engine/transport.js` | maglev, highways, street and sky traffic, default Beanstalk, ride routes and station sites |
 | `engine/ride.js` | district station kits and the maglev ride: train, rider camera, HUD, and tours that join several lines into one route |
+| `engine/offworld.js` | `OFFWORLD`, the hooks a trip off the map sets in the frame loop (`frame`, `tick`, `after`, `active`) |
 | `engine/generator.js` | lot frames, zones, block sites, filler, `generate()`, showcase |
 | `engine/maths.js` | `smooth`, `smoother`, `lerp`, `hash`, `rng`, which touch no page, so a worker can import them (`core.js` re-exports them) |
 | `engine/reliefcore.js` | the relief lookups that read only data (`reliefOf`, `wetOf`, `channelOf`); `relief.js` and the land worker make theirs from them |
@@ -160,6 +161,27 @@ The Maglev tab opens a full-screen SVG map of the lines, drawn by `engine/trainm
 - `transport.maglev.schematic` in `settings/new-angeles/setting.js` holds `stations` (grid points with a label side), `bends`, `lines` (colour, side and path) and `landmarks`. A pack without this key keeps the old `#ridePick` station list.
 - `node spikes/map/gen/schematic-check.mjs` checks the geometry.
 - `node spikes/map/gen/trainmap-check.mjs` loads the map and checks the train map and the ride start.
+
+## Trips off the map
+
+A pack with `offworld` in `setting.js` gets a rail tab that calls its module's `open()`. The trip sets hooks in `OFFWORLD` (`engine/offworld.js`), which the frame loop in `engine/ui.js` calls:
+
+- `frame(dt, t)` runs first. When it returns true the trip has drawn the frame, and the city neither moves nor renders.
+- `tick(dt, t)` runs after the map's own camera work, so the trip can own the map's camera.
+- `after()` runs right after the city's frame is drawn, while the canvas still holds it.
+- `active` makes the map ignore clicks on its places.
+
+New Angeles' Beanstalk ride lives in `settings/new-angeles/beanstalk/`:
+
+| File | Holds |
+|---|---|
+| `beanstalk.js` | the tab's stops panel, the trip's phases (city, space, Midway), the dissolve and the return |
+| `climb.js` | the 30 s height curve, the camera keys, captions and the near scene round the pod |
+| `space.js` | Earth, sun, stars and the city's top-down night render (`topdown-night.jpg`) |
+| `station.js` | Midway Station and its neighbors, its places and their interiors |
+| `midway.js` | exploring Midway: orbit, labels, cards, interiors that open up close |
+
+The climb up to about 8 km is the map itself, with its camera on the climb's keys. Above that the module draws its own frames, and the city stays in memory. To redraw `topdown-night.jpg`, see the comment above `CITY` in `space.js`.
 
 ## Helper API `H`
 

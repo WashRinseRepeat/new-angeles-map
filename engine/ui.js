@@ -10,6 +10,7 @@ import { FOG, FOG_BASE, LOCK, OPT, PICK, QUALITY, QUALITY_LEVELS, SHADOWS, SURFA
 import { GLOW_U, SHAPES, TILE, TILES, glows, pools, put, signs, untile, yawAt } from './instances.js';
 import { ARCHETYPES, ARCH_BASE, ARCH_WEIGHTS, MERGED_MAT, TALLY, decor, insidePoly, merged } from './grammar.js';
 import { rideFocus, rideTick, riding } from './ride.js';
+import { OFFWORLD } from './offworld.js';
 import { RIDE_AUDIO } from './ridesound.js';
 import { TRAFFIC, centre, hwCars, hwTraffic, moveCars, nearHighway, track, uploadUsed } from './transport.js';
 import { BLOCK_MAX, CITYTUNE, FRAMES, QUERY, SC, SITES, buildState, fillBytes, frontOf, generate } from './generator.js';
@@ -327,7 +328,7 @@ const labelAt = (x, y) => document.body.classList.contains('editing') ? null : [
   return el.place && !el.classList.contains('faded') && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
 });
 renderer.domElement.addEventListener('pointerup', e => {
-  if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5) return;
+  if (!down || OFFWORLD.active || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5) return;
   const el = labelAt(e.clientX, e.clientY);
   if (el) return select(el.place);
   ptr.set(e.clientX / innerWidth * 2 - 1, -e.clientY / innerHeight * 2 + 1);
@@ -667,6 +668,7 @@ renderer.setAnimationLoop(now => {
     autoQuality(fps);
     fpsN = 0; fpsT = 0;
   }
+  if (OFFWORLD.frame?.(dt, t)) return;
   S.trafficT += dt * TRAFFIC.speed;
   U.uTime.value = t;
 
@@ -749,6 +751,7 @@ renderer.setAnimationLoop(now => {
   for (const l of LANDMARKS) l.update?.(t, dt);
   if (layer !== 'all') LAYER_MODS[layer]?.update?.(t, dt, PACK_LAYERS[layer]);
   rideTick(dt);
+  OFFWORLD.tick?.(dt, t);
   updateFireworks(dt);
   for (const f of waving) f.rotation.y = Math.sin(t * 2.3) * .25;
 
@@ -824,6 +827,7 @@ renderer.setAnimationLoop(now => {
   tick(dt);
   if (!S.drawn) performance.mark('na:frame0');
   composer.render();
+  OFFWORLD.after?.();
   if (!S.drawn) { S.drawn = true; performance.mark('na:frame1'); requestAnimationFrame(() => performance.mark('na:painted')); }
 
   // Labels rewrite every element's style, so they redraw only when the camera moved, and every sixth frame

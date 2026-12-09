@@ -1,0 +1,60 @@
+/* The Beanstalk tab: the stops panel, the climb's readouts and captions, and Midway's labels and card. Colours come
+   from ui.css. */
+
+body.offworld #nav, body.offworld #minimap, body.offworld #card, body.offworld #help, body.offworld #helpPanel,
+body.offworld #ride, body.offworld #tour, body.offworld #atour, body.offworld #clock, body.offworld #depth { display: none !important; }
+
+.bs[hidden] { display: none !important; }
+
+/* ---------- stops panel ---------- */
+
+#bsBoard { right: 16px; top: 72px; width: 330px; padding: 14px 16px 12px; }
+#bsBoard header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+#bsBoard header b { font-size: 14px; letter-spacing: .08em; text-transform: uppercase; color: var(--bright); }
+#bsBoard ol { list-style: none; margin: 0; padding: 0; position: relative; }
+#bsBoard ol::before { content: ''; position: absolute; left: 7px; top: 12px; bottom: 18px; width: 2px; background: linear-gradient(var(--accent), rgba(127, 243, 255, .25)); box-shadow: 0 0 8px var(--accent); }
+#bsBoard li { position: relative; display: grid; grid-template-columns: 16px 1fr auto; gap: 10px; align-items: center; padding: 9px 0; }
+#bsBoard .dot { width: 16px; height: 16px; border-radius: 50%; background: var(--bg); border: 2px solid var(--accent); z-index: 1; }
+#bsBoard li.here .dot { background: var(--accent); box-shadow: 0 0 10px var(--accent); }
+#bsBoard li.later { opacity: .55; }
+#bsBoard li b { display: block; color: var(--bright); }
+#bsBoard li small { color: var(--muted); font-size: 12px; }
+#bsBoard .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 2px 6px; }
+#bsBoard #bsGo { background: var(--accent); color: #031016; border: 0; font-weight: 700; padding: 6px 12px; box-shadow: 0 0 14px rgba(127, 243, 255, .5); }
+#bsBoard #bsGo:disabled { opacity: .5; box-shadow: none; }
+#bsBoard .beyond { margin: 8px 0 0; font-size: 12px; color: var(--muted); border-top: 1px solid var(--line); padding-top: 8px; }
+
+/* ---------- the climb ---------- */
+
+#bsHud { left: 14px; top: 14px; padding: 8px 12px; font-variant-numeric: tabular-nums; }
+#bsAlt { font-size: 22px; font-weight: 700; color: var(--bright); letter-spacing: .02em; }
+#bsTo { color: var(--muted); font-size: 12px; min-height: 1em; }
+#bsCap { position: fixed; left: 50%; top: 9vh; transform: translateX(-50%); text-align: center; z-index: 5; pointer-events: none; transition: opacity .6s; max-width: 90vw; }
+#bsCap h2 { margin: 0; font-size: clamp(18px, 3vw, 30px); letter-spacing: .14em; text-transform: uppercase; color: var(--bright); text-shadow: 0 0 18px rgba(127, 243, 255, .45); font-weight: 600; }
+#bsCap p { margin: 6px 0 0; color: var(--text); text-shadow: 0 1px 6px #000; }
+#bsBar { left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; gap: 8px; padding: 8px 10px; }
+#bsBar button { font-size: 13px; padding: 6px 12px; }
+
+/* ---------- Midway ---------- */
+
+#bsMid { left: 12px; top: 12px; padding: 10px 12px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; max-width: calc(100vw - 24px); }
+#bsMid .kicker { width: 100%; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--kicker); }
+#bsMid button { font-size: 13px; padding: 6px 12px; }
+#bsMid small { color: var(--muted); font-size: 12px; flex-basis: 100%; }
+#bsLabels { position: fixed; inset: 0; pointer-events: none; z-index: 4; overflow: hidden; }
+#bsLabels .lbl { position: absolute; transform: translate(-50%, -100%); white-space: nowrap; pointer-events: auto; cursor: pointer; font-size: 12px; letter-spacing: .03em; color: var(--bright); text-shadow: 0 0 6px #000, 0 0 2px #000; padding: 2px 4px; }
+#bsLabels .lbl::after { content: ''; display: block; width: 5px; height: 5px; margin: 2px auto 0; border-radius: 50%; background: var(--accent); box-shadow: 0 0 6px var(--accent); }
+#bsLabels .lbl.minor { font-size: 11px; opacity: .78; }
+#bsLabels .lbl.minor::after { width: 4px; height: 4px; }
+#bsLabels .lbl.on { color: var(--accent); opacity: 1; font-weight: 600; }
+#bsCard { left: 12px; bottom: 12px; width: min(340px, calc(100vw - 24px)); padding: 12px 14px; }
+#bsCard h3 { margin: 0 0 4px; padding-right: 30px; color: var(--bright); font-size: 15px; }
+#bsCard p { margin: 0 0 6px; color: var(--text); font-size: 13px; }
+#bsCard .note { color: var(--muted); font-size: 11px; }
+#bsCard .x { position: absolute; right: 8px; top: 6px; padding: 2px 8px; }
+
+@media (max-width: 700px) {
+  #bsBoard { left: 8px; right: 8px; top: auto; bottom: 8px; width: auto; }
+  #bsAlt { font-size: 18px; }
+  #bsCap { top: 12vh; }
+}

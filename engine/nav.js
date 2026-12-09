@@ -391,6 +391,19 @@ ridePick.onclick = e => {
 // A setting with a schematic replaces the picker by the train map.
 
 const SCH = SETTING.transport?.maglev?.schematic;
+
+// A pack with an offworld module gets its own tab, which hands over to the module. See offworld.js.
+
+const OFF = SETTING.offworld;
+if (OFF) {
+  const b = Object.assign(document.createElement('button'), { textContent: OFF.tab });
+  b.dataset.tab = 'offworld';
+  rail.querySelector('.tabs').append(b);
+  b.onclick = async () => {
+    stopAudioTour(); endTour(); endOnboard(); hideCard(); tab('');
+    (await import(inPack(OFF.module))).open();
+  };
+}
 if (SCH) rail.querySelector('[data-tab=ride]').onclick = () => {
   stopAudioTour(); endTour(); endOnboard(); hideCard(); tab('');
   openTrainMap({

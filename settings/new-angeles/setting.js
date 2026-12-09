@@ -301,4 +301,8 @@ export default {
   // Optional layers below the city. The engine loads the module on first use and slides the clip plane to clip.
 
   layers: { undercity: { module: 'undercity.js', clip: -.5, mistBase: -30 } },
+
+  // The Beanstalk tab: the ride up the tether to Midway Station, and Midway itself. See engine/offworld.js.
+
+  offworld: { tab: 'Beanstalk', module: 'beanstalk/beanstalk.js' },
 };

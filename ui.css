@@ -214,6 +214,10 @@ body.underground .district:not(.under), body.underground .place { display: none 
 #nav .bar { display: flex; gap: 6px; align-items: stretch; height: 32px; }
 #nav .bar .tabs { margin: 0; flex: none; }
 #nav .bar .tabs button { flex: none; }
+
+/* A pack with a trip off the map has a fifth tab. The bar widens so the search keeps its room. */
+
+@media (min-width: 601px) { #nav:has([data-tab=offworld]) { width: 470px; } }
 .qwrap { flex: 1; min-width: 0; position: relative; }
 #q { width: 100%; height: 100%; box-sizing: border-box; background: var(--input); color: var(--input-text); border: 1px solid var(--line-2); border-radius: 8px; padding: 7px 30px 7px 10px; font: 13px var(--font); outline: none; }
 #q:focus { border-color: var(--line-on); box-shadow: 0 0 0 2px rgba(var(--accent-rgb), .15); }
@@ -351,6 +355,9 @@ body.focus #clock, body.editing #clock, body.focus #depth, body.editing #depth {
   #chips button { flex: none; }
   #q { font-size: 16px; }
   #nav .bar .tabs button { min-height: 0; padding: 0 9px; }
+  #q { padding-right: 4px; }
+  #nav:has([data-tab=offworld]) .bar .tabs { gap: 3px; }
+  #nav:has([data-tab=offworld]) .bar .tabs button { padding: 0 6px; }
 }
 
 /* Touch screens get finger-sized card buttons. A phone held sideways drops the card photo. */

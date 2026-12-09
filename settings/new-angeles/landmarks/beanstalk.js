@@ -546,7 +546,7 @@ export function build(H, group) {
     top: DOCK + 18,
     dock: DOCK + 12,
     grown,
-    pod(y) { solo = y != null; place(TOUR, y ?? 0, true, solo ? grown(y) : 0); },
+    pod(y, s) { solo = y != null; place(TOUR, y ?? 0, true, solo ? s ?? grown(y) : 0); },
     update(t) {
       below?.update(t, camera);
       climbers.forEach((c, i) => {
