@@ -9,7 +9,7 @@
 //
 // The static shaft is one painted mesh with its lamps' light baked in (kit.js), since the rock shades it from the sun.
 //
-//   core(ctx, glow, kit, mat) -> { box, at, normal, view, update(t, cam) }
+//   core(ctx, glow, kit, mat) -> Promise of { box, at, normal, view, update(t, cam) }, yielding through ctx.idle
 
 // Y0 sits 70 m over the terminal's floor (y -2556), Y1 under the foot of the launch bowl's bore (farside.js). Pods
 // leave the bore at EXIT every LAUNCH seconds, at phase SYNC, as farside/life.js launches them, and cross the core
@@ -27,7 +27,7 @@ const TRIP = 90, DWELL = 20, CROSS = 6, CYCLE = 2 * (TRIP + DWELL + CROSS), C0 =
 const OPEN = 270, CUT = [280, 1080], HALF = 220, GALLERY = 760;
 const R0 = 46, R1 = 52, BORE = 26, HE = 33, A_UP = OPEN + 90, A_DN = OPEN - 90, A_HE = OPEN + 180;
 
-export function core(ctx, G, kit, mat) {
+export async function core(ctx, G, kit, mat) {
   const { THREE, parts, rock } = ctx, { box, arc, rod, TAU } = parts, D = Math.PI / 180;
   const xz = (a, r) => [r * Math.cos(a * D), r * Math.sin(a * D)];
 
@@ -112,6 +112,7 @@ export function core(ctx, G, kit, mat) {
   const geo = m.bake(), pos = geo.attributes.position, nor = geo.attributes.normal, col = geo.attributes.color, glo = geo.attributes.aGlow, win = geo.attributes.aWin;
   const byY = [...lamps, ...hidden].map(([x, z, y, c]) => [y, x, z, (c[0] + c[1] + c[2]) / 3]).sort((a, b) => a[0] - b[0]), K = 2.2;
   for (let i = 0; i < pos.count; i++) {
+    if (i % 40000 === 0) await ctx.idle?.();
     if (glo.getX(i) + glo.getY(i) + glo.getZ(i) > 0 || win.getX(i) > 0) continue;
     const px = pos.getX(i), py = pos.getY(i), pz = pos.getZ(i);
     let f = 0, lo = 0, hi = byY.length;

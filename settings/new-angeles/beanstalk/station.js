@@ -8,7 +8,7 @@
 
 import * as THREE from 'three';
 import { climber } from '../landmarks/hall.js';
-import { TAU, D, rand, seed, windows, plates, ribbons, markers, mod, finish, std, glow, tri, arc, box, ball, cyl, trim, radial, polar, slot, outline, rod, disc, fin,
+import { TAU, D, rand, seed, pause, spans, WIDE, windows, plates, ribbons, markers, mod, finish, std, glow, tri, arc, box, ball, cyl, trim, radial, polar, slot, outline, rod, disc, fin,
   beads, dome, funnel, at, room, floors, sphereFloors, boxFloors, geo, quads } from './parts.js';
 import { kick } from '../landmarks/beanstalk.js';
 import { exosphere } from './midway/exosphere.js';
@@ -222,7 +222,7 @@ const OPS = 'A spherical room deep in the hub. Ops runs every pod past the halfw
 
 const TEAL = 0x3fa8b8;
 
-function platform(M, P, K) {
+async function platform(M, P, K, step) {
   const RD = 600;
   const frame = M('frame', TEAL);
 
@@ -243,6 +243,7 @@ function platform(M, P, K) {
   arc(frame, 75, 270, 360, 410); trim(frame, 270, 403, 406, 0, TAU, 'dim');
   for (let k = 0; k < 12; k++) frame.tips.push([...polar(k * 30 + 15, 271, 412), 1.6]);
   for (const a of [30, 150, 270]) brace(frame, a);
+  await step();
 
   // The trunk below and the core above hold the Transfer Concourse. The hub under the deck holds Ops.
 
@@ -251,6 +252,7 @@ function platform(M, P, K) {
   arc(tm, 20, 75, 0, 620); floors(tm, 22, 73, 0, 620, 0, TAU, 15);
   for (let y = -860; y < 600; y += 120) if (y < -200 || y > 20) trim(tm, y < 0 ? 90 : 75, y, y + 1.5, 0, TAU, 'dim');
   lifts(tm);
+  await step();
 
   const hm = M('Operations Center', TEAL);
   hub(hm);
@@ -269,16 +271,17 @@ function platform(M, P, K) {
 
   const dn = M('Midway Station Down', TEAL); down(dn, -900);
   const upm = M('Midway Station Up', TEAL); down(upm, 620, true);
+  await step();
 
   // The landmarks, each from its own file in midway/, with its own random stream. Each claims the deck ground it
   // stands on, so the blocks keep clear of it.
 
-  const kit = { ...KIT, frame, dishMat: K.dishMat, claims: [] };
-  reseed(101); exosphere(M, P, kit);
-  reseed(102); hotels(M, P, kit);
-  reseed(103); orbital(M, P, kit);
-  reseed(104); casinoRing(M, P, kit);
-  reseed(105); nbn(M, P, kit);
+  const kit = { ...KIT, frame, dishMat: K.dishMat, claims: [], step };
+  reseed(101); exosphere(M, P, kit); await step();
+  reseed(102); hotels(M, P, kit); await step();
+  reseed(103); orbital(M, P, kit); await step();
+  reseed(104); casinoRing(M, P, kit); await step();
+  reseed(105); nbn(M, P, kit); await step();
 
   // The spaceport: berths round the rim, each with a spaxi.
 
@@ -297,7 +300,9 @@ function platform(M, P, K) {
   // The rest of the deck fills with streets, parks, plazas and blocks. The signs of its commercial half glow
   // pink in a module of their own.
 
-  reseed(106); deck(kit, M('Deck signs', 0xff4fb4));
+  await step();
+  reseed(106); await deck(kit, M('Deck signs', 0xff4fb4));
+  await step();
 
   P('Midway Station Down', dn, [0, -1040, 0], 'Every beanpod from Earth stops here: arrival zones, maintenance bays, security screening.', 1, '', 'Docks');
   P('Midway Station Up', upm, [0, 760, 0], 'The Castle end. Slingshot pods for Luna and Mars leave from here.', 1, '', 'Docks');
@@ -319,7 +324,11 @@ function platform(M, P, K) {
 }
 
 
-export function midway() {
+// The build yields to the browser through wait() between its steps, so no step holds a frame long. Each step keeps
+// its place in the kit's stream (pause in parts.js), so Midway comes out the same however its steps interleave.
+
+export async function midway(wait = () => Promise.resolve()) {
+  const step = () => pause(wait);
   seed(1);
   const win = windows(), plate = plates(), ribbon = ribbons(), marks = markers();
   seed(1);
@@ -336,7 +345,16 @@ export function midway() {
   // flag 'open': the landmark opens as the camera comes close. 'in': it also sits inside, so its label shows only then.
 
   const P = (name, m, at, text, pri, flag, district) => places.push({ name, m, local: new THREE.Vector3(...at), text, pri, inside: flag === 'in', open: !!flag, district });
-  const plan = platform(M, P, { dishMat });
+  const plan = await platform(M, P, { dishMat }, step);
+
+  // The glow bins' part offsets, in steps of about 150k corners, before finish() merges them.
+
+  let corners = 0;
+  for (const m of modules) for (const k of WIDE) for (const g of m.shared ? [] : m.bins[k] ?? []) {
+    spans(g);
+    if ((corners += g.attributes.position.count) > 15e4) { corners = 0; await step(); }
+  }
+  await step();
 
   // Materials and meshes per module, with a section twin for each solid mesh.
 
@@ -344,6 +362,7 @@ export function midway() {
 
   for (const m of modules) if (m.tips?.length > 1) m.tips = m.tips.filter((_, i) => i % 2 === 0);
   const kit = finish(modules, { tex: { win, plate, ribbon, marks }, tipMat });
+  await step();
   group.updateMatrixWorld(true);
   for (const p of places) p.at = p.m.group.localToWorld(p.local.clone());
   for (const p of places) if (p.open) p.box = new THREE.Box3().setFromObject(p.m.group).expandByScalar(60);
@@ -355,6 +374,7 @@ export function midway() {
   group.add(hood);
   const hm = { plain: std(0x87919c, { map: plate }) };
   const sats = satellites({ tex: { win, plate, ribbon, marks }, tipMat, dishMat });
+  await step();
   const { hilton, sheer, platforms, wheels } = sats;
   hood.add(sats.group);
   spin.push(...sats.spin);

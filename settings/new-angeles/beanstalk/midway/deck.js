@@ -592,11 +592,12 @@ function plot(S, row, deg, rm, depth, len) {
 }
 
 // Each row splits into runs where its middle line stays on its own ground, and each run into even lots, so no
-// lot straddles a cut.
+// lot straddles a cut. The build yields to the browser after each row (K.step).
 
-function fill(S) {
+async function fill(S) {
   const R = S.K.rand;
   for (const row of ROWS) {
+    await S.K.step?.();
     const rm = (row.r0 + row.r1) / 2, depth = row.r1 - row.r0;
     const good = Array.from({ length: N }, (_, j) => {
       const [x, z] = xz(rm, (j + .5) * STEP);
@@ -661,9 +662,10 @@ function dishes(S) {
 }
 
 // Fills the deck. K.frame takes everything but the commercial half's signs, which go in pink. K.claims holds the
-// ground the landmarks stand on, and that ground stays at y = 0 and empty.
+// ground the landmarks stand on, and that ground stays at y = 0 and empty. K.step, if given, yields to the
+// browser between steps.
 
-export function deck(K, pink) {
+export async function deck(K, pink) {
   const m = K.frame, claims = K.claims, S = { K, m, claims, dishes: [], pink };
   let inv = null;
   if (pink) { pink.group.updateMatrix(); inv = pink.group.matrix.clone().invert(); }
@@ -684,7 +686,8 @@ export function deck(K, pink) {
   buttresses(S);
   pipes(S);
   streets(S);
+  await K.step?.();
   ledge(S);
-  fill(S);
+  await fill(S);
   dishes(S);
 }

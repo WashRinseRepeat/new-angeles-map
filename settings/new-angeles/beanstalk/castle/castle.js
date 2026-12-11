@@ -7,8 +7,9 @@
 // their roofs toward Earth, and Farside buildings hang from it with their floors at the far end.
 //
 // Each district is its own file in this folder. It exports STAMPS (the cuts it needs in the rock) and build(ctx),
-// which makes its modules, places, lamps and movers. This file builds the rock with every district's stamps, seats
-// the districts on it and returns the body the explorer and the rides use.
+// which makes its modules, places, lamps and movers. A long build awaits ctx.idle() between its steps, so the map
+// keeps drawing. This file builds the rock with every district's stamps, seats the districts on it and returns the
+// body the explorer and the rides use.
 
 import * as THREE from 'three';
 import { rock as makeRock } from './rock.js';
@@ -97,7 +98,7 @@ export async function castle({ only = DISTRICTS, quality = 'high', idle = async 
       g.name = name;
       group.add(g);
       const ctx = {
-        THREE, parts, rock, seat, dirAt, group: g, quality, rng: rng(hash(name)), light,
+        THREE, parts, rock, seat, dirAt, group: g, quality, rng: rng(hash(name)), light, idle,
         patch: (m, o) => (light?.patch?.(m, o), m),
         mod: (n, o = {}) => { const m = parts.mod(n, { district: name, ...o }); modules.push(m); g.add(m.group); return m; },
         place: p => places.push({ pri: 1, district: name, ...p }),

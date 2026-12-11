@@ -45,18 +45,34 @@ function tex(url, srgb = true, then) {
   return t;
 }
 
-// Box blur of radius r over a w by h image of four channels: a running sum along rows, then along columns.
+// The Earth maps decode off the main thread into ImageBitmaps, so a later upload is a quick copy instead of a
+// decode. A bitmap keeps its rows top first, and the shader reads it with v flipped (tv).
 
-function boxBlur(a, w, h, r) {
+function earthTex(url, srgb = true) {
+  let done;
+  LOADS.push(new Promise(r => { done = r; }));
+  const t = new THREE.Texture();
+  t.flipY = false;
+  if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  fetch(url).then(r => r.blob()).then(b => createImageBitmap(b)).then(img => { t.image = img; t.needsUpdate = true; })
+    .catch(e => console.error('space: Earth map', url, e)).finally(done);
+  return t;
+}
+
+// Box blur of radius r over a w by h image of four channels, in channels from k0 to k1 only: a running sum along
+// rows, then along columns. The other channels stay 0.
+
+function boxBlur(a, w, h, r, k0 = 0, k1 = 3) {
   const pass = (src, dst, n, m, step, line) => {
-    for (let o = 0; o < m; o++) for (let k = 0; k < 4; k++) {
-      const at = i => (o * line + i * step) * 4 + k;
+    for (let o = 0; o < m; o++) for (let k = k0; k <= k1; k++) {
+      const base = o * line * 4 + k, st = step * 4;
       let s = 0, c = 0;
-      for (let i = 0; i < Math.min(n, r); i++) { s += src[at(i)]; c++; }
+      for (let i = 0; i < Math.min(n, r); i++) { s += src[base + i * st]; c++; }
       for (let i = 0; i < n; i++) {
-        if (i + r < n) { s += src[at(i + r)]; c++; }
-        if (i - r > 0) { s -= src[at(i - r - 1)]; c--; }
-        dst[at(i)] = s / c;
+        if (i + r < n) { s += src[base + (i + r) * st]; c++; }
+        if (i - r > 0) { s -= src[base + (i - r - 1) * st]; c--; }
+        dst[base + i * st] = s / c;
       }
     }
   };
@@ -68,8 +84,10 @@ function boxBlur(a, w, h, r) {
 
 // The city render's lights alone: its fine detail over a 16 px blur, without the render's sea and clouds, and with
 // warm and cream suburb roofs dimmed. Mipmaps then average the lights at every height, so the city keeps its glow
-// from orbit while its suburbs stay faint. The values are a quarter of the light, so they fit in a byte.
+// from orbit while its suburbs stay faint. The values are a quarter of the light, so they fit in a byte. A black
+// pixel skips the last power, which leaves it 0 anyway.
 
+const LIN = Float64Array.from({ length: 256 }, (_, v) => (v / 255) ** 2.2);
 function cityLights(img) {
   const w = img.width, h = img.height, n = w * h, c = document.createElement('canvas');
   c.width = w; c.height = h;
@@ -77,16 +95,19 @@ function cityLights(img) {
   g.drawImage(img, 0, 0);
   const d = g.getImageData(0, 0, w, h), px = d.data, lin = new Float32Array(n * 4);
   for (let j = 0; j < n * 4; j += 4) {
-    for (let k = 0; k < 3; k++) lin[j + k] = (px[j + k] / 255) ** 2.2;
+    lin[j] = LIN[px[j]]; lin[j + 1] = LIN[px[j + 1]]; lin[j + 2] = LIN[px[j + 2]];
     lin[j + 3] = .3 * lin[j] + .55 * lin[j + 1] + .15 * lin[j + 2];
   }
-  const fine = boxBlur(lin, w, h, 8), wide = boxBlur(lin, w, h, 12);
+  const fine = boxBlur(lin, w, h, 8, 0, 2), wide = boxBlur(lin, w, h, 12, 3, 3);
   const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   for (let j = 0; j < n * 4; j += 4) {
-    const r = lin[j], b = lin[j + 2], hp = [0, 1, 2].map(k => Math.max(lin[j + k] - fine[j + k] * .85, 0) * 1.6);
+    const r = lin[j], b = lin[j + 2];
+    const h0 = Math.max(lin[j] - fine[j] * .85, 0) * 1.6, h1 = Math.max(lin[j + 1] - fine[j + 1] * .85, 0) * 1.6, h2 = Math.max(lin[j + 2] - fine[j + 2] * .85, 0) * 1.6;
     const sea = sm(.02, .06, b - r) * (1 - sm(.22, .4, lin[j + 3])), cloud = sm(.08, .2, wide[j + 3]), roof = 1 - .92 * sm(.03, .12, r - b);
-    const k = sm(.02, .3, .3 * hp[0] + .55 * hp[1] + .15 * hp[2]) * (1 - sea) * (1 - cloud) * roof / 4;
-    for (let i = 0; i < 3; i++) px[j + i] = 255 * Math.min(1, hp[i] * k) ** (1 / 2.2);
+    const k = sm(.02, .3, .3 * h0 + .55 * h1 + .15 * h2) * (1 - sea) * (1 - cloud) * roof / 4;
+    px[j] = k ? 255 * Math.min(1, h0 * k) ** (1 / 2.2) : 0;
+    px[j + 1] = k ? 255 * Math.min(1, h1 * k) ** (1 / 2.2) : 0;
+    px[j + 2] = k ? 255 * Math.min(1, h2 * k) ** (1 / 2.2) : 0;
     px[j + 3] = 255;
   }
   g.putImageData(d, 0, 0);
@@ -343,9 +364,9 @@ export function space(cityUrl = new URL('topdown-night.jpg', import.meta.url).hr
 
   const earth = new THREE.Mesh(new THREE.SphereGeometry(R, 384, 192), new THREE.ShaderMaterial({
     uniforms: {
-      uDay: { value: tex(here('earth-day-4096.jpg')) },
-      uNight: { value: tex(here('earth-night-4096.jpg')) },
-      uCloud: { value: tex(here('earth-clouds-2048.jpg'), false) },
+      uDay: { value: earthTex(here('earth-day-4096.jpg')) },
+      uNight: { value: earthTex(here('earth-night-4096.jpg')) },
+      uCloud: { value: earthTex(here('earth-clouds-2048.jpg'), false) },
       uCity: { value: tex(cityUrl, true, t => { earth.material.uniforms.uLights.value = cityLights(t.image); }) }, uLights: { value: null },
       uCenter: { value: center }, uSun: { value: SUN }, uToEarth: { value: toEarth }, uCityRect: { value: CITY }, uAlt: { value: 0 },
     },
@@ -376,9 +397,9 @@ export function space(cityUrl = new URL('topdown-night.jpg', import.meta.url).hr
       }
       void main() {
         vec3 p = normalize(vW - uCenter), e = uToEarth * p;
-        vec2 uv = vec2(atan(-e.z, e.x) / (2. * PI) + .5, asin(clamp(e.y, -1., 1.)) / PI + .5);
-        vec3 day = texture2D(uDay, uv).rgb;
-        float cloud = texture2D(uCloud, uv).b * smoothstep(400., 2500., uAlt);
+        vec2 uv = vec2(atan(-e.z, e.x) / (2. * PI) + .5, asin(clamp(e.y, -1., 1.)) / PI + .5), tv = vec2(uv.x, 1. - uv.y);
+        vec3 day = texture2D(uDay, tv).rgb;
+        float cloud = texture2D(uCloud, tv).b * smoothstep(400., 2500., uAlt);
         float lit = smoothstep(-.06, .18, dot(p, uSun));
         // Moonlight on the night side, faint and cool, so land reads against the sea under the city lights.
 
@@ -388,7 +409,7 @@ export function space(cityUrl = new URL('topdown-night.jpg', import.meta.url).hr
         // The lights map runs through a cubic filter, so its 10 km texels blur into soft shapes instead of squares.
         // Towns near the Root dim, so New Angeles outshines its neighbours.
 
-        float n = dot(smoothNight(uv), vec3(.3, .5, .2)) * mix(.3, 1., smoothstep(15., 250., length(p.xz) * 6371.));
+        float n = dot(smoothNight(tv), vec3(.3, .5, .2)) * mix(.3, 1., smoothstep(15., 250., length(p.xz) * 6371.));
         // Towns as sparks: one jittered dot per 1.2 km cell breaks the blurred lights map up close. The dots fade
         // into the plain map once a cell is smaller than a pixel. Low down, where the map is coarse beside the
         // city's own render, the lights dim.

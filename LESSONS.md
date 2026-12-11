@@ -84,6 +84,10 @@ The budget is a phone at 30 fps or more. Geometry is rarely the bottleneck: buil
 - **Upload only the buffer ranges in use.** In WebGL2 a zero-length update range uploads the whole buffer, so an empty traffic mesh sent 367 KB a frame. [d97f04f, 02b37c3]
 - **Avoid forced layouts from DOM labels.** Read label widths once, and redraw CSS labels only when the camera moves. [d97f04f]
 - **No allocation in `update` functions.**
+- **Slice long builds at idle moments, and keep each slice under about 80 ms.** Midway's build (station.js) and the Castle's traffic district yield between steps. A build that draws from a shared seeded stream wraps each yield in `pause()` (parts.js), so another build running meanwhile never shifts its numbers. Prove the result unchanged with a hash of every geometry, before and after. [beanstalk stutters, 2026-12-11]
+- **Decode large images off the main thread.** A 4096 × 2048 JPEG from an `<img>` re-decodes on every WebGL upload (80–110 ms). `createImageBitmap(blob)` decodes in the background, and the upload then takes about 9 ms. A bitmap keeps its rows top first, so flip v in the shader rather than trusting `imageOrientation`. [space.js earthTex]
+- **A scene that has not drawn for a few seconds goes cold.** On this Mac, under memory pressure, the first city frame after half a minute in space waited 100–250 ms on the GPU. On the ride down, a sweep draws a slice of the city per frame into the map's own scene target, so each part draws every two seconds and stays warm (beanstalk.js wake). A 64 × 64 target warmed less, since it touches only coarse texture levels. A new shader's first draw to the screen also builds its pipeline, so draw it once early, fully clear.
+- **Time GPU work by reading back from the target that was drawn.** A one-pixel read from the canvas does not wait for draws into other targets, so per-pass timings read near 0.
 
 ### Rejected, with reasons [7f89645]
 - **Bloom at quarter resolution:** thin neon lines shimmer in motion.

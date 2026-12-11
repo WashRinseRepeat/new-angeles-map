@@ -11,6 +11,7 @@
 //   std, glow, GLOWS, SECTION, ROCKCUT   material helpers, the glow keys and the section colors
 //   WIDE, spans(g)   the glow keys held at least a pixel wide, and the part offsets their shader needs
 //   rand, seed(n), stream(n)   the kit's stream (station.js seeds it) and new seeded streams
+//   pause(wait)   awaits wait() and puts the kit's stream back where it was
 //
 // Material keys are listed above finish(). Randomness: a module draws from m.rand. Midway's modules share the
 // kit's stream. A module with a district gets its own stream, seeded from its district and name, unless opts.rand
@@ -27,6 +28,16 @@ const next = s => { let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t 
 let s0 = 1;
 export const rand = () => next(s0 = s0 + 0x6d2b79f5 | 0);
 export const seed = n => { s0 = n; };
+
+// A build that yields to the browser keeps its place in the kit's stream, so another build that draws from it
+// meanwhile never changes the first build's numbers.
+
+export async function pause(wait) {
+  const s = s0;
+  await wait();
+  s0 = s;
+}
+
 export function stream(n) {
   let s = n | 0;
   return () => next(s = s + 0x6d2b79f5 | 0);
@@ -444,10 +455,11 @@ export const glow = (color, k) => new THREE.MeshBasicMaterial({ color: new THREE
 // dim it by the square root of the widening, so it stays bright enough to bloom. spans(g) finds each connected part
 // of a non-indexed geometry and its three main axes, and stores every vertex's offset from the part's center along
 // each axis (aSpan0 to aSpan2). The vertex shader stretches each offset to half the size it needs on screen, so no
-// vertex moves more than about a pixel. An axis that faces the camera keeps its size.
+// vertex moves more than about a pixel. An axis that faces the camera keeps its size. A build may run spans() on a
+// module's glow bins early, in its own slices, and finish() then skips those geometries.
 
 export const WIDE = ['neon', 'white', 'dim', 'green', 'warm', 'lamp', 'red'];
-const WIDE_MAX = 4, wideU = { uWideH: { value: 800 }, uWidePx: { value: 1.5 } }, bufSize = new THREE.Vector2();
+const WIDE_MAX = 4, wideU = { uWideH: { value: 800 }, uWidePx: { value: 1.5 } }, bufSize = new THREE.Vector2(), spanned = new WeakSet();
 
 function axes3(c) {
   const v = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
@@ -463,6 +475,8 @@ function axes3(c) {
 }
 
 export function spans(g) {
+  if (spanned.has(g)) return g;
+  spanned.add(g);
   g.computeBoundingBox();
   const P = g.attributes.position.array, n = P.length / 3, { min, max } = g.boundingBox;
   const q = Math.max(1e-3, (Math.max(max.x - min.x, max.y - min.y, max.z - min.z) + 1) / 131000);

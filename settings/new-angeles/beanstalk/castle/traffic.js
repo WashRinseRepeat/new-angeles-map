@@ -209,6 +209,7 @@ export async function build(ctx) {
     pads[pd.key] = { ...pd, M, n: n0, spots, puff: G.slot(3), door: at(M, 0, 2, TW - 7.4), out: new V(0, 0, -1).transformDirection(M), next: 0 };
   }
   const padList = Object.values(pads);
+  await ctx.idle?.();
 
   // ---------- Port McNair's spots ----------
 
@@ -257,6 +258,8 @@ export async function build(ctx) {
   }
   const spx = new THREE.InstancedMesh(kit.spaxi, mat, spaxies.length);
   spx.name = 'traffic spaxies';
+
+  await ctx.idle?.();
 
   // ---------- platforms and ore shuttles ----------
 
@@ -314,6 +317,8 @@ export async function build(ctx) {
   ore.name = 'traffic ore shuttles';
   for (const o of [spx, ore]) { o.frustumCulled = false; o.userData.moves = true; o.userData.casts = false; ctx.group.add(o); }
 
+  await ctx.idle?.();
+
   // ---------- escape-pod racks ----------
 
   // A rack is a row of clusters along the equator, about 75 m apart. Each cluster takes the flattest spot near its
@@ -355,6 +360,8 @@ export async function build(ctx) {
     if (segs.length) racks.push({ seg: segs[Math.floor(segs.length / 2)], φ: φ0, lamps, red: -1 });
   });
 
+  await ctx.idle?.();
+
   // ---------- stabilizer rockets ----------
 
   // A pylon on a footing down to the lowest ground, propellant tanks, a cab, and a head with four bells on each
@@ -391,9 +398,12 @@ export async function build(ctx) {
   ground0.name = 'traffic ground';
   ctx.group.add(ground0);
 
+  await ctx.idle?.();
+
   // ---------- the core ----------
 
-  const shaft = core(ctx, G, kit, mat);
+  const shaft = await core(ctx, G, kit, mat);
+  await ctx.idle?.();
 
   // ---------- places and views ----------
 

@@ -37,7 +37,7 @@ The engine (`engine/`) is generic. Everything that belongs to New Angeles lives 
 | `engine/setting.js` | loads the active setting pack (`SETTING`) and resolves its paths. See `SETTINGS.md` |
 | `engine/state.js` | `H` and the shared mutable state `S` (`FRAME`, `DECOR`, `flicker`, `BASE`, `trafficT`) |
 | `engine/core.js` | city data, layout maths, district styles (`STYLES`, `styleAt`), named places |
-| `engine/render.js` | renderer, scene, camera, bloom, fog, labels, ground surfaces |
+| `engine/render.js` | renderer, scene, camera, bloom, fog, labels, ground surfaces, quality levels. `EXTRAS` lists costly touches, such as the Castle rock's bump shadows, that auto quality sheds before it steps a level down |
 | `engine/instances.js` | instanced meshes, building shader, placement helpers, tiles, beam / puff / textSign |
 | `engine/grammar.js` | lot prisms, tower grammar, archetypes, core kits, named-location helpers |
 | `engine/transport.js` | maglev, highways, street and sky traffic, default Beanstalk, ride routes and station sites |

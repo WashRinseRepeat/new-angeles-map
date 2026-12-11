@@ -17,7 +17,8 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { OFFWORLD } from '../../../engine/offworld.js';
-import { EXTRAS, NEAR, QUALITY, camera, controls, labels, renderer, scene } from '../../../engine/render.js';
+import { EXTRAS, NEAR, QUALITY, camera, composer as cityComposer, controls, labels, renderer, scene } from '../../../engine/render.js';
+import { TILES } from '../../../engine/instances.js';
 import { tune } from '../../../engine/music.js';
 import { CENTRE } from '../../../engine/core.js';
 import { CENTRE_API } from '../../../engine/api.js';
@@ -265,11 +266,27 @@ async function castleTune() {
     ['castleHalo', 'Far station halo', .1, 1, .05, HALO.far, 'Bloom strength on the Midway to Castle ride while both stations are small on screen. 1 is the ride\'s full bloom.', v => { HALO.far = v; }],
   ]);
 }
+
+// The tuning panel's Cloud deck tab: the cirrus wisps round the handover.
+
+function cloudTune() {
+  const set = k => v => { WISP[k] = v; cloudMat.uniforms['u' + k[0].toUpperCase() + k.slice(1)].value = v; };
+  tuneGroup('Cloud deck', [
+    ['wispStretch', 'Wisp length', 1, 12, .5, WISP.stretch, 'Length of the cirrus streaks round the cloud deck against their width. 1 draws round puffs.', set('stretch')],
+    ['wispFiber', 'Wisp fibers', 0, 1, .05, WISP.fiber, 'How strongly fine strands comb each streak along its length. 0 draws it smooth.', set('fiber')],
+    ['wispOpacity', 'Wisp opacity', .1, 1, .05, WISP.opacity, 'Cover where the wisps are thickest.', set('opacity')],
+  ]);
+}
+
 async function build() {
   const made = makeCastle();
+  cloudTune();
   await new Promise(r => setTimeout(r, 30));
-  const far = space(), mw = midway();
-  const up = climb(mw, far, CENTRE_API.dock ?? 400, camera.fov), ex = explore(mw, far, renderer.domElement, camera.fov);
+  const far = space(), mw = await midway(idle);
+  await idle();
+  const up = climb(mw, far, CENTRE_API.dock ?? 400, camera.fov);
+  await idle();
+  const ex = explore(mw, far, renderer.domElement, camera.fov);
   const composer = new EffectComposer(renderer), near = new RenderPass(up.scene, up.cam), bloom = tripBloom(renderer, .85, .55, .62);
   near.clear = false; near.clearDepth = true;
   composer.addPass(new RenderPass(far.scene, far.camera));
@@ -307,15 +324,32 @@ async function build() {
   const at = mw.group.position.clone();
   ex.scene.add(mw.group);
   mw.group.position.set(0, 0, 0);
-  await warm(ex, mw, ex.scene.children.filter(o => !o.isLight));
+  await warm(ex, mw, [...ex.scene.children, ...mw.group.children].filter(o => o !== mw.group && !lit(o)));
   mw.group.position.copy(at);
   home?.add(mw.group);
+  await upload(far.scene);
   await idle();
   offscreen(up.scene, up.cam);
   grab();
   ready();
   S.castleReady = made.then(body => body && buildCastle(body));
   await S.castleReady;
+}
+
+// Each texture of a scene uploads in its own idle moment, so the first frame that draws the scene does not upload
+// them all in one task.
+
+async function upload(sc) {
+  const all = new Set();
+  sc.traverse(o => {
+    for (const m of [o.material ?? []].flat()) {
+      for (const v of [...Object.values(m), ...Object.values(m.uniforms ?? {}).map(u => u.value)]) if (v?.isTexture) all.add(v);
+    }
+  });
+  for (const t of all) {
+    await idle();
+    renderer.initTexture(t);
+  }
 }
 
 // Draws one trip frame of a near scene into the composer's targets, never to the screen, so its passes and shaders
@@ -405,7 +439,10 @@ async function buildCastle(body) {
 
 // Small draws from a stop's home upload its buffers and textures, so the first frame that shows it does not wait
 // for them. Each part (the Castle's rock and districts by default) draws alone in its own idle moment. The lights
-// stay, so the shaders match the ones the ride and the explorer use.
+// stay, so the shaders match the ones the ride and the explorer use. Midway warms module by module, and a module
+// that holds a light draws with every part.
+
+const lit = o => { let on = false; o.traverse(q => { on ||= q.isLight; }); return on; };
 
 async function warm(ex, body, parts = body.group.children.filter(o => !o.isLight && o.children.length)) {
   const h = homeView(body, innerWidth / innerHeight), c = ex.cam, rt = new THREE.WebGLRenderTarget(64, 64), shown = parts.map(o => o.visible);
@@ -574,15 +611,21 @@ function settle() {
 
 // ---------- the cloud deck over the step between city and space ----------
 
-// Around HANDOVER the view passes through a cloud deck, lit from below by the city. Small wisps fly past for a
+// Around HANDOVER the view passes through a cloud deck, lit from below by the city. Cirrus wisps stream past for a
 // second, then haze thickens to a full cover for about a second, which hides the swap, and it all thins out the
 // same way. The clouds shrink toward the point straight below as the pod rises, and grow out of it on the way down.
+// WISP sets the wisps' look, and the tuning panel's Cloud deck tab changes it. stretch is a streak's length over
+// its width, fiber how strongly fine strands comb it, and opacity its cover where it is thickest.
 
+const WISP = { stretch: 5, fiber: .8, opacity: .6 };
 const cloudMat = new THREE.ShaderMaterial({
-  uniforms: { uK: { value: 0 }, uW: { value: 0 }, uZ: { value: 0 }, uAspect: { value: 1 }, uC: { value: new THREE.Vector2() } },
+  uniforms: {
+    uK: { value: 0 }, uW: { value: 0 }, uZ: { value: 0 }, uAspect: { value: 1 }, uC: { value: new THREE.Vector2() },
+    uStretch: { value: WISP.stretch }, uFiber: { value: WISP.fiber }, uOpacity: { value: WISP.opacity },
+  },
   vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
   fragmentShader: `
-    uniform float uK, uW, uZ, uAspect;
+    uniform float uK, uW, uZ, uAspect, uStretch, uFiber, uOpacity;
     uniform vec2 uC;
     varying vec2 vUv;
     float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -596,24 +639,45 @@ const cloudMat = new THREE.ShaderMaterial({
       for (int i = 0; i < 5; i++) { v += a * noise(p); p = p * 2.03 + 17.1; a *= .5; }
       return v;
     }
+
+    // Cirrus round q: a faint veil in long patches, drawn out along x and bent by a slow warp across it, with fine
+    // bright filaments along its length. The filaments are the ridges of stretched noise, where it crosses .5.
+
+    float ridge(float n) { return 1. - abs(2. * n - 1.); }
+    float cirrus(vec2 q, float seed) {
+      q.y += 2.2 * (noise(vec2(q.x * .2, seed)) - .5) + .5 * (noise(vec2(q.x * .45, seed + 5.)) - .5);
+      vec2 s = vec2(q.x / uStretch, q.y);
+      float veil = smoothstep(.52, .76, fbm(s * .8 + seed)) * smoothstep(.35, .6, noise(q * vec2(.3 / uStretch, .3) + seed * 1.7));
+      float r1 = ridge(noise(vec2(s.x * 2.5, q.y * 5.) + seed * 2.3)), r2 = ridge(noise(vec2(s.x * 5., q.y * 11.) + seed * 3.1));
+      float fil = r1 * r1 * r1 * (.55 + .45 * r2 * r2);
+      return veil * mix(1., .25 + 1.5 * fil, uFiber);
+    }
+
     void main() {
       vec2 p = (vUv - .5) * vec2(uAspect, 1.) - uC;
-      float a = fbm(p * exp(uZ * .8) * 1.6 + 3.1), b = fbm(p * exp(uZ * 1.5) * 3.2 + 9.4);
+
+      // The deck's haze stretches along the wisps' wind too, a quarter as much.
+
+      vec2 h = mat2(.94, .34, -.34, .94) * p;
+      h.x /= 1. + (uStretch - 1.) * .25;
+      float a = fbm(h * exp(uZ * .8) * 1.6 + 3.1), b = fbm(h * exp(uZ * 1.5) * 3.2 + 9.4);
       float d = mix(a, b, .4);
       float wisp = smoothstep(.6 - .5 * uK, .85 - .35 * uK, d);
       float alpha = mix(uK * (.2 + .8 * wisp), 1., smoothstep(.75, 1., uK));
       float below = exp(-dot(p, p) * 1.2);
       vec3 col = mix(vec3(.04, .04, .08), vec3(.44, .34, .48), smoothstep(.22, .82, d)) + vec3(.2, .12, .1) * below * d;
 
-      // Small wisps at three depths in an endless zoom: each grows fourfold and fades, and a new one takes its place.
+      // Cirrus wisps at three depths in an endless zoom: each grows fourfold and fades, and a new one takes its place.
+      // Each layer streams along its own wind, within a few degrees of the others.
 
       float puff = 0.;
       for (int i = 0; i < 3; i++) {
-        float ph = uZ * 1.2 + float(i) / 3., f = fract(ph), cyc = floor(ph);
-        float c = fbm(p * 5. * exp2(2. * f) + vec2(cyc * 7.3, cyc * 3.1 + float(i) * 11.));
-        puff += smoothstep(.64, .8, c) * sin(3.14159 * f);
+        float ph = uZ * 1.2 + float(i) / 3., f = fract(ph), cyc = floor(ph), seed = cyc * 7.3 + float(i) * 11.;
+        float w = .35 + .15 * (hash(vec2(cyc, float(i))) - .5), cw = cos(w), sw = sin(w);
+        vec2 q = mat2(cw, sw, -sw, cw) * p * 5. * exp2(2. * f);
+        puff += cirrus(q, seed) * sin(3.14159 * f);
       }
-      puff = clamp(puff, 0., 1.) * .7 * uW;
+      puff = clamp(puff, 0., 1.) * uOpacity * uW;
       float A = puff + alpha * (1. - puff);
       vec3 C = (vec3(.46, .37, .5) * puff + col * alpha * (1. - puff)) / max(A, 1e-4);
       gl_FragColor = vec4(C, A);
@@ -622,10 +686,16 @@ const cloudMat = new THREE.ShaderMaterial({
 });
 const cloudScene = new THREE.Scene(), _n = new THREE.Vector3(), _cq = new THREE.Quaternion();
 cloudScene.add(Object.assign(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), cloudMat), { frustumCulled: false }));
+
+// The deck's first draw on the screen builds its pipeline, which took up to 130 ms, so the first frame of the lower leg
+// draws it once fully clear.
+
+let cloudBuilt = false;
 function cloud(cam) {
   if (trip.leg !== S.legs.lower) return;
-  const dt = Math.abs(trip.t - HANDOVER), k = 1 - smooth(dt, .45, 1.45), w = 1 - smooth(dt, 1.6, 2.45);
-  if (w <= 0) return;
+  const dt = Math.abs(trip.t - HANDOVER), k = 1 - smooth(dt, .45, 1.45), w = cloudBuilt ? 1 - smooth(dt, 1.6, 2.45) : 0;
+  if (w <= 0 && cloudBuilt) return;
+  cloudBuilt = true;
   _n.set(0, -1, 0).applyQuaternion(_cq.copy(cam.quaternion).invert());
   const f = Math.tan(cam.fov * Math.PI / 360) / .5, z = Math.max(-_n.z, .05);
   const u = cloudMat.uniforms;
@@ -636,6 +706,44 @@ function cloud(cam) {
   renderer.setRenderTarget(null);
   renderer.render(cloudScene, fadeCam);
   renderer.autoClear = auto;
+}
+
+// ---------- the city stays warm on the ride down ----------
+
+// While the city does not draw, its buffers and textures go cold within seconds, and the first city frame after
+// half a minute in space waited 100–250 ms on the GPU while they came back. On the lower leg down, each
+// space frame draws a slice of the city into a small target from the camera the handover will use, so every part
+// draws once every SWEEP seconds and stays in memory. The slices are the shown parts of the city, the pod's frame
+// and every tile but the detail ones, which show only within 1.5 km. Each slice also fills the near plane's box cache.
+// The slices draw into the map's own scene target at full size, so they use the city frame's pipelines and texture
+// detail. The city's next frame draws over it.
+
+const SWEEP = 2;
+function wake(leg, h, dt) {
+  if (leg.name !== 'lower' || trip.dir > 0) return;
+  let w = trip.wake;
+  if (!w) {
+    const tiles = new Set(TILES.map(tl => tl.mesh)), far = new Set(TILES.filter(tl => !tl.detail).map(tl => tl.mesh)), hH = leg.heightAt(HANDOVER);
+    leg.pose(HANDOVER, hH);
+    w = trip.wake = {
+      parts: scene.children.filter(o => !o.isLight && (tiles.has(o) ? far.has(o) : o.visible || o === S.cityFrame)),
+      at: 0, pos: leg.cam.position.clone().add(_v.set(CENTRE.x, G() + hH, CENTRE.y)), quat: leg.cam.quaternion.clone(),
+    };
+    leg.pose(trip.t, h);
+  }
+  const { parts } = w, n = Math.max(1, Math.ceil(parts.length * dt / SWEEP)), slice = new Set();
+  for (let i = 0; i < n; i++) slice.add(parts[(w.at + i) % parts.length]);
+  w.at = (w.at + n) % parts.length;
+  const kids = scene.children, shown = kids.map(o => o.visible);
+  for (const o of kids) o.visible = o.isLight || slice.has(o);
+  camera.position.copy(w.pos);
+  camera.quaternion.copy(w.quat);
+  camera.updateMatrixWorld();
+  for (const o of slice) NEAR.prime(o);
+  renderer.setRenderTarget(cityComposer.renderTarget1);
+  renderer.render(scene, camera);
+  renderer.setRenderTarget(null);
+  kids.forEach((o, i) => { o.visible = shown[i]; });
 }
 
 // ---------- trips ----------
@@ -736,7 +844,7 @@ function start(final) {
 // Runs a leg from time t in direction dir, in space.
 
 function startLeg(leg, dir, t) {
-  Object.assign(trip, { leg, dir, t, phase: 'space', entered: true, beat: null, landed: false, land: null, cut: false, toSpace: false, say: null, status: null });
+  Object.assign(trip, { leg, dir, t, phase: 'space', entered: true, beat: null, landed: false, land: null, cut: false, toSpace: false, say: null, status: null, wake: null });
   renderer.localClippingEnabled = trip.keep.local;
   leg.stage();
   leg.hold(true);
@@ -924,6 +1032,7 @@ function frame(dt, now) {
   laySnapshot(1 - trip.fade / FADE);
   cloud(leg.cam);
   caption(dt); hud(h);
+  if (trip.phase === 'space') wake(leg, h, dt);
 
   // On the way down, the city takes over below HANDOVER, inside the cloud deck.
 

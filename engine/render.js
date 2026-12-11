@@ -745,28 +745,34 @@ if (SHADOWS) {
 // matrices change, as traffic's do every frame, on one frame in eight. Traffic moves a few metres in that time,
 // on roads whose own boxes lie as near, and the plane keeps a fifth of the gap spare.
 // NEAR.hold leaves the camera's projection alone, for a tool that sets its own, such as gen/topdown.mjs.
+// NEAR.prime(o) fills the box cache for o's visible meshes ahead of the frame that needs them, such as the first
+// city frame after a ride.
 
 export const NEAR = { floor: camera.near, hold: false };
 {
   const boxes = new WeakMap(), _b = new THREE.Box3();
   let clear = Infinity, frame = 0;
-  const near = o => {
-    if (!(o.isMesh || o.isLine || o.isPoints) || o.userData.sky) return;
+  const boxOf = o => {
+    if (!(o.isMesh || o.isLine || o.isPoints) || o.userData.sky) return null;
     let b = boxes.get(o);
     if (o.isInstancedMesh) {
-      if (!o.count) return;
+      if (!o.count) return null;
       const v = o.instanceMatrix.version;
       if (b?.count !== o.count || b.v !== v && (frame + o.id) % 8 === 0) { o.computeBoundingBox(); boxes.set(o, b = { count: o.count, v, box: o.boundingBox.clone() }); }
-      _b.copy(b.box);
-    } else {
-      const pos = o.geometry.attributes.position;
-      if (!pos) return;
-      if (b?.key !== pos.version || b.geo !== o.geometry) { if (pos.array) o.geometry.computeBoundingBox(); boxes.set(o, b = { key: pos.version, geo: o.geometry }); }
-      _b.copy(o.geometry.boundingBox);
+      return b.box;
     }
-    const d = _b.applyMatrix4(o.matrixWorld).distanceToPoint(camera.position);
+    const pos = o.geometry.attributes.position;
+    if (!pos) return null;
+    if (b?.key !== pos.version || b.geo !== o.geometry) { if (pos.array) o.geometry.computeBoundingBox(); boxes.set(o, b = { key: pos.version, geo: o.geometry }); }
+    return o.geometry.boundingBox;
+  };
+  const near = o => {
+    const b = boxOf(o);
+    if (!b) return;
+    const d = _b.copy(b).applyMatrix4(o.matrixWorld).distanceToPoint(camera.position);
     if (d < clear) clear = d;
   };
+  NEAR.prime = o => o.traverseVisible(boxOf);
   const corner = new THREE.Vector3();
   const render = composer.render.bind(composer);
   composer.render = (...a) => {

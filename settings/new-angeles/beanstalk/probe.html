@@ -47,7 +47,7 @@ const sun = new THREE.DirectionalLight(0xfff0dc, 2.2);
 sun.position.copy(SUN).multiplyScalar(1000);
 scene.add(sun, new THREE.HemisphereLight(0x33476e, 0x1a1208, .45));
 scene.add(new THREE.Mesh(new THREE.BoxGeometry(10.5, 4e5, 2.6), new THREE.MeshStandardMaterial({ color: 0x3a4652, roughness: .5, metalness: .4 })));
-const mw = midway();
+const mw = await midway();
 scene.add(mw.group);
 
 const composer = new EffectComposer(renderer);
