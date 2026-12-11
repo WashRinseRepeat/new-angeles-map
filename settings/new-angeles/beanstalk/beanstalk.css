@@ -76,6 +76,8 @@ body.nolabels .bsLabels { display: none; }
 .bsLabels .lbl.on { color: var(--accent); opacity: 1; font-weight: 600; }
 #bsCard:not([hidden]) { display: block; }
 #bsCard h2 { padding-right: 60px; }
+#bsCard .note { font-size: 11px; color: var(--muted-2); margin-top: 10px; font-style: italic; }
+#bsCard.min .note { display: none; }
 
 @media (max-width: 700px) {
   #bsAlt { font-size: 18px; }

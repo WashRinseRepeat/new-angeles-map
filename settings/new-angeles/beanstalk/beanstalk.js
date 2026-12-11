@@ -61,7 +61,7 @@ document.body.insertAdjacentHTML('beforeend', `
 <div id="bsCap" class="bs" hidden><h2></h2><p></p></div>
 <div id="bsBar" class="panel bs" hidden><button id="bsSkip">Skip the ride</button><button id="bsStop">Cancel ride</button></div>
 <div id="bsCard" class="card bs" hidden><button class="close" aria-label="Close">×</button><button class="cmin" aria-label="Minimize card">–</button>
-  <div class="body"><div class="kicker"></div><h2></h2><div class="sum"><p></p></div><div class="type"></div></div></div>`);
+  <div class="body"><div class="kicker"></div><h2></h2><div class="type"></div><div class="sum"></div><div class="note"></div></div></div>`);
 
 // Help for each stop. At a stop it takes the place of the map's help.
 
@@ -237,6 +237,16 @@ const castleQuality = () => ({ ultra: 'high', high: 'high', medium: 'medium', lo
 
 let S = null, ctx = null, building = null, tuned = false;
 
+// The stops' landmark cards, condensed from Shadow of the Beanstalk: a hook, two paragraphs and a provenance note
+// per place name, as the city's content/landmarks.json. A place without one keeps its one-line text. area is the
+// atlas's name for its district, for the card's kicker.
+
+const LORE = fetch(new URL('../content/beanstalk-stops.json', import.meta.url)).then(r => (r.ok ? r.json() : {})).catch(() => ({}));
+const lend = async (places, stop) => {
+  const lore = await LORE;
+  for (const p of places) Object.assign(p, { lore: lore[p.name] ?? null, area: DISTRICTS[stop][p.district] ?? null });
+};
+
 // The tuning panel's Castle tab: the rock's shine and the bloom round a far stop's lamps. It opens once, the first
 // time the Castle is built, and a rebuilt rock starts from its values.
 
@@ -304,6 +314,7 @@ async function build() {
   let a = DEPART, b = HANDOVER;
   for (let i = 0; i < 40; i++) { const m = (a + b) / 2; if (up.heightAt(m) + IN.y < LAND.C.y) a = m; else b = m; }
   S = { far, mw, up, composer, near, bloom, cityFrame, landT: (a + b) / 2, ex: { midway: ex }, legs: { lower: lowerLeg(up, mw) }, castle: null, castleEpoch: 0, now: 0 };
+  await lend(mw.places, 'midway');
   atlas('midway', mw, ex);
 
   // Every shader a ride or a stop meets compiles now, for each set of lights it meets. Three compiles a shader per
@@ -432,6 +443,7 @@ async function buildCastle(body) {
     bumps.set();
     await castleTune();
     S.legs.upper = upper ?? upperStub(S.far, S.mw, camera.fov);
+    await lend(body.places, 'castle');
     atlas('castle', body, ex);
     ready();
   } catch (e) { unavailable(e); }

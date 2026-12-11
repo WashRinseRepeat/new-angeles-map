@@ -282,10 +282,11 @@ export function explore(body, far, canvas, fov, { id = 'midway', note = NOTE, si
     Object.assign(goal, { px: p.at.x, py: p.at.y, pz: p.at.z, dist, pol, az: nearAngle(az, ctl.az) });
     card.classList.remove('min');
     card.querySelector('.cmin').textContent = '–';
-    card.querySelector('.kicker').textContent = TITLE[id] ?? '';
+    card.querySelector('.kicker').textContent = [TITLE[id], p.area].filter(Boolean).join(' · ');
     card.querySelector('h2').textContent = p.name;
-    card.querySelector('p').textContent = p.text;
-    card.querySelector('.type').textContent = p.note ?? note;
+    card.querySelector('.type').textContent = p.lore?.kicker ?? '';
+    card.querySelector('.sum').replaceChildren(...[p.lore?.text ?? p.text].flat().map(t => Object.assign(document.createElement('p'), { textContent: t })));
+    card.querySelector('.note').textContent = p.lore?.note ?? p.note ?? note;
   }
 
   // ---------- landmarks that open up close ----------
