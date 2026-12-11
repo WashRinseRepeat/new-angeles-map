@@ -4,471 +4,412 @@
     "text": [
       "Midway Station Down is the end of the station that faces Earth. Beanpods climb from the Root on the mag-lev line and slide into a dock bay through a flared mouth ringed with amber lights. Arrival halls, departure lounges and maintenance bays surround the bay, along with a tight security screen. Every pod from Earth stops here, and every passenger and crate moves on into the Transfer Concourse.",
       "The Space Elevator Authority runs the dock on a strict clock, and pods arrive at all hours. Staff greet newcomers warmly, then hurry them along, because another pod always needs turning around. Security chief Susilo Mega has a gift for finding contraband hidden in pods. Anyone moving contraband up the Beanstalk has to get it past him."
-    ],
-    "note": "Name and facts from Shadow of the Beanstalk. Shape, size and position invented."
+    ]
   },
   "Midway Station Up": {
     "kicker": "The Castle end, and the road to Mars",
     "text": [
       "Midway Station Up mirrors Down at the far end and faces the Castle on the Challenger Planetoid. It has the same dock bay, arrival halls and screening for pods on the upper half of the tether. SEA crews also prepare special pods here for the slingshot. These pods race up toward the Castle, fly off the end of the track and coast on a slow, careful path to Luna or Mars.",
       "When Luna or Mars sits out of position, cargo piles up in Up's storage bays. In a rush the bays fill with a floating maze of huge containers, and some loads go missing. Smugglers and crooked dockhands use the mess to move contraband or steal honest shipments. A crew comes here to lose a crate or to find one."
-    ],
-    "note": "Name and facts from Shadow of the Beanstalk. Shape, size and position invented."
+    ]
   },
   "Spaceport": {
     "kicker": "Spaxi berths around the outer rim",
     "text": [
       "The Spaceport rings the outer edge of Midway's deck. Sixteen berths stand around the rim, and a small spaxi waits at each one. The craft fly out to the satellites a few kilometers away and to stations farther along the orbit, then return and dock again. From far off, their nose lights show as slow moving points against the dark.",
       "Midway is the simplest gateway to anything in geosynchronous orbit, so its outer rings have grown into a busy port of their own. Travelers change here for shuttles to the other stations, and the satellite hotels send their own craft. It is the station's back door for anyone who wants to leave without riding a pod."
-    ],
-    "note": "The outer-ring spaceport is from Shadow of the Beanstalk. The berths, their number and the layout are invented for this map."
+    ]
   },
   "Transfer Concourse": {
     "kicker": "Thirty meters of tumbling travelers",
     "text": [
       "The Transfer Concourse is a long cylinder, thirty meters across, at the center of Midway. Beanpods cannot cross the gap between the Earth line and the Castle line, so every passenger and crate passes through here. Paired safety lines in different colors cross the hall. Side hatches open onto tubes to the rest of the station, and shops fill some stretches. It works like an airport built for zero-G.",
       "SEA attendants watch the crowd for threats and for lost tourists. An attendant often tows a stray traveler on a tether, clips a hand to a loop and tells them to crawl. Coordinators called pushers shove people and cargo where they belong. One pusher, Eero Takala, will rush a crew's package through or bury a rival's in paperwork, for a price."
-    ],
-    "note": "Name and facts from Shadow of the Beanstalk. Shape, size and position invented."
+    ]
   },
   "Operations Center": {
     "kicker": "The armored sphere that steers every pod",
     "text": [
       "The Operations Center sits deep in Midway's hub, behind thick armor and doubled airlocks. Inside is one spherical room crowded with staff, each tethered to a workstation on the curved walls. The duty officer floats at the center beside a live hologram of the station and the space around it. Once a pod passes the halfway point, Ops controls it.",
       "Ops also runs the station itself, which is a big job. The staff mixes city workers, SEA officers, Weyland people and a few officers of the U.S. Space Expeditionary Corps. Ando Asuka, the chief administrator, keeps them working together. She came over from Weyland and still leans its way, and she often studies the hologram with her hands behind her back. A crew that needs a pod held or rerouted has to go through this room."
-    ],
-    "note": "Name and facts from Shadow of the Beanstalk. Shape, size and position invented."
+    ]
   },
   "Vista Hotel": {
     "kicker": "Clean lines and a view of Earth",
     "text": [
       "The Vista Hotel wraps around the station's trunk close to Midway Station Down, so its windows look straight down at Earth. It is Midway's largest hotel for guests with middle to good incomes. The style is sleek and very plain, with slim curved furniture and almost bare rooms. The cheapest rooms hold sleeping bags strapped to the wall and a screen for entertainment.",
       "Even a small room has a private bath with a tiny sealed tub that teaches guests to wash in zero-G. The best suites have several rooms but cannot match the Orbital. The hotel sits near the Earth dock, so a crew can meet a contact off the record and still catch its pod."
-    ],
-    "note": "Name and facts from Shadow of the Beanstalk. Shape, size and position invented."
+    ]
   },
   "Freefall": {
     "kicker": "Dinner through a straw, with Earth below",
     "text": [
       "Freefall hangs under the rim of Midway's deck, behind a huge glass wall that can dim or clear. Through it, diners look down on Earth. The restaurant has no gravity, so the food comes in packets and sealed cups with straws. The meals are decent, both solid and semisolid. Small vacuum robots drift through the room and suck up stray crumbs and floating blobs of drink.",
       "Most guests are tourists and travelers who have never eaten in space, and it shows. Waiters stay close to help anyone who is losing a fight with a meal. A crew can meet a contact here in plain sight while every tourist nearby chases a floating drink."
-    ],
-    "note": "Name and facts from Shadow of the Beanstalk. Shape, size and position invented."
+    ]
   },
   "The Orbital Luxury Hotel and Resort": {
     "kicker": "Five stars for the layover crowd",
     "text": [
       "The Orbital stands on Midway's upper deck between the core and Casino Grande. Its suite tower rises over terraced garden pavilions and an arrival court with a fountain, and a gold lantern burns at the top. It is a five-star hotel and a complete resort in one. Some rich guests come for the whole resort stay, and others book a single night between pods.",
       "The hotel is famous for its tranquility chambers, multimedia relaxation spas found only in microgravity. Its casino fights hard with Casino Grande for the big gamblers. High rollers sleep at the Orbital even when they gamble and party somewhere else. An executive on a layover is easiest to reach here, between one pod and the next."
-    ],
-    "note": "Name and facts from Shadow of the Beanstalk. Shape, size and position invented."
+    ]
   },
   "Casino Grande": {
     "kicker": "Where the rich come to lose in zero-G",
     "text": [
       "Casino Grande fills its own partial ring on Midway's upper deck. The ring runs for several levels between the Derek Carlisle Residential Complex at one end and the T. M. Gonzalez Mercantile Spire at the other. Inside are gaming floors, restaurants and zero-G 'surreality' theaters. The newest ways to take money sit beside old card tables.",
       "It is the station's biggest and best-known casino, and celebrities and executives come here to be seen. Hired 'debt specialists' lean on guests who do not pay. Armed guards bring the costly tournament prizes up from Earth or the Moon, with orders to kill anyone who seems to reach for them. A few bodies have been dropped off the station to fall and burn in the atmosphere. A crew can find work here collecting debts, or try for a prize."
-    ],
-    "note": "Name and facts from Shadow of the Beanstalk. Shape, size and position invented."
+    ]
   },
   "Derek Carlisle Residential Complex": {
     "kicker": "Three towers of homes at the casino's end",
     "text": [
       "The Derek Carlisle Residential Complex stands at one end of Casino Grande's ring. Three round towers rise from a shared podium, each built of stacked balconies with lamps on their tips. Each tower has a glass sky garden, a stepped top and a glass penthouse, and glass bridges link them. Trees grow in a roof garden between the towers, and the lowest tower carries the bridge to the casino.",
       "Midway has permanent residents as well as travelers, and many station staff choose to stay aboard instead of riding home. The old housing built for Weyland's construction crews now serves SEA crews, NBN staff and private owners. A crew comes here to find someone who lives on the station, or to stay near Casino Grande without a hotel record."
-    ],
-    "note": "The name and its place beside Casino Grande are from Shadow of the Beanstalk. The towers, gardens and bridges are invented for this map."
+    ]
   },
   "T. M. Gonzalez Mercantile Spire": {
     "kicker": "Shops below, trading floors above",
     "text": [
       "The T. M. Gonzalez Mercantile Spire closes the other end of Casino Grande's ring. A bazaar hall spreads around its foot between four flared buttresses. Above it, a stack of trading floors twists a little at each level, with pink lights at the corners, and price tickers scroll around the halls. Near the top, three exchange floors flare out under a deck of containers and cranes, and a needle with a pink lantern caps the tower.",
       "Corporations like to meet on Midway, because it saves a trip down to Earth or out to Luna. Many megacorps keep offices on the station. The spire is where their goods and contracts change hands. Anyone who wants to know who moves what through Midway starts on these floors."
-    ],
-    "note": "The name and its place beside Casino Grande are from Shadow of the Beanstalk. Its look and its role as a trading hub are invented for this map."
+    ]
   },
   "Exosphere Luxury Condominiums": {
     "kicker": "Real wood and red stone in orbit",
     "text": [
       "Exosphere climbs the trunk on NBN's side of the station, roughly one third of the way up. Its curved balcony floors turn and reach a little farther at each level, so the tower twists and flares to a planted canopy. Trees stand on the deep balconies, and a glass-bottomed pool juts out over Earth. Inside, the walls have real wood trim and red stone from Mars, and the plants are alive and in bloom.",
       "The condos house Midway's super-rich, corporate executives and NBN's top managers and stars. Some megacorps keep apartments here for staff on visits. Units run from one bedroom to homes for a dozen people. Exosphere has its own guards and a concierge desk that keeps secrets well. To reach a resident, a crew must first get past the concierge."
-    ],
-    "note": "Name and facts from Shadow of the Beanstalk. Shape, size and position invented."
+    ]
   },
   "NBN Branch Office": {
     "kicker": "Half the station belongs to the news",
     "text": [
       "NBN's branch office takes up about half of Midway, which makes NBN the station's largest employer. Visitors enter through a geodesic ball of triangle panels, twenty-four meters wide, with about thirty hatches. A huge hologram at the center plays NBN shows and stars. Screens line the inner dome and sell NBN products, repeat the main show, or wrap the room in views of Earth, Mars or the Moon.",
       "The hatches lead to offices, broadcast studios and the Karen Li Technical Training Academy. Without gravity, staff work on every wall of a room. Tuesday Layeni, an Academy graduate, runs a field team that hunts hackers like a Netcrimes squad, and she pays for good tips on threats to NBN. A crew can sell her a tip, or slip into a studio and get on the air."
-    ],
-    "note": "Name and facts from Shadow of the Beanstalk. Shape, size and position invented."
+    ]
   },
   "NBN broadcast arrays": {
     "kicker": "Dishes aimed at every inhabited world",
     "text": [
       "NBN's broadcast arrays spread across its half of Midway's upper deck. Farms of dishes stand in rows, lattice masts climb between them, and more dishes hang under the rim of the deck. Each dish points at its own target, from Earth below to the Moon, Mars and the stations in orbit. Together they carry NBN's signal to every inhabited corner of the solar system.",
       "Most of NBN's people on Midway are technicians who keep this equipment running. NBN guards its gear closely against runners who want a way into its network. A runner who taps a dish here can listen in on NBN, or cut its signal at the right moment."
-    ],
-    "note": "NBN's broadcast gear across Midway, its technicians and its guards are from Shadow of the Beanstalk. The dish farms and their layout are invented for this map."
+    ]
   },
   "Honeymoon Hilton": {
     "kicker": "Velvet grab-loops and gold plumbing",
     "text": [
       "The Honeymoon Hilton is a satellite hotel that stands on its own a few kilometers from Midway. It tries to blend the practical needs of zero-G with high-end comfort. The suction plumbing is plated in gold, and velvet loops line the halls so guests can pull themselves along. The hotel sells itself to newlyweds and to anyone curious about romance without gravity.",
       "Executives and Beanstalk travelers rarely leave the main station, so the Hilton runs free automated spaxies to Midway and the other satellites, ten guests a trip. Freeloaders ride them to get around for nothing, and the hotel mostly lets them. Anyone who makes trouble on board gets dropped at Midway with a lifetime ban tied to their biometrics. A crew can ride the free spaxies too, as long as nobody makes a scene."
-    ],
-    "note": "Name and facts from Shadow of the Beanstalk. Shape, size and position invented."
+    ]
   },
   "Sheer Heaven": {
     "kicker": "A dining room that spins for weight",
     "text": [
       "Sheer Heaven is a small cylinder that spins on its long axis a few kilometers from Midway. The spin gives up to half a g, so plates stay on tables and drinks stay in glasses. Guests arrive by spaxi. Both ends of the cylinder are clear, and the best and costliest seats sit there, so diners can look out into space as they eat.",
       "It serves people who cannot face a zero-G meal or who just want a rest from floating. Prices run from mid-range to expensive. Clients also rent its ballrooms for galas, formal dinners and receptions. A gala in one of those ballrooms gives a crew good cover to get close to a guest."
-    ],
-    "note": "Name and facts from Shadow of the Beanstalk. Shape, size and position invented."
+    ]
   },
   "NBN platform": {
     "kicker": "Antennas, dishes and a private guard",
     "text": [
       "This is one of several orbital platforms that NBN keeps a few kilometers from Midway. Antenna towers and dishes cover its frame. Some banks of dishes face Earth, and others point out toward the Moon, Mars and the stations in orbit. Together the platforms link NBN with every inhabited part of the solar system.",
       "So much equipment in one place draws attention. A large private security force guards the platforms, because runners hunt them for an unguarded way into NBN's network. A crew comes here to tap NBN at the source and soon learns how good the guards are."
-    ],
-    "note": "Name and facts from Shadow of the Beanstalk. Shape, size and position invented."
+    ]
   },
   "Spin habitat": {
     "kicker": "Gravity, a few kilometers out",
     "text": [
       "This spin habitat turns a few kilometers from Midway. A ring of pressure hulls sits end to end on four spokes from a central hub, and the whole wheel rotates to make weight along its rim. Every fifth hull is a farm with a green-lit glass band. Spaxies carry people between the wheel and the main station.",
       "Midway itself has almost no gravity, so anything that needs weight is built as a separate station and spun. Most stations of this kind stop at a quarter or half of Earth's gravity. Some serve tourists, and others are industrial assembly plants or NBN transmission platforms. A crew can lie low out here and sleep with its feet on a floor for a change."
-    ],
-    "note": "Spin stations a few kilometers from Midway are from Shadow of the Beanstalk. This wheel, its farms and its layout are invented for this map."
+    ]
   },
   "Challenger Beanstalk Terminal": {
     "kicker": "Where the Beanstalk finally ends",
     "text": [
       "The Challenger Beanstalk Terminal is the biggest thing on Nearside. Its stepped silver tiers ring the spot where the tether meets the rock, and they hang toward Earth. Inside, it works like an airport, with waiting rooms, boarding gates, arrival platforms, pod maintenance and a traffic control center. The design is plain and practical. It reminds every visitor that the Castle is still a frontier.",
       "The SEA manages the Castle, and Chief Administrator Larry Yates has held his post for five years. He keeps people and cargo moving without openly favoring any nation or corp, and he will face down any company or government. The port authority now pays upscale shops and restaurants to move in for rich travelers. This is the last place to catch someone before they ride a pod down."
-    ],
-    "note": "Name and facts from Shadow of the Beanstalk. Shape, size and position invented."
+    ]
   },
   "Beanstalk Maintenance Bay": {
     "kicker": "Where every pod gets turned around",
     "text": [
       "The Maintenance Bay fills nearly a quarter of the terminal. It is a hangar of many floors, with beanpods standing in rows on every level. Automated cranes run on rails under each floor and lift pods from bay to bay. Some pods stand stripped to their frames for overhaul. Lamps burn under every floor, because the work never stops.",
       "Crews work around the clock to ready pods for the trip back down to Midway Station. There is always an overhaul due or a repair nobody planned, and the shelves hold every part a pod needs. About half the staff are bioroids. Across the Castle, organized dockworker crews fight over jobs and turf like street gangs. A spare part can leave here unseen, and so can a stowaway hidden inside a pod."
-    ],
-    "note": "Name and facts from Shadow of the Beanstalk. Shape, size and position invented."
+    ]
   },
   "Traffic control tower": {
     "kicker": "Every pod answers to this room",
     "text": [
       "A slim shaft hangs from the terminal's roof toward Earth, with the control cab at its tip and masts beyond it. This is the terminal's traffic control center. It tracks the pods that ride up the tether to their berths. It also handles the pods that never stop here. They switch onto a dedicated mag-lev line, race straight through the middle of the rock and fly out the far side.",
       "Traffic control works for the SEA and its chief administrator, Larry Yates. Cargo pods leave in a steady automated stream, and most carry no crew or only bioroids. On the Castle, runners do well, because almost every job needs someone to beat the cameras and open sealed doors. A runner who gets into this room's systems can shift a launch time or erase a pod's trip from the record."
-    ],
-    "note": "The terminal's traffic control center is from Shadow of the Beanstalk. The tower, its shape and its position are invented for this map."
+    ]
   },
   "Cargo yard and heavy track": {
     "kicker": "Helium-3 waits here for the ride down",
     "text": [
       "A deck juts from the terminal on struts, with gantry rails over rows of standing cargo pods. A long girder ramp runs from the yard down past the terminal's tiers to the heavy track. Cargo pods are larger and bulkier than passenger pods, so they ride their own heavier mag-lev rails beside the tether.",
       "Sending cargo down the Beanstalk usually costs less than landing a ship on Earth, so nearly all of it goes this way. Helium-3 containers from the Moon dock on Farside and cross the rock by tunnel to reach the tether. Most cargo pods run with no crew, and bioroids ride along when a load needs watching. A crew can swap a container here, or learn what a sealed load really holds."
-    ],
-    "note": "The yard, its gantries and the ramp are invented for this map. The helium-3 traffic is from Shadow of the Beanstalk. The larger cargo pods on their own heavier track are from The Worlds of Android."
+    ]
   },
   "Castle Club": {
     "kicker": "Two wheels that spin up real gravity",
     "text": [
       "The Castle Club is two stacked wheels sunk halfway into a pit in the rock, with a keep on their axis that does not turn. Each wheel has three decks in rings and turns once every 28 seconds. The two wheels turn opposite ways, so they put no twist on the planetoid or the tether. The outer deck gives half a g, and the inner deck gives a third.",
       "The wheels began as a construction shack and clinic for Beanstalk workers, called the Carousel. Casino developer Gianfranco Calderoli bought them and named them after the giant's castle in the fairy tale. The rich and famous now come for clubs, bars, sports, rides and flying lessons in low gravity. A crew comes here to meet a patron or to follow a mark who came to play."
-    ],
-    "note": "Name and facts from Shadow of the Beanstalk and The Worlds of Android. Shape, size and position invented. The crowns, pennants, harp and goose are invented decor."
+    ]
   },
   "Cloudtop": {
     "kicker": "A night club lost in the clouds",
     "text": [
       "Cloudtop is a night club, restaurant and live-music stage inside the Castle Club. Everything in it is white or pale gray. Fog machines keep a thin mist rolling over the floor, and holograms wrap the furniture and raised platforms in puffs of cloud. The lights shift between sunrise, sunset and midnight, or the wide windows onto Earth set the mood.",
       "It costs less than the club's other venues or the Casino Club, so middle-class tourists fill it. The owner calls herself L-Strike. She is young and covered in lightning-bolt tattoos that glow from implants under her skin. She runs the stage as emcee, fights with nunchaku, and throws out troublemakers herself. She knows the regulars and the Castle's social circles. A crew that needs to know who is who on the Castle can start with her."
-    ],
-    "note": "Name and facts from Shadow of the Beanstalk. Shape, size and position invented."
+    ]
   },
   "Earthview": {
     "kicker": "Five-star dinner under a hanging Earth",
     "text": [
       "Earthview is the Castle Club's five-star restaurant. On this map it sits in the crown of the keep, the still tower on the wheels' axis. From Nearside, Earth hangs straight overhead. It looks half as wide as it does from Midway, but still about twenty-one times wider than a full moon seen from the ground.",
       "The restaurant is exclusive, and it belongs to Gianfranco Calderoli's Castle Club. Offices of the Big Four, and of many smaller corps, share the complex, and executives rent the Carousel Boardrooms nearby by the meeting. A crew can wait tables here to overhear a deal, or book one to be seen."
-    ],
-    "note": "Name and facts from The Worlds of Android. Its place in the keep's crown, shape and size invented."
+    ]
   },
   "Ballet theater": {
     "kicker": "Dancers who barely touch the floor",
     "text": [
       "The ballet theater stands outside the Castle Club's wheels, on rock where only the planetoid's faint gravity holds. Its glass drum sits under a copper roof with a gold lantern on top, a fly tower behind and a pink marquee in front. At four hundredths of a g, one leap carries a dancer across the stage. The theater is famous for low-gravity ballet and acrobatic dance.",
       "Its seats fill with the Castle's wealthy residents and with tourists who could not afford the trip on to the Moon. The theater shares the rock outside the wheels with a small honeymoon hotel and the homes of the planetoid's permanent residents. A crew can tail a patron to the show, or pass a message backstage between acts."
-    ],
-    "note": "Name and facts from The Worlds of Android. Shape, size and position invented."
+    ]
   },
   "Honeymoon hotel": {
     "kicker": "Midway's honeymoon trade, scaled down",
     "text": [
       "The Honeymoon hotel stands outside the Castle Club's wheels, a sphere on a stem with six guest pods on a pink ring. It copies Midway's Honeymoon Hilton, but it is smaller and plainer. Out here the planetoid gives only four hundredths of a g, so guests drift almost as much as they walk.",
       "Midway's original is a satellite hotel a few kilometers from the station, built for newlyweds and for couples curious about love without gravity. It pairs zero-G engineering with high-end luxury, down to velvet grab-loops in the halls. Corp travelers mostly skip it, because the trip out from Midway is a bother. The Castle's copy sits beside the club's crowds instead. A crew can hide a guest here for a night, or catch an executive with the wrong partner."
-    ],
-    "note": "Name and facts from The Worlds of Android. Shape, size and position invented. Midway's Honeymoon Hilton is from Shadow of the Beanstalk."
+    ]
   },
   "Carousel Boardrooms": {
     "kicker": "Meeting rooms the Big Four rent",
     "text": [
       "The Carousel Boardrooms fill a long slab beside the Castle Club, with a set-back top floor and three glass meeting drums on the roof. The name recalls the Carousel, the old worker station that became the club. Executives rent the rooms by the meeting. The Big Four keep offices beside them, and so do many smaller corps.",
       "Rival corps work a few doors apart here. The SEA keeps private business on the Castle under heavy oversight, and Chief Administrator Larry Yates will not openly favor any company or nation. A crew can bug a room here and sell the recording to the corp next door."
-    ],
-    "note": "Name and facts from The Worlds of Android. Shape, size and position invented."
+    ]
   },
   "Tourist spacewalk": {
     "kicker": "A guided walk on the bare rock",
     "text": [
       "A line of tourists in suits walks the rim outside the Castle Club along a safety rail, behind a guide with a lamp. Spacewalks on the Challenger Planetoid are a holiday adventure sold as far away as New Angeles. The Explorers shop on the Plaza del Cielo sells suits for them. The planetoid gives only four hundredths of a g, so one careless hop can send a walker drifting high above it.",
       "The Castle draws tourists who cannot afford a trip farther out, and a walk on the rock gives them a taste of space. The Castle's crime network always has work for someone who can lose a person in the dark outside. A tour group is good cover for a quiet hand-off, or for a tourist who does not come back."
-    ],
-    "note": "Tourist spacewalks are from Shadow of the Beanstalk. The rail, the guide, the place and the look are invented."
+    ]
   },
   "High Frontier": {
     "kicker": "Where the industry shows come to meet",
     "text": [
       "High Frontier is a tall glass hotel slab that leans toward the tether from a podium cut into the slope. A gold ballroom drum circles the slab near its top, and two outside elevators climb one face. Behind the glass, a big hotel joins a business and convention center. A buried slidewalk links it to the Challenger Beanstalk Terminal, and a row of skylights in the rock marks the route.",
       "High Frontier serves business travelers first and hosts the big industry shows and meetings. It has ballrooms on several levels, boardrooms, meeting rooms and convention halls. Rooms run from modest and cheap to big suites that cost too much. It still takes any tourist who pays. A conference badge gets a crew into most of the building."
-    ],
-    "note": "Name and facts from Shadow of the Beanstalk. Shape, size and position invented. The ballroom drum and the outside elevators are invented."
+    ]
   },
   "Casino Club": {
     "kicker": "Monte Carlo, twenty meters down",
     "text": [
       "On the surface the Casino Club shows only a gold entry dome on a drum, ringed with marquee lamps. The gambling hall lies twenty meters under the rock. Roulette and craps have been rebuilt to work in microgravity, and some tables float on tethers. Every wall seems to look out on Earth, the planetoid's surface and incoming ships. Those views are feeds from cameras spread across the surface.",
       "The club chases the grandeur of the old casinos of Monte Carlo, and the stakes run high. Clones ordered to spec deal the games and tend the floor in full tuxedos. Only the human floor managers touch the money. A crew that rigs a table still has to get the winnings past a human manager."
-    ],
-    "note": "Name and facts from Shadow of the Beanstalk. Shape, size and position invented. The entry dome and the hall's layout are invented."
+    ]
   },
   "Medical facility": {
     "kicker": "Where the Castle sends its injured",
     "text": [
       "The medical facility is a white drum tower with a curved ward wing wrapped around its downhill side. Glass bridges join the two. A landing pad marked with a red cross juts from the drum's Earth end, where ambulance spaxies set down. It is the Castle's hospital, large and well equipped.",
       "Life on the Castle wears on the body. The planetoid's own gravity is too faint to help, so people seek out the spin gravity of places like the Castle Club to slow the damage. The mines log a steady run of so-called industrial accidents, and miner and dockworker crews fight over turf. Some of those fights end here. A crew comes here to get patched up after a job, or to reach a witness before they wake."
-    ],
-    "note": "Facts from The Worlds of Android. Gravity and crime facts from Shadow of the Beanstalk. Shape, size and position invented, and so is the ambulance pad."
+    ]
   },
   "Station Resident Habs A": {
     "kicker": "Homes on the top of the rock",
     "text": [
       "Station Resident Habs A covers a Nearside slope with terraces cut into the rock. Each terrace shows a band of windows under a gray roof that runs back into the stone. Slab towers with lit crowns stand among them. Inside, floors lie on the side away from Earth, because the tether's faint spin gravity pulls everything gently toward Farside.",
       "Residents call Nearside the top of the Castle. It faces Earth, so developers treat it as the best real estate on the planetoid. The wealthy pick the Castle over Midway because it sits at the crossroads to the Moon and Mars. Stories of lavish homes built from materials across the system spread fast, though most are rumor. A crew that cases these homes finds out which rumors are true."
-    ],
-    "note": "Name from the Shadow of the Beanstalk map. The habs themselves are invented for this map; the sourcebooks do not describe them beyond Nearside housing in general. Shape, size, position and the A and B split invented."
+    ]
   },
   "Station Resident Habs B": {
     "kicker": "More homes facing the Earth",
     "text": [
       "Station Resident Habs B spreads more homes across another Nearside slope. Window bands follow the curve of the rock, and older construction modules lie on their sides among newer slab blocks. Earth hangs overhead, half the size it looks from Midway but still huge in the sky. Spaxies and small shuttles link the habs with the rest of the planetoid.",
       "The Castle houses its staff as well as its rich, and anyone angry about how wealth is split finds plenty of examples here. The Castle has no physical undercity. A criminal network still runs through it, from orgcrime bosses down to street-level enforcers. This is where a crew finds a local runner, or the enforcer who works the block."
-    ],
-    "note": "Name from the Shadow of the Beanstalk map. The habs themselves are invented for this map; the sourcebooks do not describe them beyond Nearside housing in general. Shape, size, position and the A and B split invented."
+    ]
   },
   "Construction site": {
     "kicker": "New homes going up, under review",
     "text": [
       "A housing frame climbs the slope here. Silver cladding covers its lower floors, and bare columns and beams stand above. A tower crane swings girders up from a pile below, and floodlight masts light the site from three corners. At the top, an HHI Orbital Construction Vehicle works the frame with its ring of grabbing arms.",
       "Nothing big goes up on the Castle without a close review. The largest structures must be placed to keep the rock's mass in balance, because the Beanstalk hangs on it. The Castle's mines supply raw material for building in orbit, and its private heavy industry works under close SEA oversight. Somebody always pays to skip a review, and a crew can find out who."
-    ],
-    "note": "Invented for this map; not described in the sourcebooks. The review and balancing of new building and the HHI Orbital Construction Vehicle are from Shadow of the Beanstalk."
+    ]
   },
   "Solar farm": {
     "kicker": "Panels on booms, turned to the sun",
     "text": [
       "Long booms run across this flank of Nearside at staggered lengths and angles, held well off the rock on pylons. Pairs of solar panels line both sides of each boom. Each panel tilts toward the sun. From above, the arrays lie across the gray stone in dark stripes.",
       "Stations of this era draw their main power from helium-3 fusion reactors and add large solar arrays on top. That power keeps the essential systems running. It also feeds the small thrusters that hold a station steady in its orbit. The booms stand far from the busy districts, and few people come out here. That makes them a quiet place to hide a relay or to meet without witnesses."
-    ],
-    "note": "Invented for this map; not described in the sourcebooks. Large solar arrays that back up a station's fusion power are from The Worlds of Android."
+    ]
   },
   "Farside Docking Ports": {
     "kicker": "Where helium-3 from the Moon comes in",
     "text": [
       "The Farside Docking Ports are a row of huge caverns cut into the rock, each wide enough to take a bulky freighter. Floodlights burn in every mouth, and storage bays run deep behind them. Ships are secured there for repair or long storage. Helium-3 canisters fired off the Moon land here and travel through linked tunnels to the Beanstalk for the ride down.",
       "A large team of technicians and starship mechanics keeps the docks working. One of them, Zhang Bik, tunes the guidance and drive systems of company ships. In secret, Bik is the runner Deep Green and uses that access to break into corporate networks. Bik sells whatever data they cannot use, and a crew can be the buyer."
-    ],
-    "note": "Name and facts from Shadow of the Beanstalk. Shape, size, floodlights and placement invented."
+    ]
   },
   "Helium-3 pier": {
     "kicker": "A comb of docking arms reaching into space",
     "text": [
       "A long spine juts from the docks into open space. Pairs of docking arms branch off it like the teeth of a comb. A catcher at the far end takes in helium-3 canisters fired off the Moon. Each canister is then carried along the spine and down into the caverns, and from there through tunnels to the Beanstalk.",
       "The helium-3 never stops coming, and nearly all of it rides the Beanstalk down to Earth. The dock crews who handle it spend months up here at a time. A crew that hides something in a canister here can send it all the way to Earth."
-    ],
-    "note": "Name invented. Helium-3 deliveries to the Farside docks are from Shadow of the Beanstalk. The comb of docking arms follows the sourcebook art. The catcher, size and placement are invented."
+    ]
   },
   "Beanpod Launching Facility": {
     "kicker": "Cargo pods fired out of the rock",
     "text": [
       "A round bowl sinks into the Farside pole, lined with bright rings around a dark bore. The bore ends a mag-lev launch line that runs straight through the Castle. Beanpods leave the tip of the Beanstalk on Nearside, switch onto that line and race through the rock. Here they burst out of the bowl and coast away on slow orbits to the Moon, Mars and farther.",
       "Most of the pods carry automated cargo, and they launch in a steady stream. Crews at Midway Station Up ready slingshot pods for their launch windows, and the SEA runs the line. Thieves sometimes loot a pod on its way up, so it reaches the Castle full of rocks and junk. A crew that wants a cargo pod has to catch it before it reaches this bowl."
-    ],
-    "note": "Name from the Shadow of the Beanstalk map; the launch line through the core, Midway's launch windows and the looted pods from its text. The ringed bowl follows the sourcebook art. Coil rings, size and placement invented."
+    ]
   },
   "Dormitories": {
     "kicker": "Home for months at a time",
     "text": [
       "Blocks of rooms hang from the rock beside the docks, their small windows lit in rows. Like every building on the Castle, they are upside down as seen from Earth, with the floors at the end farthest from the planet. Technicians and starship mechanics live here for months at a stretch. When a tour ends, they ride the Beanstalk back down to Earth.",
       "The dock crews work long shifts, far from home. On the Castle, groups of dockworkers act like street gangs and fight each other over turf and jobs. Someone up here can always be hired to make a person vanish into space. A crew can hire rough hands here, or find a mechanic who knows one particular ship."
-    ],
-    "note": "Name and facts from Shadow of the Beanstalk. Shape, size, windows and placement invented."
+    ]
   },
   "Reactor": {
     "kicker": "Farside's power plant, glowing dull red",
     "text": [
       "A squat reactor block sits on the rock near the docks. Two broad radiator wings stand out from it and shed waste heat into space with a dull red glow. On this map Farside lies in the rock's shadow, and this glow is one of the few warm lights there. The map treats it as the fusion plant for the Farside docks and industry.",
       "The Castle's heavy industry needs a lot of power, and private companies up here work under close watch from the SEA. A plant like this would answer to both. Its crews work in shielded halls, and visitors rarely get past the gate. A crew that wants Farside dark needs an engineer from this plant."
-    ],
-    "note": "Invented for this map; not described in the sourcebooks. The Castle's heavy industry and its SEA oversight are from Shadow of the Beanstalk. Helium-3 fusion as station power is from The Worlds of Android."
+    ]
   },
   "Challenger Mines": {
     "kicker": "Domes over tunnels, and a fight below",
     "text": [
       "Three geodesic domes stand on pedestals on the Farside flank, streaked rust-red with ore dust. They cover the mine works and the entrances to a twisting maze of tunnels in the rock. Headframes, conveyors and a lit ore rail link the domes to the processing plant. The ore goes to build new stations on the Castle and in orbit nearby.",
       "Several allied and rival companies dig here, and Alpha Prospecting holds about a third of the claims. More of the miners are bioroids every year, so the mines draw anti-bioroid protest and sabotage. Company prisec teams guard the tunnels and sometimes fight each other for them, and some guards die in so-called accidents. Spike Dubois, a veteran miner in Human First, leads a crew that wrecks bioroids. The companies hire outside crews for their claim wars."
-    ],
-    "note": "Name and facts from Shadow of the Beanstalk. The domes and their rust streaks follow the sourcebook art. Dome count, headframes, conveyors, rail and placement invented."
+    ]
   },
   "Lights Out": {
     "kicker": "The SXC's dark training maze",
     "text": [
       "A gate closes off old tunnel mouths in the wall of the worked-out quarry, with a small staging hut beside it. Behind the gate lies a stretch of abandoned mine tunnels. The air is pumped out and the lights are dead. Trainees go in blind and find their objectives by suit radar alone.",
       "The US Space Expeditionary Corps runs Lights Out, and it is the most notorious of its training sites. Aggressor squads of SXC troopers hunt the trainees, and the aggressors carry complete VR maps of the tunnels. Both sides shoot low-power training lasers. An officer candidate passes if half the squad comes out unhit, and most need three tries. Between exercises the tunnels sit empty and dark, which suits a crew moving something it wants unseen."
-    ],
-    "note": "Name and facts from Shadow of the Beanstalk. The tunnel mouths in the old quarry, the gate and the staging hut are invented."
+    ]
   },
   "Alpha Prospecting Processing Facility": {
     "kicker": "Where the ore trains unload",
     "text": [
       "A low white plant with tanks and a loading ramp sits below the mine domes. The lit ore rail ends here, and ore trains from the domes unload into its hoppers. Conveyors carry the rock through the plant. What comes out goes to the yards that build on and around the Castle.",
       "Alpha Prospecting controls roughly a third of the Challenger Mines and keeps hunting for more claims. Rival companies dig in the same rock, and their private security teams clash over tunnels and surface ground. The SEA keeps heavy watch on every private company up here. Alpha's rivals pay well to learn where it will dig next."
-    ],
-    "note": "Name from the Shadow of the Beanstalk map, ownership and rivalries from its text. Its look follows the sourcebook art. What the plant does, its size and placement are invented."
+    ]
   },
   "Humanity Labor": {
     "kicker": "A union office for human workers",
     "text": [
       "A small office block stands near the mine domes. It houses the local office of Humanity Labor, a union hall for humans who work off Earth. Miners and dock hands bring their contracts and grievances here. Most of the complaints are about bioroids taking human jobs.",
       "Humanity Labor protests against Haas-Bioroid and fears that bioroids will push humans out of every kind of work. On Farside that fear is close at hand, because the mines hire more bioroids every year. Some miners go further than protest. Spike Dubois and his Human First crew sabotage bioroids in the tunnels. The union hall is the place to learn which miners are planning trouble."
-    ],
-    "note": "Name from Shadow of the Beanstalk. Its Farside office and union role are from The Worlds of Android. Shape, size and placement invented."
+    ]
   },
   "Old carbon quarry": {
     "kicker": "The pit that fed the Beanstalk",
     "text": [
       "Wide stepped benches drop into a pit on the Farside flank. This map shows it as the place where crews once cut carbon from the asteroid. That carbon went down to synchronous orbit and was spun into the Beanstalk's tether. Losing the carbon made the rock lighter, and it drifted slightly outward. The benches are worked out now and lie empty and gray.",
       "Mining on the Castle is now tightly limited to protect its mass, so the pit stays idle. The old mass-driver trench runs along it, and the Lights Out tunnels open in its wall. The SXC trains in those tunnels. A crew comes here to cross Farside unseen or to scavenge old gear."
-    ],
-    "note": "Invented for this map; not described in Shadow of the Beanstalk. The Worlds of Android says carbon was stripped from the rock and sent down to be woven into the tether. The quarry's name, shape and placement are invented."
+    ]
   },
   "Mass-driver trench": {
     "kicker": "The launcher that pushed an asteroid",
     "text": [
       "A long straight trench runs along the old quarry, ringed by metal hoops at even spaces. On this map it is the magnetic launcher that once threw rock off the asteroid. Late in the work to move the asteroid, engineers fired chunks of it away as reaction mass. That push sent the rock on long looping passes around Earth. It was the riskiest step of the whole job.",
       "The launcher has stood idle since the Castle settled at the top of the Beanstalk. Today the SEA guards the asteroid's mass closely and reviews any change that could disturb the tether. The trench is deep enough to hide gear, or a crew crossing the quarry."
-    ],
-    "note": "Invented for this map; not described in Shadow of the Beanstalk. The Worlds of Android says rock launched by magnets served as reaction mass to move the asteroid. The name, trench, hoops and placement are invented."
+    ]
   },
   "Challenger Memorial Shuttle Port": {
     "kicker": "Ferries to the Moon, fast or slow",
     "text": [
       "A tall slot cut into the Farside flank glows amber from two stacked bays. Ferries berth inside, and transfer tubes link them to small waiting rooms buried in the rock. The port sits at a nearly gravity-neutral spot, so people float through it almost weightless. It is named for NASA's lost space shuttle Challenger.",
       "The Challenger Memorial Ferry Service runs ships from here to the Moon's Starport Kaguya. Express ferries with fusion drives take one to three days and charge a lot. Most passengers and freight take the slow boat instead. It rides the Castle's own momentum along a curved path for weeks and burns no fuel. Apart from the Lunar Club, the port is plain and worn. A crew comes here to catch a ferry to the Moon, or to meet one coming back."
-    ],
-    "note": "Name and facts from Shadow of the Beanstalk. The amber bays follow the sourcebook art. Shape, size and placement invented."
+    ]
   },
   "Lunar Club": {
     "kicker": "The one fine room in a worn port",
     "text": [
       "Behind a gold-lit front in the shuttle port lies the Lunar Club, the port's only exclusive waiting room. Its guests wait for their ferry to the Moon in comfort. Everywhere else in the port, the waiting rooms are bare and worn from constant use.",
       "The Castle draws wealthy residents, and some of them take the ferry to Starport Kaguya just to go slumming on the Moon. Stories of their luxury spread far, though few of them hold up. A crew that wants a rich target alone before the ferry must dress well enough to get through the door."
-    ],
-    "note": "Name and facts from Shadow of the Beanstalk. Its look and placement are invented."
+    ]
   },
   "Shipyard": {
     "kicker": "Ferries on the frame for refit",
     "text": [
       "A small shipyard stands beside the shuttle port. An open frame holds a ferry while crews in suits work on its hull and engines. A crane cab rides above the frame, and lights pick out the work at all hours. A light mag-lev line nearby carries passengers and light freight to the port.",
       "On this map the yard keeps the ferry fleet flying between the Castle and Starport Kaguya. Most industry on the Castle is privately owned and closely watched by the SEA. A damaged ship can get fixed here off the books, if the crew finds a mechanic who keeps quiet."
-    ],
-    "note": "The small shipyard and the light mag-lev line are from The Worlds of Android. Its work, shape, size and placement are invented."
+    ]
   },
   "Memorial lights": {
     "kicker": "Seven lamps for a lost crew",
     "text": [
       "Seven lamps stand on a plinth at the mouth of the shuttle port. Each one honors a member of the crew of the space shuttle Challenger, the ship the port is named for. Their steady light falls across the apron where ferries come and go.",
       "The real Challenger broke apart on January 28, 1986, seventy-three seconds after launch, and all seven aboard died. The Challenger Memorial Ferry Service carries the name on every run to the Moon. Passengers pass the lamps on their way to the waiting rooms. That makes the plinth an easy meeting point, with a clear view of everyone who boards."
-    ],
-    "note": "Invented for this map; not described in the sourcebooks. The port is named for the lost shuttle Challenger (Shadow of the Beanstalk), and its crew of seven is real history."
+    ]
   },
   "Port McNair": {
     "kicker": "The Beanstalk's military shield",
     "text": [
       "A huge curved white shell stands off the Farside flank, ribbed like a hangar roof and open underneath. Under it, Strikers, converted freighters and dropships berth along the docks. This is Port McNair, the base and space docks of the US Space Expeditionary Corps. It is one of the few bases anywhere that support military spacecraft.",
       "The port won its fame when it drove back the combined fleets of Mars and the Moon in the Battle of the Beanstalk. It is still the center of the Beanstalk's defense. Several hundred staff work here, with some eight hundred troopers and some five hundred trainees. Its slow-launch missiles drop off the docks before their rockets fire, and four new Thunderbolt fighters are in testing. A crew comes here on SXC business or to steal its secrets."
-    ],
-    "note": "Name and facts from Shadow of the Beanstalk. The shell follows the sourcebook art. Shape, size, barracks and placement invented."
+    ]
   },
   "Strikers": {
     "kicker": "The SXC's ball-shaped attack fighters",
     "text": [
       "The Strikers rest on a rack under Port McNair or fly patrols around the Castle. Each one is roughly a ball. The engines sit at the back and the guns at the front. They can never enter the atmosphere, so they need no wings. Massive gyros inside let a Striker spin in place, which makes it far more agile than it looks.",
       "Port McNair flies three squadrons of SA/F-01A Strikers, the same fighters that fought in the Battle of the Beanstalk. The Striker was the first spacecraft ever designed for combat. The SXC now tests a new generation of fighters, and the port already has four SA/F-05D Thunderbolts. Every major power is building a space fighter of its own, so test data on the Thunderbolts has buyers."
-    ],
-    "note": "Name, gyros and squadrons from Shadow of the Beanstalk. The ball shape follows the book's general description of space fighters. Size, rack and patrols invented."
+    ]
   },
   "Counter-missile bank": {
     "kicker": "Thirty interceptors waiting on the rock",
     "text": [
       "A low armored turret sits on the bare rock, its launcher sweeping slowly across the sky. A warning lamp blinks beside it. It is one of ten counter-missile banks spread over the Castle so that together they cover every approach. Each bank holds thirty Star Sparrow interceptors.",
       "Port McNair runs the banks as the shield for the whole Beanstalk. The Star Sparrows carry kinetic buckshot and EMP warheads, and the SXC expects them to stop anything fired at the Castle. Anyone planning an attack on the Beanstalk has to blind these banks first."
-    ],
-    "note": "Name and facts from Shadow of the Beanstalk. Turret, sweep, lamp and placement invented."
+    ]
   },
   "Spaxi pad": {
     "kicker": "Short hops across the Castle",
     "text": [
       "A flat landing pad sits on the rock, ringed with lights, with a spaxi parked at its edge. Spaxies are small, blunt craft with no frills. Their weak ion engines draw on solar panels and stored charge. The map has six such pads. From them, spaxies hop to the other districts, to Port McNair and to nearby stations.",
       "Small shuttlecraft and spaxies carry people around the Castle and to places nearby, alongside the tube-cars through the core. At Midway Station, a spaxi seats twelve. A crew can hop to the mines or Port McNair from here and skip the tube-cars."
-    ],
-    "note": "Invented for this map; not described in the sourcebooks. Spaxies and small shuttlecraft that serve the planetoid are from Shadow of the Beanstalk. The pads, their number, placement and routes are invented."
+    ]
   },
   "Escape pods": {
     "kicker": "Magic beans for the worst day",
     "text": [
       "Racks of escape pods line the rock, and a green lamp on each pod shows it is ready. They are the Castle's plan for disaster. If the tether broke or life support failed, people would climb in and launch clear of the rock. The planetoid carries hundreds of them.",
       "The pods are nicknamed magic beans, after the beans in the old fairy tale. Midway Station has its own set. If disaster strikes, the spools at the Root can release the tether or explosives can cut it, and then the whole Beanstalk would drift upward with the Castle. Nobody opens a magic bean before the worst day, so a crew can stash something inside one."
-    ],
-    "note": "Invented for this map; not described in Shadow of the Beanstalk. Hundreds of escape pods called magic beans, and the tether release, are from The Worlds of Android. The racks, lamps and placement are invented."
+    ]
   },
   "Stabilizing rockets": {
     "kicker": "What holds the Castle if the tether parts",
     "text": [
       "Four clusters of big rocket nozzles stand on the Castle's flanks, aimed out into space. Now and then one fires a short test burn. They wait for the day the tether parts. Without the Beanstalk to hold it, the Castle would start to drift away from Earth and pull the cable with it.",
       "If disaster strikes, the Root can let the tether slip off its spools, or crews can cut it with explosives. If that ever happened, these rockets would keep the Castle from drifting too far. Engineers could then reattach the tether and save billions on a rebuild. A crew comes here to sabotage the rockets or to steal their fuel."
-    ],
-    "note": "Invented for this map; not described in Shadow of the Beanstalk. Stabilizing rockets and the tether release are from The Worlds of Android. The clusters, their number, placement and test burns are invented."
+    ]
   },
   "Construction platform": {
     "kicker": "New stations built from Castle rock",
     "text": [
       "A few kilometers off the Castle, an open frame of girders and gantries floats in orbit. Ore shuttles run back and forth from the mines and dock at its side. Raw rock from the Challenger Mines turns into the hulls and decks of new facilities here.",
       "The mines exist to feed yards like this one. Most of the Castle's industrial exports go to the Moon or Mars, because the Beanstalk below is always backed up. Many roughnecks pick up their vacuum skills on Challenger. A crew can sign on for vacuum work here, or meet a ship away from the docks."
-    ],
-    "note": "Invented for this map; not described in the sourcebooks. Orbital construction fed by the mines is from Shadow of the Beanstalk and The Worlds of Android. The platforms, their shapes, distance and ore shuttles are invented."
+    ]
   },
   "The core": {
     "kicker": "A straight shot through the rock",
     "text": [
       "A mag-lev shaft runs through the dead center of the Castle, from Nearside to Farside. Tube-cars carry people between the two halves, past stations cut into the rock. Beside them runs the beanpod launch line. Cargo pods leave the end of the Beanstalk, race down this line and shoot out of the bowl on Farside.",
       "The SEA manages the Castle, tunnels included. Every tunnel between Nearside and Farside runs through the middle of the rock. The only other way across is by spaxi or shuttle. Anyone crossing between the two halves passes through here, which makes it a good place to tail them."
-    ],
-    "note": "The tunnels through the middle, the tube-cars and the launch line are from Shadow of the Beanstalk and The Worlds of Android. The shaft, stations, sizes and timing are invented."
+    ]
   }
 }

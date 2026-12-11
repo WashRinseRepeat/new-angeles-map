@@ -365,7 +365,13 @@ export async function midway(wait = () => Promise.resolve()) {
   await step();
   group.updateMatrixWorld(true);
   for (const p of places) p.at = p.m.group.localToWorld(p.local.clone());
-  for (const p of places) if (p.open) p.box = new THREE.Box3().setFromObject(p.m.group).expandByScalar(60);
+  // An open place's box covers all its parts, such as the NBN lobby and its tower, so the cut runs through the whole.
+
+  for (const p of places) if (p.open) {
+    p.box = new THREE.Box3();
+    for (const o of [p.m, ...p.m.parts]) p.box.expandByObject(o.group);
+    p.box.expandByScalar(60);
+  }
 
   // ---------- neighbors a kilometer or two out ----------
   // The satellites, from midway/satellites.js. Their spinning parts turn in update().

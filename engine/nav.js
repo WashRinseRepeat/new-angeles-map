@@ -399,10 +399,11 @@ const SCH = SETTING.transport?.maglev?.schematic;
 // A pack with an offworld module gets its own tab. Each time the tab opens, the module's open() gets the tab's
 // body and four hooks: stop ends the map's tours and cards before a trip, show opens the tab, hide shuts the menu,
 // and search(rows, hint) gives the search box a stop's own rows, or the city's back with null. See offworld.js.
-// With a gate the tab shows only when the URL sets that parameter to anything but 0, such as ?beanstalk=1 or
-// ?beanstalk=castle. The module reads the value too.
+// With a gate the tab shows only when the URL sets that parameter to anything but 0. link names the parameter
+// that opens the tab on load, such as ?beanstalk=castle, and the module reads its value too. link defaults to gate.
 
-const OFF = SETTING.offworld, GATE = OFF?.gate && new URLSearchParams(location.search).get(OFF.gate);
+const OFF = SETTING.offworld, Q = new URLSearchParams(location.search);
+const GATE = OFF?.gate && Q.get(OFF.gate), LINK = OFF && Q.get(OFF.link ?? OFF.gate);
 if (OFF && (!OFF.gate || (GATE && GATE !== '0'))) {
   const b = Object.assign(document.createElement('button'), { textContent: OFF.tab });
   const body = Object.assign(document.createElement('div'), { className: 'body', id: 'offworld' });
@@ -417,7 +418,7 @@ if (OFF && (!OFF.gate || (GATE && GATE !== '0'))) {
 
   // A named gate value, such as ?beanstalk=castle, opens the tab at once.
 
-  if (GATE && GATE !== '1') setTimeout(() => b.click());
+  if (LINK && LINK !== '0' && LINK !== '1') setTimeout(() => b.click());
 }
 if (SCH) rail.querySelector('[data-tab=ride]').onclick = () => {
   stopAudioTour(); endTour(); endOnboard(); hideCard(); tab('');

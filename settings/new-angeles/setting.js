@@ -304,8 +304,7 @@ export default {
 
   layers: { undercity: { module: 'undercity.js', clip: -.5, mistBase: -30 } },
 
-  // The Beanstalk tab: the ride up the tether to Midway Station, and Midway itself. See engine/offworld.js.
-  // The gate hides the tab until the URL has ?beanstalk=1. Remove it to open the ride to everyone.
+  // The Beanstalk tab: the ride up the tether to Midway Station and the Castle. See engine/offworld.js.
 
-  offworld: { tab: 'Beanstalk', module: 'beanstalk/beanstalk.js', gate: 'beanstalk' },
+  offworld: { tab: 'Beanstalk', module: 'beanstalk/beanstalk.js', link: 'beanstalk' },
 };

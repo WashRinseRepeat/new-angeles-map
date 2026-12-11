@@ -143,12 +143,11 @@ export function tether(y0, y1, phase = 0) {
 // landmark opens and closes again.
 
 const MIDWAY = { min: 40, max: 16000, reach: [40, 4000], open: [720, 900] };
-const NOTE = 'Name and facts from Shadow of the Beanstalk. Shape and placement invented.';
 const TITLE = { midway: 'Midway Station', castle: 'The Castle' };
 
-// opts: id names the label layer, note is the card's default source line, since() is the movers' time origin.
+// opts: id names the label layer, since() is the movers' time origin.
 
-export function explore(body, far, canvas, fov, { id = 'midway', note = NOTE, since = () => 0 } = {}) {
+export function explore(body, far, canvas, fov, { id = 'midway', since = () => 0 } = {}) {
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(fov, 1, 1, 4e5), rock = body.rock ?? null;
   const { top, bottom } = body, alt = body.alt ?? GEO * 1000, tetherTo = body.tether?.to ?? Infinity;
   const L = body.scale ? { reach: [body.scale.min, body.scale.max], minor: 2500, ...body.scale } : { ...MIDWAY, minor: 1600, pivot: [bottom - 200, top + 200] };
@@ -286,7 +285,6 @@ export function explore(body, far, canvas, fov, { id = 'midway', note = NOTE, si
     card.querySelector('h2').textContent = p.name;
     card.querySelector('.type').textContent = p.lore?.kicker ?? '';
     card.querySelector('.sum').replaceChildren(...[p.lore?.text ?? p.text].flat().map(t => Object.assign(document.createElement('p'), { textContent: t })));
-    card.querySelector('.note').textContent = p.lore?.note ?? p.note ?? note;
   }
 
   // ---------- landmarks that open up close ----------
