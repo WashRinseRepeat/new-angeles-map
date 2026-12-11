@@ -9,7 +9,8 @@ import { FOOTPRINTS, HALL, PILLARS, ROUTES, decksNear, onFootprint, STATIONS, ST
 import { groundAt } from './relief.js';
 import { TUNNELS } from './generator.js';
 import { GLOWS, beam, glow, glows, prop, puff, put, textSign } from './instances.js';
-import { RIDE_AUDIO, rideSound, stopSound } from './ridesound.js';
+import { rideSound, stopSound } from './ridesound.js';
+import { audio, musicOn, tune } from './music.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const districtAt = (x, z) => CITY.districts.find(d => sdPoly(x, z, d.poly) > 0);
@@ -804,7 +805,7 @@ export function rideTick(dt) {
 // route's train at the cab's height, so on the partner guideway. A loop train arrives on the frame it starts a
 // dwell at a station other than the last one it stood at, so a flip at a platform never arrives twice. Only the
 // loops run into the Beanstalk hall, so spurs and tours never announce.
-// The rider on a platform hears none of it.
+// The rider on a platform hears none of it, and nobody does while the map's music is paused.
 
 function sound(dt) {
   const { g } = trainState(ride.R, 0), hall = CITY.loops?.some(l => l.name === ride.R.name), stop = g.D == null ? g.st : null;
@@ -813,41 +814,16 @@ function sound(dt) {
   if (ride.wait) ride.at = null;
   const speed = ride.at && dt > 0 ? cab.position.distanceTo(ride.at) / dt : 0;
   (ride.at ??= V(0, 0, 0)).copy(cab.position);
-  rideSound({ actx, out: actx.destination, speed, arrive, muted: muted || !!ride.wait });
+  const ctx = audio();
+  if (ctx) rideSound({ actx: ctx, out: ctx.destination, speed, arrive, muted: !musicOn() || !!ride.wait });
 }
 
 // ---------- music ----------
-// Each route loops its own track, from podcast/music.py. It fades in on boarding and out on leaving.
-// Web Audio loops without the gap an <audio> element leaves. The mute choice persists.
+// Each route asks the map's player (music.js) for its own track, from podcast/music.py, on boarding. Leaving hands
+// the music back to the map.
 
-const VOL = .5, tracks = new Map();
-let actx, gain, playing = null, muted = false;
-try { muted = localStorage.getItem('rideMusic') === 'off'; } catch {}
 function music(R) {
-  actx ??= new AudioContext();
-  if (!gain) { gain = actx.createGain(); gain.gain.value = 0; gain.connect(actx.destination); }
-  actx.resume();
-  const key = R?.music ?? (R?.root ? MAGLEV.centreMusic : R?.name.toLowerCase().replace(/\s+/g, '-'));
-  if (playing?.key === key) return fade();
-  const old = playing;
-  playing = null;
-  if (old) { old.src.stop(actx.currentTime + .8); old.out.gain.setTargetAtTime(0, actx.currentTime, .25); }
-  if (!R) return fade();
-  if (!tracks.has(key)) tracks.set(key, fetch(`${RIDE_AUDIO}${key}.mp3`).then(r => r.arrayBuffer()).then(b => actx.decodeAudioData(b)).catch(() => null));
-  tracks.get(key).then(buf => {
-    if (!buf || !ride || ride.R !== R || playing) return;
-    const src = actx.createBufferSource(), out = actx.createGain();
-    src.buffer = buf; src.loop = true;
-    src.connect(out).connect(gain);
-    src.start();
-    playing = { key, src, out };
-    fade();
-  });
-}
-function fade() {
-  gain.gain.cancelScheduledValues(actx.currentTime);
-  gain.gain.setTargetAtTime(playing && ride && !muted ? VOL : 0, actx.currentTime, playing && ride ? .8 : .3);
-  $('rMusic').textContent = muted ? '♪ Off' : '♪ On';
+  tune(R ? R.music ?? (R.root ? MAGLEV.centreMusic : R.name.toLowerCase().replace(/\s+/g, '-')) : null);
 }
 
 // ---------- HUD and input ----------
@@ -883,11 +859,6 @@ $('rFlip').onclick = () => {
   if (w) { if (w.opts.length > 1) { w.i = 1 - w.i; waitFor(); } }
   else if (cyc(R)) R.sign = -(R.sign ?? 1);
   else R.t = END_DWELL - R.t % R.P;
-};
-$('rMusic').onclick = () => {
-  muted = !muted;
-  try { localStorage.setItem('rideMusic', muted ? 'off' : 'on'); } catch {}
-  fade();
 };
 
 // Map labels can hide while riding. The choice is remembered, and leaving the train shows them again.

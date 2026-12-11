@@ -88,8 +88,8 @@ export async function routeThree(page) {
   const three = join(GEN, 'node_modules/three/');
   if (!existsSync(three)) throw new Error('three.js not found. Run `npm install` in spikes/map/gen.');
   const core = readFileSync(join(three, 'build/three.module.js'), 'utf8').replaceAll('Math.random()', '(self.__threeRandom ?? Math.random)()');
-  await page.route(/cdn\.jsdelivr\.net\/npm\/three@[\d.]+\//, r => {
-    const file = r.request().url().replace(/^.*three@[\d.]+\//, '');
+  await page.route(/(?:cdn\.jsdelivr\.net\/npm\/three@[\d.]+|\/vendor\/three)\//, r => {
+    const file = r.request().url().replace(/^.*(?:three@[\d.]+|vendor\/three)\//, '');
     r.fulfill(file === 'build/three.module.js' ? { body: core, contentType: 'text/javascript' } : { path: three + file, contentType: 'text/javascript' });
   });
 }

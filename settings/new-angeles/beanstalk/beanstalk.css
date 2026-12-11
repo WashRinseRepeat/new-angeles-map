@@ -10,6 +10,11 @@ body.offworld #compass, body.offworld #gfx, body.offworld #gfxPanel,
 
 .bs[hidden] { display: none !important; }
 
+/* While riding, the music button keeps the top-right corner to itself. */
+
+body.offworld #music { right: 12px; }
+@media (max-width: 600px) { body.offworld #music { right: 8px; } }
+
 /* Shut at a stop, the menu is only as wide as its two tabs. */
 
 :is(body.midway, body.castle) #nav:is(:not([data-tab]), [data-tab='']) { width: auto; right: auto; }
@@ -37,6 +42,7 @@ body.midway #helpPanel .bsHelp[data-stop=midway], body.castle #helpPanel .bsHelp
 #offworld .go { background: var(--accent); color: #031016; border: 0; font-weight: 700; padding: 6px 12px; box-shadow: 0 0 14px rgba(127, 243, 255, .5); }
 #offworld .go:disabled { opacity: .5; box-shadow: none; }
 #offworld .beyond { margin: 6px 0 2px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--line); padding-top: 8px; }
+#offworld .beyond.credit { margin-top: 0; border-top: 0; padding-top: 0; font-size: 11px; }
 #offworld :is(.bsMid, .bsCastle) { display: none; }
 body.midway #offworld .bsMid, body.castle #offworld .bsCastle { display: block; }
 :is(body.midway, body.castle) #offworld .bsStops { display: none; }

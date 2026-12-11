@@ -18,6 +18,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { OFFWORLD } from '../../../engine/offworld.js';
 import { NEAR, QUALITY, camera, controls, labels, renderer, scene } from '../../../engine/render.js';
+import { tune } from '../../../engine/music.js';
 import { CENTRE } from '../../../engine/core.js';
 import { CENTRE_API } from '../../../engine/api.js';
 import { groundAt, softAt } from '../../../engine/relief.js';
@@ -85,6 +86,7 @@ const TAB = `
     <li class="here"><span class="dot"></span><div><b>The Root</b><small>New Angeles</small></div><span class="tag">You are here</span></li>
   </ol>
   <p class="beyond">Shuttles to Heinlein on the Moon leave from the Castle. Later.</p>
+  <p class="beyond credit">Earth maps by Solar System Scope, CC BY 4.0.</p>
 </div>
 <div class="bsMid">
   <div class="hd">Midway Station · 35,786 km</div>
@@ -212,6 +214,11 @@ function upperStub(far, mw, fov) {
 
 const idle = () => new Promise(done => (window.requestIdleCallback ? requestIdleCallback(done, { timeout: 300 }) : setTimeout(done, 30)));
 
+// The Castle builds while the visitor may already ride to Midway. Its build waits out each ride, so the ride keeps
+// its frame rate.
+
+const calm = async () => { while (riding()) await new Promise(done => setTimeout(done, 250)); await idle(); };
+
 // Frames draw into a composer's targets, and three keeps a separate shader for drawing to a target, so a compile
 // binds one first. The dissolve and the cloud deck draw to the screen and compile without it.
 
@@ -276,6 +283,7 @@ async function build() {
   await idle();
   offscreen(up.scene, up.cam);
   grab();
+  ready();
   S.castleReady = made.then(body => body && buildCastle(body));
   await S.castleReady;
 }
@@ -313,8 +321,8 @@ async function makeCastle() {
   try {
     castleT0 = performance.now();
     const { castle } = await import('./castle/castle.js');
-    await idle();
-    return await castle({ quality: castleQuality(), idle });
+    await calm();
+    return await castle({ quality: castleQuality(), idle: calm });
   } catch (e) {
     unavailable(e);
     return null;
@@ -328,34 +336,32 @@ function unavailable(e) {
 
 async function buildCastle(body) {
   try {
-    await idle();
+    await calm();
     await body.prepare?.(renderer);
     const ex = explore(body, S.far, renderer.domElement, camera.fov, {
       id: 'castle', note: 'Name and facts from Shadow of the Beanstalk. Shape, size and placement invented.', since: () => S.castleEpoch,
     });
     ex.scene.add(body.group);
-    await idle();
+    await calm();
     await compile(ex.scene, ex.cam);
     await warm(ex, body);
-    await idle();
+    await calm();
     const upper = await import('./castle/upper.js').then(m => m.upper?.(S.mw, body, S.far, camera.fov), () => null);
 
     // The upper leg builds its shaders on its first frame, so one frame of it draws off screen now. Its pod fades
-    // in within the Castle's layer, under the Castle's lights. The stops' groups go back where they were.
+    // in within the Castle's layer, under the Castle's lights. three reads the scene when a compile starts, so the
+    // stops' groups go back to their places before any frame draws. A visitor at Midway never sees the station move.
 
     if (upper) {
-      await idle();
-      const back = [body.group, S.mw.group].map(o => [o, o.parent]), h = upper.heightAt(0);
+      await calm();
+      const back = [body.group, S.mw.group].map(o => [o, o.parent, o.position.clone(), o.visible]), h = upper.heightAt(0);
       upper.stage();
       upper.pose(0, h);
       upper.update(0, S.now, h, 0);
       offscreen(upper.scene, upper.cam);
-      const shown = body.group.visible;
-      body.group.visible = true;
       const fading = upper.glide && fadeIn(upper.arrival().pod, upper.cam, body.group.parent);
-      body.group.visible = shown;
+      for (const [o, p, at, shown] of back) { if (p) p.add(o); else o.removeFromParent(); o.position.copy(at); o.visible = shown; }
       await fading;
-      for (const [o, p] of back) p?.add(o);
     }
     Object.assign(S, { castle: body, castleMs: performance.now() - castleT0 });
     S.ex.castle = ex;
@@ -461,8 +467,7 @@ function ready() {
   if (!$('bsGo') || !S) return;
   const off = castleFailed ? 'Unavailable' : 'Loading…';
   $('bsGo').disabled = false; $('bsGo').textContent = 'Ride up';
-  $('bsGoCastle').disabled = castleFailed; $('bsGoCastle').textContent = castleFailed ? off : 'Ride up';
-  $('bsUp').disabled = !S.ex.castle; $('bsUp').textContent = S.ex.castle ? 'Ride up' : off;
+  for (const id of ['bsGoCastle', 'bsUp']) { $(id).disabled = !S.ex.castle; $(id).textContent = S.ex.castle ? 'Ride up' : off; }
   const upT = S.legs.upper?.END ?? 7;
   $('bsCastleT').textContent = `${Math.round(GLIDE + TRANSFER + upT)} s`;
 }
@@ -633,6 +638,10 @@ const mode = m => {
 };
 const riding = () => trip && ['city', 'space', 'transfer'].includes(trip.phase);
 
+// The music the map's player picks in Auto: one theme for every ride, and each stop's own track.
+
+const TUNE = { ride: 'beanstalk-ride', midway: 'midway-station', castle: 'castle-station' };
+
 function resize() {
   if (!S) return;
   S.composer.setPixelRatio(renderer.getPixelRatio());
@@ -678,6 +687,7 @@ function start(final) {
   lower.hold(true);
   mode('ride');
   show(['bsHud', 'bsCap', 'bsBar'], true);
+  tune(TUNE.ride);
 }
 
 // Runs a leg from time t in direction dir, in space.
@@ -691,6 +701,7 @@ function startLeg(leg, dir, t) {
   S.near.scene = leg.scene; S.near.camera = leg.cam;
   mode('ride');
   show(['bsHud', 'bsCap', 'bsBar'], true);
+  tune(TUNE.ride);
 }
 
 // From a stop. A ride down a leg with a glide glides from the explorer's camera into the pod; any other start
@@ -723,6 +734,7 @@ function enterStop(stop, pose = null, saved = null) {
   renderer.localClippingEnabled = true;
   show(['bsHud', 'bsCap', 'bsBar'], false);
   mode(stop);
+  tune(TUNE[stop]);
   ctx?.hide();
 }
 
@@ -752,6 +764,7 @@ function finish(how = 'back') {
   labels.domElement.style.display = '';
   camera.up.set(0, 1, 0);
   mode('');
+  tune(null);
   show(['bsHud', 'bsCap', 'bsBar'], false);
   ctx?.hide();
   if ($('helpPanel')) { $('helpPanel').hidden = true; $('help')?.setAttribute('aria-expanded', false); }

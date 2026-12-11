@@ -1,12 +1,13 @@
 // The far scene of the climb, Midway and the Castle, in kilometers: Earth, its air, the sun, the Moon, the stars and
 // the geostationary belt. The camera sits at the origin and Earth's center below it, so a climb only moves Earth down.
 // World axes over New Angeles: east +x, up +y, south +z.
-// The Earth maps are three.js's example textures; NASA's Black Marble at a higher resolution would replace them.
+// The Earth maps are Solar System Scope's (CC BY 4.0), from three.js's examples. earth-clouds-2048.jpg is the clouds
+// channel of their 4096 bump, roughness and clouds map, cut to 2048 and gray.
 
 import * as THREE from 'three';
 
 export const R = 6371, GEO = 35786;
-const TEX = 'https://cdn.jsdelivr.net/gh/mrdoob/three.js@r170/examples/textures/planets/';
+const here = file => new URL(file, import.meta.url).href;
 const D = Math.PI / 180;
 let seed = 7;
 const rand = () => { seed = seed + 0x6d2b79f5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
@@ -342,9 +343,9 @@ export function space(cityUrl = new URL('topdown-night.jpg', import.meta.url).hr
 
   const earth = new THREE.Mesh(new THREE.SphereGeometry(R, 384, 192), new THREE.ShaderMaterial({
     uniforms: {
-      uDay: { value: tex(TEX + 'earth_day_4096.jpg') },
-      uNight: { value: tex(TEX + 'earth_night_4096.jpg') },
-      uCloud: { value: tex(TEX + 'earth_bump_roughness_clouds_4096.jpg', false) },
+      uDay: { value: tex(here('earth-day-4096.jpg')) },
+      uNight: { value: tex(here('earth-night-4096.jpg')) },
+      uCloud: { value: tex(here('earth-clouds-2048.jpg'), false) },
       uCity: { value: tex(cityUrl, true, t => { earth.material.uniforms.uLights.value = cityLights(t.image); }) }, uLights: { value: null },
       uCenter: { value: center }, uSun: { value: SUN }, uToEarth: { value: toEarth }, uCityRect: { value: CITY }, uAlt: { value: 0 },
     },

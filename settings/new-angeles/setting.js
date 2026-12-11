@@ -27,14 +27,15 @@ export default {
 
   editCity: async city => { joinIsle(city); addOutskirts(city); await cityGround(city); },
 
-  // The settings panel's music picker offers these loops from the ride audio folder.
+  // The music player lists these loops from the ride audio folder, in groups. The first is the theme, which Auto
+  // plays on the map.
 
   music: [
-    { file: 'theme', name: 'New Angeles Theme' },
-    { file: 'beanstalk-line', name: 'Beanstalk' }, { file: 'city-loop', name: 'City Loop' }, { file: 'guayaquil-loop', name: 'Guayaquil' },
-    { file: 'esmeraldas-line', name: 'Esmeraldas' }, { file: 'la-costa-line', name: 'La Costa' },
-    { file: 'midway-station', name: 'Midway Station' }, { file: 'castle-station', name: 'The Castle' },
-  ],
+    ['New Angeles', [['theme', 'New Angeles Theme']]],
+    ['Maglev lines', [['city-loop', 'City Loop'], ['guayaquil-loop', 'Guayaquil Loop'], ['guayaquil-line', 'Guayaquil Line'],
+      ['esmeraldas-line', 'Esmeraldas'], ['la-costa-line', 'La Costa'], ['beanstalk-line', 'Beanstalk Line']]],
+    ['The Beanstalk', [['beanstalk-ride', 'The Climb'], ['midway-station', 'Midway Station'], ['castle-station', 'The Castle']]],
+  ].flatMap(([group, tracks]) => tracks.map(([file, name]) => ({ file, name, group }))),
   map: MAP,
 
   // ---------- the central landmark, the Beanstalk, rising from the Root in Chakana ----------

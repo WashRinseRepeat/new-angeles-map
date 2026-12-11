@@ -11,7 +11,7 @@ import { GLOW_U, SHAPES, TILE, TILES, glows, pools, put, signs, untile, yawAt } 
 import { ARCHETYPES, ARCH_BASE, ARCH_WEIGHTS, MERGED_MAT, TALLY, decor, insidePoly, merged } from './grammar.js';
 import { rideFocus, rideTick, riding } from './ride.js';
 import { OFFWORLD } from './offworld.js';
-import { RIDE_AUDIO } from './ridesound.js';
+import { mountMusic } from './music.js';
 import { TRAFFIC, centre, hwCars, hwTraffic, moveCars, nearHighway, track, uploadUsed } from './transport.js';
 import { BLOCK_MAX, CITYTUNE, FRAMES, QUERY, SC, SITES, buildState, fillBytes, frontOf, generate } from './generator.js';
 import { packed } from './citycache.js';
@@ -859,7 +859,8 @@ addEventListener('keydown', e => {
 // The "?" button opens the help panel. Escape or a touch on the map closes it.
 
 const helpBtn = document.getElementById('help'), helpPanel = document.getElementById('helpPanel');
-const showHelp = on => { helpPanel.hidden = !on; helpBtn.setAttribute('aria-expanded', on); };
+let music = null;
+const showHelp = on => { helpPanel.hidden = !on; helpBtn.setAttribute('aria-expanded', on); if (on) music?.show(false); };
 let taps = 0, lastTap = 0;
 helpBtn.onclick = () => {
   const now = performance.now();
@@ -993,37 +994,21 @@ let stored = 'auto';
 try { stored = localStorage.getItem(QUALITY_KEY) || 'auto'; pick = JSON.parse(localStorage.getItem(GFX_KEY)) || {}; } catch {}
 setMode([...qSel.options].some(o => o.value === stored) ? stored : 'auto');
 
-// Music plays while the visitor looks around. Rides and tours bring their own sound, so it pauses while one runs.
-// The pick persists. A saved pick starts on the first tap, because browsers block autoplay.
-
-if (SETTING.music?.length) {
-  const KEY = `${SETTING.storage}-map-music`, tune = Object.assign(new Audio(), { loop: true, volume: .5 }), sel = document.createElement('select');
-  sel.id = 'music';
-  sel.innerHTML = [['', 'Off'], ...SETTING.music.map(m => [m.file, m.name])].map(([v, t]) => `<option value="${v}">${t}</option>`).join('');
-  try { sel.value = localStorage.getItem(KEY) ?? ''; } catch {}
-  if (sel.selectedIndex < 0) sel.value = '';
-  const play = () => {
-    if (!sel.value || document.body.classList.contains('focus')) return tune.pause();
-    const url = new URL(`${RIDE_AUDIO}${sel.value}.mp3`, location.href).href;
-    if (tune.src !== url) tune.src = url;
-    tune.play().catch(() => {});
-  };
-  sel.onchange = () => { try { localStorage.setItem(KEY, sel.value); } catch {} play(); };
-  addEventListener('pointerdown', play, { once: true });
-  new MutationObserver(play).observe(document.body, { attributes: true, attributeFilter: ['class'] });
-  row('Music', sel);
-}
-
 const hint = text => gfxPanel.appendChild(Object.assign(document.createElement('p'), { className: 'hint', textContent: text }));
 hint('Resolution is a share of the screen’s pixels.');
 hint('').append(fpsEl);
 
-const showGfx = on => { gfxPanel.hidden = !on; gfxBtn.setAttribute('aria-expanded', on); if (on) showHelp(false); };
+const showGfx = on => { gfxPanel.hidden = !on; gfxBtn.setAttribute('aria-expanded', on); if (on) { showHelp(false); music?.show(false); } };
 gfxBtn.onclick = () => showGfx(gfxPanel.hidden);
 helpBtn.addEventListener('click', () => showGfx(false));
 document.getElementById('gfxClose').onclick = () => showGfx(false);
 addEventListener('keydown', e => { if (e.key === 'Escape') showGfx(false); });
 renderer.domElement.addEventListener('pointerdown', () => showGfx(false));
+
+// The ♪ button left of Settings opens the music player (music.js).
+
+music = mountMusic(gfxPanel, () => { showHelp(false); showGfx(false); });
+renderer.domElement.addEventListener('pointerdown', () => music?.show(false));
 
 if (QUERY.has('edit') && /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) import('./edit.js');
 

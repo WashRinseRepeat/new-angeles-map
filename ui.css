@@ -132,6 +132,41 @@ body.busy, body.busy * { cursor: progress !important; }
 #gfxPanel input[role=switch]:checked::before { transform: translateX(14px); background: var(--accent); }
 #gfxPanel input[role=switch]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 #gfxPanel .hint { margin: 8px 0 0; color: var(--muted); font-size: 12px; }
+/* Music: a ♪ button left of Settings opens the player. Three moving bars replace the note while music plays. */
+
+#music { position: fixed; z-index: 6; top: 12px; right: 100px; width: 36px; height: 36px; padding: 8px; border-radius: 50%;
+  background: var(--panel); color: var(--muted); border: 1px solid var(--line); cursor: pointer; }
+#music svg { display: block; width: 100%; height: 100%; }
+#music .eq, #music.playing .note { display: none; }
+#music.playing { color: var(--accent); }
+#music.playing .eq { display: flex; }
+#music[aria-expanded=true] { color: var(--accent); border-color: var(--accent); }
+.eq { align-items: flex-end; justify-content: center; gap: 2px; height: 100%; }
+.eq i { width: 3px; height: 100%; border-radius: 1px; background: currentColor; transform-origin: bottom; animation: eq 1s ease-in-out infinite; }
+.eq i:nth-child(2) { animation-duration: .8s; animation-delay: -.3s; }
+.eq i:nth-child(3) { animation-duration: 1.15s; animation-delay: -.6s; }
+@keyframes eq { 0%, 100% { transform: scaleY(.3); } 50% { transform: scaleY(1); } }
+#musicPanel { z-index: 6; top: 56px; right: 12px; width: 270px; max-height: calc(100vh - 80px); overflow-y: auto; padding: 12px 16px; font-size: 13px; }
+#musicPanel h2 { font-size: 14px; margin: 0 0 6px; padding-right: 30px; letter-spacing: .12em; text-transform: uppercase; color: var(--accent); }
+#musicPanel .now { display: flex; align-items: center; gap: 10px; margin: 10px 0; }
+#mPlay { flex: none; width: 40px; height: 40px; padding: 0; border-radius: 50%; background: var(--button-on); color: var(--accent); border: 1px solid var(--line-on); font-size: 14px; cursor: pointer; }
+#musicPanel .now small { display: block; color: var(--muted); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; }
+#musicPanel .now b { color: var(--text-strong); font-weight: 600; }
+#musicPanel .seg { display: flex; border: 1px solid var(--line-2); border-radius: 8px; overflow: hidden; }
+#musicPanel .seg button { flex: 1; padding: 6px; border: 0; border-radius: 0; background: var(--button); color: var(--text-2); font: inherit; cursor: pointer; }
+#musicPanel .seg button[aria-checked=true] { background: var(--button-on); color: var(--accent); }
+#musicPanel .hint { margin: 6px 0 4px; color: var(--muted); font-size: 12px; }
+#musicPanel .tracks { list-style: none; margin: 0; padding: 0; }
+#musicPanel .tracks .grp { margin: 10px 0 2px; color: var(--muted); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; }
+#musicPanel .tracks button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 5px 8px; border: 0; border-radius: 6px; background: none;
+  color: var(--text-2); font: inherit; text-align: left; cursor: pointer; }
+#musicPanel .tracks button:hover { background: var(--button); }
+#musicPanel .tracks button.on { background: var(--button-on); color: var(--accent); }
+#musicPanel .tracks .eq { display: flex; flex: none; width: 12px; height: 12px; visibility: hidden; }
+#musicPanel .tracks button.on .eq { visibility: visible; }
+#musicPanel .tracks button:not(.playing) .eq i { animation-play-state: paused; }
+#musicPanel .vol { display: flex; align-items: center; gap: 10px; margin: 12px 0 2px; color: var(--text-2); }
+#musicPanel .vol input { flex: 1; accent-color: var(--accent); }
 #clock { position: fixed; z-index: 3; right: 12px; bottom: 12px; display: flex; align-items: center; gap: 8px; background: var(--panel-soft); color: var(--muted-2); border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px; font-size: 11px; }
 #depth { position: fixed; z-index: 3; right: 12px; bottom: 44px; display: flex; gap: 2px; background: var(--panel-soft); border: 1px solid var(--line); border-radius: 999px; padding: 3px; }
 #depth button { border: 0; background: none; color: var(--muted-2); border-radius: 999px; padding: 3px 9px; font-size: 11px; cursor: pointer; min-height: 0; }
@@ -141,7 +176,7 @@ body.busy, body.busy * { cursor: progress !important; }
 #clock .play { border: 0; background: none; color: var(--accent); cursor: pointer; padding: 0 2px; font-size: 10px; min-height: 0; }
 #helpPanel kbd { font: 11px ui-monospace, monospace; border: 1px solid var(--key-line); border-radius: 4px; padding: 0 4px; color: var(--key); }
 #helpPanel h2 { padding-right: 30px; }
-#helpClose, #gfxClose { position: absolute; top: 8px; right: 8px; background: rgba(0,0,0,.6); color: #fff; border: 0; border-radius: 50%; width: 26px; height: 26px; min-height: 0; padding: 0; font-size: 18px; line-height: 26px; cursor: pointer; }
+#helpClose, #gfxClose, #musicClose { position: absolute; top: 8px; right: 8px; background: rgba(0,0,0,.6); color: #fff; border: 0; border-radius: 50%; width: 26px; height: 26px; min-height: 0; padding: 0; font-size: 18px; line-height: 26px; cursor: pointer; }
 #helpPanel .back { display: inline-block; margin-top: 6px; color: var(--key); text-decoration: none; font-size: 12px; }
 @media (pointer: coarse) { #helpPanel .desk { display: none; } }
 @media (pointer: fine) { #helpPanel .touch { display: none; } }
@@ -290,6 +325,7 @@ body.focus #nav, body.focus #help, body.focus #helpPanel { display: none; }
 /* The graphics button stays during rides and tours, in the help button's place. */
 
 body.focus #gfx { right: 12px; }
+body.focus #music { right: 56px; }
 #ride { z-index: 6; right: 16px; bottom: 16px; width: 300px; padding: 10px 12px; }
 #ride .hd { display: flex; align-items: flex-start; gap: 8px; }
 #ride .hd > div { flex: 1; min-width: 0; }
@@ -347,6 +383,10 @@ body.focus #clock, body.editing #clock, body.focus #depth, body.editing #depth {
   #minimap { left: 8px; bottom: 8px; width: calc(100vw - 16px); }
   #gfx { top: 62px; right: 52px; }
   body.focus #gfx { right: 8px; }
+  #music { top: 62px; right: 96px; }
+  body.focus #music { right: 52px; }
+  #musicPanel { top: 104px; left: 8px; right: 8px; width: auto; max-height: calc(100vh - 120px); }
+  #musicPanel .tracks button, #musicPanel .seg button { min-height: 40px; }
   #gfxPanel { top: 104px; left: 8px; right: 8px; width: auto; }
   #gfxPanel select { min-height: 36px; font-size: 16px; }
   #clock { right: 8px; bottom: 8px; padding: 6px 12px; }

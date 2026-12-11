@@ -25,8 +25,8 @@
 <link rel="stylesheet" href="settings/new-angeles/beanstalk/beanstalk.css">
 <script type="importmap">
 { "imports": {
-  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
-  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  "three": "./vendor/three/build/three.module.js",
+  "three/addons/": "./vendor/three/examples/jsm/"
 } }
 </script>
 </head>
@@ -101,6 +101,7 @@
   <p class="touch"><b>Touch:</b> drag to move, pinch to zoom, twist to turn. Slide two fingers up or down together to tilt.</p>
   <p>Click a landmark or a district name to open its card. <b>Search</b> finds any place, landmark or district.<span class="desk"> <kbd>/</kbd> jumps to it.</span></p>
   <p><b>Settings</b> set the graphics and turn the labels on or off.</p>
+  <p><b>♪</b> plays music. Auto follows the map, so each place and ride plays its own track. Loop one repeats a track you pick.</p>
   <p><b>Atlas</b> lists every district with its places and landmarks.</p>
   <p><b>Tours</b> hold the narrated audio guide.</p>
   <a class="back" id="back" hidden></a>
@@ -146,7 +147,7 @@
     <div><div class="kicker" id="rLine"></div><h2 id="rNext"></h2><div id="rWhere"></div></div>
     <button id="rExit" aria-label="Leave the train">×</button>
   </div>
-  <div class="row"><button id="rFlip">⇄ Turn back</button><button id="rSpeed" aria-label="Train speed">1×</button><button id="rPause" aria-label="Pause the train">❚❚ Pause</button><button id="rMusic" aria-label="Ride music">♪ On</button><button id="rLabels" aria-label="Map labels on the ride">Labels On</button><small>Drag to look around</small></div>
+  <div class="row"><button id="rFlip">⇄ Turn back</button><button id="rSpeed" aria-label="Train speed">1×</button><button id="rPause" aria-label="Pause the train">❚❚ Pause</button><button id="rLabels" aria-label="Map labels on the ride">Labels On</button><small>Drag to look around</small></div>
   <div class="row" id="rChange" hidden></div>
 </div>
 <div id="minimap" class="panel">
