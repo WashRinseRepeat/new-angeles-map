@@ -44,10 +44,12 @@ const PX = 1000, SHADOW_LAYER = 31;
 //   range    keeps the 211 m and 26 m detail and the 41 m craters out to about 11 km.
 //   cavity   contrast of lit ridges against dark creases. grain scales the detail map's albedo grain.
 //   warm     tan on raised ground and blue in creases, as in painted asteroids. fill scales the light in shadow.
+//   shadow   strength of the shadows the bumps and small craters cast on each other (bumpShadow in rock.glsl.js),
+//            on at high quality only, about 1 ms at 1280x800. depth deepens the bumps for those shadows alone.
 
 export const LOOK = {
-  albedo: .031, spec: .02, rough: .9, grazing: 1, crest: .08, rim: .04, outline: .6, bump: 1.8,
-  loss: 1, lunar: .2, range: .7, cavity: 1.6, grain: 1.5, warm: .35, fill: 2.5,
+  albedo: .02, spec: .02, rough: .9, grazing: 1, crest: .07, rim: .15, outline: .1, bump: 2.7,
+  loss: 2, lunar: .2, range: 1, cavity: 2.45, grain: 1.5, warm: .8, fill: .8, shadow: 1, depth: 3,
 };
 
 export function rock({ stamps = [], quality = 'high' } = {}) {
@@ -183,6 +185,7 @@ export function rock({ stamps = [], quality = 'high' } = {}) {
       uLook: { value: new THREE.Vector4(LOOK.albedo, LOOK.fill, LOOK.spec, .6) }, uEdge: { value: new THREE.Vector4(LOOK.crest, LOOK.rim, LOOK.outline, 6000) },
       uShine: { value: new THREE.Vector4(LOOK.rough ** 4, LOOK.grazing, LOOK.bump, LOOK.loss) },
       uMatte: { value: new THREE.Vector4(LOOK.lunar, LOOK.range, LOOK.cavity, LOOK.warm) }, uGrain: { value: LOOK.grain },
+      uBump: { value: new THREE.Vector3(quality === 'high' ? LOOK.shadow : 0, tex.relief / tex.slope, LOOK.depth) },
       uShadowLift: { value: n >= 1024 ? 4 : 2.5 },
       uCutMin: { value: [0, 1, 2, 3].map(() => new THREE.Vector3()) }, uCutMax: { value: [0, 1, 2, 3].map(() => new THREE.Vector3()) }, uCutN: { value: 0 },
     });
@@ -477,6 +480,8 @@ export function rock({ stamps = [], quality = 'high' } = {}) {
     uniforms.uShine.value.set(LOOK.rough ** 4, LOOK.grazing, LOOK.bump, LOOK.loss);
     uniforms.uMatte.value.set(LOOK.lunar, LOOK.range, LOOK.cavity, LOOK.warm);
     uniforms.uGrain.value = LOOK.grain;
+    uniforms.uBump.value.x = quality === 'high' ? LOOK.shadow : 0;
+    uniforms.uBump.value.z = LOOK.depth;
   }
 
   return { group, ready, stamps, stats, lod, radius, surface, raycast, update, bake, cut, cost, warm, dispose, setLook, busy: () => pending > 0 };

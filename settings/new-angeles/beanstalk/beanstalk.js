@@ -248,6 +248,8 @@ async function castleTune() {
     ['castleLunar', 'Rock flat shading', 0, 1, .01, LOOK.lunar, 'Share of Moon-like regolith shading. High lights each face evenly with a bright rim, which reads smooth from afar. Low shades every bump and crater, which reads rough.', look('lunar')],
     ['castleRange', 'Rock detail at range', 0, 1, .01, LOOK.range, 'Keeps the bumps and 41 m craters from farther out. 0 fades them from about 1 km; 1 holds them to about 11 km.', look('range')],
     ['castleLoss', 'Rock far roughening', 0, 2, .05, LOOK.loss, 'Turns detail that fades with distance into roughness, so far rock goes matte instead of glossy.', look('loss')],
+    ['castleShadow', 'Rock bump shadows', 0, 1, .05, LOOK.shadow, 'Shadows the bumps and small craters cast on each other in sunlight. They show most when the sun is low across the ground.', look('shadow')],
+    ['castleDepth', 'Rock shadow depth', .5, 8, .1, LOOK.depth, 'How deep the bumps are for their shadows. Deeper casts longer shadows at a higher sun; past about 5 they turn into busy hatching.', look('depth')],
     ['castleCavity', 'Rock ridge contrast', 0, 3, .05, LOOK.cavity, 'How much lighter ridges are and darker creases are.', look('cavity')],
     ['castleGrain', 'Rock grain contrast', .3, 3, .05, LOOK.grain, 'Contrast of the speckled grain in the rock\'s color.', look('grain')],
     ['castleWarm', 'Rock warm and cool', 0, 1, .01, LOOK.warm, 'Tan on raised ground and blue in creases, as in painted asteroids. 0 keeps the rock gray-blue.', look('warm')],

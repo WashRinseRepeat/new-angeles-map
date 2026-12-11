@@ -12,6 +12,7 @@ uniform vec4 uEdge;      // crest glint, sunlit rim, outline rim, distance in me
 uniform vec4 uShine;     // GGX a (roughness to the fourth), cap on the grazing boost, bump depth, far roughening
 uniform vec4 uMatte;     // lunar share L, detail at range, ridge and cavity contrast, warm ridges and cool hollows
 uniform float uGrain;    // grain contrast
+uniform vec3 uBump;      // bump shadow strength, the detail map's height per unit of its stored slope, shadow depth
 uniform float uShadowLift; // meters a point rises before it asks for the sun, more than the shadow mesh's error
 uniform vec3 uCutMin[4];
 uniform vec3 uCutMax[4];
@@ -69,6 +70,53 @@ float pits(vec3 p, float cell, float k, inout vec3 g) {
   return k * deep * (t < 1. ? (1. - t * t) : 0.);
 }
 
+// A small crater's height in meters at p, below the ground inside and a low lip at the rim. It integrates the
+// slope pits() lays on the normal, so the shadow march sees the same bowl the light does.
+
+float pitH(vec3 p, float cell, float k) {
+  vec3 q = p / cell, id = floor(q);
+  if (k <= 0. || hash3(id) > .34) return 0.;
+  vec3 c = id + .5 + (vec3(hash3(id + 11.), hash3(id + 23.), hash3(id + 37.)) - .5) * .4;
+  float r = .07 + .23 * hash3(id + 51.) * hash3(id + 51.), t = length(q - c) / r;
+  if (t > 1.4) return 0.;
+  float t2 = t * t, rise = t < 1. ? 1.6 * t2 - .44 * t2 * t2 : 1.2 * t2 * t - 4.068 * t2 + 4.3344 * t - .3064;
+  return k * .3 * (.5 + hash3(id + 71.)) * r * cell * (rise - 1.0813);
+}
+
+// The bumps' height in meters at p: the 211 m and 26 m detail on the side of the triplanar map that faces the
+// ground most (axis 0 x, 1 y, 2 z), and the 41 m craters. k1, k2 and kp are their slope gains. Heights true to the
+// normals' slopes are low, a few meters per 30 m bump, so they shade only a sun under about 10 degrees; uBump.z
+// deepens them for the march alone. The march runs in branches that differ per pixel, so it picks its mip levels
+// lod from the pixel's size instead of from derivatives.
+
+float bumpH(vec3 p, int axis, float k1, float k2, float kp, vec2 lod) {
+  vec2 u = axis == 0 ? p.zy : axis == 1 ? p.xz : p.xy;
+  float h = k1 * 211. * textureLod(uDetail, u / 211., lod.x).b;
+  if (k2 > 0.) h += k2 * 26.3 * textureLod(uDetail, u / 26.3, lod.y).b;
+  return uBump.z * (uBump.y * h + pitH(p, 41., kp));
+}
+
+// How much sun the bumps leave P: a march from P toward the sun along the ground's plane, in steps from 2 m to about
+// 100 m. Ground that rises above the sun's line casts a shadow, soft by a tenth of a meter per meter of distance.
+
+float bumpShadow(vec3 P, vec3 G, vec3 w, float k1, float k2, float kp, float pixel) {
+  float up = dot(uSun, G);
+  if (uBump.x <= 0. || up <= 0. || k1 + k2 + kp <= 0.) return 1.;
+  vec3 t = uSun - G * up;
+  float tl = length(t);
+  if (tl < 1e-3) return 1.;
+  t /= tl;
+  int axis = w.x > w.y && w.x > w.z ? 0 : w.y > w.z ? 1 : 2;
+  float n = float(textureSize(uDetail, 0).x);
+  vec2 lod = log2(max(pixel * n / vec2(211., 26.3), 1.));
+  float rise = up / tl, h0 = bumpH(P, axis, k1, k2, kp, lod), s = 2., occ = 0.;
+  for (int i = 0; i < 6; i++) {
+    occ = max(occ, (bumpH(P + t * s, axis, k1, k2, kp, lod) - h0 - rise * s) / (s * .1));
+    s *= 2.2;
+  }
+  return 1. - uBump.x * smoothstep(0., 1., occ);
+}
+
 // Sunlight follows Lunar-Lambert, (1-L)·μ0 + L·2μ0/(μ0+μ) with L from uMatte.x. L 0 is Lambert, which shades every
 // bump; L 1 is Lommel-Seeliger, the flat, bright-limbed regolith of the Moon. The sum is floored, so nothing divides
 // by zero.
@@ -85,9 +133,10 @@ float pits(vec3 p, float cell, float k, inout vec3 g) {
 const vec3 COOL = vec3(.72, .86, 1.);
 
 // The slope variance of the detail that faded out with distance. The highlight widens by it, so far rock turns
-// rough rather than glossy (Toksvig). Each fragment shader sets it before shade().
+// rough rather than glossy (Toksvig). bumpVis is the sun the bumps leave a point (bumpShadow). Each fragment shader
+// sets both before shade().
 
-float lostSlope = 0.;
+float lostSlope = 0., bumpVis = 1.;
 const vec3 AXES2 = vec3(2400. * 2400., 2700. * 2700., 2100. * 2100.);
 
 vec3 shade(vec3 P, vec3 S, vec3 N, vec3 G, vec3 V, vec3 alb, float ao, float gloss, float edge, float crinkle, vec3 flood) {
@@ -104,7 +153,7 @@ vec3 shade(vec3 P, vec3 S, vec3 N, vec3 G, vec3 V, vec3 alb, float ao, float glo
       // The mesh normal carries the flat lunar half and the bent normal the Lambert half, so fine bumps shade
       // softly even where the sun rakes the ground.
 
-      float vis = face > 0. ? sunVis(S + G * uShadowLift + uSun * (uShadowLift * .5), G) * face : 0.;
+      float vis = face > 0. ? sunVis(S + G * uShadowLift + uSun * (uShadowLift * .5), G) * face * bumpVis : 0.;
       float soft = smoothstep(-.3, .2, mu0), ls = max(g0, 0.) / max(max(g0, 0.) + max(dot(gv, v), 0.), 1e-3) * soft;
       float ll = (1. - uMatte.x) * max(mu0, 0.) + uMatte.x * 2. * ls;
       direct += c * ll * vis * mix(1., ao, .6);
@@ -179,6 +228,7 @@ void main() {
   vec3 G = safe(vNor), w = pow(abs(G), vec3(4.)), g = vec3(0.);
   w /= w.x + w.y + w.z;
   float dist = length(vView), ao = vA.x, cav = vA.y * 2. - 1., tone = vA.z * 2.008 - 1.008, pond = vA.w, cutK = vB.x;
+  float pixel = length(fwidth(vPos)) * .7;
 
   // A cut's steep faces are fresh rock with all their grain. Its floors are a little smoother.
 
@@ -212,7 +262,8 @@ void main() {
 
   alb *= mix(vec3(1.), vec3(1.45, 1.05, .68), uMatte.w * (.35 + .65 * ridge) * smoothstep(.3, .7, d1.x));
   alb *= mix(vec3(1.), vec3(.82, .95, 1.18), uMatte.w * crease);
-  float bk = uShine.z * uShine.z;
+  float bk = uShine.z * uShine.z, kp = dist < 2600. * reach ? (1. - smoothstep(900. * reach, 2600. * reach, dist)) * (1. - .7 * cutK) : 0.;
+  bumpVis = dist < 14000. ? bumpShadow(vPos, G, w, .65 * rough * f1 * uShine.z, rough * f2 * uShine.z, kp * uShine.z, pixel) : 1.;
   lostSlope = .3 * bk * (pow(.65 * rough * (1. - f1), 2.) + pow(rough * (1. - f2), 2.) + pow((.4 + .6 * rough) * (1. - f3), 2.));
   float gloss = (.45 + .9 * ridge + .3 * max(tone, 0.)) * (1. - .7 * pond) * (.6 + .8 * d1.y);
   vec3 flood = vB.yzw * vB.yzw * 8.;
