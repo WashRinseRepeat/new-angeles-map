@@ -54,7 +54,7 @@ body.midway #offworld .bsMid, body.castle #offworld .bsCastle { display: block; 
 #bsCap h2 { margin: 0; font-size: clamp(18px, 3vw, 30px); letter-spacing: .14em; text-transform: uppercase; color: var(--bright); text-shadow: 0 0 18px rgba(127, 243, 255, .45); font-weight: 600; }
 #bsCap p { margin: 6px 0 0; color: var(--text); text-shadow: 0 1px 6px #000; }
 #bsBar { left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; gap: 8px; padding: 8px 10px; }
-#bsBar button { font-size: 13px; padding: 6px 12px; }
+#bsBar button { font-size: 13px; padding: 6px 12px; white-space: nowrap; }
 
 /* ---------- the stops ---------- */
 
@@ -63,6 +63,7 @@ body.midway #offworld .bsMid, body.castle #offworld .bsCastle { display: block; 
 .bsLabels { position: fixed; inset: 0; pointer-events: none; z-index: 4; overflow: hidden; }
 .bsLabels .lbl { position: absolute; left: 0; top: 0; will-change: transform; transition: opacity .25s; white-space: nowrap; pointer-events: auto; cursor: pointer; user-select: none; -webkit-user-select: none; touch-action: none; font-size: 12px; letter-spacing: .03em; color: var(--bright); text-shadow: 0 0 6px #000, 0 0 2px #000; padding: 2px 4px; }
 .bsLabels .lbl.off { opacity: 0 !important; pointer-events: none; }
+body.nolabels .bsLabels { display: none; }
 .bsLabels .lbl::after { content: ''; display: block; width: 5px; height: 5px; margin: 2px auto 0; border-radius: 50%; background: var(--accent); box-shadow: 0 0 6px var(--accent); }
 .bsLabels .lbl.minor { font-size: 11px; opacity: .78; }
 .bsLabels .lbl.minor::after { width: 4px; height: 4px; }

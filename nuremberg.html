@@ -90,7 +90,7 @@
   <p class="touch"><b>Touch:</b> drag to move, pinch to zoom, twist to turn. Slide two fingers up or down together to tilt.</p>
   <p>Click a pin, a landmark or a district name to open its card. <b>Search</b> finds any place, landmark or district.<span class="desk"> <kbd>/</kbd> jumps to it.</span></p>
   <p><b>Town, Cellars, Dungeons, Deep, Abyss</b> peel the town away and show the catacombs below it, one level at a time.</p>
-  <p><b>Filters</b> show or hide the labels and the kinds of places.</p>
+  <p><b>Settings</b> set the graphics and turn the labels on or off.</p>
   <p><b>Atlas</b> lists every district with its places and landmarks.</p>
   <p><b>Tours</b> replay a session stop by stop, with the camera flying from place to place.</p>
   <a class="back" id="back" hidden></a>
@@ -98,15 +98,9 @@
 <div id="nav" class="panel">
   <div class="bar">
     <span class="qwrap"><input id="q" type="text" placeholder="Search the city" autocomplete="off" aria-label="Search the map"><kbd>/</kbd></span>
-    <div class="tabs"><button data-tab="filters">Filters</button><button data-tab="atlas">Atlas</button><button data-tab="sessions" hidden>Tours</button><button data-tab="ride">Maglev</button></div>
+    <div class="tabs"><button data-tab="atlas">Atlas</button><button data-tab="sessions" hidden>Tours</button><button data-tab="ride">Maglev</button></div>
   </div>
   <div id="results"></div>
-  <div class="body" id="chips">
-    <!-- The undercity layer stays reachable through ?layer=undercity until it is polished. -->
-    <button class="on" data-f="labels">Labels</button>
-    <span class="sep"></span>
-    <button class="on" data-f="food">Food &amp; drink</button><button class="on" data-f="shop">Shops</button><button class="on" data-f="corp">Corp &amp; industry</button><button class="on" data-f="civic">Civic &amp; sights</button>
-  </div>
   <div class="body" id="atlas"></div>
   <div class="body" id="sessions"></div>
   <div class="body" id="ridePick"></div>

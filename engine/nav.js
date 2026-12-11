@@ -470,9 +470,11 @@ $('tExit').onclick = endTour;
 
 // ---------- chips ----------
 
+// A page with category chips, such as Gareth's Filter tab, hides the places and landmarks of each kind turned off.
+// Labels have their own switch in Settings (ui.js).
+
 const chips = $('chips'), off = new Set();
 function applyChips() {
-  document.body.classList.toggle('nolabels', off.has('labels'));
   for (const pin of pins) {
     const t = typeOf(pin.userData.place), on = !(t && off.has(t));
     pin.visible = on;
@@ -480,7 +482,7 @@ function applyChips() {
   }
   for (const l of LANDMARK_SITES) l.el?.classList.toggle('off', off.has(LORE.landmarks[l.name]?.category ?? 'civic'));
 }
-chips.onclick = e => {
+if (chips) chips.onclick = e => {
   const b = e.target.closest('[data-f]');
   if (!b) return;
   if (off.has(b.dataset.f)) off.delete(b.dataset.f); else off.add(b.dataset.f);

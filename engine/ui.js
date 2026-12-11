@@ -883,6 +883,16 @@ const gfxPanel = Object.assign(document.createElement('div'), { id: 'gfxPanel', 
 gfxPanel.innerHTML = '<button id="gfxClose" aria-label="Close settings">×</button><h2>Settings</h2>';
 helpBtn.after(gfxBtn, gfxPanel);
 const row = (name, el) => { const l = document.createElement('label'); l.append(name, el); gfxPanel.append(l); };
+
+// Labels: the place and district names, and the stops' labels off-world. The choice persists per browser.
+
+const LABELS_KEY = `${SETTING.storage}-map-labels`, labelsEl = Object.assign(document.createElement('input'), { type: 'checkbox', checked: true });
+labelsEl.setAttribute('role', 'switch');
+try { labelsEl.checked = localStorage.getItem(LABELS_KEY) !== 'off'; } catch {}
+const showLabels = () => document.body.classList.toggle('nolabels', !labelsEl.checked);
+labelsEl.onchange = () => { showLabels(); try { localStorage.setItem(LABELS_KEY, labelsEl.checked ? 'on' : 'off'); } catch {} };
+showLabels();
+row('Labels', labelsEl);
 const qSel = document.getElementById('quality');
 qSel.add(new Option('Custom', 'custom'));
 qSel.parentNode.remove();

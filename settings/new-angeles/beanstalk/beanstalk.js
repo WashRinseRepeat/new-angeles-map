@@ -47,7 +47,12 @@ const BLOOM = {
 const LAND = { C: new THREE.Vector3(-11.6, 1062.7, 56.6), T: new THREE.Vector3(-39.9, 1042, 92.3) };
 
 // ---------- page ----------
-// index.html links this tab's CSS (beanstalk.css), so the menu is styled on its first open.
+// index.html links this tab's CSS (beanstalk.css), so the menu is styled on its first open. A page that a browser
+// kept from before that link adds it here.
+
+if (!document.querySelector('link[href$="beanstalk/beanstalk.css"]')) {
+  document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: new URL('beanstalk.css', import.meta.url).href }));
+}
 
 document.body.insertAdjacentHTML('beforeend', `
 <div id="bsHud" class="panel bs" hidden><div id="bsAlt"></div><div id="bsTo"></div></div>

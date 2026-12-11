@@ -51,7 +51,7 @@ The engine (`engine/`) is generic. Everything that belongs to New Angeles lives 
 | `engine/netbake.js` | writes and restores the laid maglev network (routes, stations, raised highway samples) as `net.json` |
 | `engine/api.js` | fills `H`, loads kit families and landmarks, seats places, first build |
 | `engine/ui.js` | layers, labels, card, tuning panel, frame loop (entry point) |
-| `engine/nav.js` | search, atlas, session tours, minimap, filter chips |
+| `engine/nav.js` | search, atlas, session tours, minimap, category chips (Gareth) |
 | `engine/edit.js` | GM edit mode: place footprints, change requests (loaded only with `?edit=1` on localhost) |
 | `places.json` | seat of each campaign place: `at`, `size`, `rot`, `snap` |
 | `requests/` | GM change requests, one JSON and PNG each. `requests/README.md` says how to work them |

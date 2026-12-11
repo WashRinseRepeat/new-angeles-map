@@ -33,7 +33,7 @@ const QI = '<span class="qi" aria-hidden="true">?</span>';
 const STEPS = [
   { text: () => coarse ? 'Drag to move.' : 'Drag to move. On a trackpad, slide two fingers.', done: moved },
   { text: () => GESTURES[coarse ? 'touch' : device ?? 'all'], done: zoomedOrTurned },
-  { at: ['.qwrap', '[data-tab=filters]', '[data-tab=atlas]'], text: () => 'Search, browse or filter for landmarks.' },
+  { at: ['.qwrap', '[data-tab=atlas]'], text: () => 'Search or browse for landmarks.' },
   { at: ['[data-tab=sessions]'], text: () => toursText() },
   { at: ['[data-tab=ride]'], text: () => 'Maglev takes you on a relaxing train ride along any line.' },
   { at: ['#gfx', '#help'], text: () => `The sliders set the graphics for your machine. ${QI} explains the controls and replays this tour.` },
