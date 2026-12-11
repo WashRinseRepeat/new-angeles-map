@@ -1,38 +1,44 @@
-// The Beanstalk tab: the tether's stops in the map's menu, the ride up to Midway Station, Midway itself, and the
-// ride back down. A trip runs in three phases:
+// The Beanstalk tab: the tether's stops in the map's menu, the rides between them, and the explorers at Midway
+// Station and the Castle. A trip runs through these phases:
 //   city: the map draws the frame. This module flies the map's camera to the docked pod, boards it and rides it.
-//   space: the map rests, and this module draws the far scene and the near scene round the climber.
-//   midway: the map rests, and this module draws Midway with its own orbit, labels and card.
+//   space: the map rests, and this module draws the far scene and a leg's near scene round the climber.
+//   transfer: a chained ride waits in the pod at Midway while the rider changes pods.
+//   midway, castle: the map rests, and this module draws the stop with its own orbit, labels and card.
+// A leg is one ride between two stops: lower from the Root to Midway (climb.js), upper from Midway to the Castle
+// (castle/upper.js once it exists, else a placeholder here). A route chains legs, such as the Root to the Castle.
 // Boarding the pod dissolves: the last frame outside is copied and fades out over the first frames inside. The
 // step between city and space happens inside a cloud deck that hides it. The city stays in memory for the trip.
 // The ride down ends with the camera leaving the pod for a view over the top of the Root, where the map takes over.
+// At a stop the map's menu shows two tabs: Atlas lists the stop's places by district, and Beanstalk holds the rides
+// and the way home. Help and settings stay, with help for the stop.
 
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { OFFWORLD } from '../../../engine/offworld.js';
-import { NEAR, camera, controls, labels, renderer, scene } from '../../../engine/render.js';
+import { NEAR, QUALITY, camera, controls, labels, renderer, scene } from '../../../engine/render.js';
 import { CENTRE } from '../../../engine/core.js';
 import { CENTRE_API } from '../../../engine/api.js';
 import { groundAt, softAt } from '../../../engine/relief.js';
 import { flyTo } from '../../../engine/ui.js';
 import { space } from './space.js';
 import { midway } from './station.js';
-import { AIM, BEATS, DEPART, DOCKED, END, ENTER, GLIDE, HANDOVER, HS, IN, climb, podFrame } from './climb.js';
-import { explore } from './midway.js';
+import { AIM, BEATS, DEPART, DOCKED, END, ENTER, GLIDE, HANDOVER, HC, HS, IN, climb, podFrame } from './climb.js';
+import { explore, homeView, tripBloom } from './midway.js';
 
-const smooth = THREE.MathUtils.smoothstep, smoother = THREE.MathUtils.smootherstep, clamp = THREE.MathUtils.clamp, $ = id => document.getElementById(id);
-const FADE = .7, FLY = 2.4;
+const smooth = THREE.MathUtils.smoothstep, smoother = THREE.MathUtils.smootherstep, clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp;
+const $ = id => document.getElementById(id);
+const FADE = .7, FLY = 2.4, TRANSFER = 1.8;
 
-// Bloom on the ride, in the dock bay, where bright walls fill the view, and at Midway. The glide from the bay
+// Bloom on the ride, in the dock bay, where bright walls fill the view, and at the stops. The glide from the bay
 // blends into Midway's, so the orbit takes over with no step.
 
 const BLOOM = {
   ride: { strength: .85, radius: .55, threshold: .62 },
   bay: { strength: .3, radius: .25, threshold: .8 },
   midway: { strength: .7, radius: .5, threshold: .68 },
+  castle: { strength: .7, radius: .5, threshold: .68 },
 };
 
 // Where the ride down ends: the eye and a point ahead on its line of sight, in meters east, up and south of the
@@ -41,42 +47,188 @@ const BLOOM = {
 const LAND = { C: new THREE.Vector3(-11.6, 1062.7, 56.6), T: new THREE.Vector3(-39.9, 1042, 92.3) };
 
 // ---------- page ----------
+// index.html links this tab's CSS (beanstalk.css), so the menu is styled on its first open.
 
-document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: new URL('beanstalk.css', import.meta.url).href }));
 document.body.insertAdjacentHTML('beforeend', `
 <div id="bsHud" class="panel bs" hidden><div id="bsAlt"></div><div id="bsTo"></div></div>
 <div id="bsCap" class="bs" hidden><h2></h2><p></p></div>
 <div id="bsBar" class="panel bs" hidden><button id="bsSkip">Skip the ride</button><button id="bsStop">Cancel ride</button></div>
-<div id="bsLabels" class="bs" hidden></div>
-<div id="bsCard" class="panel bs" hidden><button class="x" aria-label="Close">×</button><h3></h3><p></p>
-  <div class="note">Name and facts from Shadow of the Beanstalk. Shape and placement invented.</div></div>`);
+<div id="bsCard" class="card bs" hidden><button class="close" aria-label="Close">×</button><button class="cmin" aria-label="Minimize card">–</button>
+  <div class="body"><div class="kicker"></div><h2></h2><div class="sum"><p></p></div><div class="type"></div></div></div>`);
 
-// The tab's body in the map's menu: the stops, and in their place Midway's own controls while there.
+// Help for each stop. At a stop it takes the place of the map's help.
+
+const MOVE = `<p class="desk"><b>Mouse:</b> drag to turn, right-drag or Shift-drag to move along the tether, scroll to zoom. The arrow keys turn and move too.</p>
+  <p class="touch"><b>Touch:</b> drag to turn, pinch to zoom, slide two fingers up or down to move along the tether.</p>
+  <p>Click or tap a label to fly to the place and open its card. Closing the card flies back. Landmarks worth seeing inside open as you come close.</p>`;
+$('helpPanel')?.insertAdjacentHTML('beforeend', `
+<div class="bsHelp" data-stop="midway"><h2>Midway Station</h2>${MOVE}
+  <p><b>Atlas</b> lists the station's places by district. Opening a district flies to it.</p>
+  <p><b>Beanstalk</b> holds the rides up to the Castle and down to New Angeles, and the home view.</p></div>
+<div class="bsHelp" data-stop="castle"><h2>The Castle</h2>${MOVE}
+  <p><b>Atlas</b> lists the Castle's places by district. Opening a district flies to it.</p>
+  <p><b>Beanstalk</b> holds the rides down and the home view.</p></div>`);
+
+// The tab's body in the map's menu: the stops, and in their place a stop's own controls while there. The
+// Castle's ride time is the lower leg to the dock, the change of pods and the upper leg.
 
 const TAB = `
 <div class="bsStops">
   <ol>
-    <li class="later"><span class="dot"></span><div><b>The Castle</b><small>70,000 km · counterweight</small></div><span class="tag">Later</span></li>
-    <li><span class="dot"></span><div><b>Midway Station</b><small>35,786 km · geostationary · ${Math.round(END)} s</small></div><button id="bsGo">Ride up</button></li>
+    <li><span class="dot"></span><div><b>The Castle</b><small>70,000 km · counterweight · <span id="bsCastleT"></span></small></div><button id="bsGoCastle" class="go">Ride up</button></li>
+    <li><span class="dot"></span><div><b>Midway Station</b><small>35,786 km · geostationary · ${Math.round(END)} s</small></div><button id="bsGo" class="go">Ride up</button></li>
     <li class="here"><span class="dot"></span><div><b>The Root</b><small>New Angeles</small></div><span class="tag">You are here</span></li>
   </ol>
   <p class="beyond">Shuttles to Heinlein on the Moon leave from the Castle. Later.</p>
 </div>
 <div class="bsMid">
-  <div class="row"><button id="bsHome">Home</button><button id="bsDown">Ride down</button></div>
-  <small>Drag to turn. Right-drag or two fingers slide along the tether. Landmarks worth seeing inside open as you come close.</small>
   <div class="hd">Midway Station · 35,786 km</div>
-  <div id="bsPlaces"></div>
+  <div class="row"><button id="bsHome">Home</button><button id="bsUp">Ride up</button><button id="bsDown">Ride down</button></div>
+  <small>Drag to turn. Right-drag or two fingers slide along the tether. Atlas lists the station's places.</small>
+</div>
+<div class="bsCastle">
+  <div class="hd">The Castle · 70,000 km</div>
+  <div class="row"><button id="bsCHome">Home</button><button id="bsCDown">Ride down</button><button id="bsCEarth">Down to Earth</button></div>
+  <small>Drag to turn. Right-drag or two fingers slide along the tether. Atlas lists the Castle's places and views.</small>
 </div>`;
+
+// The stops' Atlas, a body of its own in the map's menu beside the city's Atlas, which it stands in for at a stop.
+
+const ATLAS = '<div class="bsAtlas" data-stop="midway"></div><div class="bsAtlas" data-stop="castle"></div>';
+
+// ---------- legs ----------
+
+// A leg is one ride between two stops. Each leg gives:
+//   name, bottom, top     its name and the stops at its ends ('root', 'midway', 'castle')
+//   scene, cam            the near scene and its camera, drawn over the far scene
+//   END, TOP              seconds: the ride's length, and when the pod sits docked at the top
+//   BEATS, DOWN           captions [t, head, line]: on the way up from t on, on the way down while t is at or under
+//   glide                 true when TOP to END glides out of the pod to the top explorer: then arrival() hands over
+//                         the camera, and a ride down starts at END from glideTo(explorer camera). Otherwise both
+//                         ends at the top dissolve, and the explorer starts at home
+//   heightAt(t)           the eye's height over the Root, in meters
+//   pose(t, h)            puts cam at time t
+//   glideTo(pos, quat)    the far end of the glide, in the top stop's meters; with none, the stop's home
+//   update(t, now, h, dt) moves the near and far scenes; returns the exposure
+//   arrival()             { pos, quat, pod } in the top stop's meters, or null for home
+//   stage()               puts the leg's bodies back into its scene before it runs
+//   hold(on, now)         holds or frees the pod's lane at the stops
+//   bloom(t, out)         sets the bloom's strength, radius and threshold for time t
+//   hud(t, dir, h)        the HUD's second line
+
+function lowerLeg(up, mw) {
+  return {
+    name: 'lower', bottom: 'root', top: 'midway', scene: up.scene, cam: up.cam, END, TOP: GLIDE, BEATS, glide: true,
+    DOWN: [],
+    heightAt: up.heightAt, pose: up.pose, glideTo: up.glideTo, update: up.update,
+    arrival() {
+      const h = up.heightAt(END);
+      up.pose(END, h);
+      return { pos: up.cam.position.clone().setY(up.cam.position.y - (HS - h)), quat: up.cam.quaternion, pod: up.pod };
+    },
+    stage() {
+      up.scene.add(mw.group, up.pod);
+      up.pod.position.set(0, 0, 0);
+      up.pod.visible = true;
+    },
+    hold: (on, now) => mw.hold(on, now),
+    bloom(t, out) {
+      const g = up.glare(), m = smooth(t, GLIDE, END);
+      for (const k in BLOOM.ride) out[k] = lerp(lerp(BLOOM.ride[k], BLOOM.bay[k], g), BLOOM.midway[k], m);
+    },
+    hud: (t, dir, h) => (dir > 0
+      ? (t >= DOCKED ? 'Docked at Midway Station Down' : t > 17 ? `Midway in ${fmt(up.HD - h)}` : '')
+      : (t > 14 ? `New Angeles in ${fmt(h)}` : '')),
+  };
+}
+
+// The upper leg until castle/upper.js exists: from Station Up's berth a short rush up the ribbon toward the
+// Castle, a glint at the end of the thread, looking up the tether. Both ends dissolve.
+
+function upperStub(far, mw, fov) {
+  const END = 7, H0 = HS + mw.berths.up.berth, H1 = HC - 400;
+  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(fov, innerWidth / innerHeight, .5, 1e8);
+  const ribbon = new THREE.Mesh(new THREE.BoxGeometry(10.5, 1, 2.6), new THREE.MeshBasicMaterial({ color: 0x0a0d12 }));
+  const edgeMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(.5, .95, 1).multiplyScalar(.35) });
+  const edges = [-5.88, 5.88].map(x => new THREE.Mesh(new THREE.BoxGeometry(.3, 1, .3).translate(x, 0, 0), edgeMat));
+  const threadGeo = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(6), 3));
+  const thread = new THREE.LineSegments(threadGeo, new THREE.LineBasicMaterial({ color: new THREE.Color(.35, .75, 1).multiplyScalar(1.6), transparent: true, opacity: .55 }));
+  thread.frustumCulled = false;
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d'), rg = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  rg.addColorStop(0, '#fff'); rg.addColorStop(.2, 'rgba(255,255,255,.6)'); rg.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = rg; g.fillRect(0, 0, 64, 64);
+  const glint = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), color: new THREE.Color(1, .9, .75).multiplyScalar(4), sizeAttenuation: false, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+  scene.add(ribbon, ...edges, thread, glint);
+
+  // The height runs on a logistic curve, so the pod creeps off at both ends and rushes between.
+
+  const s = t => 1 / (1 + Math.exp(-(t / END * 2 - 1) * 7)), s0 = s(0), s1 = s(END);
+  const heightAt = t => H0 + (H1 - H0) * (s(t) - s0) / (s1 - s0);
+  const euler = new THREE.Euler(0, 0, 0, 'YXZ'), EYE = new THREE.Vector3(2, 0, 16);
+  return {
+    name: 'upper', bottom: 'midway', top: 'castle', scene, cam, END, TOP: END, glide: false,
+    BEATS: [], DOWN: [],
+    heightAt,
+    pose(t) {
+      cam.position.copy(EYE);
+      cam.quaternion.setFromEuler(euler.set(1.22, .06 + t * .01, 0));
+      return cam;
+    },
+    glideTo() {},
+    update(t, now, h) {
+      const view = far.update(cam, h + cam.position.y, cam.position.x, cam.position.z);
+      const y0 = Math.max(-2e4, -h), y1 = Math.min(2e4, HC - h);
+      for (const m of [ribbon, ...edges]) { m.position.y = (y0 + y1) / 2; m.scale.y = y1 - y0; }
+      threadGeo.attributes.position.array.set([0, y1, 0, 0, HC - h, 0]);
+      threadGeo.attributes.position.needsUpdate = true;
+      const d = HC + 2550 - h;
+      glint.position.set(0, d, 0);
+      glint.scale.setScalar(.012 + .02 * smooth(-d, -2e6, -5e4));
+      glint.material.opacity = .4 + .6 * smooth(t, 1, END);
+      cam.far = clamp(d * 2, 4e4, 1e8);
+      cam.updateProjectionMatrix();
+      return lerp(1.45, .95, view.sun);
+    },
+    arrival: () => null,
+    stage() {},
+    hold() {},
+    bloom(t, out) { Object.assign(out, BLOOM.ride); },
+    hud: (t, dir, h) => (dir > 0 ? (t >= END ? 'Docked at the Castle' : `Castle in ${fmt(H1 - h)}`) : (t > 0 ? `Midway in ${fmt(h - H0)}` : 'Docked at Midway Station Up')),
+  };
+}
 
 // ---------- scenes, built when the tab first opens ----------
 
+// S.ex holds the explorers by stop, S.legs the legs by name. Both stops build before the rides wake, so no ride
+// frame ever waits for a build step. castle() starts first, so the rock's worker runs while Midway builds, and
+// castle() seats its districts in one long task once the worker is done. The heavy steps after it each wait for
+// an idle moment, so the map keeps drawing between them. castle() takes the same wait as its idle option.
+
+const idle = () => new Promise(done => (window.requestIdleCallback ? requestIdleCallback(done, { timeout: 300 }) : setTimeout(done, 30)));
+
+// Frames draw into a composer's targets, and three keeps a separate shader for drawing to a target, so a compile
+// binds one first. The dissolve and the cloud deck draw to the screen and compile without it.
+
+function compile(sc, cam, into) {
+  const was = renderer.getRenderTarget();
+  renderer.setRenderTarget(S.composer.renderTarget1);
+  const done = renderer.compileAsync(sc, cam, into);
+  renderer.setRenderTarget(was);
+  return done;
+}
+
+// The Castle's detail follows the map's quality level.
+
+const castleQuality = () => ({ ultra: 'high', high: 'high', medium: 'medium', low: 'low' })[QUALITY.level] ?? 'high';
+
 let S = null, ctx = null, building = null;
 async function build() {
+  const made = makeCastle();
   await new Promise(r => setTimeout(r, 30));
   const far = space(), mw = midway();
   const up = climb(mw, far, CENTRE_API.dock ?? 400, camera.fov), ex = explore(mw, far, renderer.domElement, camera.fov);
-  const composer = new EffectComposer(renderer), near = new RenderPass(up.scene, up.cam), bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), .85, .55, .62);
+  const composer = new EffectComposer(renderer), near = new RenderPass(up.scene, up.cam), bloom = tripBloom(renderer, .85, .55, .62);
   near.clear = false; near.clearDepth = true;
   composer.addPass(new RenderPass(far.scene, far.camera));
   composer.addPass(near);
@@ -87,28 +239,254 @@ async function build() {
 
   const cityFrame = new THREE.Group().add(podFrame());
   cityFrame.visible = false;
+
   // The ride down reaches LAND as the pod's eye passes its height, so the camera never sinks below it.
 
   let a = DEPART, b = HANDOVER;
   for (let i = 0; i < 40; i++) { const m = (a + b) / 2; if (up.heightAt(m) + IN.y < LAND.C.y) a = m; else b = m; }
-  S = { far, mw, up, ex, composer, near, bloom, cityFrame, landT: (a + b) / 2 };
-  $('bsPlaces').innerHTML = [...mw.places].sort((a, b) => a.pri - b.pri).map(p => `<button class="leaf" data-i="${mw.places.indexOf(p)}"><i style="background:#bfefff"></i>${p.name}</button>`).join('');
-  $('bsPlaces').onclick = e => { const b = e.target.closest('.leaf'); if (b) { ex.select(mw.places[b.dataset.i]); if (phone()) shut(); } };
-  await Promise.all([far.ready, renderer.compileAsync(up.scene, up.cam), renderer.compileAsync(far.scene, far.camera)]);
+  S = { far, mw, up, composer, near, bloom, cityFrame, landT: (a + b) / 2, ex: { midway: ex }, legs: { lower: lowerLeg(up, mw) }, castle: null, castleEpoch: 0, now: 0 };
+  atlas('midway', mw, ex);
+
+  // Every shader a ride or a stop meets compiles now, for each set of lights it meets. Three compiles a shader per
+  // count of lights in view. The Midway explorer lights the station and the docked pod its own way. On the ride,
+  // the station's lamp counts only while the station shows, and the pod's shell fades in as the glide leaves it.
+  // The map's scene compiles with the pod's frame in it, where the rider boards. One draw of the trip's passes off
+  // screen compiles the bloom and the output, and one copy of the canvas sets up the dissolve's texture.
+
+  const home = mw.group.parent, podHome = up.pod.parent, shows = mw.group.visible;
+  ex.scene.add(mw.group, up.pod);
+  const stop = compile(ex.scene, ex.cam);
+  home?.add(mw.group); podHome?.add(up.pod);
+  const fading = fadeIn(up.pod, up.cam, up.scene);
+  const rides = [false, true].map(on => { mw.group.visible = on; return compile(up.scene, up.cam); });
+  mw.group.visible = shows;
+  await Promise.all([far.ready, stop, fading, ...rides, compile(scene, camera), compile(cityFrame, camera, scene), compile(far.scene, far.camera),
+    renderer.compileAsync(fadeScene, fadeCam), renderer.compileAsync(cloudScene, fadeCam)]);
+  const at = mw.group.position.clone();
+  ex.scene.add(mw.group);
+  mw.group.position.set(0, 0, 0);
+  await warm(ex, mw, ex.scene.children.filter(o => !o.isLight));
+  mw.group.position.copy(at);
+  home?.add(mw.group);
+  await idle();
+  offscreen(up.scene, up.cam);
+  grab();
+  S.castleReady = made.then(body => body && buildCastle(body));
+  await S.castleReady;
+}
+
+// Draws one trip frame of a near scene into the composer's targets, never to the screen, so its passes and shaders
+// are built before a ride needs them.
+
+function offscreen(sc, cam) {
+  const { composer, near } = S, keep = [near.scene, near.camera];
+  near.scene = sc; near.camera = cam;
+  composer.renderToScreen = false;
+  composer.render(0);
+  composer.renderToScreen = true;
+  renderer.setRenderTarget(null);
+  [near.scene, near.camera] = keep;
+}
+
+// A pod's shell fades in as the glide leaves it, so its materials compile see-through too, with the lights of the
+// scene it fades in.
+
+function fadeIn(pod, cam, into) {
+  const solid = [];
+  pod.traverse(o => { if (o.material && !o.material.transparent) solid.push(o.material); });
+  for (const m of solid) m.transparent = true;
+  const done = compile(pod, cam, into);
+  for (const m of solid) m.transparent = false;
+  return done;
+}
+
+// castle() as far as its long task, started first, so the rock's worker runs while Midway builds. Returns null if
+// the Castle fails, which leaves its rides off.
+
+let castleT0 = 0, castleFailed = false;
+async function makeCastle() {
+  try {
+    castleT0 = performance.now();
+    const { castle } = await import('./castle/castle.js');
+    await idle();
+    return await castle({ quality: castleQuality(), idle });
+  } catch (e) {
+    unavailable(e);
+    return null;
+  }
+}
+function unavailable(e) {
+  console.error('castle', e);
+  castleFailed = true;
+  for (const id of ['bsUp', 'bsGoCastle']) if ($(id)) { $(id).disabled = true; $(id).textContent = 'Unavailable'; }
+}
+
+async function buildCastle(body) {
+  try {
+    await idle();
+    await body.prepare?.(renderer);
+    const ex = explore(body, S.far, renderer.domElement, camera.fov, {
+      id: 'castle', note: 'Name and facts from Shadow of the Beanstalk. Shape, size and placement invented.', since: () => S.castleEpoch,
+    });
+    ex.scene.add(body.group);
+    await idle();
+    await compile(ex.scene, ex.cam);
+    await warm(ex, body);
+    await idle();
+    const upper = await import('./castle/upper.js').then(m => m.upper?.(S.mw, body, S.far, camera.fov), () => null);
+
+    // The upper leg builds its shaders on its first frame, so one frame of it draws off screen now. Its pod fades
+    // in within the Castle's layer, under the Castle's lights. The stops' groups go back where they were.
+
+    if (upper) {
+      await idle();
+      const back = [body.group, S.mw.group].map(o => [o, o.parent]), h = upper.heightAt(0);
+      upper.stage();
+      upper.pose(0, h);
+      upper.update(0, S.now, h, 0);
+      offscreen(upper.scene, upper.cam);
+      const shown = body.group.visible;
+      body.group.visible = true;
+      const fading = upper.glide && fadeIn(upper.arrival().pod, upper.cam, body.group.parent);
+      body.group.visible = shown;
+      await fading;
+      for (const [o, p] of back) p?.add(o);
+    }
+    Object.assign(S, { castle: body, castleMs: performance.now() - castleT0 });
+    S.ex.castle = ex;
+    S.legs.upper = upper ?? upperStub(S.far, S.mw, camera.fov);
+    atlas('castle', body, ex);
+    ready();
+  } catch (e) { unavailable(e); }
+}
+
+// Small draws from a stop's home upload its buffers and textures, so the first frame that shows it does not wait
+// for them. Each part (the Castle's rock and districts by default) draws alone in its own idle moment. The lights
+// stay, so the shaders match the ones the ride and the explorer use.
+
+async function warm(ex, body, parts = body.group.children.filter(o => !o.isLight && o.children.length)) {
+  const h = homeView(body, innerWidth / innerHeight), c = ex.cam, rt = new THREE.WebGLRenderTarget(64, 64), shown = parts.map(o => o.visible);
+  c.aspect = innerWidth / innerHeight;
+  c.updateProjectionMatrix();
+  c.position.set(Math.sin(h.pol) * Math.cos(h.az), Math.cos(h.pol), Math.sin(h.pol) * Math.sin(h.az)).multiplyScalar(h.dist).add(_v.set(h.px, h.py, h.pz));
+  c.lookAt(h.px, h.py, h.pz);
+  try {
+    for (const o of parts) {
+      await idle();
+      parts.forEach((q, i) => { q.visible = q === o && shown[i]; });
+      const was = renderer.getRenderTarget();
+      renderer.setRenderTarget(rt);
+      renderer.render(ex.scene, c);
+      renderer.setRenderTarget(was);
+    }
+  } finally {
+    parts.forEach((q, i) => { q.visible = shown[i]; });
+    rt.dispose();
+  }
+}
+
+// A stop's Atlas: its places by district, as the map's Atlas lists the city's. Each district lists its views,
+// then its places, under subheads. A view named like a place in its district stays off the list, since the
+// place's card frames it. Opening a district closes the others and flies to its first view, or frames its places.
+// Places without a district go to Other, last. DISTRICTS names each stop's districts in order; other names show as
+// they are. While no place at a stop has a district, its places list flat, landmarks first.
+
+// Each stop's search rows, its name and the search box's hint there.
+
+const ROWS = {}, STOPS = { midway: 'Midway Station', castle: 'The Castle' }, HINTS = { midway: 'Search Midway', castle: 'Search the Castle' };
+const DISTRICTS = {
+  midway: { Docks: 'Docks', Core: 'Core', 'Upper deck': 'Upper deck', Underside: 'Underside', Satellites: 'Satellites' },
+  castle: { terminal: 'Terminal', club: 'Castle Club', nearside: 'Nearside', farside: 'Farside', mines: 'Mines', mcnair: 'Port McNair', port: 'Shuttle Port', traffic: 'Around the rock' },
+};
+const esc = t => String(t ?? '').replace(/[&<>"]/g, c => `&${{ '&': 'amp', '<': 'lt', '>': 'gt', '"': 'quot' }[c]};`);
+const same = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
+
+function atlas(stop, body, ex) {
+  const el = document.querySelector(`.bsAtlas[data-stop=${stop}]`), names = DISTRICTS[stop], views = body.views ?? [];
+  const sub = k => names[k] ?? STOPS[stop], go = f => () => { f(); if (phone()) ctx?.hide(); };
+  ROWS[stop] = [
+    ...body.places.map(p => ({ kind: 'Place', name: p.name, alt: p.label, sub: sub(p.district), go: go(() => ex.select(p)) })),
+    ...views.filter(w => !body.places.some(p => same(p.name, w.name))).map(w => ({ kind: 'View', name: w.name, sub: sub(w.district), go: go(() => ex.view(w)) })),
+  ];
+  if (!el) return;
+  const sorted = [...body.places].sort((a, b) => a.pri - b.pri);
+  const leaf = p => `<button class="leaf" data-p="${body.places.indexOf(p)}"><i style="background:#bfefff"></i>${esc(p.name)}</button>`;
+  el.onclick = e => {
+    const b = e.target.closest('.leaf');
+    if (!b) return;
+    if (b.dataset.v) ex.view(views[+b.dataset.v]); else ex.select(body.places[+b.dataset.p]);
+    if (phone()) ctx?.hide();
+  };
+  if (!sorted.some(p => p.district)) { el.innerHTML = sorted.map(leaf).join(''); return; }
+
+  const groups = new Map(Object.keys(names).map(k => [k, { name: names[k], places: [], views: [] }]));
+  const group = k => { const key = k ?? '\0other'; if (!groups.has(key)) groups.set(key, { name: k ?? 'Other', places: [], views: [] }); return groups.get(key); };
+  for (const p of sorted) group(p.district).places.push(p);
+  for (const w of views) group(w.district).views.push(w);
+  const other = groups.get('\0other');
+  if (other) { groups.delete('\0other'); groups.set('\0other', other); }
+  const list = [...groups.values()].filter(g => g.places.length || g.views.length);
+  el.innerHTML = list.map((g, i) => {
+    const vs = g.views.filter(w => !g.places.some(p => same(p.name, w.name)));
+    return `<details class="d" data-g="${i}"><summary><span>${esc(g.name)}</span><b>${vs.length + g.places.length}</b></summary>
+      ${vs.length ? `<div class="hd">Views</div>${vs.map(w => `<button class="leaf view" data-v="${views.indexOf(w)}"><i></i>${esc(w.name)}</button>`).join('')}` : ''}
+      ${g.places.length ? `<div class="hd">Places</div>${g.places.map(leaf).join('')}` : ''}</details>`;
+  }).join('');
+
+  // A district without a view frames its places from where the camera looks now.
+
+  const fly = g => {
+    if (g.views.length) return ex.view(g.views[0]);
+    const c = new THREE.Vector3(), b = new THREE.Box3();
+    for (const p of g.places) { c.add(p.at); b.expandByPoint(p.at); }
+    c.divideScalar(g.places.length);
+    const r = Math.max(b.getSize(new THREE.Vector3()).length() / 2, 150), now = ex.save();
+    ex.view({ az: now.az, pol: now.pol, px: c.x, py: c.y, pz: c.z, dist: r / Math.sin(camera.fov * Math.PI / 360) * 1.15 });
+  };
+  el.addEventListener('toggle', e => {
+    if (!e.target.open) return;
+    for (const o of el.querySelectorAll('details.d[open]')) if (o !== e.target) o.open = false;
+    fly(list[+e.target.dataset.g]);
+  }, true);
+}
+
+// Buttons wake as their scenes come ready.
+
+function ready() {
+  if (!$('bsGo') || !S) return;
+  const off = castleFailed ? 'Unavailable' : 'Loading…';
+  $('bsGo').disabled = false; $('bsGo').textContent = 'Ride up';
+  $('bsGoCastle').disabled = castleFailed; $('bsGoCastle').textContent = castleFailed ? off : 'Ride up';
+  $('bsUp').disabled = !S.ex.castle; $('bsUp').textContent = S.ex.castle ? 'Ride up' : off;
+  const upT = S.legs.upper?.END ?? 7;
+  $('bsCastleT').textContent = `${Math.round(GLIDE + TRANSFER + upT)} s`;
 }
 
 // nav.js calls open each time the tab opens, with the tab's body and the menu's hooks: stop ends the map's own
-// tours and cards, show opens the tab.
+// tours and cards, show opens the tab and hide shuts the menu. ?beanstalk=castle or ?beanstalk=midway (or &stop=)
+// opens that stop at once, for testing.
 
+const DEV = (q => ['castle', 'midway'].find(s => q.get('beanstalk') === s || q.get('stop') === s))(new URLSearchParams(location.search));
 export function open(body, hooks) {
   ctx = hooks;
   if (body.childElementCount) return;
   body.innerHTML = TAB;
-  $('bsGo').disabled = true; $('bsGo').textContent = 'Loading…';
-  $('bsGo').onclick = () => S && !trip && start();
-  $('bsHome').onclick = () => { S.ex.home(); if (phone()) shut(); };
-  $('bsDown').onclick = rideDown;
-  building ??= build().then(() => { $('bsGo').disabled = false; $('bsGo').textContent = 'Ride up'; });
+  body.after(Object.assign(document.createElement('div'), { className: 'body', id: 'bsAtlas', innerHTML: ATLAS }));
+  for (const id of ['bsGo', 'bsGoCastle', 'bsUp']) { $(id).disabled = true; $(id).textContent = 'Loading…'; }
+  $('bsGo').onclick = () => S && !trip && start('midway');
+  $('bsGoCastle').onclick = () => S && !trip && start('castle');
+  $('bsHome').onclick = () => { S.ex.midway.home(); if (phone()) ctx?.hide(); };
+  $('bsCHome').onclick = () => { S.ex.castle.home(); if (phone()) ctx?.hide(); };
+  $('bsUp').onclick = () => depart('castle');
+  $('bsDown').onclick = () => depart('root');
+  $('bsCDown').onclick = () => depart('midway');
+  $('bsCEarth').onclick = () => depart('root');
+  building ??= build().then(async () => {
+    ready();
+    if (!DEV) return;
+    if (DEV === 'castle') await S.castleReady;
+    if (S.ex[DEV] && !trip) { begin(); enterStop(DEV); }
+  });
 }
 
 // ---------- the dissolve: a copy of the last frame fades over the next ----------
@@ -137,6 +515,19 @@ function laySnapshot(a) {
   renderer.setRenderTarget(null);
   renderer.render(fadeScene, fadeCam);
   renderer.autoClear = auto;
+}
+
+// A switch runs right after the next frame is drawn, while the canvas still holds it: the frame is copied, the
+// switch runs, and the copy fades out over the frames after it.
+
+const dissolve = fn => { if (trip && !trip.sw) trip.sw = fn; };
+function settle() {
+  if (!trip?.sw) return;
+  const fn = trip.sw;
+  trip.sw = null;
+  grab();
+  fn();
+  if (trip) trip.fade = 0;
 }
 
 // ---------- the cloud deck over the step between city and space ----------
@@ -190,6 +581,7 @@ const cloudMat = new THREE.ShaderMaterial({
 const cloudScene = new THREE.Scene(), _n = new THREE.Vector3(), _cq = new THREE.Quaternion();
 cloudScene.add(Object.assign(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), cloudMat), { frustumCulled: false }));
 function cloud(cam) {
+  if (trip.leg !== S.legs.lower) return;
   const dt = Math.abs(trip.t - HANDOVER), k = 1 - smooth(dt, .45, 1.45), w = 1 - smooth(dt, 1.6, 2.45);
   if (w <= 0) return;
   _n.set(0, -1, 0).applyQuaternion(_cq.copy(cam.quaternion).invert());
@@ -206,10 +598,23 @@ function cloud(cam) {
 
 // ---------- trips ----------
 
+// trip lasts from leaving the map to coming back. It keeps the map's state (from, keep), the phase, the running
+// leg (leg, dir, t), and while riding the route: its legs as [name, dir], the leg it is on (i), where it began
+// (origin), where it ends (final) and, from a stop, the explorer's view to return to on cancel (saved).
+
 let trip = null;
+
+// The trip's state, for test scripts.
+
+export const debug = () => ({ S, trip });
 const W = new THREE.Vector3(), _v = new THREE.Vector3(), _o = new THREE.Object3D();
 const G = () => groundAt(CENTRE.x, CENTRE.y);
 const fmt = h => h < 1e4 ? `${Math.round(h).toLocaleString('en-US')} m` : h < 1e6 ? `${(h / 1000).toFixed(1)} km` : `${Math.round(h / 1000).toLocaleString('en-US')} km`;
+const ROUTES = {
+  'root>midway': [['lower', 1]], 'root>castle': [['lower', 1], ['upper', 1]],
+  'midway>castle': [['upper', 1]], 'midway>root': [['lower', -1]],
+  'castle>midway': [['upper', -1]], 'castle>root': [['upper', -1], ['lower', -1]],
+};
 
 // A hidden caption turns transparent, so a stale one never fades out over the next trip's first frames.
 
@@ -218,43 +623,119 @@ const mode = m => {
   document.body.classList.toggle('focus', m === 'ride');
   document.body.classList.toggle('offworld', m === 'ride');
   document.body.classList.toggle('midway', m === 'midway');
+  document.body.classList.toggle('castle', m === 'castle');
+  ctx?.search?.(ROWS[m] ?? null, HINTS[m]);
 };
+const riding = () => trip && ['city', 'space', 'transfer'].includes(trip.phase);
 
 function resize() {
   if (!S) return;
   S.composer.setPixelRatio(renderer.getPixelRatio());
   S.composer.setSize(innerWidth, innerHeight);
-  S.up.cam.aspect = innerWidth / innerHeight; S.up.cam.updateProjectionMatrix();
-  S.ex.resize();
+  for (const leg of Object.values(S.legs)) { leg.cam.aspect = innerWidth / innerHeight; leg.cam.updateProjectionMatrix(); }
+  for (const ex of Object.values(S.ex)) ex.resize();
 }
 addEventListener('resize', resize);
+addEventListener('map-quality', resize);
 
-function start() {
+// The settings panel's glow scales the trip's bloom, and its Off turns bloom off, as on the map.
+
+const glow = bloom => { bloom.strength *= QUALITY.glow ?? 1; bloom.enabled = QUALITY.bloom !== false; };
+
+// Leaves the map: the trip takes over its frames and camera.
+
+function begin() {
   ctx?.stop();
   resize();
   trip = {
-    dir: 1, t: 0, phase: 'city', entered: false, fade: Infinity, beat: -1,
+    dir: 1, t: 0, phase: null, leg: null, route: null, entered: false, fade: Infinity, beat: null,
     from: { C: camera.position.clone(), T: controls.target.clone(), Q: camera.quaternion.clone() },
     keep: { near: NEAR.floor, exposure: renderer.toneMappingExposure, local: renderer.localClippingEnabled },
   };
-  S.up.glideTo();
-  S.mw.hold(true);
   OFFWORLD.active = true;
   Object.assign(OFFWORLD, { frame, tick, after });
   controls.enabled = false;
   NEAR.floor = .4;
   labels.domElement.style.display = 'none';
   scene.add(S.cityFrame);
+}
+
+// From the Root: the map's camera flies to the docked pod and boards it.
+
+function start(final) {
+  begin();
+  const lower = S.legs.lower;
+  trip.route = { legs: ROUTES[`root>${final}`], i: 0, origin: 'root', final };
+  lower.stage();
+  lower.glideTo();
+  S.near.scene = lower.scene; S.near.camera = lower.cam;
+  Object.assign(trip, { leg: lower, dir: 1, t: 0, phase: 'city' });
+  lower.hold(true);
   mode('ride');
   show(['bsHud', 'bsCap', 'bsBar'], true);
 }
 
+// Runs a leg from time t in direction dir, in space.
+
+function startLeg(leg, dir, t) {
+  Object.assign(trip, { leg, dir, t, phase: 'space', entered: true, beat: null, landed: false, land: null, cut: false, toSpace: false, say: null, status: null });
+  renderer.localClippingEnabled = trip.keep.local;
+  leg.stage();
+  leg.hold(true);
+  if (leg.name === 'upper' && dir > 0) S.castleEpoch = S.now;
+  S.near.scene = leg.scene; S.near.camera = leg.cam;
+  mode('ride');
+  show(['bsHud', 'bsCap', 'bsBar'], true);
+}
+
+// From a stop. A ride down a leg with a glide glides from the explorer's camera into the pod; any other start
+// dissolves from the explorer into the pod.
+
+function depart(final) {
+  const origin = trip?.phase, ex = S?.ex[origin];
+  if (!ex || trip.sw || origin === final) return;
+  const legs = ROUTES[`${origin}>${final}`], [name, dir] = legs[0], leg = S.legs[name];
+  if (!leg) return;
+  trip.route = { legs, i: 0, origin, final, saved: ex.save() };
+  const t = dir > 0 ? 0 : leg.END;
+  if (dir < 0 && leg.glide) {
+    leg.glideTo(ex.cam.position, ex.cam.quaternion);
+    ex.exit();
+    startLeg(leg, dir, t);
+  } else dissolve(() => { ex.exit(); startLeg(leg, dir, t); });
+}
+
+// At a stop. With a pose the explorer takes the camera from the ride; without one it starts at home. saved
+// restores a view the visitor left.
+
+function enterStop(stop, pose = null, saved = null) {
+  const ex = S.ex[stop];
+  if (stop === 'castle' && !(trip.leg?.name === 'upper' && trip.dir > 0)) S.castleEpoch = S.now;
+  Object.assign(trip, { phase: stop, route: null, leg: null, say: null, status: null, skipWhenReady: false });
+  ex.enter(pose?.pos, pose?.quat, pose?.pod);
+  if (saved) ex.restore(saved);
+  S.near.scene = ex.scene; S.near.camera = ex.cam;
+  renderer.localClippingEnabled = true;
+  show(['bsHud', 'bsCap', 'bsBar'], false);
+  mode(stop);
+  ctx?.hide();
+}
+
+// Off the city phase: the map's pod and frame go.
+
+function leaveCity() {
+  if (trip.phase !== 'city') return;
+  CENTRE_API.pod?.(null);
+  S.cityFrame.visible = false;
+}
+
 // Back in the city. A ride down that ran to the end is already where the map takes over ('here'). Skipping the
-// ride down flies to the same view ('land'). Any other end flies back to where the trip began.
+// ride down flies to the same view ('land'). Any other end flies back to where the trip began. Every way back shuts the menu and the stop's help, as the map opens.
 
 function finish(how = 'back') {
   const { from, keep } = trip;
-  if (trip.phase === 'midway') leaveMidway();
+  trip.leg?.hold?.(false, S.now);
+  S.ex[trip.phase]?.exit();
   trip = null;
   Object.assign(OFFWORLD, { active: false, frame: null, tick: null, after: null });
   CENTRE_API.pod?.(null);
@@ -267,6 +748,8 @@ function finish(how = 'back') {
   camera.up.set(0, 1, 0);
   mode('');
   show(['bsHud', 'bsCap', 'bsBar'], false);
+  ctx?.hide();
+  if ($('helpPanel')) { $('helpPanel').hidden = true; $('help')?.setAttribute('aria-expanded', false); }
   if (how === 'here') return;
   const { C, T } = how === 'land' ? landing() : from;
   controls.target.copy(camera.position).add(camera.getWorldDirection(_v).multiplyScalar(300));
@@ -284,111 +767,125 @@ const landing = () => {
   return { C, T: C.clone().addScaledVector(d, b) };
 };
 
-// At Midway the camera stays where the ride brought it, and the station's orbit takes over from there.
-
-function arrive() {
-  const { up, ex, near } = S, h = up.heightAt(END);
-  trip.phase = 'midway';
-  up.pose(END, h);
-  ex.enter(up.cam.position.clone().setY(up.cam.position.y - (HS - h)), up.cam.quaternion, up.pod);
-  near.scene = ex.scene; near.camera = ex.cam;
-  renderer.localClippingEnabled = true;
-  show(['bsHud', 'bsCap', 'bsBar'], false);
-  mode('midway');
-  if (phone()) shut(); else ctx?.show();
-}
-
-// On a phone the menu would cover the station, so at Midway it stays shut until the visitor taps the tab, and it
-// shuts again when they pick a place, as the map's own menu does.
+// The menu opens shut at every stop. On a phone it would cover the stop, so it shuts again when the visitor picks
+// a place or a view, as the map's own menu does.
 
 const phone = () => matchMedia('(max-width: 600px)').matches;
-const shut = () => { const b = document.querySelector('#nav [data-tab=offworld].on'); if (b) b.click(); };
-function leaveMidway() {
-  const { up, ex, mw, near } = S;
-  ex.exit();
-  renderer.localClippingEnabled = trip.keep.local;
-  near.scene = up.scene; near.camera = up.cam;
-  up.scene.add(mw.group, up.pod);
-  up.pod.position.set(0, 0, 0);
-  up.pod.visible = true;
+
+// Skip jumps to the route's final stop. The plain ride up to Midway runs to its end, where the glide hands over.
+// A skip to the Castle before it is built waits for it.
+
+function skip() {
+  const r = trip?.route;
+  if (!r || trip.sw) return;
+  if (r.final === 'root') return finish('land');
+  if (r.final === 'castle' && !S.ex.castle) { trip.skipWhenReady = true; trip.status = 'Preparing the Castle…'; return; }
+  const leg = trip.leg;
+  if (r.final === 'midway' && leg.name === 'lower' && trip.dir > 0) {
+    leaveCity();
+    Object.assign(trip, { phase: 'space', entered: true, t: END, fade: Infinity });
+    return;
+  }
+  dissolve(() => { trip.leg?.hold?.(false, S.now); leaveCity(); enterStop(r.final); });
 }
 
-// The ride down glides from wherever Midway's camera is into the docked pod, then runs the ride backwards. The
-// pod is back in its berth, and the climbers behind it hold.
+// Cancel goes back to where the route began: the map, or the stop's explorer as the visitor left it.
 
-function rideDown() {
-  if (trip?.phase !== 'midway') return;
-  const { ex, mw, up } = S;
-  up.glideTo(ex.cam.position, ex.cam.quaternion);
-  mw.hold(true);
-  leaveMidway();
-  Object.assign(trip, { dir: -1, t: END, phase: 'space', entered: true, beat: -1 });
-  mode('ride');
-  show(['bsHud', 'bsCap', 'bsBar'], true);
+function cancel() {
+  const r = trip?.route;
+  if (!r || trip.sw) return;
+  if (r.origin === 'root') return finish();
+  dissolve(() => { trip.leg?.hold?.(false, S.now); leaveCity(); enterStop(r.origin, null, r.saved); });
 }
 
-$('bsSkip').onclick = () => {
-  if (!trip) return;
-  if (trip.dir < 0) return finish('land');
-  if (trip.phase === 'city') { CENTRE_API.pod?.(null); S.cityFrame.visible = false; }
-  Object.assign(trip, { phase: 'space', entered: true, t: END, fade: Infinity });
-};
-$('bsStop').onclick = () => trip && finish();
-addEventListener('keydown', e => { if (e.key === 'Escape' && trip && trip.phase !== 'midway') finish(); });
+$('bsSkip').onclick = skip;
+$('bsStop').onclick = cancel;
+addEventListener('keydown', e => { if (e.key === 'Escape' && riding()) cancel(); });
 
-// Captions on the way up follow the beats. The way down has two. A new caption waits .3 s of trip time while the
-// old one fades.
+// Captions follow the leg's beats, BEATS up and DOWN down. A transfer says its own. A new caption waits .3 s of
+// trip time while the old one fades.
 
-const DOWN = [[0, 'Down the Beanstalk', 'Back to Earth.'], [0, 'New Angeles', 'The Root waits below.']];
 function caption(dt) {
-  const t = trip.t, b = trip.dir > 0 ? BEATS.findLastIndex(([bt]) => t >= bt) : t > 14 ? 0 : 1, cap = $('bsCap');
-  if (b !== trip.beat) { trip.beat = b; trip.capWait = .3; cap.style.opacity = 0; }
-  if (!(trip.capWait > 0) || (trip.capWait -= dt) > 0) return;
-  const [, h, p] = (trip.dir > 0 ? BEATS : DOWN)[trip.beat];
+  const { t, leg, dir } = trip, list = dir > 0 ? leg.BEATS : leg.DOWN, cap = $('bsCap');
+  const i = trip.say ? -2 : dir > 0 ? list.findLastIndex(([bt]) => t >= bt) : list.findLastIndex(([bt]) => t <= bt), key = `${leg.name}${dir}:${i}`;
+  if (key !== trip.beat) { trip.beat = key; trip.capWait = .3; cap.style.opacity = 0; }
+  if (!(trip.capWait > 0) || (trip.capWait -= dt) > 0 || i === -1) return;
+  const [, h, p] = trip.say ? [0, ...trip.say] : list[i];
   cap.querySelector('h2').textContent = h; cap.querySelector('p').textContent = p; cap.style.opacity = 1;
 }
 function hud(h) {
-  const t = trip.t;
   $('bsAlt').textContent = fmt(h);
-  $('bsTo').textContent = trip.dir > 0
-    ? (t >= DOCKED ? 'Docked at Midway Station Down' : t > 17 ? `Midway in ${fmt(S.up.HD - h)}` : '')
-    : (t > 14 ? `New Angeles in ${fmt(h)}` : '');
+  $('bsTo').textContent = trip.status ?? trip.leg.hud(trip.t, trip.dir, h);
 }
 
 // ---------- frames ----------
 
-// Every frame starts here. Time moves on, and the space and Midway phases draw the frame themselves.
+// Every frame starts here. Time moves on while riding, and every phase but the city draws the frame itself.
 
 function frame(dt, now) {
-  if (trip.phase !== 'midway') trip.t = clamp(trip.t + dt * trip.dir, 0, END);
+  S.now = now;
+  if (trip.phase === 'city' || trip.phase === 'space') trip.t = clamp(trip.t + dt * trip.dir, 0, trip.leg.END);
   trip.fade += dt;
+  if (trip.skipWhenReady && S.ex.castle) { trip.skipWhenReady = false; trip.status = null; skip(); }
   if (trip.phase === 'city') {
     if (trip.dir < 0 && (trip.landed || trip.t <= 0)) finish('here');
     return false;
   }
-  const { up, ex, composer, bloom } = S;
-  if (trip.phase === 'midway') {
+  const { composer, bloom } = S, ex = S.ex[trip.phase];
+  if (ex) {
     const view = ex.frame(dt, now);
-    renderer.toneMappingExposure = THREE.MathUtils.lerp(1, .95, view.sun);
-    Object.assign(bloom, BLOOM.midway);
+    renderer.toneMappingExposure = ex.exposure(view);
+    glow(Object.assign(bloom, BLOOM[trip.phase]));
     composer.render(dt);
+    laySnapshot(1 - trip.fade / FADE);
+    settle();
     return true;
   }
-  if (trip.dir > 0 && trip.t >= END) { arrive(); return frame(0, now); }
-  const h = up.heightAt(trip.t);
-  up.pose(trip.t, h);
-  renderer.toneMappingExposure = up.update(trip.t, now, h, dt);
-  const g = up.glare(), m = smooth(trip.t, GLIDE, END);
-  for (const k in BLOOM.ride) bloom[k] = THREE.MathUtils.lerp(THREE.MathUtils.lerp(BLOOM.ride[k], BLOOM.bay[k], g), BLOOM.midway[k], m);
+  const leg = trip.leg, r = trip.route, last = r.i === r.legs.length - 1;
+  if (trip.phase === 'space' && !trip.sw) {
+    if (trip.dir > 0 && !last && trip.t >= leg.TOP) transfer();
+    else if (trip.dir > 0 && trip.t >= leg.END) {
+      const pose = leg.arrival();
+      if (pose) { enterStop(leg.top, pose); return frame(0, now); }
+      dissolve(() => enterStop(leg.top));
+    } else if (trip.dir < 0 && trip.t <= 0 && leg.name !== 'lower') {
+      if (last) dissolve(() => enterStop(leg.bottom)); else transfer();
+    }
+  }
+  if (trip.phase === 'transfer') changePods(dt, now);
+  const h = leg.heightAt(trip.t);
+  leg.pose(trip.t, h);
+  renderer.toneMappingExposure = leg.update(trip.t, now, h, dt);
+  leg.bloom(trip.t, bloom);
+  glow(bloom);
   composer.render(dt);
   laySnapshot(1 - trip.fade / FADE);
-  cloud(up.cam);
+  cloud(leg.cam);
   caption(dt); hud(h);
 
   // On the way down, the city takes over below HANDOVER, inside the cloud deck.
 
-  if (trip.dir < 0 && trip.t <= HANDOVER) trip.phase = 'city';
+  if (leg.name === 'lower' && trip.dir < 0 && trip.t <= HANDOVER && trip.phase === 'space') trip.phase = 'city';
+  settle();
   return true;
+}
+
+// A chained route changes pods at Midway: the ride holds in the pod for TRANSFER seconds under a caption, and
+// waits there with a status line until the next leg is built. Then the next pod dissolves in, docked.
+
+function transfer() {
+  Object.assign(trip, { phase: 'transfer', tt: 0, say: ['Midway Station', 'Change pods at Midway.'] });
+}
+function changePods(dt, now) {
+  const r = trip.route, [name, dir] = r.legs[r.i + 1], next = S.legs[name];
+  trip.tt += dt;
+  trip.status = next ? null : 'Preparing the Castle…';
+  if (!next || trip.tt < TRANSFER || trip.sw) return;
+  dissolve(() => {
+    trip.leg.hold(false, now);
+    r.i++;
+    startLeg(next, dir, dir > 0 ? 0 : next.TOP);
+  });
 }
 
 // The city phase: the map has done its own camera work, and the trip sets the camera. Before boarding it flies
@@ -445,10 +942,12 @@ function land(t, h) {
 }
 const _a = new THREE.Vector3(), aimGround = () => _a.set(CENTRE.x + AIM.x, groundAt(CENTRE.x + AIM.x, CENTRE.y + AIM.z), CENTRE.y + AIM.z);
 
-// After the map has drawn a city frame. Boarding swaps outside for inside under a dissolve. On the way up past
-// HANDOVER space takes over, inside the cloud deck. A fading snapshot and the deck lie over the frame.
+// After the map has drawn a city frame. A pending switch runs first. Boarding swaps outside for inside under a
+// dissolve. On the way up past HANDOVER space takes over, inside the cloud deck. A fading snapshot and the deck
+// lie over the frame.
 
 function after() {
+  if (trip?.sw) return settle();
   if (trip?.phase !== 'city') return;
   if (trip.cut) {
     trip.cut = false;
@@ -458,8 +957,7 @@ function after() {
   }
   if (trip.toSpace) {
     trip.toSpace = false;
-    CENTRE_API.pod?.(null);
-    S.cityFrame.visible = false;
+    leaveCity();
     trip.phase = 'space';
   }
   laySnapshot(1 - trip.fade / FADE);

@@ -179,6 +179,8 @@ New Angeles' Beanstalk ride lives in `settings/new-angeles/beanstalk/`:
 | `climb.js` | the timeline and height curve, the rider's view from inside the pod, the pod's frame, captions and the near scene round the climber |
 | `space.js` | Earth, sun, stars and the city's top-down night render (`topdown-night.jpg`) |
 | `station.js` | Midway Station and its neighbors, its places and their interiors |
+| `midway/` | Midway's landmarks and the deck top, one file each, built from station.js's `KIT` |
+| `probe.html` | Midway alone, for `gen/station-shot.mjs`, which renders the station in seconds without the city |
 | `midway.js` | exploring Midway: orbit, labels, cards, interiors that open up close |
 
 The camera flies to the docked pod and boards it. The climb up to about 8 km is the map itself, with its camera in the pod. Above that the module draws its own frames, and the city stays in memory. Both ways, the step between the two happens inside a cloud deck that covers the view for about a second. The whole ride stays in the pod, which rises into the dock bay inside Midway Station Down. Once it docks, the camera backs out through the glass and glides to Midway's home view, where the station's orbit takes over. The ride down starts with the same glide in reverse. It ends with the camera leaving the pod for a view over the top of the Root (`LAND` in `beanstalk.js`), where the map takes over. To redraw `topdown-night.jpg`, see the comment above `CITY` in `space.js`.

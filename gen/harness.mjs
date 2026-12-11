@@ -115,19 +115,21 @@ export async function slot() {
 
 // Opens the map folder on a frozen clock, waits for window.spike and pumps 60 frames. The caller closes browser and
 // server, and closing the browser frees its slot. MAP_QUERY adds URL parameters to every page, such as
-// MAP_QUERY=worker=0 for a whole run with the land built on the main thread.
+// MAP_QUERY=worker=0 for a whole run with the land built on the main thread. With timeout (ms), a page that does
+// not load in time throws with the page's errors. The page opens at 640x400, so anything it sizes at load (a
+// Beanstalk stop's home view) keeps that size after setViewportSize until the page sizes it again.
 
-export async function openMap(query = '', page = 'index.html') {
+export async function openMap(query = '', page = 'index.html', { timeout = 0 } = {}) {
   if (process.env.MAP_QUERY) query = `${query || '?'}${query ? '&' : ''}${process.env.MAP_QUERY}`;
   const free = await slot();
   const { chromium } = await playwright();
   const { server, url } = await serve(MAP);
   const browser = await chromium.launch(LAUNCH), close = browser.close.bind(browser);
   browser.close = () => { free(); return close(); };
+  const errors = [], warnings = [];
   try {
     const p = await browser.newPage({ viewport: { width: 640, height: 400 }, deviceScaleFactor: 1 });
-    p.setDefaultTimeout(0);
-    const errors = [], warnings = [];
+    p.setDefaultTimeout(timeout);
     p.on('console', m => { if (m.type() === 'error') errors.push(m.text()); else if (m.type() === 'warning') warnings.push(m.text()); });
     p.on('pageerror', e => errors.push(`pageerror: ${e.message}`));
     await routeThree(p);
@@ -138,8 +140,10 @@ export async function openMap(query = '', page = 'index.html') {
     await p.waitForFunction(() => !document.body.classList.contains('busy'), null, { polling: 250 });
     await p.waitForTimeout(2000);
     await p.evaluate(() => window.__pump(60));
+    p.setDefaultTimeout(0);
     return { page: p, browser, server, errors, warnings };
   } catch (e) {
+    if (timeout && e.name === 'TimeoutError') e = new Error(`page did not load in ${timeout / 1000} s. Errors: ${JSON.stringify([...new Set(errors)])}`);
     await browser.close();
     server.close();
     throw e;

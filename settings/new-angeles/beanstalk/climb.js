@@ -21,14 +21,9 @@ export const HS = GEO * 1000, HC = 70000e3;
 
 export const ENTER = 3, DEPART = 4, HANDOVER = 10.5, TURN0 = 22.6, PAN = 24.8, SIGHT = 27.4, DOCKED = 33, GLIDE = 33.8, END = 39.5;
 
-export const BEATS = [
-  [0, 'Earth Station', 'Boarding at the Root.'],
-  [DEPART, 'Leaving the Root', 'New Angeles falls away.'],
-  [7, 'Through the clouds', 'The city lights them from below.'],
-  [12, 'The night side', 'City lights trace the coasts.'],
-  [19.5, 'First light', 'The sun clears Earth\'s southern limb.'],
-  [SIGHT, 'Midway Station', '35,786 km up.'],
-];
+// The ride shows no captions. beanstalk.js captions the change of pods at Midway itself.
+
+export const BEATS = [];
 
 // The climber's colours match the map's own climbers.
 
@@ -102,6 +97,70 @@ const VERT = `
     gl_Position = projectionMatrix * viewMatrix * w;
   }`;
 
+// The tether as both rides draw it: a dark buckyweave ribbon, woven in 1.25 m tapes, between two lit edge cables.
+// Seen along its length from the pod it reads as a ribbon, not a flat sheet. The ribbon carries collars every 60 m
+// and node rings every 480 m, and fades them as the pod speeds up, before they would strobe. The cables glow
+// steadily, as in New Angeles, brighter with distance so they still read as lines where they narrow. ring()
+// antialiases each ring by the meters a pixel spans and fades it where the rings crowd. set(y0, y1, base, speed)
+// spans it from y0 to y1 in its layer's meters; base is the height over the Root at y = 0, and speed the pod's in
+// m/s.
+
+const RING = `
+  float ring(float h, float P, float w) {
+    float fw = max(fwidth(h), 1e-4), d = abs(fract(h / P + .5) - .5) * P;
+    return (1. - smoothstep(w * .5, w * .5 + fw, d)) * min(1., w / fw) * (1. - smoothstep(P * .12, P * .25, fw));
+  }`;
+const RIBBON = {
+  vertexShader: `
+    varying vec3 vW, vN;
+    varying float vX;
+    void main() {
+      vec4 w = modelMatrix * vec4(position, 1.);
+      vW = w.xyz; vX = position.x + position.z; vN = normalize(mat3(modelMatrix) * normal);
+      gl_Position = projectionMatrix * viewMatrix * w;
+    }`,
+  fragmentShader: `
+    uniform float uPhase, uSpeed;
+    varying vec3 vW, vN;
+    varying float vX;
+    ${RING}
+    void main() {
+      vec3 n = normalize(vN);
+      float lam = .55 + .45 * max(dot(n, normalize(vec3(.5, .3, .7))), 0.) + .25 * max(-n.x, 0.);
+      float q = vX * .8, fq = fwidth(q), tape = mix(.75 + .5 * smoothstep(.5 - fq, .5 + fq, fract(q)), 1., smoothstep(.2, .45, fq));
+      float h = vW.y + uPhase;
+      vec3 e = vec3(.35, .75, 1.2) * ring(h, 60., .6) * .9 * (1. - smoothstep(150., 900., uSpeed));
+      e += vec3(1.4, 1.1, .7) * ring(h, 480., 1.9) * 2.5 * (1. - smoothstep(1200., 7000., uSpeed));
+      gl_FragColor = vec4(vec3(.011, .013, .017) * lam * tape + e, 1.);
+    }`,
+};
+const CABLE = {
+  vertexShader: VERT,
+  fragmentShader: `
+    varying vec3 vW;
+    void main() {
+      gl_FragColor = vec4(vec3(.5, .95, 1.) * mix(.04, .2, smoothstep(30., 400., distance(vW, cameraPosition))), 1.);
+    }`,
+};
+const RIBBON_GEO = new THREE.BoxGeometry(10.5, 1, 2.6), CABLE_GEO = new THREE.BoxGeometry(1, 1, 1);
+
+export function ribbon() {
+  const rib = new THREE.ShaderMaterial({ uniforms: { uPhase: { value: 0 }, uSpeed: { value: 0 } }, ...RIBBON });
+  const cable = new THREE.ShaderMaterial(CABLE);
+  const group = new THREE.Group();
+  group.add(new THREE.Mesh(RIBBON_GEO, rib));
+  for (const x of [-5.88, 5.88]) { const s = new THREE.Mesh(CABLE_GEO, cable); s.position.x = x; group.add(s); }
+  return {
+    group,
+    set(y0, y1, base, speed) {
+      group.visible = y1 > y0 + 1;
+      if (!group.visible) return;
+      for (const m of group.children) { m.position.y = (y0 + y1) / 2; m.scale.y = y1 - y0; }
+      rib.uniforms.uPhase.value = base % 9600; rib.uniforms.uSpeed.value = speed;
+    },
+  };
+}
+
 const dot = () => {
   const c = document.createElement('canvas'); c.width = c.height = 64;
   const g = c.getContext('2d'), r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
@@ -134,48 +193,13 @@ export function climb(mw, far, dock, fov) {
   moon.position.set(-600, 900, 300);
   scene.add(sunLight, moon, new THREE.HemisphereLight(0x2a3d66, 0x120c08, .35));
 
-  // The tether, as wide as the map's: the ribbon and its lit edge cables for 20 km round the pod, and a thread
-  // from the Root to the Castle. The edge bands sit at fixed heights, so they stream past; uPhase carries the
-  // height modulo their spacing.
+  // The tether: the ribbon and its cables for 20 km round the pod, and a thread from the Root to the Castle.
 
-  // The ribbon shades like the map's own: buckyweave lit by its facing, collars every 60 m and node rings every
-  // 480 m. Both fade as the pod speeds up, before they would strobe.
-
-  const ribbonMat = new THREE.ShaderMaterial({
-    uniforms: { uPhase: { value: 0 }, uSpeed: { value: 0 } },
-    vertexShader: `varying vec3 vW, vN; void main() { vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; vN = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * viewMatrix * w; }`,
-    fragmentShader: `
-      uniform float uPhase, uSpeed;
-      varying vec3 vW, vN;
-      void main() {
-        vec3 n = normalize(vN);
-        float lam = .55 + .45 * max(dot(n, normalize(vec3(.5, .3, .7))), 0.) + .25 * max(-n.x, 0.);
-        float h = vW.y + uPhase, s = fract(h / 60.), node = fract(h / 480.);
-        vec3 e = vec3(.35, .75, 1.2) * (1. - smoothstep(.006, .016, s)) * .9 * (1. - smoothstep(150., 900., uSpeed));
-        e += vec3(1.4, 1.1, .7) * (1. - smoothstep(.002, .006, node)) * 2.5 * (1. - smoothstep(1200., 7000., uSpeed));
-        gl_FragColor = vec4(vec3(.03, .034, .04) * lam + e, 1.);
-      }`,
-  });
-  const ribbon = new THREE.Mesh(new THREE.BoxGeometry(10.5, 1, 2.6), ribbonMat);
-  const stripMat = new THREE.ShaderMaterial({
-    uniforms: { uPhase: { value: 0 }, uT: { value: 0 } },
-    vertexShader: VERT,
-    fragmentShader: `
-      uniform float uPhase, uT;
-      varying vec3 vW;
-      void main() {
-        float y = vW.y + uPhase, f = fract(y / 400.);
-        float band = 1. - smoothstep(0., .015, min(f, 1. - f));
-        float chase = pow(fract(y / 1600. - uT * .35), 24.);
-        gl_FragColor = vec4(vec3(.5, .95, 1.) * (.04 + 1.1 * band + 1.3 * chase), 1.);
-      }`,
-  });
-  const strips = new THREE.Group();
-  for (const x of [-5.88, 5.88]) { const s = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), stripMat); s.position.x = x; strips.add(s); }
-  const threadGeo = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(12), 3));
+  const rib = ribbon();
+  const threadGeo = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(18), 3));
   const thread = new THREE.LineSegments(threadGeo, new THREE.LineBasicMaterial({ color: new THREE.Color(.35, .75, 1).multiplyScalar(1.6), transparent: true, opacity: .55 }));
   thread.frustumCulled = false;
-  scene.add(ribbon, strips, thread);
+  scene.add(rib.group, thread);
 
   // The map's climber, its pod and the pod's frame. While the rider is inside, the shell hides and only the frame
   // shows, so its lit stripe never glares beside the window. As it nears the dock its lights burn brighter than
@@ -307,16 +331,17 @@ export function climb(mw, far, dock, fov) {
   let lastH = null, glare = 0;
   function update(t, now, h, dt) {
     const view = far.update(cam, h + cam.position.y, cam.position.x, cam.position.z);
-    const y0 = Math.max(-2e4, -h), y1 = Math.min(2e4, HC - h);
-    ribbon.position.y = strips.position.y = (y0 + y1) / 2;
-    ribbon.scale.y = strips.scale.y = y1 - y0;
-    stripMat.uniforms.uPhase.value = h % 1600;
-    ribbonMat.uniforms.uPhase.value = h % 9600;
-    ribbonMat.uniforms.uSpeed.value = lastH == null || !dt ? 0 : Math.abs(h - lastH) / dt;
+    const r0 = Math.max(-2e4, -h), r1 = Math.min(2e4, HC - h), d = HS - h;
+    rib.set(r0, r1, h, lastH == null || !dt ? 0 : Math.abs(h - lastH) / dt);
     lastH = h;
-    stripMat.uniforms.uT.value = now;
-    const d = HS - h, gap0 = Math.min(HC - h, d + mw.bottom - 60), gap1 = Math.max(-h, d + mw.top + 60);
-    threadGeo.attributes.position.array.set([0, -h, 0, 0, gap0, 0, 0, gap1, 0, 0, HC - h, 0]);
+
+    // The thread runs where the ribbon and Midway are not, so it never fights the ribbon's face for depth.
+
+    const cuts = [[r0, r1], [d + mw.bottom - 60, d + mw.top + 60]].sort((a, b) => a[0] - b[0]), pts = threadGeo.attributes.position.array;
+    let y = -h, k = 0;
+    pts.fill(0);
+    for (const [a, b] of [...cuts, [HC - h, HC - h]]) { if (a > y) { pts[k + 1] = y; pts[k + 4] = Math.min(a, HC - h); k += 6; } y = Math.max(y, b); }
+    threadGeo.setDrawRange(0, k / 3);
     threadGeo.attributes.position.needsUpdate = true;
 
     for (let i = 0; i < SN; i++) {

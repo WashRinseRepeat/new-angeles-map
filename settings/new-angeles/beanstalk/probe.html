@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Midway probe</title>
+<style>
+  html, body { margin: 0; background: #000; overflow: hidden; }
+  body > * { display: none; }
+  body > canvas.probe { display: block; position: fixed; inset: 0; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+
+<!-- station.js reaches the city engine through hall.js, and the engine writes to these at load. -->
+<div hidden><small id="loadMsg"></small><div id="stats"></div><span id="bv"></span><input id="blend" value="230"></div>
+<script type="module">
+// Midway alone, lit and bloomed as the explorer draws it, for quick headless checks of the station's look.
+// gen/station-shot.mjs drives it. window.view(v) draws one frame of an orbit round a pivot and returns the
+// renderer's counts. v: { az, pol, dist, px, py, pz, t, focus, open }. focus names a place, framed as a label
+// click frames it. open names a place to show cut open from the camera's side.
+
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { midway } from './station.js';
+import { SUN } from './space.js';
+
+const renderer = new THREE.WebGLRenderer({ antialias: false });
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = .97;
+renderer.localClippingEnabled = true;
+renderer.setPixelRatio(1);
+renderer.setSize(innerWidth, innerHeight);
+renderer.domElement.className = 'probe';
+document.body.append(renderer.domElement);
+
+const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 1, 4e5);
+const sun = new THREE.DirectionalLight(0xfff0dc, 2.2);
+sun.position.copy(SUN).multiplyScalar(1000);
+scene.add(sun, new THREE.HemisphereLight(0x33476e, 0x1a1208, .45));
+scene.add(new THREE.Mesh(new THREE.BoxGeometry(10.5, 4e5, 2.6), new THREE.MeshStandardMaterial({ color: 0x3a4652, roughness: .5, metalness: .4 })));
+const mw = midway();
+scene.add(mw.group);
+
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, cam));
+composer.addPass(new UnrealBloomPass(new THREE.Vector2(256, 256), .7, .5, .68));
+composer.addPass(new OutputPass());
+
+const plane = new THREE.Plane(), c = new THREE.Vector3();
+let opened = null;
+function open(p) {
+  for (const o of opened ? [opened, ...opened.parts] : []) { o.sections.visible = false; for (const i of o.inner ?? []) i.visible = false; }
+  for (const m of opened?.clip ?? []) { m.clippingPlanes = []; m.needsUpdate = true; }
+  opened = p?.m ?? null;
+  if (!opened) return;
+  p.inside ? c.copy(p.at) : p.box.getCenter(c);
+  plane.normal.set(cam.position.x - c.x, 0, cam.position.z - c.z).normalize().negate();
+  plane.constant = -plane.normal.dot(c);
+  for (const m of opened.clip) { m.clippingPlanes = [plane]; m.needsUpdate = true; }
+  for (const o of [opened, ...opened.parts]) { o.sections.visible = true; for (const i of o.inner ?? []) i.visible = true; }
+}
+
+window.places = mw.places.map(p => ({ name: p.name, district: p.district, at: p.at.toArray().map(Math.round) }));
+window.__mods = mw.modules;
+window.view = v => {
+  const o = { ...mw.home, px: 0, pz: 0, t: 0 };
+  const p = mw.places.find(q => q.name === (v.focus ?? v.open));
+  if (p) Object.assign(o, { px: p.at.x, py: p.at.y, pz: p.at.z, dist: !p.m ? 700 : p.open ? 460 : p.pri > 1 ? 420 : 620,
+    pol: p.at.y < mw.under ? 1.95 : 1.25, az: Math.atan2(p.at.z, p.at.x) + .45 });
+  Object.assign(o, Object.fromEntries(Object.entries(v).filter(([k]) => !['focus', 'open'].includes(k))));
+  cam.aspect = innerWidth / innerHeight;
+  cam.position.set(Math.sin(o.pol) * Math.cos(o.az), Math.cos(o.pol), Math.sin(o.pol) * Math.sin(o.az)).multiplyScalar(o.dist).add(new THREE.Vector3(o.px, o.py, o.pz));
+  cam.lookAt(o.px, o.py, o.pz);
+  cam.near = Math.min(20, Math.max(.5, o.dist * .004));
+  cam.updateProjectionMatrix();
+  open(v.open ? p : null);
+  mw.update(o.t);
+  renderer.info.autoReset = false;
+  renderer.info.reset();
+  composer.render();
+  return { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles };
+};
+window.ready = true;
+</script>
+</body>
+</html>

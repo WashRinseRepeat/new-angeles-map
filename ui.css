@@ -175,21 +175,22 @@ body.busy, body.busy * { cursor: progress !important; }
 #tune output { color: var(--accent); font-variant-numeric: tabular-nums; }
 #tune .row { display: flex; gap: 8px; margin-top: 10px; }
 #tune button { flex: 1; background: var(--button-2); color: var(--button-2-text); border: 1px solid var(--line-2); border-radius: 6px; padding: 5px; cursor: pointer; }
-#card { position: fixed; right: 16px; bottom: 16px; width: 320px; background: var(--card); border: 1px solid var(--line-2); border-radius: 12px; overflow: hidden; box-shadow: 0 10px 40px rgba(0,0,0,.6); display: none; }
-#card img { width: 100%; height: 160px; object-fit: cover; display: block; background: var(--card-img); }
-#card .body { padding: 12px 14px 14px; max-height: 52vh; overflow-y: auto; }
+/* Cards: the city's #card and every .card, such as the Beanstalk stops' card, share one look. */
+:is(#card, .card) { position: fixed; right: 16px; bottom: 16px; width: 320px; background: var(--card); border: 1px solid var(--line-2); border-radius: 12px; overflow: hidden; box-shadow: 0 10px 40px rgba(0,0,0,.6); display: none; }
+:is(#card, .card) img { width: 100%; height: 160px; object-fit: cover; display: block; background: var(--card-img); }
+:is(#card, .card) .body { padding: 12px 14px 14px; max-height: 52vh; overflow-y: auto; }
 #card img[hidden], #card a[hidden] { display: none; }
-#cMin { position: absolute; top: 8px; right: 40px; z-index: 1; background: rgba(0,0,0,.6); color: #fff; border: 0; border-radius: 50%; width: 26px; height: 26px; min-height: 0; padding: 0; cursor: pointer; font-size: 15px; line-height: 1; }
-#card.min img, #card.min .kicker, #card.min .type, #card.min #cSum, #card.min #cLink { display: none; }
-#card.min .body { padding: 10px 76px 10px 14px; min-height: 46px; box-sizing: border-box; display: flex; align-items: center; }
-#card.min #close, #card.min #cMin { top: 50%; transform: translateY(-50%); }
-#card.min h2 { margin: 0; font-size: 15px; }
-#card .kicker { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--kicker); }
-#card h2 { margin: 4px 0 2px; font-size: 18px; }
-#card .type { font-size: 12px; color: var(--muted-2); }
-#card p { font-size: 13px; line-height: 1.45; margin: 10px 0; }
+:is(#cMin, .card .cmin) { position: absolute; top: 8px; right: 40px; z-index: 1; background: rgba(0,0,0,.6); color: #fff; border: 0; border-radius: 50%; width: 26px; height: 26px; min-height: 0; padding: 0; cursor: pointer; font-size: 15px; line-height: 1; }
+:is(#card, .card).min :is(img, .kicker, .type, .sum, #cSum, #cLink) { display: none; }
+:is(#card, .card).min .body { padding: 10px 76px 10px 14px; min-height: 46px; box-sizing: border-box; display: flex; align-items: center; }
+:is(#card, .card).min :is(#close, #cMin, .close, .cmin) { top: 50%; transform: translateY(-50%); }
+:is(#card, .card).min h2 { margin: 0; font-size: 15px; }
+:is(#card, .card) .kicker { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--kicker); }
+:is(#card, .card) h2 { margin: 4px 0 2px; font-size: 18px; }
+:is(#card, .card) .type { font-size: 12px; color: var(--muted-2); }
+:is(#card, .card) p { font-size: 13px; line-height: 1.45; margin: 10px 0; }
 #card a { color: var(--accent); font-size: 13px; }
-#close { position: absolute; top: 8px; right: 8px; background: rgba(0,0,0,.6); color: #fff; border: 0; border-radius: 50%; width: 26px; height: 26px; min-height: 0; padding: 0; font-size: 18px; line-height: 26px; cursor: pointer; }
+:is(#close, .card .close) { position: absolute; top: 8px; right: 8px; background: rgba(0,0,0,.6); color: #fff; border: 0; border-radius: 50%; width: 26px; height: 26px; min-height: 0; padding: 0; font-size: 18px; line-height: 26px; cursor: pointer; }
 .district { color: var(--district); font: 600 13px var(--font); letter-spacing: .32em; text-transform: uppercase; text-shadow: 0 0 6px var(--district-glow), 0 0 2px #000; pointer-events: none; opacity: .7; }
 .district.landmark { font-size: 10px; letter-spacing: .14em; color: var(--landmark); text-shadow: 0 0 2px #000, 0 0 5px #000; opacity: .75; }
 .district.quarter { font-size: 10px; letter-spacing: .22em; color: var(--warm); text-shadow: 0 0 2px #000, 0 0 5px #000; opacity: .7; }
@@ -200,7 +201,7 @@ body.underground .district:not(.under), body.underground .place { display: none 
 #compass { position: fixed; z-index: 4; right: 14px; top: 62px; width: 44px; height: 44px; padding: 0; border: 0; background: none; cursor: pointer; }
 #compass svg { width: 100%; height: 100%; display: block; }
 #hud { left: auto; right: 56px; z-index: 5; }
-#card { z-index: 6; }
+:is(#card, .card) { z-index: 6; }
 #depth ~ #card { bottom: 80px; }
 
 /* Navigation: search and the atlas / sessions rail, chips, tour card, minimap. */
@@ -327,11 +328,11 @@ body.focus #clock, body.editing #clock, body.focus #depth, body.editing #depth {
 .district.landmark.link, .district.under.link { text-decoration: underline dotted var(--accent); }
 
 @media (max-width: 600px) {
-  #card { left: 8px; right: 8px; bottom: 8px; width: auto; }
+  :is(#card, .card) { left: 8px; right: 8px; bottom: 8px; width: auto; }
   #depth ~ #card { bottom: 86px; }
-  #card img { display: none; }
-  #card .body { max-height: 28vh; padding: 10px 12px; }
-  #card p { font-size: 12.5px; margin: 6px 0; }
+  :is(#card, .card) img { display: none; }
+  :is(#card, .card) .body { max-height: 28vh; padding: 10px 12px; }
+  :is(#card, .card) p { font-size: 12.5px; margin: 6px 0; }
   #nav { left: 8px; right: 8px; top: 8px; width: auto; max-height: 62vh; padding: 6px; }
   #nav .bar { height: 40px; }
   #nav kbd { display: none; }
@@ -363,13 +364,13 @@ body.focus #clock, body.editing #clock, body.focus #depth, body.editing #depth {
 /* Touch screens get finger-sized card buttons. A phone held sideways drops the card photo. */
 
 @media (pointer: coarse) {
-  #close, #cMin, #helpClose, #gfxClose { width: 40px; height: 40px; line-height: 40px; font-size: 20px; }
-  #cMin { right: 54px; }
-  #card.min .body { min-height: 58px; padding-right: 108px; }
+  #close, #cMin, .card .close, .card .cmin, #helpClose, #gfxClose { width: 40px; height: 40px; line-height: 40px; font-size: 20px; }
+  :is(#cMin, .card .cmin) { right: 54px; }
+  :is(#card, .card).min .body { min-height: 58px; padding-right: 108px; }
 }
 @media (max-height: 500px) {
-  #card img { display: none; }
-  #card .body { max-height: 40vh; }
+  :is(#card, .card) img { display: none; }
+  :is(#card, .card) .body { max-height: 40vh; }
 }
 
 /* Train map overlay */

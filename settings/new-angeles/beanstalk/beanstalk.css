@@ -1,38 +1,49 @@
-/* The Beanstalk tab: the stops and Midway's controls in the map's menu, the ride's readouts and captions, and
-   Midway's labels and card. Colours come from ui.css. While riding, the map's own panels hide. At Midway the menu
-   shows only this tab. */
+/* The Beanstalk tab: the stops and each stop's controls in the map's menu, the ride's readouts and captions, and
+   the stops' Atlas, help, labels and card. Colors come from ui.css. While riding, the map's own panels hide. At a
+   stop (body class midway or castle) the menu shows Atlas and this tab, and help and settings stay. */
 
 body.offworld #nav, body.offworld #minimap, body.offworld #card, body.offworld #help, body.offworld #helpPanel,
 body.offworld #ride, body.offworld #tour, body.offworld #atour, body.offworld #clock, body.offworld #depth,
 body.offworld #compass, body.offworld #gfx, body.offworld #gfxPanel,
-body.midway #minimap, body.midway #card, body.midway #help, body.midway #helpPanel, body.midway #ride, body.midway #tour,
-body.midway #atour, body.midway #clock, body.midway #depth, body.midway #compass, body.midway #gfx, body.midway #gfxPanel,
-body.midway #nav .qwrap, body.midway #nav .tabs button:not([data-tab=offworld]), body.midway #results { display: none !important; }
+:is(body.midway, body.castle) :is(#minimap, #card, #ride, #tour, #atour, #clock, #depth, #compass,
+#nav .tabs button:not([data-tab=offworld], [data-tab=atlas]), #nav[data-tab=atlas] #atlas) { display: none !important; }
 
 .bs[hidden] { display: none !important; }
 
-/* ---------- the tab: stops, and Midway's controls ---------- */
+/* Shut at a stop, the menu is only as wide as its two tabs. */
+
+:is(body.midway, body.castle) #nav:is(:not([data-tab]), [data-tab='']) { width: auto; right: auto; }
+
+/* ---------- a stop's Atlas and help ---------- */
+
+#bsAtlas .bsAtlas { display: none; }
+body.midway #nav[data-tab=atlas] #bsAtlas, body.castle #nav[data-tab=atlas] #bsAtlas,
+body.midway #bsAtlas [data-stop=midway], body.castle #bsAtlas [data-stop=castle] { display: block; }
+#bsAtlas .leaf.view i { box-sizing: border-box; border: 2px solid var(--accent); background: none; }
+#helpPanel .bsHelp { display: none; }
+:is(body.midway, body.castle) #helpPanel > :not(#helpClose, .bsHelp) { display: none; }
+body.midway #helpPanel .bsHelp[data-stop=midway], body.castle #helpPanel .bsHelp[data-stop=castle] { display: block; }
+
+/* ---------- the tab: stops, and each stop's controls ---------- */
 
 #offworld ol { list-style: none; margin: 0; padding: 0 2px; position: relative; }
 #offworld ol::before { content: ''; position: absolute; left: 9px; top: 12px; bottom: 18px; width: 2px; background: linear-gradient(var(--accent), rgba(127, 243, 255, .25)); box-shadow: 0 0 8px var(--accent); }
 #offworld li { position: relative; display: grid; grid-template-columns: 16px 1fr auto; gap: 10px; align-items: center; padding: 8px 0; }
 #offworld .dot { width: 16px; height: 16px; box-sizing: border-box; border-radius: 50%; background: var(--bg); border: 2px solid var(--accent); z-index: 1; }
 #offworld li.here .dot { background: var(--accent); box-shadow: 0 0 10px var(--accent); }
-#offworld li.later { opacity: .55; }
 #offworld li b { display: block; color: var(--bright); font-size: 13px; }
 #offworld li small { color: var(--muted); font-size: 12px; }
 #offworld .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 2px 6px; }
-#offworld #bsGo { background: var(--accent); color: #031016; border: 0; font-weight: 700; padding: 6px 12px; box-shadow: 0 0 14px rgba(127, 243, 255, .5); }
-#offworld #bsGo:disabled { opacity: .5; box-shadow: none; }
+#offworld .go { background: var(--accent); color: #031016; border: 0; font-weight: 700; padding: 6px 12px; box-shadow: 0 0 14px rgba(127, 243, 255, .5); }
+#offworld .go:disabled { opacity: .5; box-shadow: none; }
 #offworld .beyond { margin: 6px 0 2px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--line); padding-top: 8px; }
-#offworld .bsMid { display: none; }
-body.midway #offworld .bsMid { display: block; }
-body.midway #offworld .bsStops { display: none; }
-#offworld .bsMid .row { display: flex; gap: 6px; margin: 2px 0 6px; }
-#offworld .bsMid .row button { flex: 1; }
-#offworld .bsMid small { display: block; color: var(--muted); font-size: 12px; line-height: 1.4; margin: 0 2px 4px; }
-#offworld .bsMid .hd { padding-left: 4px; }
-#offworld .leaf { padding-left: 8px; }
+#offworld :is(.bsMid, .bsCastle) { display: none; }
+body.midway #offworld .bsMid, body.castle #offworld .bsCastle { display: block; }
+:is(body.midway, body.castle) #offworld .bsStops { display: none; }
+#offworld :is(.bsMid, .bsCastle) .row { display: flex; gap: 6px; margin: 2px 0 6px; }
+#offworld :is(.bsMid, .bsCastle) .row button { flex: 1; }
+#offworld :is(.bsMid, .bsCastle) small { display: block; color: var(--muted); font-size: 12px; line-height: 1.4; margin: 0 2px 4px; }
+#offworld :is(.bsMid, .bsCastle) .hd { padding-left: 4px; margin: 0 0 6px; }
 
 /* ---------- the climb ---------- */
 
@@ -45,22 +56,19 @@ body.midway #offworld .bsStops { display: none; }
 #bsBar { left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; gap: 8px; padding: 8px 10px; }
 #bsBar button { font-size: 13px; padding: 6px 12px; }
 
-/* ---------- Midway ---------- */
+/* ---------- the stops ---------- */
 
 /* Labels move by transform each frame and fade in and out, so a label that loses its room never pops. */
 
-#bsLabels { position: fixed; inset: 0; pointer-events: none; z-index: 4; overflow: hidden; }
-#bsLabels .lbl { position: absolute; left: 0; top: 0; will-change: transform; transition: opacity .25s; white-space: nowrap; pointer-events: auto; cursor: pointer; user-select: none; -webkit-user-select: none; touch-action: none; font-size: 12px; letter-spacing: .03em; color: var(--bright); text-shadow: 0 0 6px #000, 0 0 2px #000; padding: 2px 4px; }
-#bsLabels .lbl.off { opacity: 0 !important; pointer-events: none; }
-#bsLabels .lbl::after { content: ''; display: block; width: 5px; height: 5px; margin: 2px auto 0; border-radius: 50%; background: var(--accent); box-shadow: 0 0 6px var(--accent); }
-#bsLabels .lbl.minor { font-size: 11px; opacity: .78; }
-#bsLabels .lbl.minor::after { width: 4px; height: 4px; }
-#bsLabels .lbl.on { color: var(--accent); opacity: 1; font-weight: 600; }
-#bsCard { left: 12px; bottom: 12px; width: min(340px, calc(100vw - 24px)); padding: 12px 14px; }
-#bsCard h3 { margin: 0 0 4px; padding-right: 30px; color: var(--bright); font-size: 15px; }
-#bsCard p { margin: 0 0 6px; color: var(--text); font-size: 13px; }
-#bsCard .note { color: var(--muted); font-size: 11px; }
-#bsCard .x { position: absolute; right: 8px; top: 6px; padding: 2px 8px; }
+.bsLabels { position: fixed; inset: 0; pointer-events: none; z-index: 4; overflow: hidden; }
+.bsLabels .lbl { position: absolute; left: 0; top: 0; will-change: transform; transition: opacity .25s; white-space: nowrap; pointer-events: auto; cursor: pointer; user-select: none; -webkit-user-select: none; touch-action: none; font-size: 12px; letter-spacing: .03em; color: var(--bright); text-shadow: 0 0 6px #000, 0 0 2px #000; padding: 2px 4px; }
+.bsLabels .lbl.off { opacity: 0 !important; pointer-events: none; }
+.bsLabels .lbl::after { content: ''; display: block; width: 5px; height: 5px; margin: 2px auto 0; border-radius: 50%; background: var(--accent); box-shadow: 0 0 6px var(--accent); }
+.bsLabels .lbl.minor { font-size: 11px; opacity: .78; }
+.bsLabels .lbl.minor::after { width: 4px; height: 4px; }
+.bsLabels .lbl.on { color: var(--accent); opacity: 1; font-weight: 600; }
+#bsCard:not([hidden]) { display: block; }
+#bsCard h2 { padding-right: 60px; }
 
 @media (max-width: 700px) {
   #bsAlt { font-size: 18px; }

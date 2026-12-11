@@ -142,8 +142,8 @@ const pageOf = d => INDEX.locations.find(l => l.slug === d.id || l.slug === `${d
 // ---------- search ----------
 
 const q = $('q'), results = $('results');
-const KIND = ['Location', 'Landmark', 'District', 'Underground'];
-let ROWS = [], hits = [], sel = 0;
+const KIND = ['Location', 'Landmark', 'District', 'Underground', 'Place', 'View'], HINT = q.placeholder;
+let ROWS = [], own = null, hits = [], sel = 0;
 function buildRows() {
   ROWS = [
     ...CARDS.filter(p => !LANDMARK_SITES.some(l => l.place === p)).map(p => ({ kind: 'Location', name: p.title, alt: locOf(p.slug)?.title, sub: p.district || districtAt(p.top.x, p.top.z)?.name, go: () => select(p) })),
@@ -167,7 +167,7 @@ function score(name, t) {
 }
 function search() {
   const t = q.value.trim().toLowerCase();
-  hits = !t ? [] : ROWS.map(r => ({ r, s: Math.min(...[r.name, r.alt].filter(Boolean).map(n => score(n, t)).map(s => s < 0 ? 99 : s)) }))
+  hits = !t ? [] : (own ?? ROWS).map(r => ({ r, s: Math.min(...[r.name, r.alt].filter(Boolean).map(n => score(n, t)).map(s => s < 0 ? 99 : s)) }))
     .filter(h => h.s < 99).sort((a, b) => a.s - b.s).slice(0, 10);
 
   // Groups follow their best hit, so an exact district name leads over a location that merely contains it.
@@ -182,6 +182,10 @@ function search() {
     || (t ? '<div class="none">No match</div>' : '');
 }
 function pick(r) { r.go(); q.value = ''; search(); q.blur(); }
+
+// An offworld stop searches its own rows under its own hint. null gives the city's back.
+
+function searchIn(rows, hint) { own = rows; q.placeholder = rows ? hint : HINT; q.value = ''; search(); }
 q.oninput = search;
 q.onkeydown = e => {
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -393,14 +397,16 @@ ridePick.onclick = e => {
 const SCH = SETTING.transport?.maglev?.schematic;
 
 // A pack with an offworld module gets its own tab. Each time the tab opens, the module's open() gets the tab's
-// body and two hooks: stop ends the map's tours and cards before a trip, show opens the tab. See offworld.js.
-// With a gate the tab shows only when the URL sets that parameter to 1, such as ?beanstalk=1.
+// body and four hooks: stop ends the map's tours and cards before a trip, show opens the tab, hide shuts the menu,
+// and search(rows, hint) gives the search box a stop's own rows, or the city's back with null. See offworld.js.
+// With a gate the tab shows only when the URL sets that parameter to anything but 0, such as ?beanstalk=1 or
+// ?beanstalk=castle. The module reads the value too.
 
-const OFF = SETTING.offworld;
-if (OFF && (!OFF.gate || new URLSearchParams(location.search).get(OFF.gate) === '1')) {
+const OFF = SETTING.offworld, GATE = OFF?.gate && new URLSearchParams(location.search).get(OFF.gate);
+if (OFF && (!OFF.gate || (GATE && GATE !== '0'))) {
   const b = Object.assign(document.createElement('button'), { textContent: OFF.tab });
   const body = Object.assign(document.createElement('div'), { className: 'body', id: 'offworld' });
-  const hooks = { stop: () => { stopAudioTour(); endTour(); endOnboard(); hideCard(); }, show: () => tab('offworld', true) };
+  const hooks = { stop: () => { stopAudioTour(); endTour(); endOnboard(); hideCard(); }, show: () => tab('offworld', true), hide: () => tab(''), search: searchIn };
   b.dataset.tab = 'offworld';
   rail.querySelector('.tabs').append(b);
   rail.append(body);
@@ -408,6 +414,10 @@ if (OFF && (!OFF.gate || new URLSearchParams(location.search).get(OFF.gate) === 
     tab('offworld');
     if (rail.dataset.tab === 'offworld') (await import(inPack(OFF.module))).open(body, hooks);
   };
+
+  // A named gate value, such as ?beanstalk=castle, opens the tab at once.
+
+  if (GATE && GATE !== '1') setTimeout(() => b.click());
 }
 if (SCH) rail.querySelector('[data-tab=ride]').onclick = () => {
   stopAudioTour(); endTour(); endOnboard(); hideCard(); tab('');
