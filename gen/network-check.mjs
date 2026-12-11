@@ -1509,10 +1509,11 @@ try {
     return fit && first < .1 * at[1].hum && at[1].hum > at[0].hum || JSON.stringify({ first, at });
   }));
 
-  // The ride starts two stops short of the Beanstalk and jumps past each run. Plays counts every start of a
-  // one-shot buffer source. Two flips at the platform run the train back out and in again, and add no play.
+  // The Beanstalk's announcement is off for now (ANNOUNCE in ridesound.js), so arriving there plays no clip. The
+  // ride starts two stops short of the Beanstalk and jumps past each run. Plays counts every start of a one-shot
+  // buffer source. Two flips at the platform run the train back out and in again.
 
-  await check('sound: one announcement', inPage(async () => {
+  await check('sound: no announcement', inPage(async () => {
     const { ROUTES, SOUND, FAST, pump, jump, toStop, $ } = window.__ride;
     const R = ROUTES.find(R => R.name === 'Grand Loop'), i = R.stops.findIndex(st => st.name === 'The Beanstalk');
     let plays = 0;
@@ -1526,7 +1527,7 @@ try {
       jump(R, R.stops[i], 3);
       await pump(40, FAST);
       for (let n = 0; n < 2; n++) { $('rFlip').click(); await pump(30, FAST); }
-      return SOUND.announced === 'The Beanstalk' && plays === 1 || `announced ${SOUND.announced}, ${plays} plays`;
+      return SOUND.announced === null && plays === 0 || `announced ${SOUND.announced}, ${plays} plays`;
     } finally {
       AudioBufferSourceNode.prototype.start = start;
     }
@@ -1569,12 +1570,11 @@ try {
     $('mPlay').click();
     return on > 0 && after.every(g => g < 1e-3) || JSON.stringify({ on, after, label: $('mPlay').textContent });
   }));
-  // SOUND.speaking is true while the announcement plays. Muting stops it, and so does leaving the train.
-  // The Center Loop announces too.
+  // Pausing the music silences the hum at once.
 
-  await check('sound: mute silences all', inPage(async () => {
-    const { ROUTES, SOUND, pump, toStop, $ } = window.__ride;
-    const { startRide, stopRide } = await import(new URL('engine/ride.js', location.href).href);
+  await check('sound: mute silences the hum', inPage(async () => {
+    const { ROUTES, SOUND, pump, $ } = window.__ride;
+    const { startRide } = await import(new URL('engine/ride.js', location.href).href);
     startRide(ROUTES.find(R => R.name === 'Grand Loop').stops[0]);
     await pump(50, 100);
     const on = SOUND.hum;
@@ -1582,22 +1582,7 @@ try {
     await pump(2);
     const r = { on, hum: SOUND.hum };
     $('mPlay').click();
-    if (!(r.on > 0 && r.hum === 0)) return JSON.stringify(r);
-    const speak = async route => {
-      if (!await toStop(route, 'The Beanstalk')) return false;
-      for (let n = 0; n < 20 && !SOUND.speaking; n++) await pump(1);
-      return SOUND.speaking;
-    };
-    if (!await speak('Grand Loop')) return 'no announcement on the Grand Loop';
-    $('mPlay').click();
-    await pump(1);
-    const muted = SOUND.speaking;
-    $('mPlay').click();
-    if (muted) return 'the announcement plays on after mute';
-    if (!await speak('Center Loop')) return 'no announcement on the Center Loop';
-    stopRide();
-    await pump(1);
-    return !SOUND.speaking || 'the announcement plays on after the ride ends';
+    return r.on > 0 && r.hum === 0 || JSON.stringify(r);
   }));
 
   // A rider at the hall platform sees the hall and tunnels. The change buttons offer the other loop only. The hall

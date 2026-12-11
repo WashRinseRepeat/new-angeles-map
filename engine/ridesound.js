@@ -1,13 +1,14 @@
-// Ride sound: a hum that follows the train's speed and one announcement on arrival at the Beanstalk.
+// Ride sound: a hum that follows the train's speed, and an announcement on arrival at a station ANNOUNCE lists.
 // ride.js calls rideSound once per frame while riding.
 
 import { STANDALONE } from './core.js';
 
 export const RIDE_AUDIO = STANDALONE ? 'audio/ride/' : location.pathname.includes('/spikes/') ? '/static/podcasts/ride/' : '../podcasts/ride/';
 
-// VMAX is the trains' top speed in ride.js.
+// VMAX is the trains' top speed in ride.js. ANNOUNCE maps a station to its arrival clip in the ride audio folder.
+// It is empty for now. The Beanstalk's clip, beanstalk-announce.mp3, stays in that folder.
 
-const ANNOUNCE = { 'The Beanstalk': 'beanstalk-announce.mp3' }, VMAX = 41.6;
+const ANNOUNCE = {}, VMAX = 41.6;
 
 // SOUND holds the current target gains, the last announcement, whether it plays and the live nodes, so the checks
 // can read them.
