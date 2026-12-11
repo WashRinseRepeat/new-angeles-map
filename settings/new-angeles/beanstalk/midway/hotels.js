@@ -297,5 +297,5 @@ export function hotels(M, P, K) {
     beads(K.frame, [p[0], p[1] + 1.5, p[2]], [q[0], q[1] + 1.5, q[2]], 9, 1.2, 'warm');
     box(K.frame, 4, 2, 4, ...slot(a, r, s * 22, y - .5), 'keel', -a);
   }
-  P('Freefall', fm, [0, -145, 0], FREEFALL, 2, 'open', 'Underside');
+  P('Freefall', fm, [0, -145, 0], FREEFALL, 2, '', 'Underside');
 }

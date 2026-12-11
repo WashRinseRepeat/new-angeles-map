@@ -128,13 +128,11 @@ export async function build(ctx) {
   m.parts.push({ clip: [...L.clip, signMat, shellMat], sections: new THREE.Group() });
 
   // ---------- places and views ----------
-  // Nearside places frame from below. Only the tier core, the bay and the launch facility open; the tower and the
-  // yard stand outside every open box, so their cards keep them whole.
+  // Nearside places frame from below. None opens, so their cards keep them whole.
 
   const place = (key, o) => { const [n, label, text, note] = PLACES[key]; ctx.place({ name: n, label, text, note, m, ...o }); };
-  const box = (a, b) => new THREE.Box3(new V(...a), new V(...b));
-  place('terminal', { pri: 1, at: cp(0, 0, 230), open: true, normal: new V(0, -1, 0), box: box([-300, F.Y0 - 470, -300], [300, F.Y0 + 10, 300]), view: { dist: 2500, pol: 2.1, az: 2.1 } });
-  place('bay', { pri: 1, at: cp(400, 315, 160), open: true, normal: cp(1, 315, 0).setY(0).normalize(), box: box([12, F.Y0 - 330, -570], [570, F.Y0 + 10, -12]), view: { dist: 1400, pol: 1.95, az: 315 * D } });
+  place('terminal', { pri: 1, at: cp(0, 0, 230), normal: new V(0, -1, 0), view: { dist: 2500, pol: 2.1, az: 2.1 } });
+  place('bay', { pri: 1, at: cp(400, 315, 160), normal: cp(1, 315, 0).setY(0).normalize(), view: { dist: 1400, pol: 1.95, az: 315 * D } });
   place('tower', { pri: 2, at: cp(F.TOWER.r, F.TOWER.φ, 396), normal: cp(1, F.TOWER.φ, 0).setY(0).normalize(), view: { dist: 460, pol: 2.05, az: F.TOWER.φ * D + .35 } });
   place('yard', { pri: 2, at: cp(520, 34, 300), normal: cp(1, 34, 0).setY(0).normalize(), view: { dist: 900, pol: 2.1, az: 34 * D + .35 } });
   ctx.view({ name: 'Terminal from the approach', az: 3.83, pol: 1.97, dist: 1550, px: -300, py: F.Y0 - 144, pz: 0 });

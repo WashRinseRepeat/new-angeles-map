@@ -424,7 +424,7 @@ function casino(M, P, K) {
   };
   K.claims.push({ a0: -34.5, a1: 34.5, r0: 352, r1: 460 }, { a0: -5.5, a1: 5.5, r0: 330, r1: 560 },
     { a0: -46, a1: -32, r0: 430, r1: 454 }, { a0: 32, a1: 46, r0: 430, r1: 454 });
-  P('Casino Grande', cm, polar(0, 440, 78), CASINO, 1, 'open', 'Upper deck');
+  P('Casino Grande', cm, polar(0, 440, 78), CASINO, 1, '', 'Upper deck');
 }
 
 // The Derek Carlisle Residential Complex: three round towers of stacked scalloped balconies on a shared podium,
@@ -595,6 +595,6 @@ function gonzalez(M, P, K) {
   gs.own = [tickMat];
   gs.tick = t => { tick.offset.x = t * .012; };
   { const [x, , z] = polar(48, 440, 0); K.claims.push({ x, z, r: 48 }); }
-  P('T. M. Gonzalez Mercantile Spire', gs, [0, 290, 0], 'Shops and trade at the other end of the casino ring.', 2, 'open', 'Upper deck');
+  P('T. M. Gonzalez Mercantile Spire', gs, [0, 290, 0], 'Shops and trade at the other end of the casino ring.', 2, '', 'Upper deck');
   return gs;
 }

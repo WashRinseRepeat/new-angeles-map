@@ -683,7 +683,7 @@ export async function build(ctx) {
     name: 'Farside Docking Ports', label: 'Docking Ports', pri: 1,
     text: 'Caverns cut into the rock for bulky freighters, with storage bays behind them. Helium-3 from the Moon comes in here.',
     note: 'Name and facts from Shadow of the Beanstalk. Shape, size and placement invented.',
-    m: bay, at: hallAt, box: hallBox, normal: SY.clone(), view: orbit(sd(.15, .72, .68), 880),
+    m: bay, at: hallAt, normal: SY.clone(), view: orbit(sd(.15, .72, .68), 880),
   });
   ctx.place({
     name: 'Helium-3 pier', label: 'Helium-3 pier', pri: 1,

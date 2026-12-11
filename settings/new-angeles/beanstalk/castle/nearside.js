@@ -128,7 +128,7 @@ export async function build(ctx) {
 
   const az = φ => φ * D, up = (θ, φ) => dirAt(θ, φ).normalize();
   ctx.place(card('hf', { pri: 1, at: hf.S.at(0, 300, 0), normal: up(HF.θ, HF.φ), view: { dist: 1900, pol: 2.0, az: az(HF.φ) + .9 } }));
-  ctx.place(card('casino', { pri: 1, m: cas.hall, at: cas.at, normal: up(CASINO.hall.θ, CASINO.hall.φ), box: cas.box, open: false, view: { dist: 340, pol: 2.2, az: az(CASINO.hall.φ) } }));
+  ctx.place(card('casino', { pri: 1, m: cas.hall, at: cas.at, normal: up(CASINO.hall.θ, CASINO.hall.φ), view: { dist: 340, pol: 2.2, az: az(CASINO.hall.φ) } }));
   ctx.place(card('med', { pri: 2, at: med.at, normal: up(MED.θ, MED.φ), view: { dist: 900, pol: 2.35, az: az(MED.φ) + .3 } }));
   const habAt = (θ, φ) => { const F = K.frame(θ, φ); return F.at(0, 40, 0); };
   ctx.place(card('habsA', { pri: 2, at: habAt(39, 205), normal: up(39, 205), view: { dist: 2300, pol: 2.25, az: az(205) + .2 } }));

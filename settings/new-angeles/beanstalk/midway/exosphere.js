@@ -332,5 +332,5 @@ export function exosphere(M, P, K) {
     radial(frame, (s * 60 + 30) * D, 104, 111, Y0 - 9, 8, 14, 'keel');
   }
 
-  P('Exosphere Luxury Condominiums', m, p3(150, B, -500), TEXT, 1, 'open', 'Underside');
+  P('Exosphere Luxury Condominiums', m, p3(150, B, -500), TEXT, 1, '', 'Underside');
 }

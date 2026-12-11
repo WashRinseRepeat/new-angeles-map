@@ -395,6 +395,6 @@ export function nbn(M, P, K) {
   nb.group.add(new THREE.Mesh(mergeGeometries(bowls), dishMat));
   nb.own = [dishMat];
 
-  P('NBN Branch Office', lm, [0, 20, 0], LOBBY, 1, 'open', 'Upper deck');
+  P('NBN Branch Office', lm, [0, 20, 0], LOBBY, 1, '', 'Upper deck');
   P('NBN broadcast arrays', nb, K.polar(228, 480, 70), ARRAYS, 2, '', 'Upper deck');
 }
