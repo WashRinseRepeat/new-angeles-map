@@ -31,6 +31,11 @@ export const DEPART = 1.6, TURN0 = 9.6, TURN = 17, MID = 16.8, DOCKED = 36.6, GL
 
 export const BEATS = [], DOWN = [];
 
+// While both stops are under 40 px wide on screen, the bloom runs at HALO.far of its strength, so a far stop's lamps
+// glow softly. It is full again once either stop is 160 px wide. The tuning panel's Castle tab sets far.
+
+export const HALO = { far: .5 };
+
 // beanstalk.js's bloom for the ride, the dock bays and the Castle, so the glide hands over with no step.
 
 const BLOOM = {
@@ -658,7 +663,7 @@ export function upper(mw, body, far, fov) {
     cc.fov = cam.fov; cc.aspect = cam.aspect;
     const cp = cc.position, dC = cp.length(), fit = Math.min(body.nearest(cp), box(cp));
     C.d = dC; C.on = dC < 4e7;
-    const wC = px(dC - body.nearest(cp), dC);
+    const wC = C.w = px(dC - body.nearest(cp), dC);
     C.k = smooth(wC, 1, 3); C.q = squeeze(.5 * smooth(dC, 2e4, 1.5e5), wC);
     body.group.visible = C.k > 0;
     cc.near = out
@@ -683,7 +688,7 @@ export function upper(mw, body, far, fov) {
     mc.fov = cam.fov; mc.aspect = cam.aspect;
     const mp = mc.position, dM = mp.length();
     M.d = dM; M.on = !out && dM < 1.2e7;
-    const wM = px(MW_R, dM);
+    const wM = M.w = px(MW_R, dM);
     M.k = smooth(wM, 1, 3); M.q = squeeze(.5 * smooth(dM, 1.5e4, 9e4), wM);
     mw.group.visible = M.on && M.k > 0;
     mc.near = clamp(.3 * (dM - 8500), .5, 1.5e4);
@@ -769,6 +774,7 @@ export function upper(mw, body, far, fov) {
     bloom(t, o) {
       const m = smooth(t, GLIDE, END);
       for (const k in BLOOM.ride) o[k] = lerp(lerp(BLOOM.ride[k], BLOOM.bay[k], glare), BLOOM.castle[k], m);
+      o.strength *= lerp(HALO.far, 1, smooth(Math.max(C.w ?? 1e9, M.w ?? 0), 40, 160));
     },
     hud: (t, d, h) => (d > 0
       ? (t >= DOCKED ? 'Docked at the Castle' : t > DEPART ? `Castle in ${fmt(H1 - h)}` : 'Docked at Midway Station Up')

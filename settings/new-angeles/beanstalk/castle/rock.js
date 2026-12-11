@@ -35,6 +35,11 @@ import { chunkVertex, chunkFragment, boulderVertex, boulderFragment, sectionVert
 const D = Math.PI / 180, A = new THREE.Vector3(2400, 2700, 2100), CQ = 128, RREF = 2400;
 const PX = 1000, SHADOW_LAYER = 31;
 
+// The rock's look. The tuning panel's Castle tab changes it, and a rock built later starts from it. rough is GGX
+// roughness, grazing caps the Fresnel boost at a low angle, and bump scales the detail map's and craters' slopes.
+
+export const LOOK = { albedo: .031, spec: .065, rough: .495, grazing: 2.5, crest: .08, rim: .04, outline: .6, bump: 1 };
+
 export function rock({ stamps = [], quality = 'high' } = {}) {
   const group = new THREE.Group(), ground = new THREE.Group(), stones = new THREE.Group(), walls = new THREE.Group(), casters = new THREE.Group();
   group.name = 'rock';
@@ -165,7 +170,8 @@ export function rock({ stamps = [], quality = 'high' } = {}) {
     detail.needsUpdate = true;
     Object.assign(uniforms, THREE.UniformsUtils.merge([THREE.UniformsLib.lights]), light?.shadowUniforms ?? {}, {
       uSun: { value: SUN.clone().normalize() }, uDetail: { value: detail },
-      uLook: { value: new THREE.Vector4(.031, 2.5, .065, .6) }, uEdge: { value: new THREE.Vector4(.08, .04, .6, 6000) },
+      uLook: { value: new THREE.Vector4(LOOK.albedo, 2.5, LOOK.spec, .6) }, uEdge: { value: new THREE.Vector4(LOOK.crest, LOOK.rim, LOOK.outline, 6000) },
+      uShine: { value: new THREE.Vector3(LOOK.rough ** 4, LOOK.grazing, LOOK.bump) },
       uShadowLift: { value: n >= 1024 ? 4 : 2.5 },
       uCutMin: { value: [0, 1, 2, 3].map(() => new THREE.Vector3()) }, uCutMax: { value: [0, 1, 2, 3].map(() => new THREE.Vector3()) }, uCutN: { value: 0 },
     });
@@ -451,5 +457,14 @@ export function rock({ stamps = [], quality = 'high' } = {}) {
     group.clear();
   }
 
-  return { group, ready, stamps, stats, lod, radius, surface, raycast, update, bake, cut, cost, warm, dispose, busy: () => pending > 0 };
+  // Copies LOOK into the materials, after the tuning panel changes it.
+
+  function setLook() {
+    if (!uniforms.uLook) return;
+    Object.assign(uniforms.uLook.value, { x: LOOK.albedo, z: LOOK.spec });
+    Object.assign(uniforms.uEdge.value, { x: LOOK.crest, y: LOOK.rim, z: LOOK.outline });
+    uniforms.uShine.value.set(LOOK.rough ** 4, LOOK.grazing, LOOK.bump);
+  }
+
+  return { group, ready, stamps, stats, lod, radius, surface, raycast, update, bake, cut, cost, warm, dispose, setLook, busy: () => pending > 0 };
 }

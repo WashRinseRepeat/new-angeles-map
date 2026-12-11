@@ -466,9 +466,12 @@ find.oninput = () => {
   for (const g of sliders.children) g.hidden = !g.querySelector('.slider:not([hidden])');
 };
 
-for (const [group, rows] of Object.entries(TUNE)) {
+// Adds a tab of sliders. A part of the map that loads later, such as the Castle, adds its own tab when it is built.
+
+export function tuneGroup(group, rows) {
   const box = document.createElement('div'), tab = document.createElement('button');
   box.className = 'group';
+  box.hidden = !!open;
   box.innerHTML = `<h4>${group}</h4>`;
   tab.textContent = group;
   tab.box = box;
@@ -527,6 +530,7 @@ for (const [group, rows] of Object.entries(TUNE)) {
   }
   if (rows.some(row => row[8])) box.insertAdjacentHTML('beforeend', '<div class="note">The city rebuilds when you release a slider.</div>');
 }
+for (const [group, rows] of Object.entries(TUNE)) tuneGroup(group, rows);
 tabs.firstChild.click();
 
 // A pack with a clock also shows the hour in a slider above Smooth edges. It drives the Time tab's slider, so the

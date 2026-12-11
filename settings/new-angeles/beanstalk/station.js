@@ -362,7 +362,8 @@ export function midway() {
   // ---------- shuttles ----------
   // Spaxies leave the spaceport's sixteen berths for the satellites and for stations far along the belt. Each
   // waits at its berth, flies out, waits and flies back. A light at its nose keeps a far one visible as a moving
-  // point. Destinations past the satellites are invented.
+  // point. The lights keep their size on screen, so from far off they would pile into one bright blob. They fade
+  // out as the camera leaves the station, from 40 km to 120 km. Destinations past the satellites are invented.
 
   const SATS = [[hilton, 90], [sheer, 80], ...platforms.map(p => [p, 150]), ...wheels.map(w => [w, 260])];
   const shuttles = Array.from({ length: 30 }, (_, k) => {
@@ -388,6 +389,11 @@ export function midway() {
   const lights = new THREE.Points(lightGeo, new THREE.PointsMaterial({ size: 5, sizeAttenuation: false, vertexColors: true, map: new THREE.CanvasTexture(dot),
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
   for (const o of [hulls, lights]) { o.frustumCulled = false; hood.add(o); }
+  const hoodAt = new THREE.Vector3(), camAt = new THREE.Vector3();
+  lights.onBeforeRender = (r, sc, cam) => {
+    const d = cam.getWorldPosition(camAt).distanceTo(hood.getWorldPosition(hoodAt)), u = Math.min(1, Math.max(0, (d - 4e4) / 8e4));
+    lights.material.opacity = 1 - u * u * (3 - 2 * u);
+  };
   const ship = new THREE.Object3D(), dir = new THREE.Vector3(), ease = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
 
   // ---------- climber traffic ----------

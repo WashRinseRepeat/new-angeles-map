@@ -9,6 +9,7 @@ uniform vec3 uSun;
 uniform sampler2D uDetail;
 uniform vec4 uLook;      // rock reflectance, fill gain, specular, cap
 uniform vec4 uEdge;      // crest glint, sunlit rim, outline rim, distance in meters where far shading is full
+uniform vec3 uShine;     // GGX a (roughness to the fourth), cap on the grazing boost, bump depth
 uniform float uShadowLift; // meters a point rises before it asks for the sun, more than the shadow mesh's error
 uniform vec3 uCutMin[4];
 uniform vec3 uCutMax[4];
@@ -99,8 +100,8 @@ vec3 shade(vec3 P, vec3 S, vec3 N, vec3 G, vec3 V, vec3 alb, float ao, float glo
       float soft = smoothstep(-.3, .2, mu0), ll = .5 * max(mu0, 0.) + max(g0, 0.) / max(max(g0, 0.) + max(dot(gv, v), 0.), 1e-3) * soft;
       direct += c * ll * vis * mix(1., ao, .6);
       vec3 hv = safe(l + v);
-      float nh = max(dot(n, hv), 0.), a = .06, d = a / (3.1416 * pow(nh * nh * (a - 1.) + 1., 2.));
-      float fr = min((.04 + .96 * pow(1. - max(dot(v, hv), 0.), 5.)) / .0402, 2.5), k = .12, nl = max(mu0, 0.);
+      float nh = max(dot(n, hv), 0.), a = uShine.x, d = a / (3.1416 * pow(nh * nh * (a - 1.) + 1., 2.));
+      float fr = min((.04 + .96 * pow(1. - max(dot(v, hv), 0.), 5.)) / .0402, uShine.y), k = .12, nl = max(mu0, 0.);
       float sm = nl / (nl * (1. - k) + k) * .25 / (mu * (1. - k) + k);
       spec += c * d * fr * sm * smoothstep(.97, .75, dot(l, v)) * vis * gloss;
       glow += c * (edge * smoothstep(-.1, .35, g0) * uEdge.x + pow(grazing, 4.) * nl * uEdge.y) * vis;
@@ -186,7 +187,7 @@ void main() {
   float pit = 0.;
   if (dist < 2600.) pit += pits(vPos, 41., (1. - smoothstep(900., 2600., dist)) * (1. - .7 * cutK), g);
   if (dist < 420.) pit += pits(vPos + 7.7, 6.7, (1. - smoothstep(140., 420., dist)) * (1. - .7 * cutK), g);
-  vec3 N = safe(G - (g - G * dot(g, G)));
+  vec3 N = safe(G - uShine.z * (g - G * dot(g, G)));
 
   // Albedo: weathering and fresh ejecta from the mesh, grain from the detail map. Ridges catch the light, creases
   // hold shadow. Crest glints are a pixel or two wide: they need a crest sharp on screen, fade in from 400 m, break
@@ -295,7 +296,7 @@ void main() {
     d3 = detail(q / .83, w, .5 * near, g);
     pit = pits(q, 1.9, near, g);
   }
-  vec3 N = safe(G - (g - G * dot(g, G)));
+  vec3 N = safe(G - uShine.z * (g - G * dot(g, G)));
   float foot = smoothstep(-.4, .05, vUp.x), ao = mix(vMark.x * .6, 1., foot);
   vec3 alb = rockColor(vMark.y, 0., 0.) * (.78 + .34 * d1.x) * (.85 + .3 * d2.y) * mix(1., .75 + .5 * d3.y, near) * (1. - .35 * pit);
 

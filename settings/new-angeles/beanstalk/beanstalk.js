@@ -22,7 +22,7 @@ import { tune } from '../../../engine/music.js';
 import { CENTRE } from '../../../engine/core.js';
 import { CENTRE_API } from '../../../engine/api.js';
 import { groundAt, softAt } from '../../../engine/relief.js';
-import { flyTo } from '../../../engine/ui.js';
+import { flyTo, tuneGroup } from '../../../engine/ui.js';
 import { space } from './space.js';
 import { midway } from './station.js';
 import { AIM, BEATS, DEPART, DOCKED, END, ENTER, GLIDE, HANDOVER, HC, HS, IN, climb, podFrame } from './climb.js';
@@ -234,7 +234,28 @@ function compile(sc, cam, into) {
 
 const castleQuality = () => ({ ultra: 'high', high: 'high', medium: 'medium', low: 'low' })[QUALITY.level] ?? 'high';
 
-let S = null, ctx = null, building = null;
+let S = null, ctx = null, building = null, tuned = false;
+
+// The tuning panel's Castle tab: the rock's shine and the bloom round a far stop's lamps. It opens once, the first
+// time the Castle is built, and a rebuilt rock starts from its values.
+
+async function castleTune() {
+  if (tuned) return;
+  tuned = true;
+  const [{ LOOK }, { HALO }] = await Promise.all([import('./castle/rock.js'), import('./castle/upper.js')]);
+  const look = k => v => { LOOK[k] = v; S.castle?.rock.setLook(); };
+  tuneGroup('Castle', [
+    ['castleSpec', 'Rock sun highlight', 0, .4, .005, LOOK.spec, 'Strength of the sun\'s highlight on the rock. Lower reads as dull dust, higher as wet or polished stone.', look('spec')],
+    ['castleRough', 'Rock roughness', .2, 1, .01, LOOK.rough, 'Spread of the sun\'s highlight. Low makes small sharp glints, as on polished stone. High spreads it into a soft sheen.', look('rough')],
+    ['castleGrazing', 'Rock grazing shine', 1, 6, .1, LOOK.grazing, 'How much brighter the highlight gets where the rock is seen at a low angle to the sun. 1 turns the boost off.', look('grazing')],
+    ['castleBump', 'Rock bump depth', 0, 3, .05, LOOK.bump, 'Depth of the fine bumps and small craters. Deeper bumps break the highlight into grit. 0 leaves smooth facets.', look('bump')],
+    ['castleCrest', 'Rock crest glints', 0, .4, .005, LOOK.crest, 'Bright fine lines where sharp crests catch the sun, from 400 m out.', look('crest')],
+    ['castleRim', 'Rock sunlit rim', 0, .3, .005, LOOK.rim, 'A sheen on sunlit faces seen edge-on.', look('rim')],
+    ['castleOutline', 'Rock outline rim', 0, 2, .02, LOOK.outline, 'Cool flecks along the rock\'s outline, from a few km out.', look('outline')],
+    ['castleAlbedo', 'Rock brightness', .01, .08, .001, LOOK.albedo, 'How much light the rock sends back overall, sun and lamps alike.', look('albedo')],
+    ['castleHalo', 'Far station halo', .1, 1, .05, HALO.far, 'Bloom strength on the Midway to Castle ride while both stations are small on screen. 1 is the ride\'s full bloom.', v => { HALO.far = v; }],
+  ]);
+}
 async function build() {
   const made = makeCastle();
   await new Promise(r => setTimeout(r, 30));
@@ -365,6 +386,7 @@ async function buildCastle(body) {
     }
     Object.assign(S, { castle: body, castleMs: performance.now() - castleT0 });
     S.ex.castle = ex;
+    await castleTune();
     S.legs.upper = upper ?? upperStub(S.far, S.mw, camera.fov);
     atlas('castle', body, ex);
     ready();

@@ -187,6 +187,10 @@ export function climb(mw, far, dock, fov) {
   const heightAt = t => HD / (1 + Math.exp(-f(t)));
 
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(fov, 1, .5, 1e8);
+
+  // Midway shows as itself at every distance and hides once it is under a pixel wide.
+
+  const MW_R = new THREE.Box3().setFromObject(mw.group).getBoundingSphere(new THREE.Sphere()).radius;
   const sunLight = new THREE.DirectionalLight(0xfff0dc, 0);
   sunLight.position.copy(SUN).multiplyScalar(1000);
   const moon = new THREE.DirectionalLight(0x9db4ff, .5);
@@ -350,7 +354,7 @@ export function climb(mw, far, dock, fov) {
     mw.group.position.set(0, d, 0);
     podLit.color.setScalar(1 + 1.6 * smooth(cam.position.distanceTo(PODC), 30, 200));
     glare = 1 - smooth(Math.hypot(cam.position.x, cam.position.z, cam.position.y - (HD - h - 10)), 50, 220);
-    mw.group.visible = d < 2.5e6;
+    mw.group.visible = MW_R / Math.abs(d) / Math.tan(cam.fov * Math.PI / 360) * innerHeight > 1;
     mw.update(now);
     sunLight.intensity = 3.2 * view.sun;
     moon.intensity = .5 * (1 - smooth(h, 2e4, 2e5));

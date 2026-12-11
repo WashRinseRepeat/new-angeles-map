@@ -51,7 +51,7 @@ The engine (`engine/`) is generic. Everything that belongs to New Angeles lives 
 | `engine/fillbake.js` | packs the open-ground analysis (`fillCells`: infill sites, band, fill cells) into `fill.bin` |
 | `engine/netbake.js` | writes and restores the laid maglev network (routes, stations, raised highway samples) as `net.json` |
 | `engine/api.js` | fills `H`, loads kit families and landmarks, seats places, first build |
-| `engine/ui.js` | layers, labels, card, tuning panel, frame loop (entry point) |
+| `engine/ui.js` | layers, labels, card, tuning panel, frame loop (entry point). `tuneGroup(name, rows)` adds a tab to the tuning panel for a part that loads later, such as the Castle's rock and halo |
 | `engine/nav.js` | search, atlas, session tours, minimap, category chips (Gareth) |
 | `engine/edit.js` | GM edit mode: place footprints, change requests (loaded only with `?edit=1` on localhost) |
 | `places.json` | seat of each campaign place: `at`, `size`, `rot`, `snap` |
