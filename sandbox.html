@@ -6,11 +6,10 @@
 <meta name="setting" content="sandbox">
 <meta name="robots" content="noindex">
 <title>Sandbox · Map engine test</title>
-<meta name="standalone">
 <meta name="description" content="A small test town for the map engine.">
-<link rel="icon" type="image/svg+xml" href="icons/favicon.svg">
-<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
-<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/svg+xml" href="../images/ui/favicon.svg?v=2">
+<link rel="icon" type="image/png" sizes="32x32" href="../images/ui/favicon-32.png?v=2">
+<link rel="apple-touch-icon" href="../images/ui/apple-touch-icon.png?v=2">
 <meta name="theme-color" content="#05060c">
 <link rel="stylesheet" href="ui.css">
 <link rel="stylesheet" href="settings/sandbox/theme.css">
@@ -88,7 +87,7 @@
   <p><b>Settings</b> set the graphics and turn the labels on or off.</p>
   <p><b>Atlas</b> lists every district with its places and landmarks.</p>
   <p><b>Tours</b> replay a session stop by stop, with the camera flying from place to place.</p>
-  <a class="back" id="back" hidden></a>
+  <a class="back" id="back" href="../">← Back to the Beanstalk Archive</a>
 </div>
 <div id="nav" class="panel">
   <div class="bar">
@@ -163,7 +162,7 @@
       box.dataset.failed = 1;
       el.classList.remove('done');
       box.innerHTML = `<h1>NBN Maps<sup>®</sup><span>${title}</span></h1><p class="fail">${text}</p>`
-        + `<p class="fail">${again ? '<a href="" onclick="location.reload(); return false">Reload the map</a>' : ''}</p>`;
+        + `<p class="fail">${again ? '<a href="" onclick="location.reload(); return false">Reload the map</a> · ' : ''}<a href="../">Back to the Beanstalk Archive</a></p>`;
     };
     const starting = () => !!document.getElementById('loading') && !document.getElementById('loading').classList.contains('done');
     let gl = false;

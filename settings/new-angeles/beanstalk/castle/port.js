@@ -37,11 +37,6 @@ const TEXT = {
   yard: 'The port\'s small shipyard. Crews refit ferries on the frame.',
   lamps: 'Seven lamps at the mouth, one for each crew member of the space shuttle Challenger.',
 };
-const CANON = 'Name and facts from Shadow of the Beanstalk. Shape, size and placement invented.';
-const NOTE = {
-  yard: 'The shipyard is from Shadow of the Beanstalk. Its work, shape, size and placement are invented.',
-  lamps: 'Invented. The port is named for the lost shuttle Challenger (Shadow of the Beanstalk); its crew of seven is real history.',
-};
 
 const median = a => a.slice().sort((x, y) => x - y)[a.length >> 1];
 const hash = n => { const s = Math.sin(n * 12.9898) * 43758.5453; return s - Math.floor(s); };
@@ -621,15 +616,15 @@ export async function build(ctx) {
 
   const portAt = sp(0, 0, -40), clubAt = sp(150, 0, -20), memAt = sp(0, memY, 14), yardAt = yp(0, 40, 0);
   ctx.place({
-    name: 'Challenger Memorial Shuttle Port', label: 'Shuttle Port', text: TEXT.port, note: CANON, pri: 1,
+    name: 'Challenger Memorial Shuttle Port', label: 'Shuttle Port', text: TEXT.port, pri: 1,
     m: inside, at: portAt, box: portBox, normal: c.clone(), view: orbit(sd(.45, -.3, .84), 1000),
   });
   ctx.place({
-    name: 'Lunar Club', label: 'Lunar Club', text: TEXT.club, note: CANON, pri: 2,
+    name: 'Lunar Club', label: 'Lunar Club', text: TEXT.club, pri: 2,
     m: inside, at: clubAt, box: clubBox, normal: c.clone(), view: orbit(sd(.35, -.5, .79), 260),
   });
-  ctx.place({ name: 'Shipyard', label: 'Shipyard', text: TEXT.yard, note: NOTE.yard, pri: 2, at: yardAt, normal: cY.clone(), view: orbit(cY.clone().multiplyScalar(.8).addScaledVector(yz, .5).addScaledVector(yx, .3), 520) });
-  ctx.place({ name: 'Memorial lights', label: 'Memorial lights', text: TEXT.lamps, note: NOTE.lamps, pri: 2, at: memAt, normal: c.clone(), view: orbit(sd(.1, .35, .93), 230) });
+  ctx.place({ name: 'Shipyard', label: 'Shipyard', text: TEXT.yard, pri: 2, at: yardAt, normal: cY.clone(), view: orbit(cY.clone().multiplyScalar(.8).addScaledVector(yz, .5).addScaledVector(yx, .3), 520) });
+  ctx.place({ name: 'Memorial lights', label: 'Memorial lights', text: TEXT.lamps, pri: 2, at: memAt, normal: c.clone(), view: orbit(sd(.1, .35, .93), 230) });
   const hero = sp(-260, 60, -40);
   ctx.view({ name: 'Shuttle port', ...orbit(sd(.42, -.2, .88), 2300), px: hero.x, py: hero.y, pz: hero.z });
 

@@ -706,38 +706,31 @@ export async function build(ctx) {
   const along = (v, dist) => { v = v.clone().normalize(); return { dist, pol: Math.acos(v.y), az: Math.atan2(v.z, v.x) }; };
   const orbit = (at, dist, dPol = 0, dAz = .4) => { const n = at.clone().normalize(); return { dist, pol: Math.acos(n.y) + dPol, az: Math.atan2(n.z, n.x) + dAz }; };
   const mid = domes[1].F.at(0, domes[1].cy * .6, 0), alphaAt = alpha.at, unionAt = union.at;
-  const CANON = 'Name and facts from Shadow of the Beanstalk. Shape, size and placement invented.';
   ctx.place({
     name: 'Challenger Mines', label: 'Mines', pri: 1, at: mid, view: orbit(mid, 1500, .25, .35),
     text: 'Domes over a maze of tunnels. Several companies dig here, Alpha Prospecting owns about a third, and more of the crews are bioroids every year.',
-    note: `${CANON} Dome count from the book art; headframes, rail and dome numbers invented.`,
   });
   const lo = mouths[1];
   ctx.place({
     name: 'Lights Out', label: 'Lights Out', pri: 1, at: lo.c, normal: lo.face, view: along(lo.face.clone().addScaledVector(lo.up, .5).addScaledVector(new V().crossVectors(lo.up, lo.face), .25), 290),
     text: 'Abandoned mine tunnels, airless and unlit. SXC trainees find their way by suit radar while aggressor squads hunt them.',
-    note: `${CANON} The tunnel mouths in the old quarry, the gate and the staging hut are invented.`,
   });
   ctx.place({
     name: 'Alpha Prospecting Processing Facility', label: 'Alpha Processing', pri: 2, at: alphaAt, view: orbit(alphaAt, 900, .2, -.35),
     text: 'Where the ore trains from the domes unload. Alpha Prospecting owns about a third of the mines and keeps buying claims.',
-    note: 'Name from the Shadow of the Beanstalk map, ownership from its text. What the plant does, its shape, size and placement are invented.',
   });
   ctx.place({
     name: 'Humanity Labor', label: 'Humanity Labor', pri: 2, at: unionAt, view: along(unionAt.clone().normalize().addScaledVector(union.F.X, .9), 340),
     text: 'The local office of Humanity Labor, a union shop for human workers offworld.',
-    note: 'Facts from The Worlds of Android (Farside offices). Shape, size and placement invented.',
   });
   const qAt = Q.p.clone();
   ctx.place({
     name: 'Old carbon quarry', label: 'Carbon quarry', pri: 2, at: qAt, view: orbit(qAt, 3600, -.05, .45),
     text: 'Carbon cut here went down to synchronous orbit to be woven into the Beanstalk. The benches are worked out now.',
-    note: 'Name invented. The carbon stripped to weave the tether is from The Worlds of Android. Shape, size and placement invented.',
   });
   ctx.place({
     name: 'Mass-driver trench', label: 'Mass driver', pri: 2, at: drv.mid, normal: drv.U, view: { dist: 950, pol: Math.acos(drv.U.y) + .35, az: Math.atan2(drv.U.z, drv.U.x) - .55 },
     text: 'For the rock\'s last and most dangerous push into orbit, a magnetic launcher here threw part of it off as reaction mass.',
-    note: 'Name invented. The magnetic launch is from The Worlds of Android. The trench, its hoops and its placement are invented.',
   });
 
   // The hero view looks up the flank from below the domes, so they stand on their pedestals against the stars,

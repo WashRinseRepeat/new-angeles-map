@@ -346,3 +346,7 @@ Parallel agents built most of Gareth's landmarks. These rules came from what wen
 - **Ask the agent to close every headless browser and server it started** and to report which are still running. Check the task list after each wave.
 - **Review each agent's renders and cost yourself before you commit.** One agent's stadium came back as a modern pitch, and another family added 59 draw calls until it was cut to 26. [c20e870]
 
+
+## 14. Keep the gate and the deep link apart
+
+- **A gate parameter must not also choose the deep-link stop.** Deep links broke when the gate was removed. `offworld.gate` now only hides the tab, and `offworld.link` carries the deep-link value.

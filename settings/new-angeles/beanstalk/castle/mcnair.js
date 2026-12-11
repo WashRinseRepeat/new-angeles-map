@@ -387,14 +387,12 @@ function places(ctx, { THREE, toCastle, Y, bk, RX, RY }) {
   ctx.place({
     name: 'Port McNair', label: 'Port McNair', pri: 1,
     text: 'The SXC\'s base and military docks, heart of the Beanstalk\'s defenses. Strikers and dropships berth under the shell.',
-    note: 'Name and facts from Shadow of the Beanstalk. The shell follows the sourcebook art. Shape, size, barracks and placement invented.',
     at: toCastle(0, 400, -40), normal: Y.clone(),
     view: orbit(dir(-.8, .4, .45), 2700),
   });
   ctx.place({
     name: 'Strikers', label: 'Strikers', pri: 2,
     text: 'The SXC\'s orbital attack fighters. Massive gyros spin them in place.',
-    note: 'Name and gyros from Shadow of the Beanstalk. The ball shape follows the book\'s general description of space fighters. Size, rack and patrols invented.',
     at: toCastle(RX, RY, 180), normal: Y.clone(),
     view: orbit(dir(-.9, .3, -.3), 700),
   });
@@ -402,7 +400,6 @@ function places(ctx, { THREE, toCastle, Y, bk, RX, RY }) {
   ctx.place({
     name: 'Counter-missile bank', label: 'Missile bank', pri: 2,
     text: 'One of ten spread over the rock, each loaded with thirty Star Sparrow interceptors.',
-    note: 'Name and facts from Shadow of the Beanstalk. Turret, sweep, lamp and placement invented.',
     at: bk.card.at, normal: n,
     view: orbit(bv, 150),
   });

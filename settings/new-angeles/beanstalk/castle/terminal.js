@@ -20,14 +20,11 @@ const D = Math.PI / 180;
 
 export const STAMPS = [{ kind: 'flat', θ: 0, φ: 0, r: 568, level: -F.Y0, edge: 90 }];
 
-const CANON = 'Name and facts from Shadow of the Beanstalk. Shape, size and placement invented.';
 const PLACES = {
-  terminal: ['Challenger Beanstalk Terminal', 'Terminal', 'Where the Beanstalk ends. Arrival platforms, pod maintenance and traffic control, all of it plain.', CANON],
-  bay: ['Beanstalk Maintenance Bay', 'Maintenance Bay', 'Almost a quarter of the terminal. Cranes and crews, half of them bioroids, turn pods around day and night.', CANON],
-  tower: ['Traffic control tower', 'Traffic control', 'The terminal\'s traffic control. It times every pod on the last stretch of the thread.',
-    'The terminal\'s traffic control center is from Shadow of the Beanstalk. The tower, its shape and placement are invented.'],
-  yard: ['Cargo yard and heavy track', 'Cargo yard', 'Helium-3 bound for Earth leaves here in larger pods, on a heavier track of its own.',
-    'Larger cargo pods on a separate, larger track are from The Worlds of Android. The yard, the ramp, their shape and placement are invented.'],
+  terminal: ['Challenger Beanstalk Terminal', 'Terminal', 'Where the Beanstalk ends. Arrival platforms, pod maintenance and traffic control, all of it plain.'],
+  bay: ['Beanstalk Maintenance Bay', 'Maintenance Bay', 'Almost a quarter of the terminal. Cranes and crews, half of them bioroids, turn pods around day and night.'],
+  tower: ['Traffic control tower', 'Traffic control', 'The terminal\'s traffic control. It times every pod on the last stretch of the thread.'],
+  yard: ['Cargo yard and heavy track', 'Cargo yard', 'Helium-3 bound for Earth leaves here in larger pods, on a heavier track of its own.'],
 };
 
 // The rider's screen-up at the berth points to castle φ 116, so every dock marking reads upright from the pod.
@@ -40,7 +37,7 @@ export async function build(ctx) {
   // ---------- the module ----------
   // Turned half a turn about x, so its +y points toward Earth (residents' up) from the anchor plane.
 
-  const m = ctx.mod('Challenger Beanstalk Terminal', { palette: 'warm', accent: 0xffc870 });
+  const m = ctx.mod('Challenger Beanstalk Terminal', { open: false, palette: 'warm', accent: 0xffc870 });
   m.group.position.set(0, F.Y0, 0);
   m.group.rotation.x = Math.PI;
   m.group.updateMatrix();
@@ -125,12 +122,11 @@ export async function build(ctx) {
   // ---------- life ----------
 
   const L = life(ctx, H);
-  m.parts.push({ clip: [...L.clip, signMat, shellMat], sections: new THREE.Group() });
 
   // ---------- places and views ----------
   // Nearside places frame from below. None opens, so their cards keep them whole.
 
-  const place = (key, o) => { const [n, label, text, note] = PLACES[key]; ctx.place({ name: n, label, text, note, m, ...o }); };
+  const place = (key, o) => { const [n, label, text] = PLACES[key]; ctx.place({ name: n, label, text, m, ...o }); };
   place('terminal', { pri: 1, at: cp(0, 0, 230), normal: new V(0, -1, 0), view: { dist: 2500, pol: 2.1, az: 2.1 } });
   place('bay', { pri: 1, at: cp(400, 315, 160), normal: cp(1, 315, 0).setY(0).normalize(), view: { dist: 1400, pol: 1.95, az: 315 * D } });
   place('tower', { pri: 2, at: cp(F.TOWER.r, F.TOWER.φ, 396), normal: cp(1, F.TOWER.φ, 0).setY(0).normalize(), view: { dist: 460, pol: 2.05, az: F.TOWER.φ * D + .35 } });

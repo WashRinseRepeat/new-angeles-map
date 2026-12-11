@@ -136,8 +136,9 @@ export async function castle({ only = DISTRICTS, quality = 'high', idle = async 
   const _d = new THREE.Vector3(), _q = new THREE.Vector3(), _i = new THREE.Vector3();
   const inside = q => q.lengthSq() < 1 || q.lengthSq() < rock.radius(_i.copy(q).normalize()) ** 2;
 
-  // Cuts count as air. An open cut is air for every query. A cut place's box is air for the orbit while the camera
-  // is close enough to open it, so the explorer can bring the camera into the cut and then open it.
+  // Cuts count as air. An open cut is air for the label test at any range. For the orbit, open cuts and the box of
+  // a cut place round the pivot are air only while the arm is shorter than the open limit. So the explorer can bring
+  // the camera into a cut and open it, and a longer arm meets the whole rock and leaves it.
 
   const SCALE = { min: 60, max: 30000, pivot: [-3600, 3800], open: [1100, 1500] };
   const cutBoxes = places.filter(p => p.box && !(p.open && p.m)).map(p => p.box);
@@ -147,13 +148,14 @@ export async function castle({ only = DISTRICTS, quality = 'high', idle = async 
   const solid = (q, air) => !air.some(b => b.containsPoint(q)) && inside(q);
 
   // The orbit arm from the pivot to the camera: the camera stays 15 m outside the first rock it meets, and a pivot
-  // inside the rock keeps the camera 15 m past the exit. Returns { min, max } for the arm's length.
+  // inside the rock keeps the camera 15 m past the exit, however far the exit lies. Returns { min, max } for the
+  // arm's length.
 
   function clear(pivot, cam, len) {
     _d.copy(cam).sub(pivot).normalize();
-    const air = len < SCALE.open[1] ? cuts.concat(cutBoxes.filter(b => b.containsPoint(pivot))) : cuts;
+    const air = len < SCALE.open[1] ? cuts.concat(cutBoxes.filter(b => b.containsPoint(pivot))) : [];
     const from = solid(pivot, air);
-    for (let s = 0; s <= len + 40; s += 20) {
+    for (let s = 0, end = from ? SCALE.max : len + 40; s <= end; s += 20) {
       if (solid(_q.copy(pivot).addScaledVector(_d, s), air) !== from) return from ? { min: s + 15, max: Infinity } : { min: 0, max: Math.max(20, s - 35) };
     }
     return { min: 0, max: Infinity };

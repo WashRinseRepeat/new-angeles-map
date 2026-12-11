@@ -26,7 +26,6 @@ const spinFor = (g, r) => Math.sqrt(g * 9.81 / r);
 
 const FADE = { white: .8, warm: 2, neon: 3, lamp: 4.5, green: 4 };
 
-const NOTE = 'Name and facts from Shadow of the Beanstalk. Shape, size and position invented.';
 const TEXT = {
   hilton: 'A self-contained zero-G hotel for newlyweds, with gold-plated suction plumbing and velvet grab-loops in '
     + 'the halls. Its automated spaxies carry ten guests free to Midway and the other satellites. Troublemakers are '
@@ -474,10 +473,10 @@ export function satellites({ tex, tipMat, dishMat }) {
     group, kit, hilton: hilton_, sheer: sheer_, platforms, wheels,
     spin: [[drum.group, 'y', spinFor(.5, SR)], [wh0.group, 'z', spinFor(.25, 170)], [wh1.group, 'z', spinFor(.25, 110)]],
     places: [
-      { name: 'Honeymoon Hilton', at: hilton_.position.clone(), text: TEXT.hilton, note: NOTE, pri: 1, district: 'Satellites', view: view(hilton_, 500, 1.45) },
-      { name: 'Sheer Heaven', at: sheer_.position.clone(), text: TEXT.sheer, note: NOTE, pri: 1, district: 'Satellites', view: view(sheer_, 360) },
-      { name: 'NBN platform', at: platforms[0].position.clone(), text: TEXT.nbn, note: NOTE, pri: 1, district: 'Satellites', view: view(platforms[0], 420, 1.75) },
-      { name: 'Spin habitat', at: wheels[0].position.clone(), text: TEXT.spin, note: NOTE, pri: 1, district: 'Satellites', view: view(wheels[0], 760) },
+      { name: 'Honeymoon Hilton', at: hilton_.position.clone(), text: TEXT.hilton, pri: 1, district: 'Satellites', view: view(hilton_, 500, 1.45) },
+      { name: 'Sheer Heaven', at: sheer_.position.clone(), text: TEXT.sheer, pri: 1, district: 'Satellites', view: view(sheer_, 360) },
+      { name: 'NBN platform', at: platforms[0].position.clone(), text: TEXT.nbn, pri: 1, district: 'Satellites', view: view(platforms[0], 420, 1.75) },
+      { name: 'Spin habitat', at: wheels[0].position.clone(), text: TEXT.spin, pri: 1, district: 'Satellites', view: view(wheels[0], 760) },
     ],
   };
 }

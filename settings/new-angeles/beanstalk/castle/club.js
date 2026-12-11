@@ -48,13 +48,6 @@ const TEXT = {
   boardrooms: 'Meeting rooms for rent. The Big Four and many smaller corps keep offices beside them.',
   walk: 'Tourists in rented suits walk the rim on a safety rail, behind a guide with a lamp.',
 };
-const NOTE = {
-  club: 'Name and facts from Shadow of the Beanstalk. Shape, size and placement invented. The crowns, pennants, harp and goose are invented decor.',
-  cloudtop: 'Name and facts from Shadow of the Beanstalk. Shape, size and placement invented.',
-  earthview: 'Name and facts from The Worlds of Android. Its place in the keep\'s crown, shape and size invented.',
-  nad: 'Name and facts from The Worlds of Android. Shape, size and placement invented.',
-  walk: 'Tourist spacewalks are from Shadow of the Beanstalk. The rail, the place and the look are invented.',
-};
 
 // Cloudtop's scenes, about 90 s each: sunrise, sunset, midnight.
 
@@ -268,25 +261,25 @@ export async function build(ctx) {
 
   const side = lean(55), mid = sp(0, 60, 0);
   ctx.place({
-    name: 'Castle Club', label: 'Castle Club', text: TEXT.club, note: NOTE.club, pri: 1, m, local: new V(0, 205, 0),
+    name: 'Castle Club', label: 'Castle Club', text: TEXT.club, pri: 1, m, local: new V(0, 205, 0),
     normal: c.clone(), view: orbit(side, 1050),
   });
 
   // Cloudtop's card looks onto the upper wheel's face from Earth's side, where the gallery passes under the label.
 
-  ctx.place({ name: 'Cloudtop', label: 'Cloudtop', text: TEXT.cloudtop, note: NOTE.cloudtop, pri: 1, m, local: new V(78, UP[1] + 9, 0), normal: c.clone(), view: orbit(lean(38, e), 360) });
-  ctx.place({ name: 'Earthview', label: 'Earthview', text: TEXT.earthview, note: NOTE.earthview, pri: 1, m, local: new V(0, (KEEP.crown[0] + KEEP.crown[1]) / 2, 0), normal: c.clone(), view: orbit(lean(80, Z), 300) });
+  ctx.place({ name: 'Cloudtop', label: 'Cloudtop', text: TEXT.cloudtop, pri: 1, m, local: new V(78, UP[1] + 9, 0), normal: c.clone(), view: orbit(lean(38, e), 360) });
+  ctx.place({ name: 'Earthview', label: 'Earthview', text: TEXT.earthview, pri: 1, m, local: new V(0, (KEEP.crown[0] + KEEP.crown[1]) / 2, 0), normal: c.clone(), view: orbit(lean(80, Z), 300) });
   const out = key => at[key].clone().sub(O).addScaledVector(c, -at[key].clone().sub(O).dot(c)).normalize();
-  for (const [key, name, label, note] of [
-    ['theater', 'Ballet theater', 'Ballet theater', NOTE.nad], ['hotel', 'Honeymoon hotel', 'Honeymoon hotel', NOTE.nad],
-    ['boardrooms', 'Carousel Boardrooms', 'Boardrooms', NOTE.nad],
-  ]) ctx.place({ name, label, text: TEXT[key], note, pri: 2, at: at[key], normal: c.clone(), view: orbit(lean(40, out(key)), 340) });
+  for (const [key, name, label] of [
+    ['theater', 'Ballet theater', 'Ballet theater'], ['hotel', 'Honeymoon hotel', 'Honeymoon hotel'],
+    ['boardrooms', 'Carousel Boardrooms', 'Boardrooms'],
+  ]) ctx.place({ name, label, text: TEXT[key], pri: 2, at: at[key], normal: c.clone(), view: orbit(lean(40, out(key)), 340) });
 
   // The spacewalk's card looks in over the rail from outside the rim, with the airlock, the suits and the wheels'
   // rims in one frame.
 
   const walkA = WALK.a0 + WALK.arc * .35, walkAt = sp(WALK.r * Math.cos(walkA), 7, WALK.r * Math.sin(walkA));
-  ctx.place({ name: 'Tourist spacewalk', label: 'Spacewalk', text: TEXT.walk, note: NOTE.walk, pri: 2, at: walkAt, normal: c.clone(), view: orbit(lean(64, sp(Math.cos(walkA), 0, Math.sin(walkA)).sub(O)), 52) });
+  ctx.place({ name: 'Tourist spacewalk', label: 'Spacewalk', text: TEXT.walk, pri: 2, at: walkAt, normal: c.clone(), view: orbit(lean(64, sp(Math.cos(walkA), 0, Math.sin(walkA)).sub(O)), 52) });
 
   // Hero views: the wheels low over the rim from the side, where the rock lies level with the collar, the same from
   // the far side, and straight down the axis from Earth's side.

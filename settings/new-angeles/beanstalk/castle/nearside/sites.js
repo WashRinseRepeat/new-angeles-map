@@ -186,7 +186,7 @@ export function casinoClub(K, L, site, ctx) {
   o.set(c.x, c.y - 1500, c.z);
   const mid = c.y - 1500 + (ctx.rock.raycast(o, up, 3000) ?? 1500), at = new V(c.x, Math.min(mean, mid) - 8, c.z);
   const Hf = K.frameOf(new THREE.Matrix4().makeRotationX(Math.PI).multiply(new THREE.Matrix4().makeRotationY(Math.PI / 2)).setPosition(c.x, floor, c.z));
-  const hall = ctx.mod('casino-hall', { open: true, palette: 'gold' });
+  const hall = ctx.mod('casino-hall', { open: false, palette: 'gold' });
   hallRooms(hall, Hf, HZ, HX, HH, R);
   const box = new THREE.Box3(new V(c.x - HX - 6, high - 30, c.z - HZ - 6), new V(c.x + HX + 6, floor + 3, c.z + HZ + 6));
   return { F, hall, box, at, depth: { cover: ceil - mean, shaft: ceil - high }, entry: P.at(rb + 20, y0 + 6, 0), domeTop: F.at(0, top, 0) };

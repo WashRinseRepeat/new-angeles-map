@@ -383,7 +383,7 @@ export async function build(ctx) {
 
   // Rooms behind the dorm windows: an openable module, so they show only while the rock is cut open.
 
-  const bay = ctx.mod('Farside storage bay', { open: true });
+  const bay = ctx.mod('Farside storage bay', { open: false });
   C1.Fm.decompose(bay.group.position, bay.group.quaternion, bay.group.scale);
   const ROOMC = [[1, .85, .6], [1, .95, .85], [.6, .9, 1], [.9, .78, .6]];
   const room = g => {
@@ -682,19 +682,16 @@ export async function build(ctx) {
   ctx.place({
     name: 'Farside Docking Ports', label: 'Docking Ports', pri: 1,
     text: 'Caverns cut into the rock for bulky freighters, with storage bays behind them. Helium-3 from the Moon comes in here.',
-    note: 'Name and facts from Shadow of the Beanstalk. Shape, size and placement invented.',
     m: bay, at: hallAt, normal: SY.clone(), view: orbit(sd(.15, .72, .68), 880),
   });
   ctx.place({
     name: 'Helium-3 pier', label: 'Helium-3 pier', pri: 1,
     text: 'Helium-3 canisters slung from the Moon are caught at its tip and carried down into the docks.',
-    note: 'Name invented. Helium-3 deliveries from Shadow of the Beanstalk and The Worlds of Android. The comb shape follows the sourcebook art. Catcher, size and placement invented.',
     at: pp(0, 640, 0), normal: SY.clone(), view: orbit(PZ.clone().addScaledVector(SY, .6).addScaledVector(PX, .25), 2300),
   });
   ctx.place({
     name: 'Beanpod Launching Facility', label: 'Launch bowl', pri: 1,
     text: 'The far end of the launch line. Cargo pods from the tether run through the rock\'s core and shoot out here.',
-    note: 'Name from the Shadow of the Beanstalk map, the launch line through the core from its text. The ringed bowl follows the sourcebook art. Coil rings, size and placement invented.',
     at: new V(0, floor + 40, 0), normal: new V(0, 1, 0), view: { dist: 1700, pol: .62, az: 2.3 },
   });
   const dormAt = dorms.reduce((s, d) => s.add(new V(0, d.len * .5, 0).applyMatrix4(d.o.matrix)), new V()).multiplyScalar(1 / dorms.length);
@@ -702,14 +699,12 @@ export async function build(ctx) {
   ctx.place({
     name: 'Dormitories', label: 'Dormitories', pri: 2,
     text: 'Dock technicians live here for months at a time, in blocks that hang from the rock.',
-    note: 'The dormitories are from Shadow of the Beanstalk. Shape, size and placement invented.',
     at: dormAt, normal: dn, view: orbit(dn.clone().add(new V(0, .9, 0)), 650),
   });
   const rn = new V(0, 1, 0).transformDirection(ro.matrix);
   ctx.place({
     name: 'Reactor', label: 'Reactor', pri: 2,
     text: 'Fusion power for Farside. Its radiator wings shed waste heat with a dull red glow.',
-    note: 'Helium-3 fusion as station power is from The Worlds of Android. This reactor, its look and placement are invented.',
     at: rp(0, 40, 0), normal: rn, view: orbit(rn.clone().add(new V(0, 0, -.6).transformDirection(ro.matrix)), 900),
   });
   const hero = sp(-110, 420, -60);

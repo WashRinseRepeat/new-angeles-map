@@ -4,19 +4,19 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="setting" content="new-angeles">
-<title>New Angeles Map</title>
-<meta name="standalone">
-<meta name="description" content="An interactive 3D night map of New Angeles: districts, landmarks, maglev rides and narrated audio tours.">
-<meta property="og:title" content="New Angeles Map">
-<meta property="og:description" content="Fly over New Angeles at night: districts, landmarks, maglev rides and audio tours.">
+<title>New Angeles Map · Beanstalk Archive</title>
+<meta name="description" content="An interactive 3D night map of New Angeles: districts, landmarks, maglev rides, the Beanstalk ride to Midway Station and the Castle, and session tours from the Beanstalk Archive campaign.">
+<meta property="og:title" content="New Angeles Map · Beanstalk Archive">
+<meta property="og:description" content="Fly over New Angeles at night: districts, landmarks, maglev rides, the Beanstalk ride to orbit, and session tours.">
 <meta property="og:type" content="website">
-<meta property="og:image" content="og.jpg">
+<meta property="og:url" content="https://ultraturbo.net/beanstalkarchive/map/">
+<meta property="og:image" content="https://ultraturbo.net/beanstalkarchive/map/og.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="icon" type="image/svg+xml" href="icons/favicon.svg">
-<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
-<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/svg+xml" href="../images/ui/favicon.svg?v=2">
+<link rel="icon" type="image/png" sizes="32x32" href="../images/ui/favicon-32.png?v=2">
+<link rel="apple-touch-icon" href="../images/ui/apple-touch-icon.png?v=2">
 <meta name="theme-color" content="#05060c">
 <!-- The city file downloads while the modules load. It is the pack's default street variant (data.streets). -->
 <link rel="preload" href="city-blend.json" as="fetch" crossorigin>
@@ -95,16 +95,16 @@
 <div id="helpPanel" class="panel" hidden>
   <button id="helpClose" aria-label="Close help">×</button>
   <h2>New Angeles</h2>
-  <p>A night map of the city of the Android universe, traced from the canon map.</p>
+  <p>A night map of the city from the campaign, traced from the canon map. Pins mark the places the crew has been.</p>
   <p class="desk"><b>Mouse:</b> drag to move, right-click-drag to turn, scroll to zoom.<br>
     <b>Trackpad:</b> two fingers to move, pinch to zoom, <kbd>⌥</kbd> and two fingers to turn and tilt.</p>
   <p class="touch"><b>Touch:</b> drag to move, pinch to zoom, twist to turn. Slide two fingers up or down together to tilt.</p>
-  <p>Click a landmark or a district name to open its card. <b>Search</b> finds any place, landmark or district.<span class="desk"> <kbd>/</kbd> jumps to it.</span></p>
+  <p>Click a pin, a landmark or a district name to open its card. <b>Search</b> finds any place, landmark or district.<span class="desk"> <kbd>/</kbd> jumps to it.</span></p>
   <p><b>Settings</b> set the graphics and turn the labels on or off.</p>
   <p><b>♪</b> plays music. Auto follows the map, so each place and ride plays its own track. Choose track plays one you pick, on repeat.</p>
   <p><b>Atlas</b> lists every district with its places and landmarks.</p>
-  <p><b>Tours</b> hold the narrated audio guide.</p>
-  <a class="back" id="back" hidden></a>
+  <p><b>Tours</b> replay a session stop by stop, with the camera flying from place to place.</p>
+  <a class="back" id="back" href="../">← Back to the Beanstalk Archive</a>
 </div>
 <div id="nav" class="panel">
   <div class="bar">
@@ -180,7 +180,7 @@
       box.dataset.failed = 1;
       el.classList.remove('done');
       box.innerHTML = `<h1>NBN Maps<sup>®</sup><span>${title}</span></h1><p class="fail">${text}</p>`
-        + `<p class="fail">${again ? '<a href="" onclick="location.reload(); return false">Reload the map</a> · ' : ''}</p>`;
+        + `<p class="fail">${again ? '<a href="" onclick="location.reload(); return false">Reload the map</a> · ' : ''}<a href="../">Back to the Beanstalk Archive</a></p>`;
     };
     const starting = () => !!document.getElementById('loading') && !document.getElementById('loading').classList.contains('done');
     let gl = false;

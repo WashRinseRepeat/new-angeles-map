@@ -47,17 +47,16 @@ export const STAMPS = [
 
 // Card texts (Midway's register: one fact and one job) and notes.
 
-const CANON = 'Name and facts from Shadow of the Beanstalk. Shape, size and placement invented.';
 const CARDS = {
-  hf: ['High Frontier', 'High Frontier', 'Hotel, business and convention center. An underground slidewalk runs here from the terminal.', `${CANON} The ballroom drum and the outside lifts are invented.`],
-  casino: ['Casino Club', 'Casino Club', 'High stakes 20 m under the rock, with roulette and craps in microgravity. The walls show feeds from cameras on the surface.', `${CANON} The entry dome and the hall's layout are invented.`],
+  hf: ['High Frontier', 'High Frontier', 'Hotel, business and convention center. An underground slidewalk runs here from the terminal.'],
+  casino: ['Casino Club', 'Casino Club', 'High stakes 20 m under the rock, with roulette and craps in microgravity. The walls show feeds from cameras on the surface.'],
   med: ['Medical facility', 'Medical', 'The Castle\'s large, well-equipped hospital. Ambulance spaxis land on its roof pad.', 'Facts from The Worlds of Android. Shape, size and placement invented, and so is the ambulance pad.'],
   habsA: ['Station Resident Habs A', 'Habs A', 'Homes in terraced rock and slab blocks. Nearside has the Earth view and the best real estate.', 'Name from the Shadow of the Beanstalk map. Shape, size, placement and the A and B split invented.'],
   habsB: ['Station Resident Habs B', 'Habs B', 'More resident homes. Window bands trace the rock, with older construction modules among the new slabs.', 'Name from the Shadow of the Beanstalk map. Shape, size, placement and the A and B split invented.'],
   cons: ['Construction site', 'Construction', 'New housing going up. Construction here is reviewed, and the largest structures are placed to keep the rock balanced.', 'Facts from Shadow of the Beanstalk: building is reviewed and balanced, and HHI builds orbital construction vehicles. This site is invented.'],
   solar: ['Solar farm', 'Solar farm', 'Arrays on long booms, turned to the sun. They add to the fusion plant\'s power.', 'Stations of the era run large supplemental solar arrays (The Worlds of Android). This farm is invented.'],
 };
-const card = (k, o) => { const [name, label, text, note] = CARDS[k]; return { name, label, text, note, ...o }; };
+const card = (k, o) => { const [name, label, text] = CARDS[k]; return { name, label, text, ...o }; };
 
 // ---------- camera mast sites ----------
 

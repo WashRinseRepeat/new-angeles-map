@@ -247,14 +247,14 @@ async function platform(M, P, K, step) {
 
   // The trunk below and the core above hold the Transfer Concourse. The hub under the deck holds Ops.
 
-  const tm = M('Transfer Concourse', TEAL);
+  const tm = M('Transfer Concourse', TEAL, true);
   arc(tm, 20, 90, -900, -180); floors(tm, 22, 88, -900, -180, 0, TAU, 15);
   arc(tm, 20, 75, 0, 620); floors(tm, 22, 73, 0, 620, 0, TAU, 15);
   for (let y = -860; y < 600; y += 120) if (y < -200 || y > 20) trim(tm, y < 0 ? 90 : 75, y, y + 1.5, 0, TAU, 'dim');
   lifts(tm);
   await step();
 
-  const hm = M('Operations Center', TEAL);
+  const hm = M('Operations Center', TEAL, true);
   hub(hm);
   hm.interior = true;
   for (let y = -166; y < -40; y += 14) {
@@ -337,8 +337,8 @@ export async function midway(wait = () => Promise.resolve()) {
   const dishMat = std(0xdfe6ee, { roughness: .35 }), tipMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff3a2a).multiplyScalar(5) });
 
   const group = new THREE.Group(), modules = [], places = [];
-  const M = (name, accent) => {
-    const m = mod(name, { accent: accent ?? ACCENT[name] ?? (name.startsWith('NBN') ? 0xffb43f : 0x7ff3ff) });
+  const M = (name, accent, open = false) => {
+    const m = mod(name, { open, accent: accent ?? ACCENT[name] ?? (name.startsWith('NBN') ? 0xffb43f : 0x7ff3ff) });
     modules.push(m); group.add(m.group);
     return m;
   };

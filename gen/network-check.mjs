@@ -1752,7 +1752,7 @@ await check('settings: guided tour', async () => {
     await p.evaluate(() => localStorage.removeItem('na-map-welcomed'));
     await expect('at start', { welcome: true, on: false });
     await p.click('#wShow');
-    await expect('after Show me around', { welcome: false, welcomed: '1', on: true, step: '1 of 6' });
+    await expect('after Show me around', { welcome: false, welcomed: '1', on: true, step: '1 of 7' });
     if (!await p.isDisabled('#obBox [data-back]')) bad.push('step 1: Back is not dimmed');
     await p.evaluate(async () => {
       const { camera, controls } = await import(new URL('engine/render.js', location.href).href);
@@ -1760,20 +1760,20 @@ await check('settings: guided tour', async () => {
       controls.target.add(shift); camera.position.add(shift);
       await window.__pump(3);
     });
-    await expect('after a move', { step: '2 of 6', text: 'MouseDrag to move, scroll to zoom, right-click-drag to turn.TrackpadSlide two fingers to move, pinch to zoom, ⌥ and two fingers to turn.' });
-    for (const [step, text] of [['3 of 6', 'Search or browse for landmarks.'], ['4 of 6', null], ['5 of 6', 'Maglev takes you on a relaxing train ride along any line.'],
-      ['6 of 6', 'The sliders set the graphics for your machine. ? explains the controls and replays this tour.']]) {
+    await expect('after a move', { step: '2 of 7', text: 'MouseDrag to move, scroll to zoom, right-click-drag to turn.TrackpadSlide two fingers to move, pinch to zoom, ⌥ and two fingers to turn.' });
+    for (const [step, text] of [['3 of 7', 'Search or browse for landmarks.'], ['4 of 7', null], ['5 of 7', 'Maglev takes you on a relaxing train ride along any line.'], ['6 of 7', 'Beanstalk rides the tether up to Midway Station and the Castle.'],
+      ['7 of 7', 'The sliders set the graphics for your machine. ? explains the controls and replays this tour.']]) {
       await p.click('#obBox [data-next]');
       await expect(`step ${step}`, text ? { step, text } : { step });
     }
     await p.click('#obBox [data-back]');
-    await expect('after Back', { step: '5 of 6' });
+    await expect('after Back', { step: '6 of 7' });
     await p.click('#obBox [data-next]');
     await p.click('#obBox [data-next]');
     await expect('after Done', { on: false });
     await p.click('#help');
     await p.click('#obReplay');
-    await expect('after Replay', { on: true, help: false, step: '1 of 6' });
+    await expect('after Replay', { on: true, help: false, step: '1 of 7' });
     await p.keyboard.press('Escape');
     await expect('after Escape', { on: false });
     bad.push(...g.errors.filter(e => !/status of 404/.test(e)).slice(0, 3));

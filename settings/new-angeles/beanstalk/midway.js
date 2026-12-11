@@ -191,11 +191,13 @@ export function explore(body, far, canvas, fov, { id = 'midway', since = () => 0
   const turnBy = dy => { goal.pol = clampN(goal.pol - dy * .005, Math.min(POL[0], goal.pol), Math.max(POL[1], goal.pol)); };
   const slideBy = dy => { goal.py = clampN(goal.py + dy * goal.dist * .0018, L.pivot[0], L.pivot[1]); };
 
-  // A zoom while the rock holds the camera in starts from where the camera is, so it answers at once.
+  // A zoom while the rock holds the camera in starts from where the camera is, so it answers at once. A zoom out
+  // while the rock holds the camera in an open cut aims past the open limit instead, so the camera leaves the rock.
 
   const zoom = f => {
-    if (clipped) ctl.dist = goal.dist = arm;
-    goal.dist = clampN(goal.dist * f, L.min, L.max);
+    const out = clipped && f > 1 && !!openedP && rockCut(openedP);
+    if (clipped && !out) ctl.dist = goal.dist = arm;
+    goal.dist = clampN(goal.dist * f, out ? L.open[1] * 1.5 : L.min, L.max);
   };
   const handlers = {
     contextmenu: e => e.preventDefault(),
