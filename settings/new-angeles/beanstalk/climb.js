@@ -161,16 +161,6 @@ export function ribbon() {
   };
 }
 
-// A stop's glint shrinks as a ride leaves the stop and grows as it nears it. Its size on screen falls as d^-0.75
-// with the distance d, from s0 at d0, where the stop's own model takes over. Below about 1.5 px it keeps that size
-// and dims instead. glintSize returns [scale, dim].
-
-const GLINT_MIN = .0018;
-export const glintSize = (d, d0, s0) => {
-  const s = s0 * (d0 / Math.max(d, d0)) ** .75;
-  return [Math.max(s, GLINT_MIN), Math.min(1, s / GLINT_MIN)];
-};
-
 const dot = () => {
   const c = document.createElement('canvas'); c.width = c.height = 64;
   const g = c.getContext('2d'), r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
@@ -240,11 +230,6 @@ export function climb(mw, far, dock, fov) {
 
   scene.add(mw.group);
 
-  // A glint stands for Midway while it is too small to see. Its size follows the distance (glintSize).
-
-  const glint = new THREE.Sprite(new THREE.SpriteMaterial({ map: dotTex, color: new THREE.Color(1, .95, .85).multiplyScalar(5), sizeAttenuation: false, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
-  glint.scale.setScalar(.022);
-  scene.add(glint);
 
   // ---------- camera ----------
 
@@ -367,10 +352,6 @@ export function climb(mw, far, dock, fov) {
     glare = 1 - smooth(Math.hypot(cam.position.x, cam.position.z, cam.position.y - (HD - h - 10)), 50, 220);
     mw.group.visible = d < 2.5e6;
     mw.update(now);
-    const [gs, gk] = glintSize(Math.abs(d), 8e4, .022);
-    glint.position.set(0, d, 0);
-    glint.scale.setScalar(gs);
-    glint.material.opacity = smooth(-d, -2.5e6, -1.2e6) * (1 - smooth(-d, -8e4, -2.5e4)) * (.3 + .7 * view.sun) * gk;
     sunLight.intensity = 3.2 * view.sun;
     moon.intensity = .5 * (1 - smooth(h, 2e4, 2e5));
 

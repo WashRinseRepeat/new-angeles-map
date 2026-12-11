@@ -14,7 +14,7 @@
 import * as THREE from 'three';
 import { beanpod, climber } from '../../landmarks/hall.js';
 import * as SPACE from '../space.js';
-import { AIM, HS, IN, glintSize, podFrame, ribbon } from '../climb.js';
+import { AIM, HS, IN, podFrame, ribbon } from '../climb.js';
 import * as MW from '../midway.js';
 import { ANCHOR } from './castle.js';
 import * as HULL from './terminal/hull.js';
@@ -282,11 +282,12 @@ export function upper(mw, body, far, fov) {
 
   // ---------- layers ----------
 
-  // A stop's layer: body holds the stop itself, line its stretch of tether, top its glint. k fades the body in and
-  // q squeezes its highlights; at k 1 and q 0 the body draws straight into the frame, depth and all.
+  // A stop's layer: body holds the stop itself and line its stretch of tether. k fades the body out as it shrinks
+  // below a few pixels and q squeezes its highlights; at k 1 and q 0 the body draws straight into the frame, depth
+  // and all.
 
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(fov, innerWidth / innerHeight, .5, 4.5e4);
-  const layer = () => ({ body: new THREE.Scene(), line: new THREE.Scene(), top: new THREE.Scene(), cam: new THREE.PerspectiveCamera(fov, 1, 1, 1e5), on: false, d: 0, k: 1, q: 0 });
+  const layer = () => ({ body: new THREE.Scene(), line: new THREE.Scene(), cam: new THREE.PerspectiveCamera(fov, 1, 1, 1e5), on: false, d: 0, k: 1, q: 0 });
   const C = layer(), M = layer();
 
   // The pod's layer and Midway's each get a sun as Midway's explorer has it. The Castle brings its own rig.
@@ -334,7 +335,6 @@ export function upper(mw, body, far, fov) {
     if (whole) r.render(l.body, l.cam);
     r.render(l.line, l.cam);
     if (!whole && l.k > 0) blend(r, l);
-    r.render(l.top, l.cam);
     r.clearDepth();
   }
 
@@ -344,7 +344,7 @@ export function upper(mw, body, far, fov) {
   function prime(r) {
     const vis = [body.group.visible, mw.group.visible, deb.mesh.visible];
     body.group.visible = mw.group.visible = deb.mesh.visible = true;
-    for (const l of [C, M]) for (const s of [l.body, l.line, l.top]) r.compile(s, l.cam);
+    for (const l of [C, M]) for (const s of [l.body, l.line]) r.compile(s, l.cam);
     r.compile(scene, cam);
     r.compile(pod, C.cam, C.body);
     r.compile(flat, flatCam);
@@ -389,19 +389,15 @@ export function upper(mw, body, far, fov) {
   pod.add(shell, podFrame());
   scene.add(pod);
 
-  // ---------- glints ----------
+  // ---------- size on screen ----------
 
-  // A glint stands for each stop while it is too small to see, and fades as the stop grows into view. Its size
-  // follows the distance (glintSize in climb.js).
+  // A stop's width on screen in pixels: radius R seen from distance d. A stop fades out between 3 px and 1 px, as a
+  // real station shrinks out of sight, so it never sparkles below a pixel. Under 40 px its highlights squeeze
+  // harder (squeeze), so its lamps stay specks and never bloom into a glow bigger than the stop.
 
-  const dotTex = dot();
-  const glint = c => {
-    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: dotTex, color: c, sizeAttenuation: false, transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending }));
-    s.renderOrder = 10;
-    return s;
-  };
-  const mGlint = glint(new THREE.Color(1, .95, .85).multiplyScalar(3)), cGlint = glint(new THREE.Color(1, .9, .78).multiplyScalar(3));
-  M.top.add(mGlint); C.top.add(cGlint);
+  const px = (R, d) => R / d / Math.tan(cam.fov * D / 2) * innerHeight;
+  const MW_R = new THREE.Box3().setFromObject(mw.group).getBoundingSphere(new THREE.Sphere()).radius;
+  const squeeze = (q, w) => Math.max(q, 1.5 * (1 - smooth(w, 10, 40)));
 
   // ---------- pods on the heavy track ----------
 
@@ -410,7 +406,7 @@ export function upper(mw, body, far, fov) {
   // never under 40 m from the eye. The two rails run from Station Up's mouth to the terminal's: slim, pale metal, so
   // they read as track.
 
-  const BP = beanpod(THREE, RGB, 7.8, 13.65), passBody = new THREE.MeshStandardMaterial({ color: 0xaeb6c0, metalness: .5, roughness: .45 });
+  const dotTex = dot(), BP = beanpod(THREE, RGB, 7.8, 13.65), passBody = new THREE.MeshStandardMaterial({ color: 0xaeb6c0, metalness: .5, roughness: .45 });
   const trailTex = trail(), TRAIL_GEO = new THREE.PlaneGeometry(1, 1);
   const passers = PASS.map(p => {
     const g = new THREE.Group(), lit = new THREE.MeshBasicMaterial({ vertexColors: true });
@@ -650,8 +646,8 @@ export function upper(mw, body, far, fov) {
     const speed = lastH == null || !dt ? 0 : Math.abs(h - lastH) / dt;
     lastH = h;
 
-    // The Castle, in castle meters. It shows from 600 km and fades in to 150 km while its glint fades out; until
-    // 20 km its lights stay squeezed. The depth range follows the nearest surface, as the explorer's does. Within
+    // The Castle, in castle meters, while its rock is more than a pixel wide (px); until 20 km its lights stay
+    // squeezed. The depth range follows the nearest surface, as the explorer's does. Within
     // 9 km of the mouth it starts at 3% of that distance, so the heavy track's pods only clip in the last moment
     // before they pass, and the terminal keeps centimeter depth precision. It never starts past the Castle's stretch
     // of tether, 20 km ahead.
@@ -662,18 +658,14 @@ export function upper(mw, body, far, fov) {
     cc.fov = cam.fov; cc.aspect = cam.aspect;
     const cp = cc.position, dC = cp.length(), fit = Math.min(body.nearest(cp), box(cp));
     C.d = dC; C.on = dC < 4e7;
-    C.k = 1 - smooth(dC, 1.5e5, 6e5); C.q = .5 * smooth(dC, 2e4, 1.5e5);
+    const wC = px(dC - body.nearest(cp), dC);
+    C.k = smooth(wC, 1, 3); C.q = squeeze(.5 * smooth(dC, 2e4, 1.5e5), wC);
     body.group.visible = C.k > 0;
     cc.near = out
       ? clamp(Math.min(fit, Math.max(0, cam.position.distanceTo(PODC) - POD.h)) * .3, .5, 400)
       : clamp(fit * (body.mouth - cp.y < 9000 ? .03 : .3), .5, 1.5e4);
     cc.far = Math.max(4e5, dC + 1e5);
     cc.updateProjectionMatrix(); cc.updateMatrixWorld();
-    const kc = smooth(dC, 1.5e5, 6e5) * (.35 + .65 * (1 - smooth(dC, 3e6, 3e7)));
-    const [cs, ck] = glintSize(dC, 6e5, .022);
-    cGlint.visible = kc > .002;
-    cGlint.material.opacity = kc * (.3 + .7 * v.sun) * ck;
-    cGlint.scale.setScalar(cs);
 
     // The Castle's tether: while riding, from the top of the pod's ribbon (or the dock mouth) to the anchor; on the
     // glide, the explorer's.
@@ -683,8 +675,7 @@ export function upper(mw, body, far, fov) {
     cRib.set(cBottom, out && cLine ? cBottom : ANCHOR, ALT, 0, now);
     if (body.group.visible) tick(castleT, dt, cc);
 
-    // Midway, in station meters, until it is a glint far below: it fades out from 90 km to 200 km behind its glint,
-    // squeezed from 15 km on. The same rule keeps the depth range at 0.5 m along Station Up's lanes.
+    // Midway, in station meters, while it is more than a pixel wide (px), squeezed from 15 km on. The same rule keeps the depth range at 0.5 m along Station Up's lanes.
 
     const mc = M.cam;
     mc.position.copy(cam.position).setY(cam.position.y + h - HS);
@@ -692,16 +683,12 @@ export function upper(mw, body, far, fov) {
     mc.fov = cam.fov; mc.aspect = cam.aspect;
     const mp = mc.position, dM = mp.length();
     M.d = dM; M.on = !out && dM < 1.2e7;
-    M.k = 1 - smooth(dM, 9e4, 2e5); M.q = .5 * smooth(dM, 1.5e4, 9e4);
+    const wM = px(MW_R, dM);
+    M.k = smooth(wM, 1, 3); M.q = squeeze(.5 * smooth(dM, 1.5e4, 9e4), wM);
     mw.group.visible = M.on && M.k > 0;
     mc.near = clamp(.3 * (dM - 8500), .5, 1.5e4);
     mc.far = dM + 4e4;
     mc.updateProjectionMatrix();
-    const km = smooth(dM, 2.5e4, 9e4) * (1 - smooth(dM, 3e6, 1.2e7));
-    const [ms, mk] = glintSize(dM, 9e4, .02);
-    mGlint.visible = M.on && km > .002;
-    mGlint.material.opacity = km * (.3 + .7 * v.sun) * mk;
-    mGlint.scale.setScalar(ms);
     mRib.set(-2e4, clamp(h - HS - 2e4, MW_MOUTH, MW_MOUTH + 2e5), HS, 0, now);
     if (mw.group.visible) mwTick(now);
 

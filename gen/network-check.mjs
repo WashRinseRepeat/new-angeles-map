@@ -970,14 +970,16 @@ await check('pods: no jump', inPage(async () => {
   return !bad.length || bad.slice(0, 6).join('; ');
 }));
 
-// The Root's up climbers leave, and its down climbers arrive, every 2 · TRIP / 7 seconds. A climber leaves when it rises 1 cm over BASE and arrives when it sinks
+// The Root's up climbers leave, and its down climbers arrive, every 2 · TRIP / 7 seconds, with TRIP from the Root's
+// kick() curve. A climber leaves when it rises 1 cm over BASE and arrives when it sinks
 // to 1 cm over BASE. A jump of 50 m or more is a climber starting its next trip, not a leave or an arrival.
 
 await check('climbers: half as many', inPage(async () => {
   const { CENTRE_API } = await import(new URL('engine/api.js', location.href).href);
+  const { kick } = await import(new URL('settings/new-angeles/landmarks/beanstalk.js', location.href).href);
   const ims = CENTRE_API.hall.group.parent.children.filter(o => o.isInstancedMesh && o.userData.climbers);
   if (ims.length !== 2) return `${ims.length} climber meshes`;
-  const CROWN = 154 * 2.25, BASE = CROWN - 40, TOP = 9600, TRIP = Math.cbrt(6 * (TOP - BASE) / 20), m = ims[0], n = m.count - 1;
+  const CROWN = 154 * 2.25, BASE = CROWN - 40, TOP = 9600, TRIP = kick().at(TOP - BASE), m = ims[0], n = m.count - 1;
   const ev = { leave: [], arrive: [] };
   let last = null;
   for (let i = 0; i <= 3600; i++) {
@@ -1759,7 +1761,7 @@ await check('settings: guided tour', async () => {
       await window.__pump(3);
     });
     await expect('after a move', { step: '2 of 6', text: 'MouseDrag to move, scroll to zoom, right-click-drag to turn.TrackpadSlide two fingers to move, pinch to zoom, ⌥ and two fingers to turn.' });
-    for (const [step, text] of [['3 of 6', 'Search, browse or filter for landmarks.'], ['4 of 6', null], ['5 of 6', 'Maglev takes you on a relaxing train ride along any line.'],
+    for (const [step, text] of [['3 of 6', 'Search or browse for landmarks.'], ['4 of 6', null], ['5 of 6', 'Maglev takes you on a relaxing train ride along any line.'],
       ['6 of 6', 'The sliders set the graphics for your machine. ? explains the controls and replays this tour.']]) {
       await p.click('#obBox [data-next]');
       await expect(`step ${step}`, text ? { step, text } : { step });
