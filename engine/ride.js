@@ -1,6 +1,7 @@
 // Maglev ride: district stations on the loop and the lines, and a train the camera rides on.
 
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { S } from './state.js';
 import { SETTING } from './setting.js';
 import { CITY, hash, rng, sdPoly, smooth } from './core.js';
@@ -542,72 +543,98 @@ export const riding = () => !!(ride || exit);
 const FLOOR = NEAR.floor;
 const setNear = n => { NEAR.floor = n; };
 
-// Tunnels on a route, as [from, to] in metres along it. Each tunnelled lot gives the points where its portals
-// meet this line.
+// Where route R runs through the tunnelled lot ps, as its two ends { s, p } or null: s in metres along the route,
+// p the portal there. The points where the lot's portals meet the line give the ends.
 
-function tunnels(R) {
-  const key = TUNNELS[0] ?? null;
-  if (R.tunKey === key && R.tun) return R.tun;
-  R.tunKey = key; R.tun = [];
+function through(R, ps) {
   R.samples ??= R.curve.getSpacedPoints(Math.ceil(R.len / 3));
   const n = R.samples.length - 1;
-  for (const ps of TUNNELS) {
-    const ss = ps.flatMap(p => p.at).flatMap(p => {
-      let best = 64, s = null;
-      R.samples.forEach((q, i) => { const d = (q.x - p.x) ** 2 + (q.y - p.y) ** 2 + (q.z - p.z) ** 2; if (d < best) { best = d; s = i / n * R.len; } });
-      if (s == null) return [];
+  const ss = ps.flatMap(p => p.at.flatMap(q => {
+    let best = 64, s = null;
+    R.samples.forEach((o, i) => { const d = (o.x - q.x) ** 2 + (o.y - q.y) ** 2 + (o.z - q.z) ** 2; if (d < best) { best = d; s = i / n * R.len; } });
+    if (s == null) return [];
 
-      // A finer pass puts the lining's end on the facade.
+    // A finer pass puts the lining's end on the facade.
 
-      let fine = s;
-      for (let u = s - 3; u <= s + 3; u += .25) { at(R, u, _a); const d = (_a.x - p.x) ** 2 + (_a.y - p.y) ** 2 + (_a.z - p.z) ** 2; if (d < best) { best = d; fine = u; } }
-      return [fine];
-    });
-    if (ss.length > 1 && Math.max(...ss) - Math.min(...ss) < 300) R.tun.push([Math.min(...ss), Math.max(...ss)]);
-  }
-  return R.tun;
+    let fine = s;
+    for (let u = s - 3; u <= s + 3; u += .25) { at(R, u, _a); const d = (_a.x - q.x) ** 2 + (_a.y - q.y) ** 2 + (_a.z - q.z) ** 2; if (d < best) { best = d; fine = u; } }
+    return [{ s: fine, p }];
+  })).sort((u, v) => u.s - v.s);
+  return ss.length > 1 && ss.at(-1).s - ss[0].s < 300 ? [ss[0], ss.at(-1)] : null;
 }
+
+// A tube from a to b along route R, its ends cut to the facades of portals pa and pb. A facade meets the line at
+// a slant, so the tube runs on past each end, and every vertex outside a facade slides back along the line onto it.
+
+const tube = (R, { s: a, p: pa }, { s: b, p: pb }) => {
+  const over = p => 3.4 * Math.sqrt(1 - p.cos ** 2) / p.cos + .5, a0 = a - over(pa), b0 = b + over(pb), path = [];
+  for (let s = a0; s < b0; s += 2) path.push(at(R, s, V(0, 0, 0)));
+  path.push(at(R, b0, V(0, 0, 0)));
+  const g = sweep(path, [[-3.4, -3.4], [3.4, -3.4], [3.4, 6], [-3.4, 6]], false), pos = g.attributes.position;
+  for (const [p, s, k] of [[pa, a, -1], [pb, b, 1]]) {
+    at(R, s, _a); at(R, s + k, _b).sub(_a);
+    const tn = _b.x * p.nx + _b.z * p.nz, r2 = (over(p) + 6) ** 2;
+    if (tn < .2) continue;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i), z = pos.getZ(i), d = (x - p.x) * p.nx + (z - p.z) * p.nz;
+      if (d > 0 && (x - _a.x) ** 2 + (z - _a.z) ** 2 < r2) pos.setXYZ(i, x - _b.x * d / tn, pos.getY(i) - _b.y * d / tn, z - _b.z * d / tn);
+    }
+  }
+  g.computeVertexNormals();
+  return g;
+};
 
 // ---------- tunnel linings ----------
 // A black tube lines each tower tunnel from portal to portal, so a rider sees no rooms, only the lit mouth
 // ahead. The tower's facade opens inside the tube's ends, so from outside the tunnel shows through to the far
 // mouth. A mouth the facade cannot open gets a black inset that faces out and hides the windows. Lamps on the
-// walls show the speed. All of it rebuilds with the city.
+// walls show the speed. The tubes merge into one mesh, and the insets into another.
+//
+// The city builds in slices while frames run, so each frame lines the tunnels the build added since the last
+// one. A new build starts the linings over.
 
 const LINING = new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.DoubleSide }), LINING_OUT = new THREE.MeshBasicMaterial({ color: 0x020305 });
 const lamps = new THREE.InstancedMesh(new THREE.BoxGeometry(.25, .18, 1.6), new THREE.MeshBasicMaterial({ color: new THREE.Color(.22, .55, .75) }), 2000);
 const linings = new THREE.Group(), INSET = new THREE.PlaneGeometry(1, 1);
+const tubes = new THREE.Mesh(new THREE.BufferGeometry(), LINING), insets = new THREE.Mesh(new THREE.BufferGeometry(), LINING_OUT);
+const TUBES = [], INSETS = [];
 lamps.count = 0; lamps.frustumCulled = false;
+linings.add(tubes, insets);
 scene.add(linings, lamps);
-let liningKey;
+let liningKey, lined = 0;
 function lineTunnels() {
   const key = TUNNELS[0] ?? null;
-  if (key === liningKey) return;
-  liningKey = key;
-  for (const m of linings.children) if (m.geometry !== INSET) m.geometry.dispose();
-  linings.clear();
-  lamps.count = 0;
-  const o = new THREE.Object3D();
-  for (const R of RUNS) for (const [a, b] of tunnels(R)) {
-    const path = [];
-    for (let s = a; s < b; s += 2) path.push(at(R, s, V(0, 0, 0)));
-    path.push(at(R, b, V(0, 0, 0)));
-    linings.add(new THREE.Mesh(sweep(path, [[-3.4, -3.4], [3.4, -3.4], [3.4, 6], [-3.4, 6]], false), LINING));
-    for (let s = a + 4; s < b - 2 && lamps.count < 1998; s += 8) for (const k of [-1, 1]) {
-      at(R, s, _a); at(R, s + 1, _b);
-      const sx = (_b.z - _a.z) * 3.2 * k, sz = (_a.x - _b.x) * 3.2 * k, n = Math.hypot(_b.x - _a.x, _b.z - _a.z) || 1;
-      o.position.set(_a.x + sx / n, _a.y + 3, _a.z + sz / n);
-      o.lookAt(_b.x + sx / n, _a.y + 3, _b.z + sz / n);
-      o.updateMatrix();
-      lamps.setMatrixAt(lamps.count++, o.matrix);
+  if (key !== liningKey || lined > TUNNELS.length) { liningKey = key; lined = 0; TUBES.length = INSETS.length = lamps.count = 0; }
+  else if (lined === TUNNELS.length) return;
+  const o = new THREE.Object3D(), f = new THREE.Object3D();
+  for (const ps of TUNNELS.slice(lined)) {
+    for (const R of RUNS) {
+      const ends = through(R, ps);
+      if (!ends) continue;
+      const [a, b] = ends.map(e => e.s);
+      TUBES.push(tube(R, ...ends));
+      for (let s = a + 4; s < b - 2 && lamps.count < 1998; s += 8) for (const k of [-1, 1]) {
+        at(R, s, _a); at(R, s + 1, _b);
+        const sx = (_b.z - _a.z) * 3.2 * k, sz = (_a.x - _b.x) * 3.2 * k, n = Math.hypot(_b.x - _a.x, _b.z - _a.z) || 1;
+        o.position.set(_a.x + sx / n, _a.y + 3, _a.z + sz / n);
+        o.lookAt(_b.x + sx / n, _a.y + 3, _b.z + sz / n);
+        o.updateMatrix();
+        lamps.setMatrixAt(lamps.count++, o.matrix);
+      }
+    }
+    for (const p of ps) if (p.kind === 'maglev' && !p.open) {
+      f.position.set(p.x + p.nx * .12, p.y + 1.3, p.z + p.nz * .12);
+      f.rotation.set(0, Math.atan2(p.nx, p.nz), 0);
+      f.scale.set(p.w, 9.8, 1);
+      f.updateMatrix();
+      INSETS.push(INSET.clone().applyMatrix4(f.matrix));
     }
   }
-  for (const p of TUNNELS.flat()) if (p.kind === 'maglev' && !p.open) {
-    const m = new THREE.Mesh(INSET, LINING_OUT);
-    m.position.set(p.x + p.nx * .12, p.y + 1.3, p.z + p.nz * .12);
-    m.rotation.y = Math.atan2(p.nx, p.nz);
-    m.scale.set(p.w, 9.8, 1);
-    linings.add(m);
+  lined = TUNNELS.length;
+  for (const [m, gs] of [[tubes, TUBES], [insets, INSETS]]) {
+    m.geometry.dispose();
+    m.geometry = gs.length ? mergeGeometries(gs) : new THREE.BufferGeometry();
+    m.visible = gs.length > 0;
   }
   lamps.instanceMatrix.needsUpdate = true;
 }
