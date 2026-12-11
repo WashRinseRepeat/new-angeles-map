@@ -83,9 +83,10 @@ function update() {
 }
 const playing = () => !!(now?.src && actx?.state === 'running');
 
-// The trains' own sounds (ridesound.js) share the context and fall silent while the music is paused.
+// The trains' own sounds (ridesound.js) share the context, which they start if the music is on, and fall silent
+// while the music is paused.
 
-export const audio = () => actx;
+export const audio = () => { if (!actx && state.on) wake(); return actx; };
 export const musicOn = () => state.on;
 
 // ---------- the player ----------

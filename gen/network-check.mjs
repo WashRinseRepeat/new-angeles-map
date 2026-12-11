@@ -1485,7 +1485,7 @@ try {
   });
 
   // At 1x the train out of the stop before the Grand Loop's longest gap is still below full speed after 5 s.
-  // The hum at 2 s and at 5 s each match .045 · v / 41.6 within 10%, with v the centre's speed that frame.
+  // The hum at 2 s and at 5 s each match .055 · v / 41.6 within 10%, with v the centre's speed that frame.
 
   await check('sound: hum follows speed', inPage(async () => {
     const { ROUTES, SOUND, FAST, speed, pump, rideInfo } = window.__ride;
@@ -1503,7 +1503,7 @@ try {
       const a = rideInfo().s;
       await pump(1, FAST);
       const v = Math.abs(rideInfo().s - a) / (FAST / 1000);
-      at.push({ v, hum: SOUND.hum, want: .045 * v / 41.6 });
+      at.push({ v, hum: SOUND.hum, want: .055 * v / 41.6 });
     }
     const fit = at.every(o => o.v < 41 && Math.abs(o.hum - o.want) < .1 * o.want);
     return fit && first < .1 * at[1].hum && at[1].hum > at[0].hum || JSON.stringify({ first, at });
@@ -1531,7 +1531,7 @@ try {
       AudioBufferSourceNode.prototype.start = start;
     }
   }));
-  // The hum is 0 while the train stands and while it is paused, and at most .045 at 8x. Every oscillator is a sine.
+  // The hum is 0 while the train stands and while it is paused, and at most .055 at 8x. Every oscillator is a sine.
 
   await check('sound: quiet hum', inPage(async () => {
     const { ROUTES, SOUND, FAST, pump, speed, $ } = window.__ride;
@@ -1548,10 +1548,11 @@ try {
     $('rPause').click();
     await speed(1);
     const types = SOUND.nodes?.osc.map(o => o.type) ?? [];
-    return stand === 0 && top > 0 && top <= .045 && paused === 0 && types.length && types.every(t => t === 'sine') || JSON.stringify({ stand, top, paused, types });
+    return stand === 0 && top > 0 && top <= .055 && paused === 0 && types.length && types.every(t => t === 'sine') || JSON.stringify({ stand, top, paused, types });
   }));
 
-  // The audio clock runs in real time, so the check waits .5 s of real time after ♪ Off and reads the live gains.
+  // The audio clock runs in real time, so the check waits .5 s of real time after the music player's pause and reads
+  // the live gains.
 
   await check('sound: music mute', inPage(async () => {
     const { ROUTES, SOUND, FAST, pump, $ } = window.__ride;
@@ -1561,12 +1562,12 @@ try {
     const { hum, osc } = SOUND.nodes, ctx = osc[0].context;
     if (ctx.state !== 'running') return `audio context ${ctx.state}`;
     const on = hum.gain.value;
-    $('rMusic').click();
+    $('mPlay').click();
     await pump(1);
     await new Promise(r => setTimeout(r, 500));
     const after = [hum.gain.value];
-    $('rMusic').click();
-    return on > 0 && after.every(g => g < 1e-3) || JSON.stringify({ on, after, label: $('rMusic').textContent });
+    $('mPlay').click();
+    return on > 0 && after.every(g => g < 1e-3) || JSON.stringify({ on, after, label: $('mPlay').textContent });
   }));
   // SOUND.speaking is true while the announcement plays. Muting stops it, and so does leaving the train.
   // The Center Loop announces too.
@@ -1577,10 +1578,10 @@ try {
     startRide(ROUTES.find(R => R.name === 'Grand Loop').stops[0]);
     await pump(50, 100);
     const on = SOUND.hum;
-    $('rMusic').click();
+    $('mPlay').click();
     await pump(2);
     const r = { on, hum: SOUND.hum };
-    $('rMusic').click();
+    $('mPlay').click();
     if (!(r.on > 0 && r.hum === 0)) return JSON.stringify(r);
     const speak = async route => {
       if (!await toStop(route, 'The Beanstalk')) return false;
@@ -1588,10 +1589,10 @@ try {
       return SOUND.speaking;
     };
     if (!await speak('Grand Loop')) return 'no announcement on the Grand Loop';
-    $('rMusic').click();
+    $('mPlay').click();
     await pump(1);
     const muted = SOUND.speaking;
-    $('rMusic').click();
+    $('mPlay').click();
     if (muted) return 'the announcement plays on after mute';
     if (!await speak('Center Loop')) return 'no announcement on the Center Loop';
     stopRide();

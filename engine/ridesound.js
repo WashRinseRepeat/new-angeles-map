@@ -33,7 +33,7 @@ function build(actx, out) {
   const hum = actx.createGain(), low = actx.createBiquadFilter();
   hum.gain.value = 0;
   low.type = 'lowpass';
-  const osc = [1, 2].map(k => {
+  const osc = [1, 2, 3].map(k => {
     const o = actx.createOscillator();
     o.type = 'sine'; o.k = k;
     o.connect(low);
@@ -54,17 +54,17 @@ function hush() {
   SOUND.speaking = false;
 }
 
-// The hum is two low sines and noise through a low-pass. Its pitch, filter and gain rise with speed, and it is
-// silent while the train stands. Muting fades it out in .1 s and stops the
-// announcement, and unmuting does not restart it.
+// The hum is a deep sine, 27 Hz at a crawl and 46 Hz at top speed, with two overtones that small speakers can
+// play, and noise, all through a dark low-pass. Its pitch, filter and gain rise with speed, and it is silent while
+// the train stands. Muting fades it out in .1 s and stops the announcement, and unmuting does not restart it.
 
 export function rideSound({ actx, out, speed, arrive, muted }) {
   if (!nodes) build(actx, out);
   const v = Math.min(1, speed / VMAX), t = actx.currentTime;
-  SOUND.hum = muted ? 0 : .045 * v;
+  SOUND.hum = muted ? 0 : .055 * v;
   nodes.hum.gain.setTargetAtTime(SOUND.hum, t, muted ? .03 : .15);
-  for (const o of nodes.osc) o.frequency.setTargetAtTime((38 + 30 * v) * o.k, t, .2);
-  nodes.low.frequency.setTargetAtTime(150 + 250 * v, t, .2);
+  for (const o of nodes.osc) o.frequency.setTargetAtTime((27 + 19 * v) * o.k, t, .2);
+  nodes.low.frequency.setTargetAtTime(100 + 160 * v, t, .2);
   if (muted) hush();
   if (arrive && ANNOUNCE[arrive]) {
     SOUND.announced = arrive;

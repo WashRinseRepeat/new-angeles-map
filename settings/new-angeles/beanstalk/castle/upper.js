@@ -14,7 +14,7 @@
 import * as THREE from 'three';
 import { beanpod, climber } from '../../landmarks/hall.js';
 import * as SPACE from '../space.js';
-import { AIM, HS, IN, podFrame, ribbon } from '../climb.js';
+import { AIM, HS, IN, glintSize, podFrame, ribbon } from '../climb.js';
 import * as MW from '../midway.js';
 import { ANCHOR } from './castle.js';
 import * as HULL from './terminal/hull.js';
@@ -55,7 +55,8 @@ const DOCK = 52 * D, DOCK_SIDE = -125 * D;
 // terminal, slingshot pods climb the up rail and Helium-3 cargo pods, 1.3 times larger, run down the other, each at
 // castle (x, z). Every pod runs the rider's way, slower than the rider, so the rider passes it and none overtakes
 // the rider: on the ride up it is a slingshot, on the ride down a cargo pod. t is when it passes the eye and v its
-// speed past the rider in m/s. lamp sizes the white lamp on its nose and the red one on its tail. Cargo pods run
+// speed past the rider in m/s. lamp is the width in meters of the white lamp on its nose; the red one on its tail
+// is 0.7 of that. The lamps shrink with distance, so a pod that falls behind fades to a point. Cargo pods run
 // dark, with no lamps or trail and dim bands, so they never glare beside Midway. Speeds are INVENTED for the picture.
 
 const RAIL = HULL.F?.RAIL ?? { x: 10, w: 2.4, z: [6, -8] };
@@ -64,8 +65,8 @@ const LOOK = {
   down: { at: [24.5, 8], s: 1.3, tint: [.2, .17, .13], lamps: false },
 };
 const PASS = [
-  { t: 6.6, v: 420, lamp: .04 },
-  { t: 28.8, v: 900, lamp: .03 },
+  { t: 6.6, v: 420, lamp: 4 },
+  { t: 28.8, v: 900, lamp: 3 },
 ];
 
 // A stop far off draws into a target, then joins the frame at k with its highlights squeezed toward 1/q. Bad
@@ -390,7 +391,8 @@ export function upper(mw, body, far, fov) {
 
   // ---------- glints ----------
 
-  // A glint stands for each stop while it is too small to see, and fades as the stop grows into view.
+  // A glint stands for each stop while it is too small to see, and fades as the stop grows into view. Its size
+  // follows the distance (glintSize in climb.js).
 
   const dotTex = dot();
   const glint = c => {
@@ -404,7 +406,7 @@ export function upper(mw, body, far, fov) {
   // ---------- pods on the heavy track ----------
 
   // The terminal's beanpod, clamps toward the rails, its lit bands tinted for its rail, with lamps on its nose and
-  // tail that show from kilometers off. A soft trail follows it past the rider, as long as 1/60 s of that run and
+  // tail a few meters wide. A soft trail follows it past the rider, as long as 1/60 s of that run and
   // never under 40 m from the eye. The two rails run from Station Up's mouth to the terminal's: slim, pale metal, so
   // they read as track.
 
@@ -412,9 +414,12 @@ export function upper(mw, body, far, fov) {
   const trailTex = trail(), TRAIL_GEO = new THREE.PlaneGeometry(1, 1);
   const passers = PASS.map(p => {
     const g = new THREE.Group(), lit = new THREE.MeshBasicMaterial({ vertexColors: true });
-    const nose = glint(new THREE.Color()), tail = glint(new THREE.Color(2.6, .35, .25));
-    for (const l of [nose, tail]) { l.scale.setScalar(p.lamp); l.material.depthTest = true; }
-    tail.scale.multiplyScalar(.7);
+    const lamp = (c, w) => {
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: dotTex, color: c, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+      s.scale.setScalar(w);
+      return s;
+    };
+    const nose = lamp(new THREE.Color(), p.lamp), tail = lamp(new THREE.Color(2.6, .35, .25), .7 * p.lamp);
     g.add(new THREE.Mesh(BP.body, passBody), new THREE.Mesh(BP.lit, lit), nose, tail);
     const streak = new THREE.Mesh(TRAIL_GEO, new THREE.MeshBasicMaterial({ map: trailTex, transparent: true, depthWrite: false,
       blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
@@ -665,9 +670,10 @@ export function upper(mw, body, far, fov) {
     cc.far = Math.max(4e5, dC + 1e5);
     cc.updateProjectionMatrix(); cc.updateMatrixWorld();
     const kc = smooth(dC, 1.5e5, 6e5) * (.35 + .65 * (1 - smooth(dC, 3e6, 3e7)));
+    const [cs, ck] = glintSize(dC, 6e5, .022);
     cGlint.visible = kc > .002;
-    cGlint.material.opacity = kc * (.3 + .7 * v.sun);
-    cGlint.scale.setScalar(lerp(.022, .008, smooth(dC, 6e5, 2e7)));
+    cGlint.material.opacity = kc * (.3 + .7 * v.sun) * ck;
+    cGlint.scale.setScalar(cs);
 
     // The Castle's tether: while riding, from the top of the pod's ribbon (or the dock mouth) to the anchor; on the
     // glide, the explorer's.
@@ -692,9 +698,10 @@ export function upper(mw, body, far, fov) {
     mc.far = dM + 4e4;
     mc.updateProjectionMatrix();
     const km = smooth(dM, 2.5e4, 9e4) * (1 - smooth(dM, 3e6, 1.2e7));
+    const [ms, mk] = glintSize(dM, 9e4, .02);
     mGlint.visible = M.on && km > .002;
-    mGlint.material.opacity = km * (.3 + .7 * v.sun);
-    mGlint.scale.setScalar(.02 * (1 - .4 * smooth(dM, 1e6, 1e7)));
+    mGlint.material.opacity = km * (.3 + .7 * v.sun) * mk;
+    mGlint.scale.setScalar(ms);
     mRib.set(-2e4, clamp(h - HS - 2e4, MW_MOUTH, MW_MOUTH + 2e5), HS, 0, now);
     if (mw.group.visible) mwTick(now);
 
