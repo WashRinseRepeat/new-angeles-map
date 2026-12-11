@@ -35,10 +35,20 @@ import { chunkVertex, chunkFragment, boulderVertex, boulderFragment, sectionVert
 const D = Math.PI / 180, A = new THREE.Vector3(2400, 2700, 2100), CQ = 128, RREF = 2400;
 const PX = 1000, SHADOW_LAYER = 31;
 
-// The rock's look. The tuning panel's Castle tab changes it, and a rock built later starts from it. rough is GGX
-// roughness, grazing caps the Fresnel boost at a low angle, and bump scales the detail map's and craters' slopes.
+// The rock's look. The tuning panel's Castle tab changes it, and a rock built later starts from it.
+//   rough    GGX roughness of the sun's highlight. Rock sits near the matte end.
+//   grazing  cap on the Fresnel boost at a low angle.
+//   bump     scales the detail map's and the craters' slopes.
+//   loss     widens the highlight by the slope variance of detail that faded with distance (Toksvig).
+//   lunar    the Lunar-Lambert share L: 0 shades every bump (Lambert), 1 is the Moon's flat regolith.
+//   range    keeps the 211 m and 26 m detail and the 41 m craters out to about 11 km.
+//   cavity   contrast of lit ridges against dark creases. grain scales the detail map's albedo grain.
+//   warm     tan on raised ground and blue in creases, as in painted asteroids. fill scales the light in shadow.
 
-export const LOOK = { albedo: .031, spec: .065, rough: .495, grazing: 2.5, crest: .08, rim: .04, outline: .6, bump: 1 };
+export const LOOK = {
+  albedo: .031, spec: .02, rough: .9, grazing: 1, crest: .08, rim: .04, outline: .6, bump: 1.8,
+  loss: 1, lunar: .2, range: .7, cavity: 1.6, grain: 1.5, warm: .35, fill: 2.5,
+};
 
 export function rock({ stamps = [], quality = 'high' } = {}) {
   const group = new THREE.Group(), ground = new THREE.Group(), stones = new THREE.Group(), walls = new THREE.Group(), casters = new THREE.Group();
@@ -170,8 +180,9 @@ export function rock({ stamps = [], quality = 'high' } = {}) {
     detail.needsUpdate = true;
     Object.assign(uniforms, THREE.UniformsUtils.merge([THREE.UniformsLib.lights]), light?.shadowUniforms ?? {}, {
       uSun: { value: SUN.clone().normalize() }, uDetail: { value: detail },
-      uLook: { value: new THREE.Vector4(LOOK.albedo, 2.5, LOOK.spec, .6) }, uEdge: { value: new THREE.Vector4(LOOK.crest, LOOK.rim, LOOK.outline, 6000) },
-      uShine: { value: new THREE.Vector3(LOOK.rough ** 4, LOOK.grazing, LOOK.bump) },
+      uLook: { value: new THREE.Vector4(LOOK.albedo, LOOK.fill, LOOK.spec, .6) }, uEdge: { value: new THREE.Vector4(LOOK.crest, LOOK.rim, LOOK.outline, 6000) },
+      uShine: { value: new THREE.Vector4(LOOK.rough ** 4, LOOK.grazing, LOOK.bump, LOOK.loss) },
+      uMatte: { value: new THREE.Vector4(LOOK.lunar, LOOK.range, LOOK.cavity, LOOK.warm) }, uGrain: { value: LOOK.grain },
       uShadowLift: { value: n >= 1024 ? 4 : 2.5 },
       uCutMin: { value: [0, 1, 2, 3].map(() => new THREE.Vector3()) }, uCutMax: { value: [0, 1, 2, 3].map(() => new THREE.Vector3()) }, uCutN: { value: 0 },
     });
@@ -461,9 +472,11 @@ export function rock({ stamps = [], quality = 'high' } = {}) {
 
   function setLook() {
     if (!uniforms.uLook) return;
-    Object.assign(uniforms.uLook.value, { x: LOOK.albedo, z: LOOK.spec });
+    Object.assign(uniforms.uLook.value, { x: LOOK.albedo, y: LOOK.fill, z: LOOK.spec });
     Object.assign(uniforms.uEdge.value, { x: LOOK.crest, y: LOOK.rim, z: LOOK.outline });
-    uniforms.uShine.value.set(LOOK.rough ** 4, LOOK.grazing, LOOK.bump);
+    uniforms.uShine.value.set(LOOK.rough ** 4, LOOK.grazing, LOOK.bump, LOOK.loss);
+    uniforms.uMatte.value.set(LOOK.lunar, LOOK.range, LOOK.cavity, LOOK.warm);
+    uniforms.uGrain.value = LOOK.grain;
   }
 
   return { group, ready, stamps, stats, lod, radius, surface, raycast, update, bake, cut, cost, warm, dispose, setLook, busy: () => pending > 0 };

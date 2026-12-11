@@ -245,6 +245,13 @@ async function castleTune() {
   const [{ LOOK }, { HALO }] = await Promise.all([import('./castle/rock.js'), import('./castle/upper.js')]);
   const look = k => v => { LOOK[k] = v; S.castle?.rock.setLook(); };
   tuneGroup('Castle', [
+    ['castleLunar', 'Rock flat shading', 0, 1, .01, LOOK.lunar, 'Share of Moon-like regolith shading. High lights each face evenly with a bright rim, which reads smooth from afar. Low shades every bump and crater, which reads rough.', look('lunar')],
+    ['castleRange', 'Rock detail at range', 0, 1, .01, LOOK.range, 'Keeps the bumps and 41 m craters from farther out. 0 fades them from about 1 km; 1 holds them to about 11 km.', look('range')],
+    ['castleLoss', 'Rock far roughening', 0, 2, .05, LOOK.loss, 'Turns detail that fades with distance into roughness, so far rock goes matte instead of glossy.', look('loss')],
+    ['castleCavity', 'Rock ridge contrast', 0, 3, .05, LOOK.cavity, 'How much lighter ridges are and darker creases are.', look('cavity')],
+    ['castleGrain', 'Rock grain contrast', .3, 3, .05, LOOK.grain, 'Contrast of the speckled grain in the rock\'s color.', look('grain')],
+    ['castleWarm', 'Rock warm and cool', 0, 1, .01, LOOK.warm, 'Tan on raised ground and blue in creases, as in painted asteroids. 0 keeps the rock gray-blue.', look('warm')],
+    ['castleFill', 'Rock shadow fill', 0, 8, .1, LOOK.fill, 'Light on the rock\'s shadowed side from Earth and the sky.', look('fill')],
     ['castleSpec', 'Rock sun highlight', 0, .4, .005, LOOK.spec, 'Strength of the sun\'s highlight on the rock. Lower reads as dull dust, higher as wet or polished stone.', look('spec')],
     ['castleRough', 'Rock roughness', .2, 1, .01, LOOK.rough, 'Spread of the sun\'s highlight. Low makes small sharp glints, as on polished stone. High spreads it into a soft sheen.', look('rough')],
     ['castleGrazing', 'Rock grazing shine', 1, 6, .1, LOOK.grazing, 'How much brighter the highlight gets where the rock is seen at a low angle to the sun. 1 turns the boost off.', look('grazing')],

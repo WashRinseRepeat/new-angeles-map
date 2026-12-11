@@ -9,7 +9,9 @@ uniform vec3 uSun;
 uniform sampler2D uDetail;
 uniform vec4 uLook;      // rock reflectance, fill gain, specular, cap
 uniform vec4 uEdge;      // crest glint, sunlit rim, outline rim, distance in meters where far shading is full
-uniform vec3 uShine;     // GGX a (roughness to the fourth), cap on the grazing boost, bump depth
+uniform vec4 uShine;     // GGX a (roughness to the fourth), cap on the grazing boost, bump depth, far roughening
+uniform vec4 uMatte;     // lunar share L, detail at range, ridge and cavity contrast, warm ridges and cool hollows
+uniform float uGrain;    // grain contrast
 uniform float uShadowLift; // meters a point rises before it asks for the sun, more than the shadow mesh's error
 uniform vec3 uCutMin[4];
 uniform vec3 uCutMax[4];
@@ -67,8 +69,9 @@ float pits(vec3 p, float cell, float k, inout vec3 g) {
   return k * deep * (t < 1. ? (1. - t * t) : 0.);
 }
 
-// Sunlight follows Lunar-Lambert, (1-L)·μ0 + L·2μ0/(μ0+μ) with L = .5: regolith keeps a crisp terminator and a
-// bright limb. The sum is floored, so nothing divides by zero.
+// Sunlight follows Lunar-Lambert, (1-L)·μ0 + L·2μ0/(μ0+μ) with L from uMatte.x. L 0 is Lambert, which shades every
+// bump; L 1 is Lommel-Seeliger, the flat, bright-limbed regolith of the Moon. The sum is floored, so nothing divides
+// by zero.
 
 // The light a rock surface sends to the eye. P and N in castle space, S the point that asks for the sun, G the
 // unbent normal, V the view-space position, alb the albedo, ao the sky it sees, gloss the specular share, edge the
@@ -80,6 +83,11 @@ float pits(vec3 p, float cell, float k, inout vec3 g) {
 // from the sun's side stays charcoal.
 
 const vec3 COOL = vec3(.72, .86, 1.);
+
+// The slope variance of the detail that faded out with distance. The highlight widens by it, so far rock turns
+// rough rather than glossy (Toksvig). Each fragment shader sets it before shade().
+
+float lostSlope = 0.;
 const vec3 AXES2 = vec3(2400. * 2400., 2700. * 2700., 2100. * 2100.);
 
 vec3 shade(vec3 P, vec3 S, vec3 N, vec3 G, vec3 V, vec3 alb, float ao, float gloss, float edge, float crinkle, vec3 flood) {
@@ -97,10 +105,11 @@ vec3 shade(vec3 P, vec3 S, vec3 N, vec3 G, vec3 V, vec3 alb, float ao, float glo
       // softly even where the sun rakes the ground.
 
       float vis = face > 0. ? sunVis(S + G * uShadowLift + uSun * (uShadowLift * .5), G) * face : 0.;
-      float soft = smoothstep(-.3, .2, mu0), ll = .5 * max(mu0, 0.) + max(g0, 0.) / max(max(g0, 0.) + max(dot(gv, v), 0.), 1e-3) * soft;
+      float soft = smoothstep(-.3, .2, mu0), ls = max(g0, 0.) / max(max(g0, 0.) + max(dot(gv, v), 0.), 1e-3) * soft;
+      float ll = (1. - uMatte.x) * max(mu0, 0.) + uMatte.x * 2. * ls;
       direct += c * ll * vis * mix(1., ao, .6);
       vec3 hv = safe(l + v);
-      float nh = max(dot(n, hv), 0.), a = uShine.x, d = a / (3.1416 * pow(nh * nh * (a - 1.) + 1., 2.));
+      float nh = max(dot(n, hv), 0.), a = min(uShine.x + uShine.w * lostSlope, 1.), d = a / (3.1416 * pow(nh * nh * (a - 1.) + 1., 2.));
       float fr = min((.04 + .96 * pow(1. - max(dot(v, hv), 0.), 5.)) / .0402, uShine.y), k = .12, nl = max(mu0, 0.);
       float sm = nl / (nl * (1. - k) + k) * .25 / (mu * (1. - k) + k);
       spec += c * d * fr * sm * smoothstep(.97, .75, dot(l, v)) * vis * gloss;
@@ -179,13 +188,14 @@ void main() {
   // Three scales of the detail map, then two of small craters. Far off the largest scale fades too, so the facets
   // and the big craters carry the shape.
 
-  float f1 = 1. - .75 * smoothstep(uEdge.w * .4, uEdge.w, dist);
+  float f1 = 1. - .75 * (1. - uMatte.y) * smoothstep(uEdge.w * .4, uEdge.w, dist), reach = 1. + 4. * uMatte.y;
+  f2 = 1. - smoothstep(700. * reach, 2200. * reach, dist);
   vec2 d1 = detail(vPos / 211., w, .65 * rough * f1, g);
   vec2 d2 = vec2(.5), d3 = vec2(.5);
   if (f2 > 0.) d2 = detail(vPos / 26.3, w, rough * f2, g);
   if (f3 > 0.) d3 = detail(vPos / 3.17, w, (.4 + .6 * rough) * f3, g);
   float pit = 0.;
-  if (dist < 2600.) pit += pits(vPos, 41., (1. - smoothstep(900., 2600., dist)) * (1. - .7 * cutK), g);
+  if (dist < 2600. * reach) pit += pits(vPos, 41., (1. - smoothstep(900. * reach, 2600. * reach, dist)) * (1. - .7 * cutK), g);
   if (dist < 420.) pit += pits(vPos + 7.7, 6.7, (1. - smoothstep(140., 420., dist)) * (1. - .7 * cutK), g);
   vec3 N = safe(G - uShine.z * (g - G * dot(g, G)));
 
@@ -193,17 +203,24 @@ void main() {
   // hold shadow. Crest glints are a pixel or two wide: they need a crest sharp on screen, fade in from 400 m, break
   // into flecks on the detail map and stay off steep walls.
 
-  float grain = mix(1., .78 + .44 * d1.x, rough * f1) * mix(1., .8 + .4 * d2.x, f2 * rough) * mix(1., .75 + .5 * d3.y, f3);
+  float grain = pow(mix(1., .78 + .44 * d1.x, rough * f1) * mix(1., .8 + .4 * d2.x, f2 * rough) * mix(1., .75 + .5 * d3.y, f3), uGrain);
   float ridge = smoothstep(.08, .55, cav), crease = smoothstep(.06, .6, -cav);
   float edge = smoothstep(.25, .8, cav) * rough * smoothstep(.03, .12, fwidth(cav)) * smoothstep(400., 2500., dist) * mix(smoothstep(.42, .6, d1.x), smoothstep(.5, .66, d2.x), f2) * (1. - smoothstep(.3, .6, tilt));
-  vec3 alb = rockColor(tone, pond, wall) * grain * (1. + .25 * ridge * rough) * (1. - .45 * crease) * (1. - .35 * pit);
+  vec3 alb = rockColor(tone, pond, wall) * grain * (1. + .25 * uMatte.z * ridge * rough) * (1. - min(.45 * uMatte.z, .9) * crease) * (1. - .35 * pit);
+
+  // Warm ridges and cool hollows, as in painted asteroids: raised ground on the large detail turns tan, creases blue.
+
+  alb *= mix(vec3(1.), vec3(1.45, 1.05, .68), uMatte.w * (.35 + .65 * ridge) * smoothstep(.3, .7, d1.x));
+  alb *= mix(vec3(1.), vec3(.82, .95, 1.18), uMatte.w * crease);
+  float bk = uShine.z * uShine.z;
+  lostSlope = .3 * bk * (pow(.65 * rough * (1. - f1), 2.) + pow(rough * (1. - f2), 2.) + pow((.4 + .6 * rough) * (1. - f3), 2.));
   float gloss = (.45 + .9 * ridge + .3 * max(tone, 0.)) * (1. - .7 * pond) * (.6 + .8 * d1.y);
   vec3 flood = vB.yzw * vB.yzw * 8.;
 
   // A skirt hangs under the ground. It asks for the sun from the edge it hangs from, or it would show as a dark
   // stitch along the seam between two levels.
 
-  gl_FragColor = vec4(shade(vPos, vPos + safe(vPos) * vSkirt, N, G, vView, alb, ao * (1. - .3 * crease), gloss, edge, .3 + 1.4 * smoothstep(.35, .75, d1.x), flood), 1.);
+  gl_FragColor = vec4(shade(vPos, vPos + safe(vPos) * vSkirt, N, G, vView, alb, ao * (1. - min(.3 * uMatte.z, .8) * crease), gloss, edge, .3 + 1.4 * smoothstep(.35, .75, d1.x), flood), 1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }
@@ -304,6 +321,7 @@ void main() {
   // texels takes the light of the ground it stands on instead of the shadow of its own bump. Large stones cast into
   // the map and ask from their surface.
 
+  lostSlope = .3 * uShine.z * uShine.z * (pow(1.1 * (1. - near), 2.) + pow(.5 * (1. - near), 2.));
   vec3 S = vPos + (vC * .5 + uSun * .6) * size * (1. - smoothstep(5., 12., size));
   gl_FragColor = vec4(shade(vPos, S, N, G, vView, alb, ao, .25 + .3 * d1.y, 0., 1., vFlood), 1.);
   #include <tonemapping_fragment>
