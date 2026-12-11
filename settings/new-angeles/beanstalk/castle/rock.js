@@ -14,6 +14,7 @@
 //                              lights facing rock at its foot about as bright as the sun, and ends at its range
 //     cut(boxes)               removes the rock inside up to four Box3 (castle space) and shows their section walls;
 //                              [] closes them
+//     section()                the section walls' material, for rock faces a district draws itself
 //     stats                    build times and counts
 //     lod                      { budget, split, hold }: the chunk budget and the facet sizes in pixels that split
 //     cost()                   the rock's draw calls and triangles in the last frame
@@ -488,5 +489,5 @@ export function rock({ stamps = [], quality = 'high' } = {}) {
 
   function setShadow(on) { shadowOn = on; setLook(); }
 
-  return { group, ready, stamps, stats, lod, radius, surface, raycast, update, bake, cut, cost, warm, dispose, setLook, setShadow, busy: () => pending > 0 };
+  return { group, ready, stamps, stats, lod, radius, surface, raycast, update, bake, cut, section: () => walls.userData.material, cost, warm, dispose, setLook, setShadow, busy: () => pending > 0 };
 }

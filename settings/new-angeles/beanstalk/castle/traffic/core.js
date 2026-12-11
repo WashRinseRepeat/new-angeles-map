@@ -1,13 +1,16 @@
-// The core: the shaft along the y axis from Nearside to Farside. It carries the beanpod launch line (SotB:7360), the
-// tube-car bores (NAD06:3072, 3088) and the He-3 tunnel (SotB:7436). The shaft, its stations, the mid-shaft gallery,
-// sizes and all timing are INVENTED. The geometry stands inside the rock and shows only while the core's place has
-// the rock cut open: a slot from the shaft out through the flank toward φ OPEN. The lining runs three quarters
-// round, open on that side.
+// The core: a round bore along the y axis from Nearside to Farside, cut through bare rock. The beanpod launch line
+// (SotB:7360) and the tube-car line (NAD06:3072, 3088) run side by side in it, and the He-3 conveyor (SotB:7436)
+// runs along its wall. The bore, its stations, the mid-bore gallery, sizes and all timing are INVENTED.
 //
-// Movers: four tube-cars on a loop (up one bore, across at the station, down the other, 90 s per trip), He-3
-// canisters creeping down the tunnel, and slingshot pods up the launch line, two in the core at a time.
+// The bore stands inside the rock and shows only while the core's place has the rock cut open. The cut is a box that
+// fits snugly round the bore. It marks the bore as air for the camera, and the bore's own rock wall hides its faces.
+// The card's camera sits inside the bore and looks up it toward the gallery.
 //
-// The static shaft is one painted mesh with its lamps' light baked in (kit.js), since the rock shades it from the sun.
+// Movers: four tube-cars on a loop (up one track, across at the station, down the other, 90 s per trip), He-3
+// canisters creeping down the conveyor, and slingshot pods up the launch line, two in the core at a time.
+//
+// The steel is one painted mesh (kit.js), and the wall is one mesh in the rock's section shader. Both carry their
+// lamps' light baked in, since the rock shades them from the sun.
 //
 //   core(ctx, glow, kit, mat) -> Promise of { box, at, normal, view, update(t, cam) }, yielding through ctx.idle
 
@@ -16,20 +19,28 @@
 // at SPEED, the speed both ends use.
 
 import { painter } from './kit.js';
+import { sectionVertex, sectionFragment } from '../rock.glsl.js';
 
 export const Y0 = -2480, Y1 = 2150;
 const LAUNCH = 6.25, SYNC = 6.3, EXIT = 2250, SPEED = 120, PODS = Math.ceil((EXIT - Y0 + 60) / (SPEED * LAUNCH));
 
 const TRIP = 90, DWELL = 20, CROSS = 6, CYCLE = 2 * (TRIP + DWELL + CROSS), C0 = Y0 + 4, C1 = Y1 - 4;
 
-// The cut: its side, height range and half width. The shaft's radii: lining, bores, He-3 tunnel.
+// The cross-section in (x, z): the launch line on the axis, the tube-car tracks beside it at (TX, ±TZ), the He-3
+// conveyor at HE. The bore's center sits off the axis at (BX, 0), so both lines fit. The wall's relief stays
+// within ROUGH of R.
 
-const OPEN = 270, CUT = [280, 1080], HALF = 220, GALLERY = 760;
-const R0 = 46, R1 = 52, BORE = 26, HE = 33, A_UP = OPEN + 90, A_DN = OPEN - 90, A_HE = OPEN + 180;
+const BX = 10, R = 38, ROUGH = 3.1, TX = 30, TZ = 7.5, HE = [4, -30], GALLERY = 760;
 
 export async function core(ctx, G, kit, mat) {
   const { THREE, parts, rock } = ctx, { box, arc, rod, TAU } = parts, D = Math.PI / 180;
   const xz = (a, r) => [r * Math.cos(a * D), r * Math.sin(a * D)];
+  const bc = (a, r) => [BX + r * Math.cos(a * D), r * Math.sin(a * D)];
+  const ease = x => x * x * (3 - 2 * x);
+
+  // Distance from (x, z) along the unit (dx, dz) to the bore's mean wall.
+
+  const toWall = (x, z, dx, dz) => { const px = x - BX, b = px * dx + z * dz, c = px * px + z * z - R * R; return -b + Math.sqrt(b * b - c); };
 
   // Kit shapes built round the y axis, moved to (x, z).
 
@@ -39,136 +50,235 @@ export async function core(ctx, G, kit, mat) {
     for (const [k, list] of Object.entries(s.bins)) for (const g of list) m.put(k, g.translate(x, 0, z));
   };
 
-  // ---------- static: one painted mesh, hidden unless the camera is near ----------
+  // ---------- steel: one painted mesh, hidden unless the cut is open ----------
 
   // Long parts go in 50 m lengths, so the baked lamp light has vertices to land on.
 
-  const m = painter(THREE, ctx.rng), a0 = (OPEN + 45) * D, a1 = (OPEN + 315) * D, len = Y1 - Y0;
+  const m = painter(THREE, ctx.rng), len = Y1 - Y0;
   const lengths = (y0, y1, make) => { for (let y = y0; y < y1 - 1; y += 50) make(y, Math.min(y + 50, y1)); };
-  lengths(Y0 + 30, Y1 - 30, (y, b) => arc(m, R0, R1, y, b, a0, a1, 'plain', 'dark'));
-  for (let y = Y0 + 70; y < Y1 - 60; y += 50) if (Math.abs(y - GALLERY) > 20) arc(m, R0 - 5, R1, y, y + 2.5, a0, a1, 'dark', 'dark');
 
-  // Launch line: coil rings round four rails.
+  // Launch line: coil rings round four rails. Every fourth ring is copper and is strutted to the far wall.
 
-  for (let y = Y0 + 40, k = 0; y < Y1 + 60; y += 26, k++) arc(m, 10, 13.5, y, y + 2.4, 0, TAU, k % 4 ? 'dark' : 'copper', k % 4 ? 'dark' : 'copper');
-  for (const a of [45, 135, 225, 315]) { const [x, z] = xz(a, 11.8); lengths(Y0, Y1 + 120, (y, b) => box(m, 1.4, b - y, 1.4, x, (y + b) / 2, z, 'dark')); }
+  for (let y = Y0 + 40, k = 0; y < Y1 - 10; y += 26, k++) {
+    arc(m, 10.5, 12.6, y, y + 1.6, 0, TAU, k % 4 ? 'dark' : 'copper', k % 4 ? 'dark' : 'copper');
+    if (k % 4 === 0) for (const a of [150, 210]) {
+      const c = Math.cos(a * D), s = Math.sin(a * D), t = toWall(0, 0, c, s) + 2;
+      rod(m, [12.6 * c, y + .8, 12.6 * s], [t * c, y + .8, t * s], .8, 'dark');
+    }
+  }
+  for (const a of [45, 135, 225, 315]) { const [x, z] = xz(a, 11.8); lengths(Y0 - 10, Y1, (y, b) => box(m, 1, b - y, 1, x, (y + b) / 2, z, 'dark')); }
 
-  // Tube-car bores: a guideway beam and clamp rings each.
+  // Tube-car tracks: a guideway beam on the wall side of each, hoops round the car's path, and brackets from the beam
+  // into the rock.
 
-  for (const a of [A_UP, A_DN]) {
-    const [x, z] = xz(a, BORE);
-    lengths(Y0 + 20, Y1 - 20, (y, b) => box(m, 1.8, b - y, 1.8, x - 4 * Math.cos(a * D), (y + b) / 2, z - 4 * Math.sin(a * D), 'dark'));
-    for (let y = Y0 + 60; y < Y1 - 50; y += 50) into(m, x, z, q => arc(q, 4.4, 5.6, y, y + 1.6, (a + 200) * D, (a + 520) * D, 'plain', 'plain'));
+  for (const z of [TZ, -TZ]) {
+    const wx = BX + Math.sqrt(R * R - z * z) + 2;
+    lengths(Y0 - 10, Y1, (y, b) => box(m, 1.8, b - y, 1.8, TX + 4.2, (y + b) / 2, z, 'dark'));
+    for (let y = Y0 + 60; y < Y1 - 50; y += 50) {
+      m.put('plain', new THREE.TorusGeometry(5, .45, 6, 24).rotateX(Math.PI / 2).translate(TX, y + .8, z));
+      box(m, wx - TX - 5.1, 1.6, 1.4, (TX + 5.1 + wx) / 2, y + .8, z, 'dark');
+    }
   }
 
-  // He-3 tunnel: a U channel at the back of the shaft, open toward the cut, with conveyor rails.
+  // He-3 conveyor: a back plate against the wall and two rails the canisters ride.
 
-  {
-    const [x, z] = xz(A_HE, HE), r = A_HE * D, c = Math.cos(r), s = Math.sin(r);
-    lengths(Y0 + 20, Y1 - 20, (y, b) => {
-      const h = b - y, ym = (y + b) / 2;
-      box(m, 1.4, h, 13, x + 6 * c, ym, z + 6 * s, 'plain', -r);
-      for (const k of [-1, 1]) box(m, 11, h, 1.4, x - s * 6.5 * k, ym, z + c * 6.5 * k, 'plain', -r);
-      for (const k of [-1, 1]) box(m, 1, h, 1, x + 4.4 * c - s * 3 * k, ym, z + 4.4 * s + c * 3 * k, 'dark');
-    });
+  const ha = Math.atan2(HE[1], HE[0] - BX), hc = Math.cos(ha), hs = Math.sin(ha);
+  lengths(Y0 - 10, Y1, (y, b) => {
+    const h = b - y, ym = (y + b) / 2;
+    box(m, 1.4, h, 11, HE[0] + 4.4 * hc, ym, HE[1] + 4.4 * hs, 'plain', -ha);
+    for (const k of [-1, 1]) box(m, 1, h, 1, HE[0] + 2.8 * hc - hs * 2.6 * k, ym, HE[1] + 2.8 * hs + hc * 2.6 * k, 'dark');
+  });
+
+  // Stations at both ends: 60 m of lined bore with lit galleries, and a deck beside the tracks whose walking face
+  // looks toward -y, residents' up. Cars stop at C0 and C1 with their doors at the deck. Linings leave a gap for the
+  // conveyor.
+
+  const g0 = (ha / D + 14) * D, g1 = (ha / D + 346) * D;
+  for (const [c, y0, y1] of [[C0, Y0 - 10, Y0 + 50], [C1, Y1 - 60, Y1]]) into(m, BX, 0, q => {
+    arc(q, R - 3, R + 3, y0, y1, g0, g1, 'band', 'plain');
+    arc(q, 26, R - 3, c + 2, c + 3.8, -40 * D, 40 * D, 'plain', 'plain');
+    arc(q, 26, 27.2, c + 1.85, c + 2, -40 * D, 40 * D, 'hazard', 'hazard');
+  });
+
+  // Mid-bore gallery: a lined ring with a catwalk at its +y edge, posts and a rail toward -y.
+
+  into(m, BX, 0, q => {
+    arc(q, R - 3, R + 3, GALLERY - 8, GALLERY + 8, g0, g1, 'band', 'plain');
+    arc(q, R - 7, R - 3, GALLERY + 6, GALLERY + 7.6, g0, g1, 'plain', 'plain');
+    arc(q, R - 7, R - 5.8, GALLERY + 5.85, GALLERY + 6, g0, g1, 'hazard', 'hazard');
+    arc(q, R - 6.8, R - 6.2, GALLERY - 3.6, GALLERY - 2.8, g0, g1, 'dark', 'dark');
+  });
+  for (let a = ha / D + 22; a < ha / D + 340; a += 18) { const [x, z] = bc(a, R - 6.5); rod(m, [x, GALLERY + 6, z], [x, GALLERY - 3.6, z], .35, 'dark'); }
+
+  // The launch line's mouths in the end caps.
+
+  for (const [y0, y1] of [[Y0 - 10, Y0 - 9.4], [Y1 - .6, Y1]]) {
+    arc(m, 0, 15, y0, y1, 0, TAU, 'dark', 'dark');
+    arc(m, 15, 18, y0 - 1.5, y1 + 1.5, 0, TAU, 'hazard', 'dark');
   }
-
-  // Stations at both ends: a drum round the shaft with lit galleries on its inner face, and a deck beside the bores
-  // whose walking face looks toward -y, residents' up. Cars stop at C0 and C1 with their doors at the deck. Halfway,
-  // a service gallery rings the shaft where the cut shows it.
-
-  const deck = (y, r0, r1) => {
-    arc(m, r0, r1, y, y + 1.8, a0 - .3, a1 + .3, 'plain', 'plain');
-    arc(m, r0, r0 + 1.2, y - .15, y, a0 - .3, a1 + .3, 'hazard', 'hazard');
-  };
-  for (const c of [C0, C1]) {
-    arc(m, R1 + 6, 118, c - 30, c + 30, a0, a1, 'band', 'plain');
-    deck(c + 4, 34, R1 + 6);
-    for (let k = 0; k < 6; k++) { const [x0, z0] = xz(OPEN + 60 + k * 48, R1 + 6), [x1, z1] = xz(OPEN + 60 + k * 48, 34); rod(m, [x0, c + 28, z0], [x1, c + 5, z1], 1.4, 'dark'); }
-  }
-  arc(m, R1, R1 + 14, GALLERY - 14, GALLERY + 12, a0, a1, 'band', 'plain');
-  deck(GALLERY, 34, R1);
-  for (let k = 0; k < 8; k++) { const [x, z] = xz(OPEN + 55 + k * 36, 40); rod(m, [x, GALLERY + 1.8, z], [x, GALLERY + 12, z], .9, 'dark'); }
-  arc(m, 38, 40, GALLERY + 11, GALLERY + 12.4, a0 - .3, a1 + .3, 'dark', 'dark');
 
   // ---------- lamps ----------
 
-  const lamps = [];
-  for (let y = Y0 + 95; y < Y1 - 60; y += 50) for (const a of [OPEN + 70, OPEN + 180, OPEN + 290]) lamps.push([...xz(a, R0 - 1.2), y, [1.4, 1.35, 1.2]]);
-  for (let y = Y0 + 54; y < Y1 + 60; y += 52) lamps.push([...xz(OPEN, 14.6), y, [.5, .9, 2]]);
-  for (const c of [C0, C1]) for (let a = OPEN + 50; a < OPEN + 312; a += 20) lamps.push([...xz(a, R1 + 5.4), c - 12, [2.2, 1.8, 1.2]]);
-  for (let a = OPEN + 50; a < OPEN + 312; a += 16) lamps.push([...xz(a, 39), GALLERY + 10.5, [2.4, 2.1, 1.6]]);
+  // [x, z, y, color, power]. Wall lamps alternate sides every 45 m and stand 4 m off the rock on a bracket.
+
+  const lamps = [], WARM = [1.6, 1.3, .9];
+  for (let y = Y0 + 70, k = 0; y < Y1 - 80; y += 45, k++) {
+    const a = k % 2 ? 315 : 135, [x, z] = bc(a, R - 4), [wx, wz] = bc(a, R + 1);
+    lamps.push([x, z, y, WARM, 5]);
+    rod(m, [x, y, z], [wx, y, wz], .3, 'dark');
+    box(m, 1.1, 1.1, 1.1, x, y, z, 'warm');
+  }
+  for (let y = Y0 + 40.8; y < Y1 - 10; y += 104) lamps.push([0, 13.4, y, [.5, .9, 2], .8]);
+  for (const y of [Y0 + 30, Y1 - 30]) for (let a = ha / D + 30; a < ha / D + 340; a += 22) lamps.push([...bc(a, R - 3.6), y, [2.2, 1.8, 1.2], 1.5]);
+  for (let a = ha / D + 30; a < ha / D + 340; a += 20) lamps.push([...bc(a, R - 3.6), GALLERY - 4, [2.4, 2.1, 1.6], 1.5]);
   const L0 = G.slot(lamps.length), _v = new THREE.Vector3();
-
-  // Lamps on the back of the launch line light the lining behind it. They light only the bake.
-
-  const hidden = [];
-  for (let y = Y0 + 80; y < Y1 - 60; y += 52) hidden.push([...xz(OPEN + 180, 15), y, [1.6, 1.5, 1.3]]);
   const lampsOn = on => lamps.forEach(([x, z, y, c], i) => on ? G.set(L0 + i, _v.set(x, y, z), c[0], c[1], c[2], 2, 1.2, .3) : G.off(L0 + i));
   lampsOn(false);
 
-  // Their light on the shaft: each lamp within 160 m in y adds K · cos / (1 + (d / 40)²) of the paint's color.
+  // Lamp light at a point with unit normal n: each lamp within 150 m in y adds power · color · cos / (1 + (d / fall)²),
+  // faded to nothing at 5 · fall.
+
+  const byY = lamps.map(([x, z, y, c, p]) => [y, x, z, c, p]).sort((a, b) => a[0] - b[0]), lit = [0, 0, 0];
+  function light(px, py, pz, nx, ny, nz, fall) {
+    lit[0] = lit[1] = lit[2] = 0;
+    let lo = 0, hi = byY.length;
+    while (lo < hi) { const md = (lo + hi) >> 1; if (byY[md][0] < py - 150) lo = md + 1; else hi = md; }
+    for (let k = lo; k < byY.length && byY[k][0] < py + 150; k++) {
+      const [ly, lx, lz, c, p] = byY[k], dx = lx - px, dy = ly - py, dz = lz - pz, d = Math.hypot(dx, dy, dz) || 1;
+      const f = p * Math.max(0, (dx * nx + dy * ny + dz * nz) / d) / (1 + (d / fall) ** 2) * Math.max(0, 1 - d / (5 * fall)) ** 2;
+      lit[0] += c[0] * f; lit[1] += c[1] * f; lit[2] += c[2] * f;
+    }
+    return lit;
+  }
+
+  // The steel's glow: its paint's color times the light, capped.
 
   const geo = m.bake(), pos = geo.attributes.position, nor = geo.attributes.normal, col = geo.attributes.color, glo = geo.attributes.aGlow, win = geo.attributes.aWin;
-  const byY = [...lamps, ...hidden].map(([x, z, y, c]) => [y, x, z, (c[0] + c[1] + c[2]) / 3]).sort((a, b) => a[0] - b[0]), K = 2.2;
   for (let i = 0; i < pos.count; i++) {
     if (i % 40000 === 0) await ctx.idle?.();
     if (glo.getX(i) + glo.getY(i) + glo.getZ(i) > 0 || win.getX(i) > 0) continue;
-    const px = pos.getX(i), py = pos.getY(i), pz = pos.getZ(i);
-    let f = 0, lo = 0, hi = byY.length;
-    while (lo < hi) { const md = (lo + hi) >> 1; if (byY[md][0] < py - 160) lo = md + 1; else hi = md; }
-    for (let k = lo; k < byY.length && byY[k][0] < py + 160; k++) {
-      const [ly, lx, lz, w] = byY[k], dx = lx - px, dy = ly - py, dz = lz - pz, d = Math.hypot(dx, dy, dz) || 1;
-      f += w * Math.max(0, (dx * nor.getX(i) + dy * nor.getY(i) + dz * nor.getZ(i)) / d) / (1 + (d / 40) ** 2);
-    }
-    f = Math.min(f * K * .2, .5);
+    const [r, g, b] = light(pos.getX(i), pos.getY(i), pos.getZ(i), nor.getX(i), nor.getY(i), nor.getZ(i), 30), f = Math.min((r + g + b) * .04, .5);
     glo.setXYZ(i, col.getX(i) * f, col.getY(i) * f * .95, col.getZ(i) * f * .88);
   }
   const shaftMesh = new THREE.Mesh(geo, mat);
-  shaftMesh.name = 'core shaft';
-  shaftMesh.userData.casts = false;
-  shaftMesh.frustumCulled = false;
-  ctx.group.add(shaftMesh);
+  shaftMesh.name = 'core steel';
 
-  // The cut: a slot 2 · HALF wide and CUT tall from the shaft out through the flank toward φ OPEN, small so its
-  // section walls stay cheap. The card's pivot sits 350 m inside the flank on the slot's middle, so the explorer
-  // opens the cut from just outside the rock, and the camera looks down the slot at the shaft.
+  // ---------- the wall: rough rock in the rock's section shader ----------
 
-  const out = new THREE.Vector3(Math.cos(OPEN * D), 0, Math.sin(OPEN * D)), ym = (CUT[0] + CUT[1]) / 2;
-  const hit = rock.raycast(out.clone().multiplyScalar(4000).setY(ym), out.clone().negate(), 4000), reach = 4000 - (hit ?? 1800);
-  const at = out.clone().multiplyScalar(reach - 350).setY(ym);
-  const a = out.clone().multiplyScalar(-(R1 + 6)), b = out.clone().multiplyScalar(reach + 80), w = new THREE.Vector3(-out.z, 0, out.x).multiplyScalar(HALF);
-  const cut = new THREE.Box3().setFromPoints([a.clone().add(w), a.clone().sub(w), b.clone().add(w), b.clone().sub(w)]);
-  cut.min.y = CUT[0]; cut.max.y = CUT[1];
-  const view = { dist: 420, pol: 1.4, az: OPEN * D };
+  // Smooth value noise, wrapped every `wrap` cells in u. The wall's radius takes two octaves of it.
 
-  // The shaft shows only while the rock is cut open at this box. The explorer opens cuts through rock.cut, so this
+  const hash = (i, j) => { const s = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return s - Math.floor(s); };
+  const noise = (u, v, wrap) => {
+    const i = Math.floor(u), j = Math.floor(v), su = ease(u - i), sv = ease(v - j), h = (a, b) => hash(a % wrap, b);
+    return (h(i, j) * (1 - su) + h(i + 1, j) * su) * (1 - sv) + (h(i, j + 1) * (1 - su) + h(i + 1, j + 1) * su) * sv;
+  };
+  const radius = (a, y) => R + 2 * (2 * noise(a / TAU * 16, y / 13, 16) - 1) + (2 * noise(a / TAU * 44, y / 4.6, 44) - 1);
+
+  // A tube facing in, rings every 4 m and NA columns round, plus flat caps at both ends that face in. aUv runs round
+  // and along the bore, so the section shader's texture has no seams but one, behind the tracks.
+
+  const NA = 56, ys = [], P = [], UV = [], idx = [];
+  for (let y = Y0 - 10; y < Y1; y += 4) ys.push(y);
+  ys.push(Y1);
+  ys.forEach((y, j) => {
+    for (let i = 0; i <= NA; i++) {
+      const a = i / NA * TAU, r = radius(a, y), k = j * (NA + 1) + i;
+      P.push(BX + r * Math.cos(a), y, r * Math.sin(a));
+      UV.push(a * R, y);
+      if (j && i < NA) { const b = k - NA - 1; idx.push(b, b + 1, k, b + 1, k + 1, k); }
+    }
+  });
+  const tube = P.length / 3, E = R + ROUGH + 1;
+  for (const [y, up] of [[Y0 - 10, true], [Y1, false]]) {
+    const n0 = P.length / 3, cells = Math.ceil(2 * E / 4);
+    for (let j = 0; j <= cells; j++) for (let i = 0; i <= cells; i++) { const x = BX - E + i * 4, z = -E + j * 4; P.push(x, y, z); UV.push(x, z); }
+    for (let j = 0; j < cells; j++) for (let i = 0; i < cells; i++) {
+      if (Math.hypot(-E + i * 4 + 2, -E + j * 4 + 2) > E + 3) continue;
+      const a = n0 + j * (cells + 1) + i, b = a + 1, c = a + cells + 1, d = c + 1;
+      idx.push(...(up ? [a, c, b, b, c, d] : [a, b, c, b, d, c]));
+    }
+  }
+  const wall = new THREE.BufferGeometry();
+  wall.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+  wall.setAttribute('aUv', new THREE.Float32BufferAttribute(UV, 2));
+  wall.setIndex(idx);
+  wall.computeVertexNormals();
+
+  // The seam's two columns share one normal. Depth stays deep, so the shader adds no surface dust.
+
+  const wn = wall.attributes.normal, n = new THREE.Vector3(), q = new THREE.Vector3();
+  for (let j = 0; j < ys.length; j++) {
+    const a = j * (NA + 1), b = a + NA;
+    n.fromBufferAttribute(wn, a).add(q.fromBufferAttribute(wn, b)).normalize();
+    wn.setXYZ(a, n.x, n.y, n.z); wn.setXYZ(b, n.x, n.y, n.z);
+  }
+  const count = P.length / 3, glow = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) {
+    if (i % 40000 === 0) await ctx.idle?.();
+    glow.set(light(P[i * 3], P[i * 3 + 1], P[i * 3 + 2], wn.getX(i), wn.getY(i), wn.getZ(i), 12), i * 3);
+  }
+  wall.setAttribute('aLight', new THREE.BufferAttribute(glow, 3));
+  wall.setAttribute('aDepth', new THREE.BufferAttribute(new Float32Array(count).fill(400), 1));
+
+  // The section shader, given the baked light and the bore's own texture coordinates. The eye's light stays dim and
+  // falls off at a glancing angle, so the lamps carry the bore and the relief shows. Ice veins stay faint.
+
+  const swap = (src, pairs) => pairs.reduce((s, [a, b]) => { if (!s.includes(a)) throw new Error(`core: section shader lacks ${a}`); return s.replace(a, b); }, src);
+  const wallMat = new THREE.ShaderMaterial({
+    name: 'core wall', uniforms: { uDetail: rock.section().uniforms.uDetail }, side: THREE.DoubleSide,
+    vertexShader: swap(sectionVertex, [['void main() {', 'attribute vec3 aLight;\nattribute vec2 aUv;\nvarying vec3 vLight;\nvarying vec2 vUv;\nvoid main() {\n  vLight = aLight;\n  vUv = aUv;']]),
+    fragmentShader: swap(sectionFragment, [
+      ['void main() {', 'varying vec3 vLight;\nvarying vec2 vUv;\nvoid main() {'],
+      ['vec2 uv = a.x > .5 ? vPos.zy : a.y > .5 ? vPos.xz : vPos.xy;', 'vec2 uv = vUv;'],
+      ['vec3(.3, .36, .4)', 'vec3(.09, .1, .11)'],
+      ['float lit = .55 + .45 *', 'float lit = .2 + .8 *'],
+      ['col *= lit *', 'col *= min(vLight, vec3(6.)) + .35 * lit *'],
+    ]),
+  });
+  const wallMesh = new THREE.Mesh(wall, wallMat);
+  wallMesh.name = 'core wall';
+  for (const o of [shaftMesh, wallMesh]) { o.userData.casts = false; o.frustumCulled = false; ctx.group.add(o); }
+
+  // ---------- the cut and the card ----------
+
+  // The cut fits round the bore with room for its relief, from behind one cap to behind the other. The card's pivot
+  // sits in the bore past the launch line. Its camera stands beside the line, 290 m short of the gallery, and looks
+  // up the bore.
+
+  const cut = new THREE.Box3(new THREE.Vector3(BX - R - 4, Y0 - 14, -R - 4), new THREE.Vector3(BX + R + 4, Y1 + 2, R + 4));
+  const view = { dist: 170, pol: Math.PI - .2, az: Math.PI / 2 };
+  const at = new THREE.Vector3(BX, 640, -6);
+  const normal = new THREE.Vector3(Math.sin(view.pol) * Math.cos(view.az), Math.cos(view.pol), Math.sin(view.pol) * Math.sin(view.az));
+
+  // The bore shows only while the rock is cut open at this box. The explorer opens cuts through rock.cut, so this
   // wraps it; castle.js has no hook for open cuts.
 
   let open = false, shown = false;
   const cutRock = rock.cut;
   rock.cut = boxes => { open = boxes.includes(cut); return cutRock(boxes); };
 
-  // ---------- movers: tube-cars, canisters and the pod, shown with the shaft ----------
+  // ---------- movers: tube-cars, canisters and the pod, shown with the bore ----------
 
   const cars = new THREE.InstancedMesh(kit.car, mat, 4), cans = new THREE.InstancedMesh(kit.can, mat, 20), pod = new THREE.InstancedMesh(kit.pod, mat, PODS);
   const movers = new THREE.Group();
   movers.name = 'core movers';
   for (const o of [cars, cans, pod]) { o.frustumCulled = false; o.userData.moves = true; o.userData.casts = false; movers.add(o); }
   ctx.group.add(movers);
-  movers.visible = shaftMesh.visible = false;
+  movers.visible = shaftMesh.visible = wallMesh.visible = false;
   const carLamp = G.slot(4), podLamp = G.slot(3 * PODS);
+
+  // Nose up or down, roof toward the launch line, so the skid faces the guideway beam both ways.
+
   const UP = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI / 2);
-  const DN = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -Math.PI / 2);
-  const M = new THREE.Matrix4(), P = new THREE.Vector3(), S1 = new THREE.Vector3(1, 1, 1), S0 = new THREE.Vector3(0, 0, 0);
-  const [ux, uz] = xz(A_UP, BORE), [dx, dz] = xz(A_DN, BORE), [hx, hz] = xz(A_HE, HE - 1.5);
-  const ease = x => x * x * (3 - 2 * x);
+  const DN = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, -1, 0).normalize(), Math.PI);
+  const M = new THREE.Matrix4(), V = new THREE.Vector3(), S1 = new THREE.Vector3(1, 1, 1), S0 = new THREE.Vector3(0, 0, 0);
+  const ux = TX, uz = TZ, dx = TX, dz = -TZ, [hx, hz] = HE;
 
   function update(t) {
     const on = open;
     if (on !== shown) {
       shown = on;
-      movers.visible = shaftMesh.visible = on;
+      movers.visible = shaftMesh.visible = wallMesh.visible = on;
       lampsOn(on);
       if (!on) { for (let i = 0; i < 4; i++) G.off(carLamp + i); for (let i = 0; i < 3 * PODS; i++) G.off(podLamp + i); }
     }
@@ -183,15 +293,15 @@ export async function core(ctx, G, kit, mat) {
       else if (u < 2 * TRIP + DWELL + CROSS) { q = DN; x = dx; z = dz; y = C1 - cl * ease((u - TRIP - DWELL - CROSS) / TRIP); }
       else if (u < 2 * TRIP + 2 * DWELL + CROSS) { q = DN; x = dx; z = dz; y = C0; }
       else { const f = ease((u - 2 * TRIP - 2 * DWELL - CROSS) / CROSS); x = dx + (ux - dx) * f; z = dz + (uz - dz) * f; y = C0; if (f < .5) q = DN; }
-      cars.setMatrixAt(k, M.compose(P.set(x, y, z), q, S1));
-      G.set(carLamp + k, P, 2.2, 1.6, .9, 3, 1.4, .3);
+      cars.setMatrixAt(k, M.compose(V.set(x, y, z), q, S1));
+      G.set(carLamp + k, V, 2.2, 1.6, .9, 3, 1.4, .3);
     }
     cars.instanceMatrix.needsUpdate = true;
 
     const span = len - 40;
     for (let k = 0; k < 20; k++) {
       const y = Y1 - 20 - ((t * 9 + k * span / 20) % span);
-      cans.setMatrixAt(k, M.compose(P.set(hx, y, hz), DN, S1));
+      cans.setMatrixAt(k, M.compose(V.set(hx, y, hz), DN, S1));
     }
     cans.instanceMatrix.needsUpdate = true;
 
@@ -202,15 +312,15 @@ export async function core(ctx, G, kit, mat) {
     for (let k = 0; k < PODS; k++) {
       const y = EXIT - SPEED * (next + k * LAUNCH);
       if (y > Y0 - 60) {
-        pod.setMatrixAt(k, M.compose(P.set(0, y, 0), UP, S1));
+        pod.setMatrixAt(k, M.compose(V.set(0, y, 0), UP, S1));
         for (let i = 0; i < 3; i++) G.set(podLamp + k * 3 + i, _v.set(0, y - 12 - i * 9, 0), .5, .9, 2.2, 4 - i, 1.6, .4);
       } else {
-        pod.setMatrixAt(k, M.compose(P.set(0, Y0, 0), UP, S0));
+        pod.setMatrixAt(k, M.compose(V.set(0, Y0, 0), UP, S0));
         for (let i = 0; i < 3; i++) G.off(podLamp + k * 3 + i);
       }
     }
     pod.instanceMatrix.needsUpdate = true;
   }
 
-  return { box: cut, at, normal: out, view, update };
+  return { box: cut, at, normal, view, update };
 }

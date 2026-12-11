@@ -444,7 +444,7 @@ export async function build(ctx) {
   ctx.place({
     name: 'The core', label: 'The core', pri: 2, inside: true,
     text: 'A mag-lev shaft straight through the rock. Tube-cars run Nearside to Farside beside the beanpod launch line.',
-    note: 'The tunnel, its tube-cars and the launch line through the center are from Shadow of the Beanstalk and The Worlds of Android. The shaft, stations, sizes and timing are invented.',
+    note: 'The tunnel, its tube-cars and the launch line through the center are from Shadow of the Beanstalk and The Worlds of Android. The bore, its stations, sizes and timing are invented.',
     at: shaft.at, box: shaft.box, normal: shaft.normal,
     view: shaft.view,
   });
