@@ -158,10 +158,12 @@ export function rig(group) {
 export const stats = {};
 
 // Renders the sun shadow map from the group's static meshes. size defaults to group.userData.quality: 4096 on high,
-// 2048 otherwise. Call once after the build, and again only if static geometry changes.
+// 2048 otherwise. Call once after the build, and again only if static geometry changes. With wait, the casters draw
+// in batches of about BATCH vertices, each after await wait(), so no single task uploads the whole Castle.
 
 let target = null;
-export function render(renderer, group = castleGroup, { size } = {}) {
+const BATCH = 4e5;
+export async function render(renderer, group = castleGroup, { size, wait = null } = {}) {
   if (!renderer || !group) return;
   const t0 = Date.now(), q = group.userData.quality ?? 'high';
   const N = Math.min(size ?? (q === 'high' ? 4096 : 2048), renderer.capabilities.maxTextureSize);
@@ -227,15 +229,28 @@ export function render(renderer, group = castleGroup, { size } = {}) {
     target = new THREE.WebGLRenderTarget(N, N, { depthTexture: depth, format: THREE.RedFormat, type: THREE.UnsignedByteType, generateMipmaps: false });
   }
   scene.overrideMaterial = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide });
-  const prev = renderer.getRenderTarget(), clip = renderer.localClippingEnabled;
-  renderer.localClippingEnabled = false;
-  renderer.setRenderTarget(target);
-  renderer.clear();
-  renderer.render(scene, cam);
-  const px = new Uint8Array(4);
-  renderer.readRenderTargetPixels(target, 0, 0, 1, 1, px);
-  renderer.setRenderTarget(prev);
-  renderer.localClippingEnabled = clip;
+  const batches = [[]];
+  let verts = 0;
+  for (const p of scene.children) {
+    const n = p.geometry.attributes.position?.count ?? 0;
+    if (wait && verts + n > BATCH && batches.at(-1).length) { batches.push([]); verts = 0; }
+    batches.at(-1).push(p);
+    verts += n;
+  }
+  for (const [i, batch] of batches.entries()) {
+    if (wait) await wait();
+    for (const p of scene.children) p.visible = false;
+    for (const p of batch) p.visible = true;
+    const prev = renderer.getRenderTarget(), clip = renderer.localClippingEnabled, auto = renderer.autoClear;
+    renderer.localClippingEnabled = false;
+    renderer.autoClear = false;
+    renderer.setRenderTarget(target);
+    if (!i) renderer.clear();
+    renderer.render(scene, cam);
+    renderer.setRenderTarget(prev);
+    renderer.autoClear = auto;
+    renderer.localClippingEnabled = clip;
+  }
   scene.overrideMaterial.dispose();
 
   // Shadow matrix: castle space to [0, 1]³. The normal offset is 1.5 texels; the depth bias about half a meter.
@@ -244,7 +259,7 @@ export function render(renderer, group = castleGroup, { size } = {}) {
   shadowUniforms.uCastleShadow.value = target.depthTexture;
   shadowUniforms.uCastleShadowMat.value.set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1).multiply(cam.projectionMatrix).multiply(cam.matrixWorldInverse);
   shadowUniforms.uCastleShadowK.value.set(1, 1.5 * texel, .5 / N, .5 / depthSpan);
-  Object.assign(stats, { size: N, casters, tris: Math.round(tris), texel: +texel.toFixed(2), span: [cam.right - cam.left, cam.top - cam.bottom, depthSpan].map(Math.round), ms: Date.now() - t0 });
+  Object.assign(stats, { size: N, casters, batches: batches.length, tris: Math.round(tris), texel: +texel.toFixed(2), span: [cam.right - cam.left, cam.top - cam.bottom, depthSpan].map(Math.round), ms: Date.now() - t0 });
   return stats;
 }
 

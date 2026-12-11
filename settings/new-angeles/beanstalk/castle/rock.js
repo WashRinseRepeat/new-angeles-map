@@ -13,7 +13,7 @@
 //     bake({ lamps })          paints lamps [{ p, color: [r, g, b], power, range }] onto the rock. A lamp of power 1
 //                              lights facing rock at its foot about as bright as the sun, and ends at its range
 //     cut(boxes)               removes the rock inside up to four Box3 (castle space) and shows their section walls;
-//                              [] closes them
+//                              [] closes them. A box with walls: false gets no section walls.
 //     section()                the section walls' material, for rock faces a district draws itself
 //     stats                    build times and counts
 //     lod                      { budget, split, hold }: the chunk budget and the facet sizes in pixels that split
@@ -396,6 +396,7 @@ export function rock({ stamps = [], quality = 'high' } = {}) {
     const pos = [], nor = [], dep = [], p = new THREE.Vector3(), poly = [];
     const inside = (x, y, z) => { p.set(x, y, z); const l = p.length(); return radius(p.multiplyScalar(1 / Math.max(l, 1e-6))) - l; };
     for (const box of boxes) {
+      if (box.walls === false) continue;
       const lo = box.min.toArray(), hi = box.max.toArray();
       for (let a = 0; a < 3; a++) for (let side = 0; side < 2; side++) {
         const b = (a + 1) % 3, c = (a + 2) % 3, eb = hi[b] - lo[b], ec = hi[c] - lo[c], step = THREE.MathUtils.clamp(Math.max(eb, ec) / 140, 1.5, 6);

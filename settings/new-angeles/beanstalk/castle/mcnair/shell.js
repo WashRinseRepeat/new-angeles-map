@@ -10,11 +10,11 @@
 // face takes a floor of light (outer for the convex face, inner for the rest), and the sum eases into cap, so plates
 // under many lamps keep their shading.
 //
-//   shell(THREE, parts, { slabs, cz, cy, lights, tint, band, outer, inner, cap }) -> { geometry, material(patch) }
+//   shell(THREE, parts, { slabs, cz, cy, lights, tint, band, outer, inner, cap, idle }) -> Promise of { geometry, material(patch) }
 //   slabs: [{ r, root, tip, x0, x1, th }] (radians), lights: [{ p: Vector3, power, range }], band: the tint of the
 //   lip's outer face, a copper band
 
-export function shell(THREE, parts, { slabs, cz, cy, lights, tint = [.82, .9, 1], band = [.72, .5, .38], outer = 0, inner = 0, cap = 1.3 }) {
+export async function shell(THREE, parts, { slabs, cz, cy, lights, tint = [.82, .9, 1], band = [.72, .5, .38], outer = 0, inner = 0, cap = 1.3, idle = async () => {} }) {
   const P = [], N = [], UV = [], C = [];
   const _l = new THREE.Vector3();
 
@@ -92,6 +92,7 @@ export function shell(THREE, parts, { slabs, cz, cy, lights, tint = [.82, .9, 1]
   }
 
   for (const s of slabs) {
+    await idle();
     const { r, root, tip, x0, x1, th = 14 } = s, r0 = r - th / 2, r1 = r + th / 2, w = x1 - x0, dir = Math.sign(tip - root);
     bent(root, tip, r0, r1, x0, x1);
 

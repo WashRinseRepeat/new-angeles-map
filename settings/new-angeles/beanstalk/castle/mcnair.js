@@ -215,7 +215,7 @@ export async function build(ctx) {
   }
   for (const p of hullLamps) L.push({ p, power: .2, range: 260 });
   for (const s of slabs) for (let k = 1; k < 5; k++) L.push({ p: ring(s.r + 300, s.root + (s.tip - s.root) * k / 5, (s.x0 + s.x1) / 2), power: .5, range: 900 });
-  const sh = shell(THREE, parts, { cz: CZ, cy: CY, lights: L, outer: .48, inner: .1, cap: .78, slabs });
+  const sh = await shell(THREE, parts, { cz: CZ, cy: CY, lights: L, outer: .48, inner: .1, cap: .78, slabs, idle: ctx.idle });
   const shellMesh = new THREE.Mesh(sh.geometry, sh.material(ctx.patch));
   shellMesh.name = 'McNair shell';
   shellMesh.applyMatrix4(site);

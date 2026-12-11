@@ -11,10 +11,10 @@
 // side, so the wheels sit in a tub that is half sunk in the rock, as in the sourcebook art.
 //
 // The wheels, the keep and the district are painted meshes (club/paint.js): one draw call each. The club's module
-// holds no kit geometry; the wheels and the keep hang on it as parts, so they open with it. Each wheel has a plain
-// twin for long views.
+// holds no kit geometry, and the wheels and the keep hang on it. The club never opens, so it builds no rooms or cut
+// faces. Each wheel has a plain twin for long views.
 
-import { painter, rooms, paintMaterial } from './club/paint.js';
+import { painter, paintMaterial } from './club/paint.js';
 import { ST, KEEP, wheel, keep } from './club/wheels.js';
 import { pit, town } from './club/town.js';
 
@@ -89,31 +89,27 @@ export async function build(ctx) {
   const uniforms = { uClubT: { value: 0 }, uClubFar: { value: 0 }, uCloud: { value: new THREE.Color(...SCENES[0]) } };
   const tex = { map: P.plates(P.stream(771)), win: P.windows('gold', P.stream(772)), uniforms };
   const clubMat = ctx.patch(paintMaterial(THREE, tex)), townMat = ctx.patch(paintMaterial(THREE, tex));
-  const roomMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
-  const sectionMat = new THREE.MeshBasicMaterial({ color: P.SECTION, side: THREE.BackSide });
 
   // ---------- the club: wheels and keep ----------
 
-  const m = ctx.mod('castle club');
+  const m = ctx.mod('castle club', { open: false });
   S.decompose(m.group.position, m.group.quaternion, m.group.scale);
 
-  // A painted hull with its rooms and section twin, as a part that opens with the club.
+  // The wheels and the keep take a rooms stub that draws nothing. Its calls still draw from ctx.rng, so the stream
+  // keeps its order.
 
-  const part = (pa, rm, parent, moves) => {
-    const hull = pa.mesh(clubMat), inner = rm.mesh(roomMat), sections = new THREE.Group(), twin = new THREE.Mesh(hull.geometry, sectionMat);
+  const rm = new Proxy({}, { get: () => () => {} });
+  const part = (pa, parent, moves) => {
+    const hull = pa.mesh(clubMat);
     hull.userData.moves = moves;
-    twin.userData.casts = false;
-    sections.add(twin);
-    sections.visible = false;
-    parent.add(hull, inner, sections);
-    m.parts.push({ clip: [], sections, inner: [inner] });
+    parent.add(hull);
   };
   const wheels = [[R_LO, LO, false, 1], [R_UP, UP, true, -1]].map(([R, span, cloud, dir]) => {
-    const pa = painter(THREE, P.tri), rm = rooms(THREE), g = new THREE.Group();
+    const pa = painter(THREE, P.tri), g = new THREE.Group();
     wheel(pa, rm, { R, cloud, rand: ctx.rng });
     g.position.y = (span[0] + span[1]) / 2;
     m.group.add(g);
-    part(pa, rm, g, true);
+    part(pa, g, true);
 
     // The plain wheel for long views takes the detailed hull's place beyond FAR.
 
@@ -127,11 +123,12 @@ export async function build(ctx) {
     return { g, dir, hull, far };
   });
   {
-    const pa = painter(THREE, P.tri), rm = rooms(THREE);
+    const pa = painter(THREE, P.tri);
     keep(pa, rm, { yF: -DEPTH, lo: LO, up: UP });
-    part(pa, rm, m.group, false);
+    part(pa, m.group, false);
   }
-  m.parts[0].clip.push(clubMat, roomMat, sectionMat);
+
+  await ctx.idle();
 
   // ---------- the district ----------
 

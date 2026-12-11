@@ -41,7 +41,8 @@ export async function build(ctx) {
   m.group.position.set(0, F.Y0, 0);
   m.group.rotation.x = Math.PI;
   m.group.updateMatrix();
-  const H = hull(P, m, ctx.quality);
+  const H = await hull(P, m, ctx.quality, ctx.idle);
+  await ctx.idle();
 
   // ---------- the shell ----------
   // Pale plate with seams, darkened by tone. Walls add floodlight: the plate's color times the wash, strongest at

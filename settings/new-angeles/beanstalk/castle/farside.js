@@ -222,6 +222,8 @@ export async function build(ctx) {
     K.lamp({ p: b.clone().setY(BOWL.level + 48), color: [1, .74, .46], power: .6, range: 260 });
   }
 
+  await ctx.idle();
+
   // ---------- the docks ----------
 
   const site = K.at(S);
@@ -409,6 +411,8 @@ export async function build(ctx) {
   const hallAt = C1.fp(-30, C1.yAp(-30, HALL.z0 - 4) + 40, HALL.z0 - 4);
   hallBox.expandByPoint(hallAt);
 
+  await ctx.idle();
+
   // ---------- the comb pier ----------
 
   // The pier leans from the apron's normal toward +y, toward McNair (-x) and away from C1 (-z), so it stands out
@@ -586,6 +590,8 @@ export async function build(ctx) {
     for (const o of [-4, 4]) P.rod(site, [a[0] + o, 5, a[1]], [b[0] + o, 5, b[1]], 2, 'rust');
   }
 
+  await ctx.idle();
+
   // ---------- the dormitories ----------
 
   // Six blocks hang from the rock on a terrace. Residents' up is -y, so each block hangs from its roof with its
@@ -658,6 +664,8 @@ export async function build(ctx) {
   hatches.push({ p: rp(65.5, 10, 78), n: new V(1, 0, 0).transformDirection(ro.matrix) });
   const rDish = [rp(-70, 0, -60), rp(80, 0, -55)];
   for (const p of rDish) { const l = p.clone().applyMatrix4(ro.matrix.clone().invert()); P.rod(R, [l.x, -2, l.z], [l.x, 34, l.z], 1.8, 'dark'); P.box(R, 10, 4, 10, l.x, 34, l.z, 'plain'); }
+
+  await ctx.idle();
 
   // ---------- movers and life ----------
 

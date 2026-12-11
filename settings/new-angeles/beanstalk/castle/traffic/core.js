@@ -175,7 +175,8 @@ export async function core(ctx, G, kit, mat) {
   const radius = (a, y) => R + 2 * (2 * noise(a / TAU * 16, y / 13, 16) - 1) + (2 * noise(a / TAU * 44, y / 4.6, 44) - 1);
 
   // A tube facing in, rings every 4 m and NA columns round, plus flat caps at both ends that face in. aUv runs round
-  // and along the bore, so the section shader's texture has no seams but one, behind the tracks.
+  // and along the bore, so the section shader's texture has no seams but one, behind the tracks. The caps are square
+  // and span the cut, so the bore closes the cut on every side.
 
   const NA = 56, ys = [], P = [], UV = [], idx = [];
   for (let y = Y0 - 10; y < Y1; y += 4) ys.push(y);
@@ -193,7 +194,6 @@ export async function core(ctx, G, kit, mat) {
     const n0 = P.length / 3, cells = Math.ceil(2 * E / 4);
     for (let j = 0; j <= cells; j++) for (let i = 0; i <= cells; i++) { const x = BX - E + i * 4, z = -E + j * 4; P.push(x, y, z); UV.push(x, z); }
     for (let j = 0; j < cells; j++) for (let i = 0; i < cells; i++) {
-      if (Math.hypot(-E + i * 4 + 2, -E + j * 4 + 2) > E + 3) continue;
       const a = n0 + j * (cells + 1) + i, b = a + 1, c = a + cells + 1, d = c + 1;
       idx.push(...(up ? [a, c, b, b, c, d] : [a, b, c, b, d, c]));
     }
@@ -246,6 +246,10 @@ export async function core(ctx, G, kit, mat) {
   // up the bore.
 
   const cut = new THREE.Box3(new THREE.Vector3(BX - R - 4, Y0 - 14, -R - 4), new THREE.Vector3(BX + R + 4, Y1 + 2, R + 4));
+
+  // The bore's wall and caps enclose the cut, so the rock builds no section walls for it.
+
+  cut.walls = false;
   const view = { dist: 170, pol: Math.PI - .2, az: Math.PI / 2 };
   const at = new THREE.Vector3(BX, 640, -6);
   const normal = new THREE.Vector3(Math.sin(view.pol) * Math.cos(view.az), Math.cos(view.pol), Math.sin(view.pol) * Math.sin(view.az));
@@ -265,6 +269,10 @@ export async function core(ctx, G, kit, mat) {
   for (const o of [cars, cans, pod]) { o.frustumCulled = false; o.userData.moves = true; o.userData.casts = false; movers.add(o); }
   ctx.group.add(movers);
   movers.visible = shaftMesh.visible = wallMesh.visible = false;
+
+  // The Beanstalk's warm step draws these once while hidden, so the first open does not upload them.
+
+  for (const o of [movers, shaftMesh, wallMesh]) o.userData.warm = true;
   const carLamp = G.slot(4), podLamp = G.slot(3 * PODS);
 
   // Nose up or down, roof toward the launch line, so the skid faces the guideway beam both ways.

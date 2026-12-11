@@ -411,7 +411,6 @@ export async function build(ctx) {
   ctx.place({
     name: 'Spaxi pad', label: 'Spaxi pad', pri: 2,
     text: 'One of six spaxi pads. Small craft hop from here to the other districts and to Port McNair.',
-    note: 'Spaxies and shuttlecraft that serve the planetoid are from Shadow of the Beanstalk. The pads, their number, placement and routes are invented.',
     at: at(pad0.M, 0, 6, 0), normal: n0,
     view: orbitAt(n0, 270, 1.1),
   });
@@ -419,7 +418,6 @@ export async function build(ctx) {
   ctx.place({
     name: 'Escape pods', label: 'Escape pods', pri: 2,
     text: 'Racks of escape pods, the "magic beans", ring the rock. A green lamp means a pod is ready.',
-    note: 'Hundreds of escape pods called magic beans are from The Worlds of Android. Racks, lamps and placement are invented.',
     at: at(rk.M, 0, rk.top + 3, 0), normal: rn,
     view: { dist: 130, ...polar(rn.clone().multiplyScalar(Math.cos(1.12)).addScaledVector(row, -Math.sin(1.12) * .96).addScaledVector(new V(0, 0, 1).transformDirection(rk.M), .28).normalize()) },
   });
@@ -429,7 +427,6 @@ export async function build(ctx) {
   ctx.place({
     name: 'Stabilizing rockets', label: 'Stabilizers', pri: 2,
     text: 'One of four rocket clusters. If the tether parted, they would keep the rock from drifting too far.',
-    note: 'Stabilizing rockets are from The Worlds of Android. The clusters, their number, placement and test burns are invented.',
     at: rc.at, normal: rcn,
     view: { dist: 230, ...polar(rcn.clone().multiplyScalar(Math.cos(1)).addScaledVector(new V(-.71, 0, .71).transformDirection(rc.M), Math.sin(1)).normalize()) },
   });
@@ -437,14 +434,12 @@ export async function build(ctx) {
   ctx.place({
     name: 'Construction platform', label: 'Platform', pri: 1,
     text: 'An orbital construction yard a few kilometers off. Ore shuttles bring it rock from the Challenger Mines.',
-    note: 'Orbital construction facilities fed by the mines are from The Worlds of Android. The platforms, their shapes, distance and ore shuttles are invented.',
     at: pl.at(0, 30, 0), normal: pl.x.clone().negate(),
     view: { dist: 680, ...polar(pl.x.clone().negate().addScaledVector(new V(0, -1, 0), .28).addScaledVector(pl.y.clone().cross(pl.x), .18).normalize()) },
   });
   ctx.place({
     name: 'The core', label: 'The core', pri: 2, inside: true,
     text: 'A mag-lev shaft straight through the rock. Tube-cars run Nearside to Farside beside the beanpod launch line.',
-    note: 'The tunnel, its tube-cars and the launch line through the center are from Shadow of the Beanstalk and The Worlds of Android. The bore, its stations, sizes and timing are invented.',
     at: shaft.at, box: shaft.box, normal: shaft.normal,
     view: shaft.view,
   });

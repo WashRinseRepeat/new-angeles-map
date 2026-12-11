@@ -101,9 +101,11 @@ export async function build(ctx) {
 
   const hf = highFrontier(K, L, HF);
   const cas = casinoClub(K, L, CASINO, ctx);
+  await ctx.idle();
   const med = medical(K, L, MED);
   const ha = habs(K, L, HABS_A, rock), hb = habs(K, L, HABS_B, rock);
   const cons = construction(K, L, CONS);
+  await ctx.idle();
   const sol = solarFarm(K, L, { ...SOLAR, sun: SUN }, rock);
   group.add(sol.mesh);
   const mast = masts(K, L, mastSites((θ, φ) => dirAt(θ, φ)), ctx);

@@ -129,7 +129,7 @@ export async function castle({ only = DISTRICTS, quality = 'high', idle = async 
     }
   }
   await idle();
-  await rock.bake?.({ lamps, casters: group });
+  const baked = rock.bake?.({ lamps, casters: group });
 
   // ---------- queries for the explorer ----------
 
@@ -187,10 +187,12 @@ export async function castle({ only = DISTRICTS, quality = 'high', idle = async 
     nearest: pos => Math.max(1, pos.length() - rock.radius(_i.copy(pos).normalize())),
     cut: boxes => rock.cut?.(boxes),
 
-    // Renders what needs the renderer once, such as the sun's shadow map. Call before the first frame.
+    // Renders what needs the renderer once, such as the sun's shadow map, while the rock's floodlight bakes in its
+    // worker. Call before the first frame.
 
     async prepare(renderer) {
-      await light?.render?.(renderer, group);
+      await light?.render?.(renderer, group, { wait: idle });
+      await baked;
       await rock.warm?.(renderer);
     },
     exposure: (cam, sun) => light?.exposure?.(cam, sun) ?? THREE.MathUtils.lerp(1, .95, sun),

@@ -209,9 +209,9 @@ function upperStub(far, mw, fov) {
 // ---------- scenes, built when the tab first opens ----------
 
 // S.ex holds the explorers by stop, S.legs the legs by name. Both stops build before the rides wake, so no ride
-// frame ever waits for a build step. castle() starts first, so the rock's worker runs while Midway builds, and
-// castle() seats its districts in one long task once the worker is done. The heavy steps after it each wait for
-// an idle moment, so the map keeps drawing between them. castle() takes the same wait as its idle option.
+// frame ever waits for a build step. castle() starts first, so the rock's worker runs while Midway builds. Once the
+// worker is done, castle() seats its districts step by step. Each heavy step waits for an idle moment, so the map
+// keeps drawing between them. castle() takes the same wait as its idle option.
 
 const idle = () => new Promise(done => (window.requestIdleCallback ? requestIdleCallback(done, { timeout: 300 }) : setTimeout(done, 30)));
 
@@ -452,7 +452,8 @@ async function buildCastle(body) {
 // Small draws from a stop's home upload its buffers and textures, so the first frame that shows it does not wait
 // for them. Each part (the Castle's rock and districts by default) draws alone in its own idle moment. The lights
 // stay, so the shaders match the ones the ride and the explorer use. Midway warms module by module, and a module
-// that holds a light draws with every part.
+// that holds a light draws with every part. A hidden object with userData.warm, such as the core's bore, shows
+// for its part's draw.
 
 const lit = o => { let on = false; o.traverse(q => { on ||= q.isLight; }); return on; };
 
@@ -466,10 +467,14 @@ async function warm(ex, body, parts = body.group.children.filter(o => !o.isLight
     for (const o of parts) {
       await idle();
       parts.forEach((q, i) => { q.visible = q === o && shown[i]; });
+      const hid = [];
+      o.traverse(q => { if (q.userData.warm && !q.visible) hid.push(q); });
+      hid.forEach(q => { q.visible = true; });
       const was = renderer.getRenderTarget();
       renderer.setRenderTarget(rt);
       renderer.render(ex.scene, c);
       renderer.setRenderTarget(was);
+      hid.forEach(q => { q.visible = false; });
     }
   } finally {
     parts.forEach((q, i) => { q.visible = shown[i]; });

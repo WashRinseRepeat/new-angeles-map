@@ -103,7 +103,7 @@ function shellKit() {
   };
 }
 
-export function hull(P, m, quality) {
+export async function hull(P, m, quality, idle = async () => {}) {
   const R = m.rand, la = φ => -φ * D, S = shellKit(), tips = [];
   const ring = (r0, r1, v0, v1, φ0, φ1, wall, cap = wall, under = cap) => P.arc(m, r0, r1, v0, v1, -φ1 * D, -φ0 * D, wall, cap, under);
   const rad = (φ, r0, r1, v, w, h, key) => P.radial(m, la(φ), r0, r1, v, w, h, key);
@@ -200,6 +200,8 @@ export function hull(P, m, quality) {
     P.box(m, 16, 1.6, 3.2, x + 8 * Math.cos(ψ), 450.4, z - 8 * Math.sin(ψ), 'hazard', ψ);
   }
 
+  await idle();
+
   // ---------- the bay ----------
   // The funnel, the shaft and its ceiling in the shell, lit by the bay's lamps. Two berths, one on each face of the
   // tether. An arm from the -x wall holds each climber's frame, a gangway reaches its pod's door, and a gallery looks
@@ -248,6 +250,8 @@ export function hull(P, m, quality) {
   m.put('dim', new THREE.CylinderGeometry(7.95, 7.95, 1.6, 10, 1, true).translate(px, 55, pz));
   P.rod(m, lp(128, F.LAUNCH_PHI + 9, 20), lp(128, F.LAUNCH_PHI + 9, 110), 1.1, 'dark');
   P.rod(m, lp(128, F.LAUNCH_PHI + 9, 110), swp[12], 1.1, 'dark');
+
+  await idle();
 
   // ---------- Maintenance Bay (φ 270-360) ----------
   // A multilevel hangar open to space: a back core, seven floors of standing pods, columns between the crane bays,
@@ -357,6 +361,8 @@ export function hull(P, m, quality) {
   }
   for (let k = 0; k < 12; k++) { const a = k * TAU / 12; P.box(m, 1.4, 1.4, 1.4, tx + 30.6 * Math.cos(a), 381, tz + 30.6 * Math.sin(a), 'lamp'); }
 
+  await idle();
+
   // ---------- roofs ----------
   // Plant, radiator plates and huts on the Earth-facing roofs, sunk a meter in. Lamp studs at the roof edges.
 
@@ -398,6 +404,8 @@ export function hull(P, m, quality) {
   // Escape-pod racks: two rows of hatches round T1's rim. Their lamps are life.js's.
 
   for (const v of [101, 109]) for (let φ = 1; φ < 269; φ += 6 / F.R1 / D) bx(1.4, 1.6, 1.6, F.R1 + 1, φ, v, 'dark');
+
+  await idle();
 
   // ---------- interiors (shown only in the cut) ----------
 

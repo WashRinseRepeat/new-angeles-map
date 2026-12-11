@@ -124,36 +124,6 @@ export function painter(THREE, tri) {
   };
 }
 
-// Vertex-colored rooms and decks, shown only where the club is cut open.
-
-export function rooms(THREE) {
-  const list = [];
-  const add = (g, c, k = 1) => {
-    g = g.index ? g.toNonIndexed() : g;
-    for (const a of Object.keys(g.attributes)) if (a !== 'position') g.deleteAttribute(a);
-    const n = g.attributes.position.count, col = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) { col[i * 3] = c[0] * k; col[i * 3 + 1] = c[1] * k; col[i * 3 + 2] = c[2] * k; }
-    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    list.push(g);
-  };
-  return {
-    THREE, add,
-    box: (w, h, d, x, y, z, c, k, ry = 0) => add(new THREE.BoxGeometry(w, h, d).rotateY(ry).translate(x, y, z), c, k),
-    rbox: (a, r0, r1, y0, y1, w, c, k) => add(new THREE.BoxGeometry(r1 - r0, y1 - y0, w).rotateY(-a).translate((r0 + r1) / 2 * Math.cos(a), (y0 + y1) / 2, (r0 + r1) / 2 * Math.sin(a)), c, k),
-
-    // A thin shell at radius r, such as a spin deck's floor, from a0 to a1.
-
-    shell: (r, y0, y1, c, k, a0 = 0, a1 = TAU) => add(new THREE.CylinderGeometry(r, r, y1 - y0, Math.max(12, Math.ceil((a1 - a0) * r / 8)), 1, true, Math.PI / 2 - a1, a1 - a0).translate(0, (y0 + y1) / 2, 0), c, k),
-
-    // A deck floor r0 to r1 thick: two shells, so a cut shows a solid band.
-
-    band(r0, r1, y0, y1, c, k, a0, a1) { this.shell(r0, y0, y1, c, k, a0, a1); this.shell(r1, y0, y1, c, k, a0, a1); },
-    disc: (r0, r1, y, c, k) => add(new THREE.RingGeometry(r0, r1, 48).rotateX(-Math.PI / 2).translate(0, y, 0), c, k),
-    slab: (r, y0, y1, c, k, x = 0, z = 0) => add(new THREE.CylinderGeometry(r, r, y1 - y0, Math.max(10, Math.ceil(r / 1.5))).translate(x, (y0 + y1) / 2, z), c, k),
-    mesh(material) { const m = new THREE.Mesh(mergeGeometries(list), material); m.visible = false; m.userData.casts = false; return m; },
-  };
-}
-
 export function paintMaterial(THREE, { map, win, uniforms }) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, map, emissive: 0xffffff, emissiveMap: win, roughness: .55, metalness: .25 });
   m.onBeforeCompile = sh => {
