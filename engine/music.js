@@ -1,7 +1,7 @@
 // The map's one music player. In Auto the map picks the track: the pack's theme (the first track it lists) on the
 // map, each line's track on its trains, and whatever a module asks for through tune(), such as the Beanstalk's
-// climb and stations. Loop plays one picked track everywhere. The ♪ button beside Settings opens the player, and its
-// bars move while music plays. The choices persist.
+// climb and stations. Choose track plays one picked track everywhere, and the track list shows only then. The ♪
+// button beside Settings opens the player, and its bars move while music plays. The choices persist.
 // Web Audio loops a track without the gap an <audio> element leaves, and a new track crossfades over the old one.
 
 import { SETTING } from './setting.js';
@@ -107,7 +107,7 @@ export function mountMusic(after, onOpen) {
   }).join('');
   panel.innerHTML = `<button id="musicClose" aria-label="Close music">×</button><h2>Music</h2>
     <div class="now"><button id="mPlay"></button><div><small id="mState"></small><b id="mNow"></b></div></div>
-    <div class="seg" role="radiogroup" aria-label="How tracks are picked"><button role="radio" data-auto="1">Auto</button><button role="radio" data-auto="0">Loop one</button></div>
+    <div class="seg" role="radiogroup" aria-label="How tracks are picked"><button role="radio" data-auto="1">Auto</button><button role="radio" data-auto="0">Choose track</button></div>
     <p class="hint" id="mHint"></p>
     <ol class="tracks">${list}</ol>
     <label class="vol">Volume <input type="range" id="mVol" min="0" max="100" aria-label="Music volume"></label>`;
@@ -145,7 +145,8 @@ function paint() {
   $('mState').textContent = !state.on ? 'Paused' : on ? 'Now playing' : actx ? 'Loading' : 'Starts on your next tap';
   $('mNow').textContent = nameOf(key);
   for (const b of panel.querySelectorAll('.seg button')) b.setAttribute('aria-checked', (b.dataset.auto === '1') === state.auto);
-  $('mHint').textContent = state.auto ? 'Auto follows the map. Each place and ride plays its own track.' : 'Loop one plays the track you pick everywhere.';
+  panel.querySelector('.tracks').hidden = state.auto;
+  $('mHint').textContent = state.auto ? 'Auto follows the map. Each place and ride plays its own track.' : 'Your track plays everywhere, on repeat.';
   for (const b of panel.querySelectorAll('.tracks button')) {
     b.classList.toggle('on', b.dataset.file === key);
     b.classList.toggle('playing', on && b.dataset.file === now?.key);
