@@ -549,6 +549,12 @@ export const QUALITY_LEVELS = {
 if (CLEAR) for (const l of Object.values(QUALITY_LEVELS)) l.fog *= 50;
 export const QUALITY = { mode: 'auto', level: matchMedia('(pointer: coarse)').matches ? 'medium' : 'high', ...QUALITY_LEVELS.high };
 
+// Extras are costly touches that auto quality sheds before it steps a level down, such as the Castle rock's bump
+// shadows. Each has live(), true while it costs frame time, and set(on). shed marks one auto turned off. A level
+// change brings them all back.
+
+export const EXTRAS = [];
+
 // PICK holds the viewer's custom choices from the graphics panel. They win over the level's own values.
 // Ambient occlusion and shadows are on at every level but low. glow scales the bloom. The window hears map-quality after each change.
 
@@ -562,6 +568,7 @@ export function applyQuality(level) {
   composer.setPixelRatio(dpr);
   bloom.enabled = QUALITY.bloom;
   smaa.enabled = QUALITY.smaa;
+  for (const x of EXTRAS) if (x.shed) { x.shed = false; x.set(true); }
   dispatchEvent(new Event('map-quality'));
 }
 applyQuality(QUALITY.level);

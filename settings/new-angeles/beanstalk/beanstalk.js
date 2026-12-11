@@ -17,7 +17,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { OFFWORLD } from '../../../engine/offworld.js';
-import { NEAR, QUALITY, camera, controls, labels, renderer, scene } from '../../../engine/render.js';
+import { EXTRAS, NEAR, QUALITY, camera, controls, labels, renderer, scene } from '../../../engine/render.js';
 import { tune } from '../../../engine/music.js';
 import { CENTRE } from '../../../engine/core.js';
 import { CENTRE_API } from '../../../engine/api.js';
@@ -395,6 +395,7 @@ async function buildCastle(body) {
     }
     Object.assign(S, { castle: body, castleMs: performance.now() - castleT0 });
     S.ex.castle = ex;
+    bumps.set();
     await castleTune();
     S.legs.upper = upper ?? upperStub(S.far, S.mw, camera.fov);
     atlas('castle', body, ex);
@@ -683,6 +684,17 @@ function resize() {
 addEventListener('resize', resize);
 addEventListener('map-quality', resize);
 
+// The rock's bump shadows run at medium quality and up. They are an extra (EXTRAS in render.js): when the Castle
+// runs slow, auto quality turns them off before anything else. They count as live from 3 s after the stop opens, so
+// the arrival's own hitches do not shed them.
+
+const bumps = {
+  shed: false, live: () => trip?.phase === 'castle' && S.now - S.stopAt > 3,
+  set: () => S?.castle?.rock.setShadow(QUALITY.level !== 'low' && !bumps.shed),
+};
+EXTRAS.push(bumps);
+addEventListener('map-quality', bumps.set);
+
 // The settings panel's glow scales the trip's bloom, and its Off turns bloom off, as on the map.
 
 const glow = bloom => { bloom.strength *= QUALITY.glow ?? 1; bloom.enabled = QUALITY.bloom !== false; };
@@ -759,6 +771,7 @@ function enterStop(stop, pose = null, saved = null) {
   const ex = S.ex[stop];
   if (stop === 'castle' && !(trip.leg?.name === 'upper' && trip.dir > 0)) S.castleEpoch = S.now;
   Object.assign(trip, { phase: stop, route: null, leg: null, say: null, status: null, skipWhenReady: false });
+  S.stopAt = S.now;
   ex.enter(pose?.pos, pose?.quat, pose?.pod);
   if (saved) ex.restore(saved);
   S.near.scene = ex.scene; S.near.camera = ex.cam;

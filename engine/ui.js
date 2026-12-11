@@ -6,7 +6,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { S, H } from './state.js';
 import { CENTRE, CENTRE_PLACE, CENTRE_R, CITY, CORES, DENSITY, PLACES, SITE, STANDALONE, STYLES, centroidOf, density, lerp, styleAt } from './core.js';
 import { SETTING, inPack } from './setting.js';
-import { FOG, FOG_BASE, LOCK, OPT, PICK, QUALITY, QUALITY_LEVELS, SHADOWS, SURFACE, U, STEADY, aoPass, applyQuality, bloom, camera, composer, controls, fadeTwin, flatGeo, hemi, label, labelRoot, labels, lockCamera, moon, renderer, scene } from './render.js';
+import { EXTRAS, FOG, FOG_BASE, LOCK, OPT, PICK, QUALITY, QUALITY_LEVELS, SHADOWS, SURFACE, U, STEADY, aoPass, applyQuality, bloom, camera, composer, controls, fadeTwin, flatGeo, hemi, label, labelRoot, labels, lockCamera, moon, renderer, scene } from './render.js';
 import { GLOW_U, SHAPES, TILE, TILES, glows, pools, put, signs, untile, yawAt } from './instances.js';
 import { ARCHETYPES, ARCH_BASE, ARCH_WEIGHTS, MERGED_MAT, TALLY, decor, insidePoly, merged } from './grammar.js';
 import { rideFocus, rideTick, riding } from './ride.js';
@@ -599,21 +599,28 @@ const viewText = () => {
 };
 viewEl.onclick = () => { const u = new URL(location.href); u.searchParams.set('view', viewText()); navigator.clipboard.writeText(u.href); };
 
-// Auto quality: four slow half-second windows in a row step down a level; twelve fast ones step back up,
-// never above the level auto started at. Hidden tabs are skipped, because the browser throttles them.
+// Auto quality: four slow half-second windows in a row shed a live extra (EXTRAS in render.js) or, with none left,
+// step down a level; twelve fast ones step back up, never above the level auto started at. Hidden tabs are
+// skipped, because the browser throttles them.
 
 const ORDER = ['low', 'medium', 'high'], START = QUALITY.level;
 let slow = 0, fast = 0;
-// A trip off the map draws its own scenes, so its frame rate says nothing about the city's. Quality holds still
-// until the trip ends.
+// A trip off the map draws its own scenes, so its frame rate says nothing about the city's. Its level holds still
+// until the trip ends, and slow frames there only shed extras.
 
+let wasOff = false;
 function autoQuality(fps) {
-  if (OFFWORLD.active) { slow = fast = 0; return; }
-  if (QUALITY.mode !== 'auto' || document.hidden) return;
+  if (OFFWORLD.active !== wasOff) { wasOff = OFFWORLD.active; slow = fast = 0; }
+  if (QUALITY.mode !== 'auto' || document.hidden) { slow = fast = 0; return; }
   slow = fps < 28 ? slow + 1 : 0;
-  fast = fps > 52 ? fast + 1 : 0;
+  fast = fps > 52 && !OFFWORLD.active ? fast + 1 : 0;
   const k = ORDER.indexOf(QUALITY.level);
-  if (slow >= 4 && k > 0) { applyQuality(ORDER[k - 1]); slow = 0; }
+  if (slow >= 4) {
+    slow = 0;
+    const extra = EXTRAS.find(x => !x.shed && x.live());
+    if (extra) { extra.shed = true; extra.set(false); }
+    else if (!OFFWORLD.active && k > 0) applyQuality(ORDER[k - 1]);
+  }
   if (fast >= 12 && k < ORDER.indexOf(START)) { applyQuality(ORDER[k + 1]); fast = 0; }
 }
 let fpsN = 0, fpsT = 0;

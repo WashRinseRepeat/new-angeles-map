@@ -45,11 +45,12 @@ const PX = 1000, SHADOW_LAYER = 31;
 //   cavity   contrast of lit ridges against dark creases. grain scales the detail map's albedo grain.
 //   warm     tan on raised ground and blue in creases, as in painted asteroids. fill scales the light in shadow.
 //   shadow   strength of the shadows the bumps and small craters cast on each other (bumpShadow in rock.glsl.js),
-//            on at high quality only, about 1 ms at 1280x800. depth deepens the bumps for those shadows alone.
+//            about 1 ms at 1280x800. setShadow turns them off and on (beanstalk.js: off at low quality, and an
+//            extra that auto quality sheds first). depth deepens the bumps for those shadows alone.
 
 export const LOOK = {
-  albedo: .02, spec: .02, rough: .9, grazing: 1, crest: .07, rim: .15, outline: .1, bump: 2.7,
-  loss: 2, lunar: .2, range: 1, cavity: 2.45, grain: 1.5, warm: .8, fill: .8, shadow: 1, depth: 3,
+  albedo: .02, spec: .02, rough: .9, grazing: 1, crest: .07, rim: .15, outline: .12, bump: 2.7,
+  loss: 2, lunar: .2, range: 1, cavity: 2.45, grain: 1.5, warm: .8, fill: .8, shadow: 1, depth: 5,
 };
 
 export function rock({ stamps = [], quality = 'high' } = {}) {
@@ -59,6 +60,7 @@ export function rock({ stamps = [], quality = 'high' } = {}) {
   const n = quality === 'high' ? 1024 : 512, stats = { n };
   let C = cube(n), H = null, rmax = 3000, live = false, worker = null, index = null, mat = null, frame = 0, next = 1;
   const waiting = new Map(), uniforms = {}, boulderMats = [], tiles = [];
+  let shadowOn = quality !== 'low';
 
   // Level of detail: at most budget chunks in view. A chunk splits when its facets grow past split pixels on a
   // screen PX high, and stays split down to hold.
@@ -185,7 +187,7 @@ export function rock({ stamps = [], quality = 'high' } = {}) {
       uLook: { value: new THREE.Vector4(LOOK.albedo, LOOK.fill, LOOK.spec, .6) }, uEdge: { value: new THREE.Vector4(LOOK.crest, LOOK.rim, LOOK.outline, 6000) },
       uShine: { value: new THREE.Vector4(LOOK.rough ** 4, LOOK.grazing, LOOK.bump, LOOK.loss) },
       uMatte: { value: new THREE.Vector4(LOOK.lunar, LOOK.range, LOOK.cavity, LOOK.warm) }, uGrain: { value: LOOK.grain },
-      uBump: { value: new THREE.Vector3(quality === 'high' ? LOOK.shadow : 0, tex.relief / tex.slope, LOOK.depth) },
+      uBump: { value: new THREE.Vector3(shadowOn ? LOOK.shadow : 0, tex.relief / tex.slope, LOOK.depth) },
       uShadowLift: { value: n >= 1024 ? 4 : 2.5 },
       uCutMin: { value: [0, 1, 2, 3].map(() => new THREE.Vector3()) }, uCutMax: { value: [0, 1, 2, 3].map(() => new THREE.Vector3()) }, uCutN: { value: 0 },
     });
@@ -480,9 +482,11 @@ export function rock({ stamps = [], quality = 'high' } = {}) {
     uniforms.uShine.value.set(LOOK.rough ** 4, LOOK.grazing, LOOK.bump, LOOK.loss);
     uniforms.uMatte.value.set(LOOK.lunar, LOOK.range, LOOK.cavity, LOOK.warm);
     uniforms.uGrain.value = LOOK.grain;
-    uniforms.uBump.value.x = quality === 'high' ? LOOK.shadow : 0;
+    uniforms.uBump.value.x = shadowOn ? LOOK.shadow : 0;
     uniforms.uBump.value.z = LOOK.depth;
   }
 
-  return { group, ready, stamps, stats, lod, radius, surface, raycast, update, bake, cut, cost, warm, dispose, setLook, busy: () => pending > 0 };
+  function setShadow(on) { shadowOn = on; setLook(); }
+
+  return { group, ready, stamps, stats, lod, radius, surface, raycast, update, bake, cut, cost, warm, dispose, setLook, setShadow, busy: () => pending > 0 };
 }
