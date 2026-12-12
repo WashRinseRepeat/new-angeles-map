@@ -14,7 +14,7 @@
 import * as THREE from 'three';
 import { beanpod, climber } from '../../landmarks/hall.js';
 import * as SPACE from '../space.js';
-import { AIM, HS, IN, podFrame, ribbon } from '../climb.js';
+import { AIM, HS, IN, RIDE_BLOOM, marks, ribbon } from '../climb.js';
 import * as MW from '../midway.js';
 import { ANCHOR } from './castle.js';
 import * as HULL from './terminal/hull.js';
@@ -39,7 +39,7 @@ export const HALO = { far: .5 };
 // beanstalk.js's bloom for the ride, the dock bays and the Castle, so the glide hands over with no step.
 
 const BLOOM = {
-  ride: { strength: .85, radius: .55, threshold: .62 },
+  ride: RIDE_BLOOM,
   bay: { strength: .3, radius: .25, threshold: .8 },
   castle: { strength: .7, radius: .5, threshold: .68 },
 };
@@ -377,21 +377,21 @@ export function upper(mw, body, far, fov) {
   // tether takes over in the Castle's layer, so the explorer starts on the same picture. The swap happens while the
   // camera sits in the pod facing across the bay, with the tether out of view.
 
-  const nRib = ribbon(), mRib = ribbon(), cRib = ribbon();
+  const nRib = ribbon(), mRib = ribbon(), cRib = ribbon(), runMarks = marks(H0, H1);
   scene.add(nRib.group); M.line.add(mRib.group); C.line.add(cRib.group);
   const cLine = typeof MW.tether === 'function' ? MW.tether(-ALT, Math.min(body.tether?.to ?? ANCHOR, 70000e3 - ALT), ALT) : null;
   if (cLine) { cLine.mesh.visible = false; C.line.add(cLine.mesh); }
 
   // ---------- the pod ----------
 
-  // The climb's climber and frame. While the rider is inside, the shell hides and only the frame shows. Its lights burn
+  // The climb's climber. While the rider is inside, the shell hides. Its lights burn
   // brighter once the camera is off, so the pod still reads in the bay from a few hundred meters.
 
   const pod = new THREE.Group(), shell = new THREE.Group();
   const podBody = new THREE.MeshStandardMaterial({ color: 0x2a313e, metalness: .7, roughness: .42, flatShading: true });
   const podLit = new THREE.MeshBasicMaterial({ vertexColors: true });
   shell.add(new THREE.Mesh(POD.body, podBody), new THREE.Mesh(POD.lit, podLit));
-  pod.add(shell, podFrame());
+  pod.add(shell);
   scene.add(pod);
 
   // ---------- size on screen ----------
@@ -638,7 +638,7 @@ export function upper(mw, body, far, fov) {
   // Moves the three layers to height h, fits each depth range to what it holds and steps the movers. Returns the
   // exposure: the Castle's eye adaptation, which at Midway gives Midway's own value.
 
-  let glare = 0, lastH = null;
+  let glare = 0;
   const box = p => Math.max(0, Math.hypot(p.x, p.z) - 600, body.mouth - 20 - p.y);
   function update(t, now, h, dt) {
     if (fresh) {
@@ -648,8 +648,6 @@ export function upper(mw, body, far, fov) {
     lastT = t; lastNow = now;
     castleT = epoch !== null ? now - epoch : castleT + dt;
     const v = far.update(cam, h + cam.position.y, cam.position.x, cam.position.z), out = t > GLIDE;
-    const speed = lastH == null || !dt ? 0 : Math.abs(h - lastH) / dt;
-    lastH = h;
 
     // The Castle, in castle meters, while its rock is more than a pixel wide (px); until 20 km its lights stay
     // squeezed. The depth range follows the nearest surface, as the explorer's does. Within
@@ -677,7 +675,7 @@ export function upper(mw, body, far, fov) {
 
     if (cLine) { cLine.mesh.visible = out; cLine.update(now); }
     const cBottom = out ? ANCHOR - 2e5 : Math.max(ANCHOR - 2e5, Math.min(body.mouth, h - ALT + 2e4));
-    cRib.set(cBottom, out && cLine ? cBottom : ANCHOR, ALT, 0, now);
+    cRib.set(cBottom, out && cLine ? cBottom : ANCHOR, ALT, 0);
     if (body.group.visible) tick(castleT, dt, cc);
 
     // Midway, in station meters, while it is more than a pixel wide (px), squeezed from 15 km on. The same rule keeps the depth range at 0.5 m along Station Up's lanes.
@@ -694,14 +692,14 @@ export function upper(mw, body, far, fov) {
     mc.near = clamp(.3 * (dM - 8500), .5, 1.5e4);
     mc.far = dM + 4e4;
     mc.updateProjectionMatrix();
-    mRib.set(-2e4, clamp(h - HS - 2e4, MW_MOUTH, MW_MOUTH + 2e5), HS, 0, now);
+    mRib.set(-2e4, clamp(h - HS - 2e4, MW_MOUTH, MW_MOUTH + 2e5), HS, 0);
     if (mw.group.visible) mwTick(now);
 
     // The pod and the ribbon and rails round it, from Station Up's mouth to the terminal's. On the glide the Castle's
     // layer draws the tether, so the terminal hides it where it should.
 
     const y0 = Math.max(-2e4, HS - h + MW_MOUTH), y1 = out ? y0 : Math.min(2e4, ALT - h + body.mouth);
-    nRib.set(y0, y1, h, speed, now);
+    nRib.set(y0, y1, ...runMarks(h, dt));
     rails.visible = y1 > y0 + 1;
     for (const m of rails.children) { m.position.y = (y0 + y1) / 2; m.scale.y = Math.max(1, y1 - y0); }
     if (out) { if (pod.parent !== C.body) C.body.add(pod); pod.position.set(0, body.dockY, 0); } else if (pod.parent !== scene) { scene.add(pod); pod.position.set(0, 0, 0); }
@@ -769,7 +767,7 @@ export function upper(mw, body, far, fov) {
       scene.add(pod); pod.position.set(0, 0, 0); pod.visible = true;
       if (!goalNew) { goal = null; built = 0; }
       castleT = goalNew ? seen : 0;
-      goalNew = false; fresh = true; lastT = null; lastH = null; warm = true; dOff = 0; dT = null;
+      goalNew = false; fresh = true; lastT = null; warm = true; dOff = 0; dT = null;
     },
     bloom(t, o) {
       const m = smooth(t, GLIDE, END);

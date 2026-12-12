@@ -24,9 +24,9 @@ import { CENTRE } from '../../../engine/core.js';
 import { CENTRE_API } from '../../../engine/api.js';
 import { groundAt, softAt } from '../../../engine/relief.js';
 import { flyTo, tuneGroup } from '../../../engine/ui.js';
-import { space } from './space.js';
+import { EARTH, space } from './space.js';
 import { midway } from './station.js';
-import { AIM, BEATS, DEPART, DOCKED, END, ENTER, GLIDE, HANDOVER, HC, HS, IN, climb, podFrame } from './climb.js';
+import { AIM, BEATS, DEPART, DOCKED, END, ENTER, GLIDE, HANDOVER, HC, HS, IN, RIDE_BLOOM, climb } from './climb.js';
 import { explore, homeView, tripBloom } from './midway.js';
 
 const smooth = THREE.MathUtils.smoothstep, smoother = THREE.MathUtils.smootherstep, clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp;
@@ -37,7 +37,7 @@ const FADE = .7, FLY = 2.4, TRANSFER = 1.8;
 // blends into Midway's, so the orbit takes over with no step.
 
 const BLOOM = {
-  ride: { strength: .85, radius: .55, threshold: .62 },
+  ride: RIDE_BLOOM,
   bay: { strength: .3, radius: .25, threshold: .8 },
   midway: { strength: .7, radius: .5, threshold: .68 },
   castle: { strength: .7, radius: .5, threshold: .68 },
@@ -280,6 +280,18 @@ async function castleTune() {
   ]);
 }
 
+// The tuning panel's Ride tab: the bloom in open space and Earth's night side on both rides.
+
+function rideTune() {
+  const bloom = k => v => { RIDE_BLOOM[k] = v; }, earth = k => v => { EARTH[k] = v; };
+  tuneGroup('Ride', [
+    ['rideBloom', 'Space bloom', 0, 1.5, .05, RIDE_BLOOM.strength, 'Glow round bright things in open space on both rides. Higher grays the black of space round Earth, the sun and the stations.', bloom('strength')],
+    ['rideBloomRadius', 'Space bloom spread', 0, 1, .05, RIDE_BLOOM.radius, 'How far the glow spreads. Low keeps it tight round each light.', bloom('radius')],
+    ['earthMoonlight', 'Earth moonlight', 0, 1.5, .05, EARTH.moonlight, 'Moonlight on Earth\'s night side, which shows land against sea. Low down it dims to two thirds of this.', earth('moonlight')],
+    ['earthDetail', 'Earth detail up close', 0, 1, .05, EARTH.detail, 'Fine mottling on Earth\'s moonlit land below about 2,500 km, where Earth\'s map is coarse.', earth('detail')],
+  ]);
+}
+
 // The tuning panel's Cloud deck tab: the cirrus wisps round the handover.
 
 function cloudTune() {
@@ -296,6 +308,7 @@ async function build() {
   let shown;
   const made = makeCastle(new Promise(done => { shown = done; }));
   cloudTune();
+  rideTune();
   await new Promise(r => setTimeout(r, 30));
   const far = space();
   mark('space');
@@ -314,24 +327,19 @@ async function build() {
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
 
-  // The map's copy of the pod's frame, which the rider sees until the city gives way to space.
-
-  const cityFrame = new THREE.Group().add(podFrame());
-  cityFrame.visible = false;
-
   // The ride down reaches LAND as the pod's eye passes its height, so the camera never sinks below it.
 
   let a = DEPART, b = HANDOVER;
   for (let i = 0; i < 40; i++) { const m = (a + b) / 2; if (up.heightAt(m) + IN.y < LAND.C.y) a = m; else b = m; }
-  S = { far, mw, up, composer, near, bloom, cityFrame, landT: (a + b) / 2, ex: { midway: ex }, legs: { lower: lowerLeg(up, mw) }, castle: null, castleEpoch: 0, now: 0 };
+  S = { far, mw, up, composer, near, bloom, landT: (a + b) / 2, ex: { midway: ex }, legs: { lower: lowerLeg(up, mw) }, castle: null, castleEpoch: 0, now: 0 };
   await lend(mw.places, 'midway');
   atlas('midway', mw, ex);
 
   // Every shader a ride or a stop meets compiles now, for each set of lights it meets. Three compiles a shader per
   // count of lights in view. The Midway explorer lights the station and the docked pod its own way. On the ride,
   // the station's lamp counts only while the station shows, and the pod's shell fades in as the glide leaves it.
-  // The map's scene compiles with the pod's frame in it, where the rider boards. One draw of the trip's passes off
-  // screen compiles the bloom and the output, and one copy of the canvas sets up the dissolve's texture.
+  // One draw of the trip's passes off screen compiles the bloom and the output, and one copy of the canvas sets up
+  // the dissolve's texture.
 
   const home = mw.group.parent, podHome = up.pod.parent, shows = mw.group.visible;
   ex.scene.add(mw.group, up.pod);
@@ -340,7 +348,7 @@ async function build() {
   const fading = fadeIn(up.pod, up.cam, up.scene);
   const rides = [false, true].map(on => { mw.group.visible = on; return compile(up.scene, up.cam); });
   mw.group.visible = shows;
-  await Promise.all([far.ready, stop, fading, ...rides, compile(scene, camera), compile(cityFrame, camera, scene), compile(far.scene, far.camera),
+  await Promise.all([far.ready, stop, fading, ...rides, compile(scene, camera), compile(far.scene, far.camera),
     renderer.compileAsync(fadeScene, fadeCam), renderer.compileAsync(cloudScene, fadeCam)]);
   mark('compile');
   const at = mw.group.position.clone();
@@ -751,8 +759,8 @@ function cloud(cam) {
 // While the city does not draw, its buffers and textures go cold within seconds, and the first city frame after
 // half a minute in space waited 100–250 ms on the GPU while they came back. On the lower leg down, each
 // space frame draws a slice of the city into a small target from the camera the handover will use, so every part
-// draws once every SWEEP seconds and stays in memory. The slices are the shown parts of the city, the pod's frame
-// and every tile but the detail ones, which show only within 1.5 km. Each slice also fills the near plane's box cache.
+// draws once every SWEEP seconds and stays in memory. The slices are the shown parts of the city and every tile
+// but the detail ones, which show only within 1.5 km. Each slice also fills the near plane's box cache.
 // The slices draw into the map's own scene target at full size, so they use the city frame's pipelines and texture
 // detail. The city's next frame draws over it.
 
@@ -764,7 +772,7 @@ function wake(leg, h, dt) {
     const tiles = new Set(TILES.map(tl => tl.mesh)), far = new Set(TILES.filter(tl => !tl.detail).map(tl => tl.mesh)), hH = leg.heightAt(HANDOVER);
     leg.pose(HANDOVER, hH);
     w = trip.wake = {
-      parts: scene.children.filter(o => !o.isLight && (tiles.has(o) ? far.has(o) : o.visible || o === S.cityFrame)),
+      parts: scene.children.filter(o => !o.isLight && (tiles.has(o) ? far.has(o) : o.visible)),
       at: 0, pos: leg.cam.position.clone().add(_v.set(CENTRE.x, G() + hH, CENTRE.y)), quat: leg.cam.quaternion.clone(),
     };
     leg.pose(trip.t, h);
@@ -860,7 +868,6 @@ function begin() {
   controls.enabled = false;
   NEAR.floor = .4;
   labels.domElement.style.display = 'none';
-  scene.add(S.cityFrame);
 }
 
 // From the Root: the map's camera flies to the docked pod and boards it.
@@ -933,7 +940,6 @@ function enterStop(stop, pose = null, saved = null) {
 function leaveCity() {
   if (trip.phase !== 'city') return;
   CENTRE_API.pod?.(null);
-  S.cityFrame.visible = false;
 }
 
 // Back in the city. A ride down that ran to the end is already where the map takes over ('here'). Skipping the
@@ -946,7 +952,6 @@ function finish(how = 'back') {
   trip = null;
   Object.assign(OFFWORLD, { active: false, frame: null, tick: null, after: null });
   CENTRE_API.pod?.(null);
-  scene.remove(S.cityFrame);
   controls.enabled = true;
   NEAR.floor = keep.near;
   renderer.toneMappingExposure = keep.exposure;
@@ -1103,9 +1108,8 @@ function changePods(dt, now) {
 
 function tick(dt) {
   if (trip?.phase !== 'city') return;
-  const { up, cityFrame } = S, t = trip.t, h = up.heightAt(t);
+  const { up } = S, t = trip.t, h = up.heightAt(t);
   W.set(CENTRE.x, G() + h, CENTRE.y);
-  cityFrame.position.copy(W);
   let inPod = trip.entered;
   if (trip.dir < 0) inPod = land(t, h);
   else if (trip.entered) {
@@ -1121,10 +1125,8 @@ function tick(dt) {
     camera.quaternion.slerpQuaternions(trip.from.Q, _o.quaternion, smooth(t, 0, FLY * .8));
     controls.target.copy(W).add(_v.set(0, -18, 10));
   }
-  // Inside, the map's pod shrinks to nothing and only the frame shows. It keeps its place, so the other climbers
-  // stay off the ribbon.
+  // Inside, the map's pod shrinks to nothing. It keeps its place, so the other climbers stay off the ribbon.
 
-  cityFrame.visible = inPod;
   CENTRE_API.pod?.(h, inPod ? 1e-4 : 1);
   caption(dt); hud(trip.dir < 0 ? camera.position.y - G() : h);
   if (trip.dir > 0 && !trip.entered && t >= ENTER) trip.cut = true;

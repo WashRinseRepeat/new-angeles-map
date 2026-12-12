@@ -13,6 +13,11 @@ const D = Math.PI / 180;
 let seed = 7;
 const rand = () => { seed = seed + 0x6d2b79f5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 
+// Earth's night side: moonlight sets how bright moonlit land shows against the sea, and detail how strongly fine
+// mottling breaks up the coarse map below about 2,500 km. The tuning panel's Ride tab changes both.
+
+export const EARTH = { moonlight: .8, detail: .5 };
+
 // The sun stands 9.6° from straight down, toward the south-southwest, where the rider in the pod faces:
 // mid-October, a quarter hour before local midnight. Seen from the tether, it clears Earth's southern limb
 // between 30,800 and 32,900 km, just short of Midway, ahead of the rider and clear of the ribbon.
@@ -239,6 +244,7 @@ export function space(cityUrl = new URL('topdown-night.jpg', import.meta.url).hr
       uCloud: { value: earthTex(here('earth-clouds-2048.jpg'), false) },
       uCity: { value: tex(cityUrl) }, uLights: { value: null },
       uCenter: { value: center }, uSun: { value: SUN }, uToEarth: { value: toEarth }, uCityRect: { value: CITY }, uAlt: { value: 0 },
+      uMoonK: { value: EARTH.moonlight }, uDetail: { value: EARTH.detail },
     },
     vertexShader: VERT,
     fragmentShader: `
@@ -246,13 +252,35 @@ export function space(cityUrl = new URL('topdown-night.jpg', import.meta.url).hr
       uniform vec3 uCenter, uSun;
       uniform mat3 uToEarth;
       uniform vec4 uCityRect;
-      uniform float uAlt;
+      uniform float uAlt, uMoonK, uDetail;
       varying vec3 vW;
       const float PI = 3.14159265;
       float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float noise(vec2 p) {
         vec2 i = floor(p), f = p - i, u = f * f * (3. - 2. * f);
         return mix(mix(hash(i), hash(i + vec2(1, 0)), u.x), mix(hash(i + vec2(0, 1)), hash(i + 1.), u.x), u.y);
+      }
+
+      float noise3(vec3 p) {
+        vec3 i = floor(p), f = p - i, u = f * f * (3. - 2. * f);
+        float a = fract(sin(dot(i, vec3(127.1, 311.7, 74.7))) * 43758.5453), b = fract(sin(dot(i + vec3(1, 0, 0), vec3(127.1, 311.7, 74.7))) * 43758.5453);
+        float c = fract(sin(dot(i + vec3(0, 1, 0), vec3(127.1, 311.7, 74.7))) * 43758.5453), d = fract(sin(dot(i + vec3(1, 1, 0), vec3(127.1, 311.7, 74.7))) * 43758.5453);
+        float e = fract(sin(dot(i + vec3(0, 0, 1), vec3(127.1, 311.7, 74.7))) * 43758.5453), g = fract(sin(dot(i + vec3(1, 0, 1), vec3(127.1, 311.7, 74.7))) * 43758.5453);
+        float h = fract(sin(dot(i + vec3(0, 1, 1), vec3(127.1, 311.7, 74.7))) * 43758.5453), k = fract(sin(dot(i + 1., vec3(127.1, 311.7, 74.7))) * 43758.5453);
+        return mix(mix(mix(a, b, u.x), mix(c, d, u.x), u.y), mix(mix(e, g, u.x), mix(h, k, u.x), u.y), u.z);
+      }
+
+      // Mottling in octaves of 2.4 km down to 150 m, each faded out before it is under two pixels.
+
+      float mottle(vec3 p) {
+        float s = 0., w = 0., a = 1.;
+        vec3 q = p * (6371000. / 2400.);
+        for (int i = 0; i < 5; i++) {
+          float k = a * (1. - smoothstep(.25, .5, length(fwidth(q))));
+          s += k * (noise3(q) - .5); w += a;
+          q *= 2.; a *= .7;
+        }
+        return s / w;
       }
 
       // A cubic B-spline lookup of the lights map in four bilinear taps.
@@ -273,7 +301,9 @@ export function space(cityUrl = new URL('topdown-night.jpg', import.meta.url).hr
         float lit = smoothstep(-.06, .18, dot(p, uSun));
         // Moonlight on the night side, faint and cool, so land reads against the sea under the city lights.
 
-        vec3 moon = vec3(.022, .027, .042);
+        vec3 moon = vec3(.022, .027, .042) * uMoonK * mix(.65, 1., smoothstep(150., 3000., uAlt));
+        float land = 1. - smoothstep(.02, .08, day.b - max(day.r, day.g));
+        day *= 1. + 1.8 * mottle(p) * uDetail * land * (1. - smoothstep(300., 2500., uAlt));
         vec3 col = day * mix(moon, vec3(1.15), lit);
         col = mix(col, mix(moon * 1.15, vec3(1.2), lit), cloud * .85);
         // The lights map runs through a cubic filter, so its 10 km texels blur into soft shapes instead of squares.
@@ -528,6 +558,8 @@ export function space(cityUrl = new URL('topdown-night.jpg', import.meta.url).hr
       G.uRight.value.set(1, 0, 0).applyQuaternion(camera.quaternion).addScaledVector(SUN, -G.uRight.value.dot(SUN)).normalize();
       G.uUp.value.crossVectors(G.uRight.value, SUN);
       earth.material.uniforms.uAlt.value = hk;
+      earth.material.uniforms.uMoonK.value = EARTH.moonlight;
+      earth.material.uniforms.uDetail.value = EARTH.detail;
       toE.copy(center).addScaledVector(MOON, -MOON_D).normalize();
       moon.material.uniforms.uEarth.value.set(toE.dot(MX), toE.dot(MY), toE.dot(MZ));
       moon.material.uniforms.uTime.value = performance.now() / 1000;
