@@ -418,12 +418,13 @@ export function build(H, group) {
 
   // ---------- the tether: a buckyweave ribbon between two edge cables ----------
 
-  // ribbon(y0, y1) builds the ribbon between two heights, in segments at most 150 m tall, so the depth clamp below
-  // stays true along it. aEdge marks the cables (1) and the ribs (.5). The ribbon is 10.5 m wide, with its edge
-  // cables at x = ±5.88. The tether runs to T1 and fades out above FADE.
+  // ribbon(y0, y1) builds the ribbon between two heights, in segments at most seg meters tall (150 m by default), so
+  // the depth clamp below stays true along it. aEdge marks the cables (1) and the ribs (.5). The ribbon is 10.5 m
+  // wide, with its edge cables at x = ±5.88. The tether fades out between FADE and T1. On a ride the fade moves up
+  // with the rider (tether.lift), and the ribbon runs on to RIDE in longer segments, where the far plane is far off.
 
-  const T0 = CROWN, T1 = 25000, FADE = 12000;
-  const ribbon = (y0, y1) => { const L = y1 - y0, n = Math.ceil(L / 150); return mergeGeometries([
+  const T0 = CROWN, T1 = 25000, FADE = 12000, RIDE = 120000;
+  const ribbon = (y0, y1, seg = 150) => { const L = y1 - y0, n = Math.ceil(L / seg); return mergeGeometries([
     [new THREE.BoxGeometry(10.5, L, 2.6, 1, n), 0],
     [new THREE.CylinderGeometry(1.33, 1.33, L, 10, n, true).translate(-5.88, 0, 0), 1],
     [new THREE.CylinderGeometry(1.33, 1.33, L, 10, n, true).translate(5.88, 0, 0), 1],
@@ -435,14 +436,19 @@ export function build(H, group) {
     return g.translate(0, (y0 + y1) / 2, 0);
   })); };
 
-  // The vertex shader holds the tether's depth just inside the far plane, so the far plane never cuts it.
+  // The vertex shader holds the tether's depth inside the near and far planes, so neither cuts it. High on a ride
+  // the near plane moves out past the ribbon beside the pod (beanstalk.js reach).
 
   const tetherShader = {
     uniforms: U,
     vertexShader: `attribute float aEdge; varying vec3 vW, vN, vL; varying float vE;
       void main(){ vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; vL = position; vN = normalize(mat3(modelMatrix) * normal); vE = aEdge;
-        gl_Position = projectionMatrix * viewMatrix * w; gl_Position.z = min(gl_Position.z, gl_Position.w * .99999); }`,
+        gl_Position = projectionMatrix * viewMatrix * w; gl_Position.z = min(gl_Position.z, gl_Position.w * .99999);
+        if (gl_Position.w > 0.) gl_Position.z = max(gl_Position.z, -gl_Position.w * .99999); }`,
     fragmentShader: `varying vec3 vW, vN, vL; varying float vE; ${H.FOG_GLSL}
+      #ifdef FADE
+      uniform vec2 uFade;
+      #endif
       void main(){
         if (vW.y > uClipTop) discard;
         float h = vW.y;
@@ -466,7 +472,8 @@ export function build(H, group) {
         c = mix(c, uFog, f * .65) + vec3(.01, .018, .028) * smoothstep(600., 5000., h);
         float a = 1.;
         #ifdef FADE
-        a = 1. - smoothstep(${FADE.toFixed(1)}, ${T1.toFixed(1)}, h);
+        a = 1. - smoothstep(uFade.x, uFade.y, h);
+        if (a <= 0.) discard;
         #endif
         gl_FragColor = vec4(c + e * (1. - .55 * f), a);
       }`,
@@ -475,8 +482,10 @@ export function build(H, group) {
   // The tether is opaque up to FADE. Above it a transparent copy fades into the sky.
 
   const tetherMat = new THREE.ShaderMaterial(tetherShader);
-  const fadeMat = new THREE.ShaderMaterial({ ...tetherShader, defines: { FADE: '' }, transparent: true, depthWrite: false });
-  const tether = new THREE.Mesh(ribbon(T0, FADE), tetherMat), tetherTop = new THREE.Mesh(ribbon(FADE, T1), fadeMat);
+  const uFade = { value: new THREE.Vector2(FADE, T1) };
+  const fadeMat = new THREE.ShaderMaterial({ ...tetherShader, uniforms: { ...U, uFade }, defines: { FADE: '' }, transparent: true, depthWrite: false });
+  const tether = new THREE.Mesh(ribbon(T0, FADE), tetherMat);
+  const tetherTop = new THREE.Mesh(mergeGeometries([ribbon(FADE, T1), ribbon(T1, RIDE, 1000)]), fadeMat);
   for (const m of [tether, tetherTop]) { m.frustumCulled = false; group.add(m); }
 
   // Soft halo: an additive shell that brightens where the view grazes the tether's axis.
@@ -564,7 +573,13 @@ export function build(H, group) {
 
   return {
     hall: below,
-    tether: { top: T1, fade: FADE, meshes: [tether, tetherTop] },
+    tether: {
+      top: T1, fade: FADE, meshes: [tether, tetherTop],
+
+      // A rider h meters over the Root's ground keeps the ribbon solid to 3 km above it. null puts the fade back.
+
+      lift(h) { const y = h == null ? -Infinity : group.position.y + h; uFade.value.set(Math.max(FADE, y + 3000), Math.max(T1, y + 20000)); },
+    },
     top: DOCK + 18,
     dock: DOCK + 12,
     grown,

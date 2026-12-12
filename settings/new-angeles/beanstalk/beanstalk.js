@@ -795,12 +795,14 @@ function wake(leg, h, dt) {
 }
 
 // High over the city the map's camera sees past its usual far plane, and its near plane moves out with the height,
-// so the depth buffer keeps its precision. The composer's near hook (render.js) starts from NEAR.floor.
+// so the depth buffer keeps its precision. The composer's near hook (render.js) starts from NEAR.floor. The
+// tether stays solid past the rider.
 
 function reach(h) {
   const far = trip.keep.far + Math.max(0, h) * 1.5;
   NEAR.floor = Math.max(.4, (h - 2000) * .003);
   if (camera.far !== far) { camera.far = far; camera.updateProjectionMatrix(); }
+  CENTRE_API.tether?.lift(h);
 }
 
 // ---------- trips ----------
@@ -976,6 +978,7 @@ function finish(how = 'back') {
   NEAR.floor = keep.near;
   camera.far = keep.far;
   camera.updateProjectionMatrix();
+  CENTRE_API.tether?.lift(null);
   renderer.toneMappingExposure = keep.exposure;
   renderer.localClippingEnabled = keep.local;
   labels.domElement.style.display = '';

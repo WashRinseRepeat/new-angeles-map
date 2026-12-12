@@ -138,6 +138,7 @@ The budget is a phone at 30 fps or more. Geometry is rarely the bottleneck: buil
 | The view wobbles while a card is open | Two controls steer the camera's aim point | Only the card steers while it is open [ede2d03] |
 | The ground map fails with "Too many properties to enumerate" | The draped ground grid of a 15 km² town has too many vertices for `mergeVertices` | Coarser `look.groundMap.mesh` (4 m) and `px` (2 m) for a large city [Gareth] |
 | Space reads dark navy, not black, on the ride down from Midway | The city's warm-up render (`wake`) has a colour background, which leaves the GL clear colour at the fog. The next `RenderPass` clears with whatever is set | Give a composer's first `RenderPass` its own clear colour (beanstalk.js) |
+| The tether vanishes high on the ride, before the cloud deck | The city's tether fades out between 12 and 25 km, and the ride's near plane moves out past the ribbon beside the pod | On a ride `tether.lift` moves the fade above the rider, and the tether shader clamps its depth inside the near plane (landmarks/beanstalk.js) |
 | The city's ground cuts across the hall or a tunnel | The city draws while the camera is under ground | Draw the city only from 12 m inside a portal's hood, where its walls still hide the city (board.js `EXIT_STEPS`) |
 
 ### Stacking rule against z-fighting
