@@ -20597,6 +20597,8 @@ function WebGLPrograms( renderer, cubemaps, cubeuvmaps, extensions, capabilities
 
 	function getParameters( material, lights, shadows, scene, object ) {
 
+		const unlit = ! ( material.isMeshLambertMaterial || material.isMeshToonMaterial || material.isMeshPhongMaterial || material.isMeshStandardMaterial || material.isShadowMaterial || ( material.isShaderMaterial && material.lights === true ) );
+
 		const fog = scene.fog;
 		const geometry = object.geometry;
 		const environment = material.isMeshStandardMaterial ? scene.environment : null;
@@ -20866,19 +20868,22 @@ function WebGLPrograms( renderer, cubemaps, cubeuvmaps, extensions, capabilities
 			morphTargetsCount: morphTargetsCount,
 			morphTextureStride: morphTextureStride,
 
-			numDirLights: lights.directional.length,
-			numPointLights: lights.point.length,
-			numSpotLights: lights.spot.length,
-			numSpotLightMaps: lights.spotLightMap.length,
-			numRectAreaLights: lights.rectArea.length,
-			numHemiLights: lights.hemi.length,
+			// LOCAL PATCH (beanstalkarchiveV2): an unlit material keeps light counts of 0, so it compiles one
+			// program whatever the scene's lights. Upstream r160 keys every program on them. See vendor/three/PATCHES.md.
 
-			numDirLightShadows: lights.directionalShadowMap.length,
-			numPointLightShadows: lights.pointShadowMap.length,
-			numSpotLightShadows: lights.spotShadowMap.length,
-			numSpotLightShadowsWithMaps: lights.numSpotLightShadowsWithMaps,
+			numDirLights: unlit ? 0 : lights.directional.length,
+			numPointLights: unlit ? 0 : lights.point.length,
+			numSpotLights: unlit ? 0 : lights.spot.length,
+			numSpotLightMaps: unlit ? 0 : lights.spotLightMap.length,
+			numRectAreaLights: unlit ? 0 : lights.rectArea.length,
+			numHemiLights: unlit ? 0 : lights.hemi.length,
 
-			numLightProbes: lights.numLightProbes,
+			numDirLightShadows: unlit ? 0 : lights.directionalShadowMap.length,
+			numPointLightShadows: unlit ? 0 : lights.pointShadowMap.length,
+			numSpotLightShadows: unlit ? 0 : lights.spotShadowMap.length,
+			numSpotLightShadowsWithMaps: unlit ? 0 : lights.numSpotLightShadowsWithMaps,
+
+			numLightProbes: unlit ? 0 : lights.numLightProbes,
 
 			numClippingPlanes: clipping.numPlanes,
 			numClipIntersection: clipping.numIntersection,

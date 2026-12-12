@@ -85,12 +85,17 @@ export const INIT = (o = {}) => {
 // __threeRandom(), the same stream INIT gives it, since reading the stack on each of its many id draws slows the load.
 
 export async function routeThree(page) {
-  const three = join(GEN, 'node_modules/three/');
+  const three = join(GEN, 'node_modules/three/'), vendor = join(GEN, '../vendor/three/');
   if (!existsSync(three)) throw new Error('three.js not found. Run `npm install` in spikes/map/gen.');
-  const core = readFileSync(join(three, 'build/three.module.js'), 'utf8').replaceAll('Math.random()', '(self.__threeRandom ?? Math.random)()');
+
+  // The core comes from vendor/three, the copy the map ships with its local patch. Addons the vendor folder lacks
+  // come from npm.
+
+  const from = file => (existsSync(vendor + file) ? vendor : three) + file;
+  const core = readFileSync(from('build/three.module.js'), 'utf8').replaceAll('Math.random()', '(self.__threeRandom ?? Math.random)()');
   await page.route(/(?:cdn\.jsdelivr\.net\/npm\/three@[\d.]+|\/vendor\/three)\//, r => {
     const file = r.request().url().replace(/^.*(?:three@[\d.]+|vendor\/three)\//, '');
-    r.fulfill(file === 'build/three.module.js' ? { body: core, contentType: 'text/javascript' } : { path: three + file, contentType: 'text/javascript' });
+    r.fulfill(file === 'build/three.module.js' ? { body: core, contentType: 'text/javascript' } : { path: from(file), contentType: 'text/javascript' });
   });
 }
 

@@ -123,25 +123,14 @@ export function rock({ stamps = [], quality = 'high' } = {}) {
     f?.(data);
   };
   const ready = (async () => {
-    const t0 = Date.now(), url = new URL('./rock.worker.js', import.meta.url), helpers = [];
+    const t0 = Date.now(), url = new URL('./rock.worker.js', import.meta.url), helpers = [], px = quality === 'low' ? 256 : 512;
+    const plain = stamps.map(s => JSON.parse(JSON.stringify(s)));
     let base = null;
     try {
       worker = new Worker(url, { type: 'module' });
       await new Promise((ok, fail) => { worker.onerror = fail; worker.onmessage = ok; worker.postMessage({ type: 'ping' }); setTimeout(fail, 8000); });
       worker.onerror = e => console.error('rock worker', e.message ?? e);
       worker.onmessage = e => receive(e.data);
-
-      // Helpers build the six base faces side by side. Then each gets a port to the worker, which hands them the
-      // occlusion scans and the detail texture, and they leave once the shape is built.
-
-      const cores = Math.min(6, Math.max(1, (navigator.hardwareConcurrency ?? 4) - 2)), jobs = [0, 1, 2, 3, 4, 5], plain = stamps.map(s => JSON.parse(JSON.stringify(s)));
-      if (cores > 1) base = await Promise.all(Array.from({ length: cores }, () => new Promise(done => {
-        const w = new Worker(url, { type: 'module' }), out = [];
-        const more = () => { if (jobs.length) w.postMessage({ type: 'base', f: jobs.shift(), n, stamps: plain }); else { helpers.push(w); done(out); } };
-        w.onmessage = e => { out.push(e.data); more(); };
-        w.onerror = () => { w.terminate(); done(out); };
-        more();
-      }))).then(lists => { const all = lists.flat(); return all.length === 6 ? [0, 1, 2, 3, 4, 5].map(f => all.find(b => b.f === f)) : null; });
     } catch (e) {
 
       // No worker (a file: page, a strict policy): the same handler runs here. It blocks for a few seconds once.
@@ -152,13 +141,27 @@ export function rock({ stamps = [], quality = 'high' } = {}) {
       worker = { postMessage: msg => setTimeout(() => handle(msg)), terminate() {} };
       stats.worker = false;
     }
+
+    // A shape this browser built before comes from its store (see rock.gen.js), with no base faces and no helpers.
+    // Otherwise helpers build the six base faces side by side. Then each gets a port to the worker, which hands them
+    // the occlusion scans and the detail texture, and they leave once the shape is built.
+
+    const { hit } = await post({ type: 'saved', n, stamps: plain, detail: px });
+    const cores = hit || stats.worker === false ? 1 : Math.min(6, Math.max(1, (navigator.hardwareConcurrency ?? 4) - 2)), jobs = [0, 1, 2, 3, 4, 5];
+    if (cores > 1) base = await Promise.all(Array.from({ length: cores }, () => new Promise(done => {
+      const w = new Worker(url, { type: 'module' }), out = [];
+      const more = () => { if (jobs.length) w.postMessage({ type: 'base', f: jobs.shift(), n, stamps: plain }); else { helpers.push(w); done(out); } };
+      w.onmessage = e => { out.push(e.data); more(); };
+      w.onerror = () => { w.terminate(); done(out); };
+      more();
+    }))).then(lists => { const all = lists.flat(); return all.length === 6 ? [0, 1, 2, 3, 4, 5].map(f => all.find(b => b.f === f)) : null; });
     stats.base = Date.now() - t0;
 
     const light = await import('./light.js').catch(() => null);
     const ports = helpers.map(w => { const { port1, port2 } = new MessageChannel(); w.postMessage({ type: 'serve', port: port2 }, [port2]); return port1; });
     const built = await new Promise(done => {
       first = done;
-      worker.postMessage({ type: 'build', n, stamps: stamps.map(s => JSON.parse(JSON.stringify(s))), base, ports, shadowLevel: 2, detail: quality === 'low' ? 256 : 512 }, [...ports, ...(base ? base.flatMap(b => [b.h.buffer, b.weather.buffer]) : [])]);
+      worker.postMessage({ type: 'build', n, stamps: plain, base, ports, shadowLevel: 2, detail: px }, [...ports, ...(base ? base.flatMap(b => [b.h.buffer, b.weather.buffer]) : [])]);
     });
     helpers.forEach(w => w.terminate());
     const t1 = Date.now();
@@ -381,6 +384,7 @@ export function rock({ stamps = [], quality = 'high' } = {}) {
     await Promise.all([...nodes.values()].filter(nd => nd.mesh).map(relight));
     stats.bake = Date.now() - t0;
     stats.bakeWorker = Math.round(out.ms);
+    stats.bakeSaved = !!out.saved;
   }
 
   // ---------- box cuts ----------

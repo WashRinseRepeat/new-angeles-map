@@ -293,7 +293,8 @@ function cloudTune() {
 
 async function build() {
   mark('open');
-  const made = makeCastle();
+  let shown;
+  const made = makeCastle(new Promise(done => { shown = done; }));
   cloudTune();
   await new Promise(r => setTimeout(r, 30));
   const far = space();
@@ -356,6 +357,7 @@ async function build() {
   grab();
   ready();
   mark('midway-ready');
+  shown();
   S.castleReady = made.then(body => body && buildCastle(body));
   await S.castleReady;
 }
@@ -401,16 +403,17 @@ function fadeIn(pod, cam, into) {
   return done;
 }
 
-// castle() as far as its long task, started first, so the rock's worker runs while Midway builds. Returns null if
-// the Castle fails, which leaves its rides off.
+// castle() as far as its long task, started first, so the rock's worker runs while Midway builds. Its districts wait
+// for midway, the promise that Midway is ready, so Midway's ride comes first. Returns null if the Castle fails, which
+// leaves its rides off.
 
 let castleT0 = 0, castleFailed = false;
-async function makeCastle() {
+async function makeCastle(midway) {
   try {
     castleT0 = performance.now();
     const { castle } = await import('./castle/castle.js');
     mark('castle-import');
-    return await castle({ quality: castleQuality(), idle: calm });
+    return await castle({ quality: castleQuality(), idle: () => midway.then(calm) });
   } catch (e) {
     unavailable(e);
     return null;

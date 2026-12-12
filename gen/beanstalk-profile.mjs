@@ -5,18 +5,39 @@
 //   node gen/beanstalk-profile.mjs --firefox    Firefox, wall clock (Firefox has no parallel shader compile)
 //   node gen/beanstalk-profile.mjs --cpu        Chromium with the sampling profiler: main-thread time per step,
 //                                               by Beanstalk file, and the costliest Beanstalk functions
+//   --again                                     builds once first, then times a repeat visit in the same browser
+//                                               profile, which finds the rock in its store
 //
 // Runs vary by about ±200 ms. Compare versions over two or three runs each, alternating. Once Midway is ready, its
 // explorer's frames count under beanstalk.js; before that, the city's frames count as page.
 
 import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
 import { MAP, LAUNCH, playwright, routeThree, serve, READY } from './harness.mjs';
 
-const FF = process.argv.includes('--firefox'), CPU = process.argv.includes('--cpu') && !FF;
-const browserType = FF ? (await import(createRequire(import.meta.url).resolve('playwright'))).firefox : (await playwright()).chromium;
+const FF = process.argv.includes('--firefox'), CPU = process.argv.includes('--cpu') && !FF, AGAIN = process.argv.includes('--again');
+const pw = FF ? await import(pathToFileURL(createRequire(import.meta.url).resolve('playwright'))) : null;
+const browserType = FF ? pw.firefox ?? pw.default.firefox : (await playwright()).chromium;
 const { server, url } = await serve(MAP);
 const browser = await browserType.launch(FF ? { headless: true } : LAUNCH);
-const page = await browser.newPage({ viewport: { width: 960, height: 600 }, deviceScaleFactor: 1 });
+const context = await browser.newContext({ viewport: { width: 960, height: 600 }, deviceScaleFactor: 1 });
+if (AGAIN) {
+  const first = await context.newPage();
+  first.setDefaultTimeout(90000);
+  await routeThree(first);
+  await first.addInitScript(() => { try { localStorage.setItem('na-map-welcomed', '1'); localStorage.setItem('na-map-quality', 'high'); } catch {} });
+  await first.goto(url);
+  await first.waitForFunction(READY, null, { polling: 250 });
+  await first.evaluate(async () => {
+    document.querySelector('[data-tab=offworld]').click();
+    const m = await import('./settings/new-angeles/beanstalk/beanstalk.js');
+    while (!m.debug().S?.castleReady) await new Promise(ok => setTimeout(ok, 50));
+    await m.debug().S.castleReady;
+  });
+  await first.waitForTimeout(3000);
+  await first.close();
+}
+const page = await context.newPage();
 page.setDefaultTimeout(90000);
 page.on('pageerror', e => console.log('pageerror', e.message.slice(0, 200)));
 await routeThree(page);
@@ -57,7 +78,7 @@ const r = await page.evaluate(async () => {
 const spans = r.marks.map(([n, t], i) => [n, i ? r.marks[i - 1][1] : t0, t]), rs = r.rock;
 console.log(`Castle ready ${(r.t1 - t0).toFixed(0)} ms (${FF ? 'Firefox' : 'Chromium'}, parallel shader compile ${r.parallel ? 'on' : 'off'})`);
 console.log(`long tasks ${r.long.length}${r.long.length ? `, top ${r.long.slice(0, 6).join(' ')} ms` : ''}`);
-console.log(`rock: base faces ${rs.base} ms, worker ${rs.build} ms, total ${rs.total} ms, bake ${rs.bake} ms\n  ${(rs.log ?? []).join(', ')}\n`);
+console.log(`rock: ${rs.saved ? 'from the store' : 'built'}, base faces ${rs.base} ms, worker ${rs.build} ms, total ${rs.total} ms, bake ${rs.bake} ms${rs.bakeSaved ? ' (from the store)' : ''}\n  ${(rs.log ?? []).join(', ')}\n`);
 
 if (!cdp) {
   for (const [n, a, b] of spans) console.log(`${n.padEnd(15)} +${(b - t0).toFixed(0).padStart(5)} (${(b - a).toFixed(0).padStart(4)})  programs ${r.programs[n]}`);

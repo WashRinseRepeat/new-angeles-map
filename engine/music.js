@@ -9,12 +9,17 @@ import { RIDE_AUDIO } from './ridesound.js';
 
 const TRACKS = SETTING.music ?? [], BASE = TRACKS[0]?.file ?? null, FADE = 1.8, KEY = `${SETTING.storage}-music`;
 const state = { auto: true, pick: BASE, on: true, vol: .7 };
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {} };
+
+// A first visit starts with the music off and keeps that choice, so the welcome tour's taps stay quiet. The ♪
+// button turns it on.
+
 try {
   const saved = localStorage.getItem(KEY);
   if (saved) Object.assign(state, JSON.parse(saved));
   else if (localStorage.getItem('rideMusic') === 'off') state.on = false;
+  else if (!localStorage.getItem(`${SETTING.storage}-map-welcomed`)) { state.on = false; save(); }
 } catch {}
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {} };
 
 // The track the map asks for right now. null means the theme.
 

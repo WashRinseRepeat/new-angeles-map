@@ -351,22 +351,16 @@ function halve(g) {
 // ---------- the builder ----------
 
 // pool, when given, asks helper workers for the occlusion of each face (see server), so the scans run side by side
-// while this worker seats the boulders. build() then resolves once they are in.
+// while this worker seats the boulders. build() then resolves once they are in. saved, when given, is a shape built
+// before ({ H, alb, pond, cut, AO, boulders, stats }, see server), and build() only assembles it.
 
-export async function build({ n = 1024, stamps = [], seed = 5, base = null, pool = null, log = () => {} } = {}) {
+export async function build({ n = 1024, stamps = [], seed = 5, base = null, pool = null, saved = null, log = () => {} } = {}) {
   const C = cube(n), m = C.m, size = C.size, cell = RREF * Math.PI / 2 / n;
-  const H = new Float32Array(size * 6), alb = new Uint8Array(size * 6), pond = new Uint8Array(size * 6), cut = new Uint8Array(size * 6);
+  const H = saved?.H ?? new Float32Array(size * 6), alb = saved?.alb ?? new Uint8Array(size * 6), pond = saved?.pond ?? new Uint8Array(size * 6), cut = saved?.cut ?? new Uint8Array(size * 6);
   const tan = new Float64Array(m), t3 = [0, 0, 0], d3 = [0, 0, 0];
   for (let i = 0; i < m; i++) tan[i] = Math.tan((-1 + 2 * i / n) * Q);
   let t0 = performance.now();
   const lap = name => { const t = performance.now(); log(`${name} ${(t - t0).toFixed(0)} ms`); t0 = t; };
-
-  for (let f = 0; f < 6; f++) {
-    const b = base?.[f] ?? baseFace(f, n, stamps);
-    H.set(b.h, f * size);
-    alb.set(b.weather, f * size);
-  }
-  lap('base');
 
   const rad = c => C.sample(H, c[0], c[1], c[2]);
 
@@ -396,316 +390,331 @@ export async function build({ n = 1024, stamps = [], seed = 5, base = null, pool
     }
   }
 
-  // Edge samples belong to two faces, and corner samples to three. After a pass that reads and writes heights,
-  // the copies must agree again, or the mesh cracks along the cube's edges.
+  const { height, point, normal } = grid(n, H);
+  const an = n / 2, am = an + 1, asize = am * am, AO = saved?.AO ?? new Uint8Array(asize * 6);
 
-  // ---------- craters ----------
+  // carve() builds the shape: base faces, craters, grooves, ponds, stamps, occlusion and boulders. A saved shape
+  // skips it.
 
-  const R = rng(seed * 7919 + 13), craters = [];
-  const far = dir => smooth(-.4, .4, dir[1]);
-  const randDir = () => { const z = R() * 2 - 1, a = R() * 6.2832, s = Math.sqrt(1 - z * z); return [s * Math.cos(a), z, s * Math.sin(a)]; };
-
-  // Sizes follow N(>D) ∝ D^-1.9 from 26 m to 520 m. The few largest are old. Age 0 is the oldest.
-
-  const NC = n >= 1024 ? 900 : 620, DMIN = n >= 1024 ? 26 : 40;
-  for (let i = 0; i < NC; i++) {
-    const dia = Math.min(520, DMIN * Math.pow(1 - R(), -1 / 1.9)), c = randDir();
-    if (c[1] < -.985 && dia > 60) continue;
-    let age = R();
-    if (dia > 260) age *= .45;
-    craters.push({ c, r: dia / 2, age });
-  }
-  // A few placed craters: a sharp young one on the sunlit flank that home sees, and a chain beside the old basin.
-  craters.push({ c: dirAt(63, 141), r: 150, age: .97 }, { c: dirAt(96, 96), r: 95, age: .93 }, { c: dirAt(44, 262), r: 120, age: .9 });
-  for (let i = 0; i < 6; i++) craters.push({ c: dirAt(86 - i * 5.2, 338 + i * 2.2), r: 62 - i * 5, age: .5 + i * .02 });
-  craters.sort((a, b) => a.age - b.age);
-
-  function crater({ c, r, age }) {
-    const rc = rad(c), α = r / rc, { ex, ey } = frame(c);
-    const fresh = Math.pow(age, 3), dep = r * 2 * (.085 + .13 * age), rim = r * 2 * (.012 + .035 * age), w = .5 + .42 * age;
-
-    // The ground before the impact, as a plane through twelve points just outside the rim.
-
-    let mean = 0, gx = 0, gy = 0;
-    for (let q = 0; q < 12; q++) {
-      const a = q * Math.PI / 6, s = Math.sin(α * 1.12), co = Math.cos(α * 1.12);
-      const v = rad([c[0] * co + (ex[0] * Math.cos(a) + ey[0] * Math.sin(a)) * s, c[1] * co + (ex[1] * Math.cos(a) + ey[1] * Math.sin(a)) * s, c[2] * co + (ex[2] * Math.cos(a) + ey[2] * Math.sin(a)) * s]);
-      mean += v / 12; gx += v * Math.cos(a) / 6; gy += v * Math.sin(a) / 6;
+  async function carve() {
+    for (let f = 0; f < 6; f++) {
+      const b = base?.[f] ?? baseFace(f, n, stamps);
+      H.set(b.h, f * size);
+      alb.set(b.weather, f * size);
     }
-    const sα = Math.sin(α * 1.12), rays = [3 + (R() * 4 | 0), R() * 6.28, 7 + (R() * 6 | 0), R() * 6.28], reach = fresh > .3 ? 3.4 : 2.4;
-    splat(c, α * reach, (k, dx, dy, dz, cs) => {
-      const x = dx * ex[0] + dy * ex[1] + dz * ex[2], y = dx * ey[0] + dy * ey[1] + dz * ey[2];
-      const t = Math.sqrt(Math.max(0, 2 - 2 * cs)) / α;
-      if (t < 1) {
-        const t2 = t * t, ref = mean + (gx * x + gy * y) / sα;
-        H[k] += (ref - H[k]) * w * (1 - t2 * t2) + (rim + dep) * t2 - dep;
-        alb[k] += (128 - alb[k]) * .7 * (1 - t2 * t2);
-        if (fresh > .25) alb[k] = Math.min(255, alb[k] + fresh * 70 * (.25 + .75 * t2));
-        pond[k] = 0;
-      } else {
-        const e = 1 - smooth(reach * .6, reach, t);
-        H[k] += rim * e / (t * t * t);
-        if (fresh > .25) {
-          const a = Math.atan2(y, x), ray = Math.pow(.5 + .5 * Math.sin(a * rays[0] + rays[1]) * Math.sin(a * rays[2] + rays[3]), 2);
-          alb[k] = Math.min(255, Math.max(alb[k], 128 + fresh * 95 * e * (.35 + .65 * ray) / (t * Math.sqrt(t))));
+    lap('base');
+
+    // Edge samples belong to two faces, and corner samples to three. After a pass that reads and writes heights,
+    // the copies must agree again, or the mesh cracks along the cube's edges.
+
+    // ---------- craters ----------
+
+    const R = rng(seed * 7919 + 13), craters = [];
+    const far = dir => smooth(-.4, .4, dir[1]);
+    const randDir = () => { const z = R() * 2 - 1, a = R() * 6.2832, s = Math.sqrt(1 - z * z); return [s * Math.cos(a), z, s * Math.sin(a)]; };
+
+    // Sizes follow N(>D) ∝ D^-1.9 from 26 m to 520 m. The few largest are old. Age 0 is the oldest.
+
+    const NC = n >= 1024 ? 900 : 620, DMIN = n >= 1024 ? 26 : 40;
+    for (let i = 0; i < NC; i++) {
+      const dia = Math.min(520, DMIN * Math.pow(1 - R(), -1 / 1.9)), c = randDir();
+      if (c[1] < -.985 && dia > 60) continue;
+      let age = R();
+      if (dia > 260) age *= .45;
+      craters.push({ c, r: dia / 2, age });
+    }
+    // A few placed craters: a sharp young one on the sunlit flank that home sees, and a chain beside the old basin.
+    craters.push({ c: dirAt(63, 141), r: 150, age: .97 }, { c: dirAt(96, 96), r: 95, age: .93 }, { c: dirAt(44, 262), r: 120, age: .9 });
+    for (let i = 0; i < 6; i++) craters.push({ c: dirAt(86 - i * 5.2, 338 + i * 2.2), r: 62 - i * 5, age: .5 + i * .02 });
+    craters.sort((a, b) => a.age - b.age);
+
+    function crater({ c, r, age }) {
+      const rc = rad(c), α = r / rc, { ex, ey } = frame(c);
+      const fresh = Math.pow(age, 3), dep = r * 2 * (.085 + .13 * age), rim = r * 2 * (.012 + .035 * age), w = .5 + .42 * age;
+
+      // The ground before the impact, as a plane through twelve points just outside the rim.
+
+      let mean = 0, gx = 0, gy = 0;
+      for (let q = 0; q < 12; q++) {
+        const a = q * Math.PI / 6, s = Math.sin(α * 1.12), co = Math.cos(α * 1.12);
+        const v = rad([c[0] * co + (ex[0] * Math.cos(a) + ey[0] * Math.sin(a)) * s, c[1] * co + (ex[1] * Math.cos(a) + ey[1] * Math.sin(a)) * s, c[2] * co + (ex[2] * Math.cos(a) + ey[2] * Math.sin(a)) * s]);
+        mean += v / 12; gx += v * Math.cos(a) / 6; gy += v * Math.sin(a) / 6;
+      }
+      const sα = Math.sin(α * 1.12), rays = [3 + (R() * 4 | 0), R() * 6.28, 7 + (R() * 6 | 0), R() * 6.28], reach = fresh > .3 ? 3.4 : 2.4;
+      splat(c, α * reach, (k, dx, dy, dz, cs) => {
+        const x = dx * ex[0] + dy * ex[1] + dz * ex[2], y = dx * ey[0] + dy * ey[1] + dz * ey[2];
+        const t = Math.sqrt(Math.max(0, 2 - 2 * cs)) / α;
+        if (t < 1) {
+          const t2 = t * t, ref = mean + (gx * x + gy * y) / sα;
+          H[k] += (ref - H[k]) * w * (1 - t2 * t2) + (rim + dep) * t2 - dep;
+          alb[k] += (128 - alb[k]) * .7 * (1 - t2 * t2);
+          if (fresh > .25) alb[k] = Math.min(255, alb[k] + fresh * 70 * (.25 + .75 * t2));
+          pond[k] = 0;
+        } else {
+          const e = 1 - smooth(reach * .6, reach, t);
+          H[k] += rim * e / (t * t * t);
+          if (fresh > .25) {
+            const a = Math.atan2(y, x), ray = Math.pow(.5 + .5 * Math.sin(a * rays[0] + rays[1]) * Math.sin(a * rays[2] + rays[3]), 2);
+            alb[k] = Math.min(255, Math.max(alb[k], 128 + fresh * 95 * e * (.35 + .65 * ray) / (t * Math.sqrt(t))));
+          }
+        }
+      });
+    }
+    for (const c of craters) crater(c);
+    lap(`craters ${craters.length}`);
+
+    // ---------- grooves ----------
+
+    // Sets of parallel pit chains run along the meridians of the flanks.
+
+    let grooves = 0;
+    for (let set = 0; set < 10; set++) {
+      const φ0 = set === 0 ? 84 : set === 1 ? 148 : R() * 360, lines = 3 + (R() * 3 | 0), gap = 3.4 + R() * 3, θa = 48 + R() * 20, θb = θa + 36 + R() * 30, wide = 34 + R() * 30;
+      for (let l = 0; l < lines; l++) {
+        const φl = φ0 + l * gap + (R() - .5), wob = R() * 6.28, w = wide * (.75 + R() * .5), a = θa + R() * 10, b = θb - R() * 12, stepθ = w * .5 / RREF / D;
+        for (let θ = a; θ < b; θ += stepθ) {
+          if (Math.sin(θ * .9 + wob * 3) > .93) continue;
+          const c = dirAt(θ, φl + 1.1 * Math.sin(θ * .11 + wob) + .35 * Math.sin(θ * .5 + wob * 2));
+          const ends = smooth(a, a + 6, θ) * (1 - smooth(b - 6, b, θ)), dep = w * .2 * ends * (.75 + .25 * Math.sin(θ * 1.7 + wob));
+          const α = w / rad(c);
+          splat(c, α, (k, dx, dy, dz, cs) => {
+            const t2 = (2 - 2 * cs) / (α * α);
+            if (t2 < 1) { const q = 1 - t2; H[k] -= dep * q * q; }
+          });
+          grooves++;
         }
       }
-    });
-  }
-  for (const c of craters) crater(c);
-  lap(`craters ${craters.length}`);
+    }
 
-  // ---------- grooves ----------
+    // The slanted sets, outside the districts' ground, from their own stream so nothing else moves.
 
-  // Sets of parallel pit chains run along the meridians of the flanks.
-
-  let grooves = 0;
-  for (let set = 0; set < 10; set++) {
-    const φ0 = set === 0 ? 84 : set === 1 ? 148 : R() * 360, lines = 3 + (R() * 3 | 0), gap = 3.4 + R() * 3, θa = 48 + R() * 20, θb = θa + 36 + R() * 30, wide = 34 + R() * 30;
-    for (let l = 0; l < lines; l++) {
-      const φl = φ0 + l * gap + (R() - .5), wob = R() * 6.28, w = wide * (.75 + R() * .5), a = θa + R() * 10, b = θb - R() * 12, stepθ = w * .5 / RREF / D;
-      for (let θ = a; θ < b; θ += stepθ) {
-        if (Math.sin(θ * .9 + wob * 3) > .93) continue;
-        const c = dirAt(θ, φl + 1.1 * Math.sin(θ * .11 + wob) + .35 * Math.sin(θ * .5 + wob * 2));
-        const ends = smooth(a, a + 6, θ) * (1 - smooth(b - 6, b, θ)), dep = w * .2 * ends * (.75 + .25 * Math.sin(θ * 1.7 + wob));
-        const α = w / rad(c);
-        splat(c, α, (k, dx, dy, dz, cs) => {
-          const t2 = (2 - 2 * cs) / (α * α);
-          if (t2 < 1) { const q = 1 - t2; H[k] -= dep * q * q; }
-        });
-        grooves++;
+    const G = rng(seed * 131 + 7), KEPT = keep(stamps);
+    for (const [θ, φ, head, len, lines, gap, wide] of CRAG_GROOVES) {
+      const c = dirAt(θ, φ), { ex, ey } = frame(c), h = head * D, along = [0, 1, 2].map(i => ey[i] * Math.cos(h) + ex[i] * Math.sin(h)), across = cross(c, along);
+      for (let l = 0; l < lines; l++) {
+        const off = (l - (lines - 1) / 2) * gap / RREF + (G() - .5) * .01, w = wide * (.8 + G() * .4), wob = G() * 6.28, a = -len / 2 * (.8 + G() * .2), b = len / 2 * (.8 + G() * .2);
+        const drift = (G() - .5) * .00012;
+        for (let t = a; t < b; t += w * (.4 + G() * .25)) {
+          if (Math.sin(t * .0041 + wob * 3) > .8) continue;
+          const s = t / RREF + .0006 * Math.sin(t * .004 + wob), q = off + drift * t + .004 * Math.sin(t * .0013 + wob * 2);
+          const d = norm([0, 1, 2].map(i => c[i] + along[i] * s + across[i] * q));
+          if (kept(d, KEPT) > 0) continue;
+          const ends = smooth(a, a + 120, t) * (1 - smooth(b - 120, b, t)), dep = w * .22 * ends * (.6 + .4 * G()), α = w * (.8 + .35 * G()) / rad(d);
+          splat(d, α, (k, dx, dy, dz, cs) => {
+            const t2 = (2 - 2 * cs) / (α * α);
+            if (t2 < 1) { const q2 = 1 - t2; H[k] -= dep * q2 * q2; }
+          });
+          grooves++;
+        }
       }
     }
-  }
+    lap(`grooves ${grooves}`);
 
-  // The slanted sets, outside the districts' ground, from their own stream so nothing else moves.
+    // ---------- ponds ----------
 
-  const G = rng(seed * 131 + 7), KEPT = keep(stamps);
-  for (const [θ, φ, head, len, lines, gap, wide] of CRAG_GROOVES) {
-    const c = dirAt(θ, φ), { ex, ey } = frame(c), h = head * D, along = [0, 1, 2].map(i => ey[i] * Math.cos(h) + ex[i] * Math.sin(h)), across = cross(c, along);
-    for (let l = 0; l < lines; l++) {
-      const off = (l - (lines - 1) / 2) * gap / RREF + (G() - .5) * .01, w = wide * (.8 + G() * .4), wob = G() * 6.28, a = -len / 2 * (.8 + G() * .2), b = len / 2 * (.8 + G() * .2);
-      const drift = (G() - .5) * .00012;
-      for (let t = a; t < b; t += w * (.4 + G() * .25)) {
-        if (Math.sin(t * .0041 + wob * 3) > .8) continue;
-        const s = t / RREF + .0006 * Math.sin(t * .004 + wob), q = off + drift * t + .004 * Math.sin(t * .0013 + wob * 2);
-        const d = norm([0, 1, 2].map(i => c[i] + along[i] * s + across[i] * q));
-        if (kept(d, KEPT) > 0) continue;
-        const ends = smooth(a, a + 120, t) * (1 - smooth(b - 120, b, t)), dep = w * .22 * ends * (.6 + .4 * G()), α = w * (.8 + .35 * G()) / rad(d);
-        splat(d, α, (k, dx, dy, dz, cs) => {
-          const t2 = (2 - 2 * cs) / (α * α);
-          if (t2 < 1) { const q2 = 1 - t2; H[k] -= dep * q2 * q2; }
-        });
-        grooves++;
+    // The Castle's weight points up the tether (+y), so loose regolith is pressed onto Nearside. It settles level
+    // across an axis between the tether and the local plumb line, so ponds lie toward the flank side of their
+    // craters. A crater fills from its floor toward its spill point, the lowest point of its rim.
+
+    let ponds = 0;
+    const fill = (c, r, share) => {
+      const rc = rad(c), α = r / rc, { ex, ey } = frame(c), ax = norm([-c[0] * .55, .45 - c[1] * .55, -c[2] * .55]);
+      let spill = -1e9, floor = -1e9;
+      for (let q = 0; q < 24; q++) {
+        const a = q * Math.PI / 12, s = Math.sin(α), co = Math.cos(α);
+        const p = [c[0] * co + (ex[0] * Math.cos(a) + ey[0] * Math.sin(a)) * s, c[1] * co + (ex[1] * Math.cos(a) + ey[1] * Math.sin(a)) * s, c[2] * co + (ex[2] * Math.cos(a) + ey[2] * Math.sin(a)) * s];
+        spill = Math.max(spill, rad(p) * dot(p, ax));
       }
-    }
-  }
-  lap(`grooves ${grooves}`);
-
-  // ---------- ponds ----------
-
-  // The Castle's weight points up the tether (+y), so loose regolith is pressed onto Nearside. It settles level
-  // across an axis between the tether and the local plumb line, so ponds lie toward the flank side of their
-  // craters. A crater fills from its floor toward its spill point, the lowest point of its rim.
-
-  let ponds = 0;
-  const fill = (c, r, share) => {
-    const rc = rad(c), α = r / rc, { ex, ey } = frame(c), ax = norm([-c[0] * .55, .45 - c[1] * .55, -c[2] * .55]);
-    let spill = -1e9, floor = -1e9;
-    for (let q = 0; q < 24; q++) {
-      const a = q * Math.PI / 12, s = Math.sin(α), co = Math.cos(α);
-      const p = [c[0] * co + (ex[0] * Math.cos(a) + ey[0] * Math.sin(a)) * s, c[1] * co + (ex[1] * Math.cos(a) + ey[1] * Math.sin(a)) * s, c[2] * co + (ex[2] * Math.cos(a) + ey[2] * Math.sin(a)) * s];
-      spill = Math.max(spill, rad(p) * dot(p, ax));
-    }
-    splat(c, α * .9, (k, dx, dy, dz) => { floor = Math.max(floor, H[k] * (dx * ax[0] + dy * ax[1] + dz * ax[2])); });
-    if (floor - spill < Math.max(1.5, r * .02)) return;
-    const level = floor - share * (floor - spill);
-    splat(c, α * .98, (k, dx, dy, dz) => {
-      const da = dx * ax[0] + dy * ax[1] + dz * ax[2];
-      if (da < -.3 && H[k] * da > level) { H[k] = level / da; pond[k] = 255; alb[k] += (112 - alb[k]) * .8; }
-    });
-    ponds++;
-  };
-  for (const c of craters) if (c.c[1] < -.1 && c.r > 30 && c.age < .92 && R() < .85) fill(c.c, c.r, .3 + R() * .5);
-  for (const [θ, φ, r] of HOLLOWS) if (θ < 80) fill(dirAt(θ, φ), r * .55, .5);
-  lap(`ponds ${ponds}`);
-
-  // ---------- stamps ----------
-
-  // The districts' cuts. A stamp only lowers the ground, except flat, which also fills hollows up to its plane.
-  // Every stamp works in the plane across its own axis: x east, y along the meridian away from the Nearside pole,
-  // in meters on that plane.
-
-  // Where a cut meets the ground the two blend over SOFT meters, so the rim is not a saw of grid steps.
-
-  const SOFT = cell * 2.5, smin = (a, b) => { const t = clamp(.5 + .5 * (b - a) / SOFT, 0, 1); return b + (a - b) * t - SOFT * t * (1 - t); };
-  const mark = (k, v) => { if (v > cut[k]) cut[k] = v; if (v > 100) pond[k] = 0; };
-  function stamp(s, index) {
-    if (s.kind === 'trench') {
-      const A = dirAt(...s.from), B = dirAt(...s.to), mid = norm([A[0] + B[0], A[1] + B[1], A[2] + B[2]]);
-      const gc = norm(cross(A, B)), side = cross(gc, A), total = Math.acos(clamp(dot(A, B), -1, 1));
-      const ra = rad(A) - s.depth, rb = rad(B) - s.depth, rm = (ra + rb) / 2, edge = s.edge ?? Math.max(cell * 2, s.width * .12), half = s.width / 2;
-      splat(mid, total / 2 + (half + edge) / rm * 1.5, (k, dx, dy, dz) => {
-        const lat = Math.asin(clamp(dx * gc[0] + dy * gc[1] + dz * gc[2], -1, 1)) * rm;
-        const al = Math.atan2(dx * side[0] + dy * side[1] + dz * side[2], dx * A[0] + dy * A[1] + dz * A[2]);
-        const out = Math.max(Math.abs(lat) - half, -al * rm, (al - total) * rm);
-        if (out > edge) return;
-        const g = clamp(al / total, 0, 1);
-        const floor = s.straight ? ra * rb * Math.sin(total) / Math.max(1e-6, ra * Math.sin(total * g) + rb * Math.sin(total * (1 - g))) : ra + (rb - ra) * g;
-        const v = floor + Math.max(0, out) / edge * s.depth * 1.3;
-        if (v < H[k] + SOFT) { H[k] += (smin(H[k], v) - H[k]) * (1 - smooth(edge * .75, edge, out)); mark(k, out < 0 ? 255 : v < H[k] ? 160 : 0); }
+      splat(c, α * .9, (k, dx, dy, dz) => { floor = Math.max(floor, H[k] * (dx * ax[0] + dy * ax[1] + dz * ax[2])); });
+      if (floor - spill < Math.max(1.5, r * .02)) return;
+      const level = floor - share * (floor - spill);
+      splat(c, α * .98, (k, dx, dy, dz) => {
+        const da = dx * ax[0] + dy * ax[1] + dz * ax[2];
+        if (da < -.3 && H[k] * da > level) { H[k] = level / da; pond[k] = 255; alb[k] += (112 - alb[k]) * .8; }
       });
-      return;
-    }
-    const c = dirAt(s.θ, s.φ), rc = rad(c), { ex, ey } = frame(c), yaw = (s.yaw ?? 0) * D, cy = Math.cos(yaw), sy = Math.sin(yaw);
-    const level = s.level ?? rc - (s.depth ?? 0), reach = s.kind === 'slot' ? Math.hypot(s.w, s.h) / 2 : s.r;
-    const edge = s.edge ?? (s.kind === 'flat' ? Math.max(20, reach * .2) : Math.max(cell * 2, 8));
-    const α = Math.atan((reach + edge) * 1.15 / level);
-
-    // bench: ring levels. Each tread lies at the mean ground of its ring minus its share of the depth.
-
-    let treads = null, wave = null;
-    if (s.kind === 'bench') {
-      const steps = s.steps ?? 5, sum = new Float64Array(steps + 1), cnt = new Float64Array(steps + 1);
-      wave = [.09, 3, index * 2.1 + 1, .05, 5, index * 1.3];
-      for (let q = 0; q < 720; q++) {
-        const a = q * .618 * 6.2832, ρ = s.r * Math.sqrt((q + .5) / 720), ang = Math.atan(ρ / level), s1 = Math.sin(ang), c1 = Math.cos(ang);
-        const p = [c[0] * c1 + (ex[0] * Math.cos(a) + ey[0] * Math.sin(a)) * s1, c[1] * c1 + (ex[1] * Math.cos(a) + ey[1] * Math.sin(a)) * s1, c[2] * c1 + (ex[2] * Math.cos(a) + ey[2] * Math.sin(a)) * s1];
-        const ring = Math.min(steps, ρ / s.r * (steps + 1) | 0);
-        sum[ring] += rad(p) * dot(p, c); cnt[ring]++;
-      }
-      treads = [...sum].map((v, i) => v / Math.max(1, cnt[i]) - s.depth * (steps - i + 1) / (steps + 1));
-      treads[0] = Math.min(treads[0], rc - s.depth);
-      for (let i = 1; i <= steps; i++) treads[i] = Math.max(treads[i], treads[i - 1] + s.depth / (steps + 1) * .35);
-    }
-    const ρs = s.kind === 'bowl' ? (s.r * s.r + s.depth * s.depth) / (2 * s.depth) : 0, cz = rc - s.depth + ρs;
-    splat(c, α, (k, dx, dy, dz, cs) => {
-      const gx = (dx * ex[0] + dy * ex[1] + dz * ex[2]) / cs * level, gy = (dx * ey[0] + dy * ey[1] + dz * ey[2]) / cs * level;
-      const x = gx * cy + gy * sy, y = gy * cy - gx * sy, ρ = Math.hypot(x, y), plane = level / cs;
-      if (s.kind === 'flat') {
-        if (ρ > s.r + edge) return;
-        const w = 1 - smooth(s.r, s.r + edge, ρ);
-        H[k] += (plane - H[k]) * w; mark(k, 255 * w);
-      } else if (s.kind === 'pit' || s.kind === 'slot') {
-        const out = s.kind === 'pit' ? ρ - s.r : Math.max(Math.abs(x) - s.w / 2, Math.abs(y) - s.h / 2);
-        if (out > edge) return;
-        const v = plane + Math.max(0, out) / edge * (s.depth ?? 30) * 1.3;
-        if (v < H[k] + SOFT) { H[k] += (smin(H[k], v) - H[k]) * (1 - smooth(edge * .75, edge, out)); mark(k, out < 0 ? 255 : v < H[k] ? 160 : 0); }
-      } else if (s.kind === 'bowl') {
-        if (ρ > s.r * 1.12) return;
-        const b = cs * cz, disc = b * b - cz * cz + ρs * ρs;
-        if (disc <= 0) return;
-        const v = b - Math.sqrt(disc);
-        if (v < H[k] + SOFT) { const lower = v < H[k]; H[k] += (smin(H[k], v) - H[k]) * (1 - smooth(s.r * 1.04, s.r * 1.12, ρ)); if (lower) mark(k, 255); }
-      } else if (s.kind === 'bench') {
-        const steps = treads.length - 1, a = Math.atan2(y, x), ρw = ρ * (1 + wave[0] * Math.cos(a * wave[1] + wave[2]) + wave[3] * Math.cos(a * wave[4] + wave[5]));
-        if (ρw > s.r) return;
-        const g = ρw / s.r * (steps + 1), ring = Math.min(steps, g | 0), riser = Math.min(.3, cell * 2.2 / (s.r / (steps + 1)));
-        const next = treads[Math.min(steps, ring + 1)], v = (treads[ring] + (next - treads[ring]) * smooth(1 - riser, 1, g - ring)) / cs;
-        if (v < H[k] + SOFT) { const lower = v < H[k]; H[k] += (smin(H[k], v) - H[k]) * (1 - smooth(.94, 1, ρw / s.r)); if (lower) mark(k, 255); }
-      }
-    });
-  }
-  stamps.forEach((s, i) => { try { stamp(s, i); } catch (e) { log(`stamp ${i} ${s.kind}: ${e.message}`); } });
-  lap(`stamps ${stamps.length}`);
-
-  // Edge samples belong to two faces and corner samples to three. Each copy takes the mean, so the faces meet
-  // without a crack.
-
-  weld(H, n);
-  for (const a of [alb, pond, cut]) weld(a, n);
-
-  const { height, point, normal } = grid(n, H);
-
-  // ---------- occlusion ----------
-
-  // A horizon scan on every second sample: eight directions, six steps that double. The sky a point sees is the
-  // mean of cos² of its horizons. With a pool, each face's scan runs in a helper.
-
-  const an = n / 2, am = an + 1, asize = am * am, AO = new Uint8Array(asize * 6), scans = [];
-  {
-    // Each face's positions with a margin read from its neighbors, so the scan never leaves the array.
-    const pw = am + 2 * REACH, q = [0, 0, 0];
-    for (let f = 0; f < 6; f++) {
-      const P = new Float32Array(pw * pw * 3);
-      for (let j = -REACH; j <= an + REACH; j++) for (let i = -REACH; i <= an + REACH; i++) {
-        point(f, i * 2, j * 2, q);
-        const o = ((j + REACH) * pw + i + REACH) * 3;
-        P[o] = q[0]; P[o + 1] = q[1]; P[o + 2] = q[2];
-      }
-      if (pool) scans.push(pool.ask({ type: 'occlude', P, an }, [P.buffer]).then(r => AO.set(r.ao, f * asize)));
-      else occlude(P, an, AO, f * asize);
-    }
-  }
-  lap('occlusion');
-
-  // ---------- boulders ----------
-
-  // Sizes follow N(>D) ∝ D^-2.9. Three classes by size: large ones always show, the rest shrink away with
-  // distance. Boulders gather on rough ground, round fresh craters and on Farside, and keep off ponds and cuts.
-  // Each is a 4×4 matrix, sunk a third into the ground, plus [occlusion, tint, seed].
-
-  const CLASSES = n >= 1024 ? [[12, 56, 420, 0], [3.6, 12, 6000, 2], [1.2, 3.6, 110000, 3]] : [[12, 56, 420, 0], [3.6, 12, 4200, 2], [1.4, 3.6, 36000, 2]];
-  const boulders = CLASSES.map(([lo, hi, count, tiles]) => {
-    const list = [], nn = [0, 0, 0], B = rng(seed * 31 + count);
-    let guard = count * 30;
-    while (list.length < count && guard-- > 0) {
-      const z = B() * 2 - 1, a = B() * 6.2832, s = Math.sqrt(1 - z * z), d = [s * Math.cos(a), z, s * Math.sin(a)];
-      toFace(d[0], d[1], d[2], t3);
-      const f = t3[0], i = Math.round((t3[1] + 1) * n / 2), j = Math.round((t3[2] + 1) * n / 2), k = f * size + j * m + i;
-      if (pond[k] > 40 || cut[k] > 20) continue;
-      normal(f, i, j, 2, nn);
-      const steep = 1 - (nn[0] * d[0] + nn[1] * d[1] + nn[2] * d[2]), field = vnoise(d[0] * 9, d[1] * 9, d[2] * 9, 77) * .5 + vnoise(d[0] * 31, d[1] * 31, d[2] * 31, 78) * .5;
-      const dens = clamp(.08 + .5 * smooth(-.1, .45, field) + .5 * smooth(.02, .2, steep) + .4 * smooth(150, 210, alb[k]), 0, 1) * (.45 + .55 * far(d));
-      if (B() > dens) continue;
-      const sz = Math.min(hi, lo * Math.pow(1 - B(), -1 / 2.9)), r = C.sample(H, d[0], d[1], d[2]) + sz * (.1 - B() * .14);
-
-      // A random turn and three unequal axes, so one mesh gives many shapes.
-
-      const q = norm([B() - .5, B() - .5, B() - .5]), w = B() * 6.2832, sw = Math.sin(w / 2), qx = q[0] * sw, qy = q[1] * sw, qz = q[2] * sw, qw = Math.cos(w / 2);
-      const sx = sz * (.5 + B() * .12), sy = sz * (.3 + B() * .14), sz2 = sz * (.38 + B() * .16);
-      list.push({
-        f, tx: Math.max(0, Math.min(tiles - 1, (t3[1] + 1) / 2 * tiles | 0)), ty: Math.max(0, Math.min(tiles - 1, (t3[2] + 1) / 2 * tiles | 0)), sz, d, r,
-        m: [(1 - 2 * (qy * qy + qz * qz)) * sx, 2 * (qx * qy + qz * qw) * sx, 2 * (qx * qz - qy * qw) * sx, 0,
-          2 * (qx * qy - qz * qw) * sy, (1 - 2 * (qx * qx + qz * qz)) * sy, 2 * (qy * qz + qx * qw) * sy, 0,
-          2 * (qx * qz + qy * qw) * sz2, 2 * (qy * qz - qx * qw) * sz2, (1 - 2 * (qx * qx + qy * qy)) * sz2, 0,
-          d[0] * r, d[1] * r, d[2] * r, 1],
-        c: [0, (alb[k] - 128) / 127 + (B() - .5) * .5, B()],
-        k,
-      });
-    }
-    return { lo, hi, tiles, list };
-  });
-
-  // Each boulder of the two larger classes darkens the ground it stands on, once the scans are in.
-
-  await Promise.all(scans);
-  lap('boulders placed, scans in');
-  for (const cls of boulders.slice(0, 2)) for (const b of cls.list) {
-    const α = b.sz * 1.1 / b.r;
-    toFace(b.d[0], b.d[1], b.d[2], t3);
-    const ci = (t3[1] + 1) * an / 2, cj = (t3[2] + 1) * an / 2, rr = Math.max(1, b.sz * 1.1 / (cell * 2));
-    for (let j = Math.max(0, Math.floor(cj - rr)); j <= Math.min(an, Math.ceil(cj + rr)); j++) for (let i = Math.max(0, Math.floor(ci - rr)); i <= Math.min(an, Math.ceil(ci + rr)); i++) {
-      const t = Math.hypot(i - ci, j - cj) / rr;
-      if (t < 1) { const k = t3[0] * asize + j * am + i; AO[k] *= 1 - .55 * (1 - t * t); }
-    }
-  }
-  weld(AO, an);
-  const sampleAO = d => { toFace(d[0], d[1], d[2], t3); return AO[t3[0] * asize + Math.round((t3[2] + 1) * an / 2) * am + Math.round((t3[1] + 1) * an / 2)] / 255; };
-  const packed = boulders.map(({ lo, hi, tiles, list }) => {
-    const groups = new Map();
-    for (const b of list) { const key = tiles ? (b.f * tiles + b.ty) * tiles + b.tx : 0; if (!groups.has(key)) groups.set(key, []); groups.get(key).push(b); }
-    return {
-      lo, hi, tiles: [...groups.values()].map(g => {
-        const mat = new Float32Array(g.length * 16), col = new Float32Array(g.length * 3), mid = [0, 0, 0];
-        g.forEach((b, i) => { mat.set(b.m, i * 16); col[i * 3] = sampleAO(b.d); col[i * 3 + 1] = b.c[1]; col[i * 3 + 2] = b.c[2]; mid[0] += b.m[12] / g.length; mid[1] += b.m[13] / g.length; mid[2] += b.m[14] / g.length; });
-        let rr = 0;
-        for (const b of g) rr = Math.max(rr, Math.hypot(b.m[12] - mid[0], b.m[13] - mid[1], b.m[14] - mid[2]) + b.sz);
-        return { mat, col, sphere: [...mid, rr], dirs: g.map(b => b.d) };
-      }),
+      ponds++;
     };
-  });
-  lap(`boulders ${boulders.map(b => b.list.length).join(' ')}`);
+    for (const c of craters) if (c.c[1] < -.1 && c.r > 30 && c.age < .92 && R() < .85) fill(c.c, c.r, .3 + R() * .5);
+    for (const [θ, φ, r] of HOLLOWS) if (θ < 80) fill(dirAt(θ, φ), r * .55, .5);
+    lap(`ponds ${ponds}`);
+
+    // ---------- stamps ----------
+
+    // The districts' cuts. A stamp only lowers the ground, except flat, which also fills hollows up to its plane.
+    // Every stamp works in the plane across its own axis: x east, y along the meridian away from the Nearside pole,
+    // in meters on that plane.
+
+    // Where a cut meets the ground the two blend over SOFT meters, so the rim is not a saw of grid steps.
+
+    const SOFT = cell * 2.5, smin = (a, b) => { const t = clamp(.5 + .5 * (b - a) / SOFT, 0, 1); return b + (a - b) * t - SOFT * t * (1 - t); };
+    const mark = (k, v) => { if (v > cut[k]) cut[k] = v; if (v > 100) pond[k] = 0; };
+    function stamp(s, index) {
+      if (s.kind === 'trench') {
+        const A = dirAt(...s.from), B = dirAt(...s.to), mid = norm([A[0] + B[0], A[1] + B[1], A[2] + B[2]]);
+        const gc = norm(cross(A, B)), side = cross(gc, A), total = Math.acos(clamp(dot(A, B), -1, 1));
+        const ra = rad(A) - s.depth, rb = rad(B) - s.depth, rm = (ra + rb) / 2, edge = s.edge ?? Math.max(cell * 2, s.width * .12), half = s.width / 2;
+        splat(mid, total / 2 + (half + edge) / rm * 1.5, (k, dx, dy, dz) => {
+          const lat = Math.asin(clamp(dx * gc[0] + dy * gc[1] + dz * gc[2], -1, 1)) * rm;
+          const al = Math.atan2(dx * side[0] + dy * side[1] + dz * side[2], dx * A[0] + dy * A[1] + dz * A[2]);
+          const out = Math.max(Math.abs(lat) - half, -al * rm, (al - total) * rm);
+          if (out > edge) return;
+          const g = clamp(al / total, 0, 1);
+          const floor = s.straight ? ra * rb * Math.sin(total) / Math.max(1e-6, ra * Math.sin(total * g) + rb * Math.sin(total * (1 - g))) : ra + (rb - ra) * g;
+          const v = floor + Math.max(0, out) / edge * s.depth * 1.3;
+          if (v < H[k] + SOFT) { H[k] += (smin(H[k], v) - H[k]) * (1 - smooth(edge * .75, edge, out)); mark(k, out < 0 ? 255 : v < H[k] ? 160 : 0); }
+        });
+        return;
+      }
+      const c = dirAt(s.θ, s.φ), rc = rad(c), { ex, ey } = frame(c), yaw = (s.yaw ?? 0) * D, cy = Math.cos(yaw), sy = Math.sin(yaw);
+      const level = s.level ?? rc - (s.depth ?? 0), reach = s.kind === 'slot' ? Math.hypot(s.w, s.h) / 2 : s.r;
+      const edge = s.edge ?? (s.kind === 'flat' ? Math.max(20, reach * .2) : Math.max(cell * 2, 8));
+      const α = Math.atan((reach + edge) * 1.15 / level);
+
+      // bench: ring levels. Each tread lies at the mean ground of its ring minus its share of the depth.
+
+      let treads = null, wave = null;
+      if (s.kind === 'bench') {
+        const steps = s.steps ?? 5, sum = new Float64Array(steps + 1), cnt = new Float64Array(steps + 1);
+        wave = [.09, 3, index * 2.1 + 1, .05, 5, index * 1.3];
+        for (let q = 0; q < 720; q++) {
+          const a = q * .618 * 6.2832, ρ = s.r * Math.sqrt((q + .5) / 720), ang = Math.atan(ρ / level), s1 = Math.sin(ang), c1 = Math.cos(ang);
+          const p = [c[0] * c1 + (ex[0] * Math.cos(a) + ey[0] * Math.sin(a)) * s1, c[1] * c1 + (ex[1] * Math.cos(a) + ey[1] * Math.sin(a)) * s1, c[2] * c1 + (ex[2] * Math.cos(a) + ey[2] * Math.sin(a)) * s1];
+          const ring = Math.min(steps, ρ / s.r * (steps + 1) | 0);
+          sum[ring] += rad(p) * dot(p, c); cnt[ring]++;
+        }
+        treads = [...sum].map((v, i) => v / Math.max(1, cnt[i]) - s.depth * (steps - i + 1) / (steps + 1));
+        treads[0] = Math.min(treads[0], rc - s.depth);
+        for (let i = 1; i <= steps; i++) treads[i] = Math.max(treads[i], treads[i - 1] + s.depth / (steps + 1) * .35);
+      }
+      const ρs = s.kind === 'bowl' ? (s.r * s.r + s.depth * s.depth) / (2 * s.depth) : 0, cz = rc - s.depth + ρs;
+      splat(c, α, (k, dx, dy, dz, cs) => {
+        const gx = (dx * ex[0] + dy * ex[1] + dz * ex[2]) / cs * level, gy = (dx * ey[0] + dy * ey[1] + dz * ey[2]) / cs * level;
+        const x = gx * cy + gy * sy, y = gy * cy - gx * sy, ρ = Math.hypot(x, y), plane = level / cs;
+        if (s.kind === 'flat') {
+          if (ρ > s.r + edge) return;
+          const w = 1 - smooth(s.r, s.r + edge, ρ);
+          H[k] += (plane - H[k]) * w; mark(k, 255 * w);
+        } else if (s.kind === 'pit' || s.kind === 'slot') {
+          const out = s.kind === 'pit' ? ρ - s.r : Math.max(Math.abs(x) - s.w / 2, Math.abs(y) - s.h / 2);
+          if (out > edge) return;
+          const v = plane + Math.max(0, out) / edge * (s.depth ?? 30) * 1.3;
+          if (v < H[k] + SOFT) { H[k] += (smin(H[k], v) - H[k]) * (1 - smooth(edge * .75, edge, out)); mark(k, out < 0 ? 255 : v < H[k] ? 160 : 0); }
+        } else if (s.kind === 'bowl') {
+          if (ρ > s.r * 1.12) return;
+          const b = cs * cz, disc = b * b - cz * cz + ρs * ρs;
+          if (disc <= 0) return;
+          const v = b - Math.sqrt(disc);
+          if (v < H[k] + SOFT) { const lower = v < H[k]; H[k] += (smin(H[k], v) - H[k]) * (1 - smooth(s.r * 1.04, s.r * 1.12, ρ)); if (lower) mark(k, 255); }
+        } else if (s.kind === 'bench') {
+          const steps = treads.length - 1, a = Math.atan2(y, x), ρw = ρ * (1 + wave[0] * Math.cos(a * wave[1] + wave[2]) + wave[3] * Math.cos(a * wave[4] + wave[5]));
+          if (ρw > s.r) return;
+          const g = ρw / s.r * (steps + 1), ring = Math.min(steps, g | 0), riser = Math.min(.3, cell * 2.2 / (s.r / (steps + 1)));
+          const next = treads[Math.min(steps, ring + 1)], v = (treads[ring] + (next - treads[ring]) * smooth(1 - riser, 1, g - ring)) / cs;
+          if (v < H[k] + SOFT) { const lower = v < H[k]; H[k] += (smin(H[k], v) - H[k]) * (1 - smooth(.94, 1, ρw / s.r)); if (lower) mark(k, 255); }
+        }
+      });
+    }
+    stamps.forEach((s, i) => { try { stamp(s, i); } catch (e) { log(`stamp ${i} ${s.kind}: ${e.message}`); } });
+    lap(`stamps ${stamps.length}`);
+
+    // Edge samples belong to two faces and corner samples to three. Each copy takes the mean, so the faces meet
+    // without a crack.
+
+    weld(H, n);
+    for (const a of [alb, pond, cut]) weld(a, n);
+
+    // ---------- occlusion ----------
+
+    // A horizon scan on every second sample: eight directions, six steps that double. The sky a point sees is the
+    // mean of cos² of its horizons. With a pool, each face's scan runs in a helper.
+
+    const scans = [];
+    {
+      // Each face's positions with a margin read from its neighbors, so the scan never leaves the array.
+      const pw = am + 2 * REACH, q = [0, 0, 0];
+      for (let f = 0; f < 6; f++) {
+        const P = new Float32Array(pw * pw * 3);
+        for (let j = -REACH; j <= an + REACH; j++) for (let i = -REACH; i <= an + REACH; i++) {
+          point(f, i * 2, j * 2, q);
+          const o = ((j + REACH) * pw + i + REACH) * 3;
+          P[o] = q[0]; P[o + 1] = q[1]; P[o + 2] = q[2];
+        }
+        if (pool) scans.push(pool.ask({ type: 'occlude', P, an }, [P.buffer]).then(r => AO.set(r.ao, f * asize)));
+        else occlude(P, an, AO, f * asize);
+      }
+    }
+    lap('occlusion');
+
+    // ---------- boulders ----------
+
+    // Sizes follow N(>D) ∝ D^-2.9. Three classes by size: large ones always show, the rest shrink away with
+    // distance. Boulders gather on rough ground, round fresh craters and on Farside, and keep off ponds and cuts.
+    // Each is a 4×4 matrix, sunk a third into the ground, plus [occlusion, tint, seed].
+
+    const CLASSES = n >= 1024 ? [[12, 56, 420, 0], [3.6, 12, 6000, 2], [1.2, 3.6, 110000, 3]] : [[12, 56, 420, 0], [3.6, 12, 4200, 2], [1.4, 3.6, 36000, 2]];
+    const boulders = CLASSES.map(([lo, hi, count, tiles]) => {
+      const list = [], nn = [0, 0, 0], B = rng(seed * 31 + count);
+      let guard = count * 30;
+      while (list.length < count && guard-- > 0) {
+        const z = B() * 2 - 1, a = B() * 6.2832, s = Math.sqrt(1 - z * z), d = [s * Math.cos(a), z, s * Math.sin(a)];
+        toFace(d[0], d[1], d[2], t3);
+        const f = t3[0], i = Math.round((t3[1] + 1) * n / 2), j = Math.round((t3[2] + 1) * n / 2), k = f * size + j * m + i;
+        if (pond[k] > 40 || cut[k] > 20) continue;
+        normal(f, i, j, 2, nn);
+        const steep = 1 - (nn[0] * d[0] + nn[1] * d[1] + nn[2] * d[2]), field = vnoise(d[0] * 9, d[1] * 9, d[2] * 9, 77) * .5 + vnoise(d[0] * 31, d[1] * 31, d[2] * 31, 78) * .5;
+        const dens = clamp(.08 + .5 * smooth(-.1, .45, field) + .5 * smooth(.02, .2, steep) + .4 * smooth(150, 210, alb[k]), 0, 1) * (.45 + .55 * far(d));
+        if (B() > dens) continue;
+        const sz = Math.min(hi, lo * Math.pow(1 - B(), -1 / 2.9)), r = C.sample(H, d[0], d[1], d[2]) + sz * (.1 - B() * .14);
+
+        // A random turn and three unequal axes, so one mesh gives many shapes.
+
+        const q = norm([B() - .5, B() - .5, B() - .5]), w = B() * 6.2832, sw = Math.sin(w / 2), qx = q[0] * sw, qy = q[1] * sw, qz = q[2] * sw, qw = Math.cos(w / 2);
+        const sx = sz * (.5 + B() * .12), sy = sz * (.3 + B() * .14), sz2 = sz * (.38 + B() * .16);
+        list.push({
+          f, tx: Math.max(0, Math.min(tiles - 1, (t3[1] + 1) / 2 * tiles | 0)), ty: Math.max(0, Math.min(tiles - 1, (t3[2] + 1) / 2 * tiles | 0)), sz, d, r,
+          m: [(1 - 2 * (qy * qy + qz * qz)) * sx, 2 * (qx * qy + qz * qw) * sx, 2 * (qx * qz - qy * qw) * sx, 0,
+            2 * (qx * qy - qz * qw) * sy, (1 - 2 * (qx * qx + qz * qz)) * sy, 2 * (qy * qz + qx * qw) * sy, 0,
+            2 * (qx * qz + qy * qw) * sz2, 2 * (qy * qz - qx * qw) * sz2, (1 - 2 * (qx * qx + qy * qy)) * sz2, 0,
+            d[0] * r, d[1] * r, d[2] * r, 1],
+          c: [0, (alb[k] - 128) / 127 + (B() - .5) * .5, B()],
+          k,
+        });
+      }
+      return { lo, hi, tiles, list };
+    });
+
+    // Each boulder of the two larger classes darkens the ground it stands on, once the scans are in.
+
+    await Promise.all(scans);
+    lap('boulders placed, scans in');
+    for (const cls of boulders.slice(0, 2)) for (const b of cls.list) {
+      const α = b.sz * 1.1 / b.r;
+      toFace(b.d[0], b.d[1], b.d[2], t3);
+      const ci = (t3[1] + 1) * an / 2, cj = (t3[2] + 1) * an / 2, rr = Math.max(1, b.sz * 1.1 / (cell * 2));
+      for (let j = Math.max(0, Math.floor(cj - rr)); j <= Math.min(an, Math.ceil(cj + rr)); j++) for (let i = Math.max(0, Math.floor(ci - rr)); i <= Math.min(an, Math.ceil(ci + rr)); i++) {
+        const t = Math.hypot(i - ci, j - cj) / rr;
+        if (t < 1) { const k = t3[0] * asize + j * am + i; AO[k] *= 1 - .55 * (1 - t * t); }
+      }
+    }
+    weld(AO, an);
+    const sampleAO = d => { toFace(d[0], d[1], d[2], t3); return AO[t3[0] * asize + Math.round((t3[2] + 1) * an / 2) * am + Math.round((t3[1] + 1) * an / 2)] / 255; };
+    const packed = boulders.map(({ lo, hi, tiles, list }) => {
+      const groups = new Map();
+      for (const b of list) { const key = tiles ? (b.f * tiles + b.ty) * tiles + b.tx : 0; if (!groups.has(key)) groups.set(key, []); groups.get(key).push(b); }
+      return {
+        lo, hi, tiles: [...groups.values()].map(g => {
+          const mat = new Float32Array(g.length * 16), col = new Float32Array(g.length * 3), mid = [0, 0, 0];
+          g.forEach((b, i) => { mat.set(b.m, i * 16); col[i * 3] = sampleAO(b.d); col[i * 3 + 1] = b.c[1]; col[i * 3 + 2] = b.c[2]; mid[0] += b.m[12] / g.length; mid[1] += b.m[13] / g.length; mid[2] += b.m[14] / g.length; });
+          let rr = 0;
+          for (const b of g) rr = Math.max(rr, Math.hypot(b.m[12] - mid[0], b.m[13] - mid[1], b.m[14] - mid[2]) + b.sz);
+          return { mat, col, sphere: [...mid, rr], dirs: g.map(b => b.d) };
+        }),
+      };
+    });
+    lap(`boulders ${boulders.map(b => b.list.length).join(' ')}`);
+    return { boulders: packed, stats: { craters: craters.length, grooves, ponds } };
+  }
+  const { boulders: packed, stats } = saved ?? await carve();
 
   // ---------- floodlight ----------
 
@@ -841,7 +850,7 @@ export async function build({ n = 1024, stamps = [], seed = 5, base = null, pool
     return out;
   };
 
-  return { n, m, size, cell, levels, H, AO, alb, pond, cut, craters, boulders: packed, chunk, shadowChunk, light, bake, boulderFlood, rad, stats: { craters: craters.length, grooves, ponds } };
+  return { n, m, size, cell, levels, H, AO, alb, pond, cut, flood, boulders: packed, chunk, shadowChunk, light, bake, boulderFlood, rad, stats };
 }
 
 // Occlusion of one face by a horizon scan: eight directions, six steps that double, on every second sample. The sky
@@ -991,10 +1000,52 @@ function pool(ports) {
   };
 }
 
+// ---------- the browser's store ----------
+
+// A built shape and its lamp bake keep in IndexedDB, one of each per resolution. The shape's key covers this file's
+// and rock.cube.js's source, the stamps and the detail size, so any change to them builds afresh. The bake's key adds
+// the lamps. Where the store fails, as in node or with storage off, the rock builds as before.
+
+function idb(mode, store, act) {
+  return new Promise((done, fail) => {
+    if (typeof indexedDB === 'undefined') return fail(new Error('no IndexedDB'));
+    const open = indexedDB.open('beanstalk-rock', 1);
+    open.onupgradeneeded = () => { for (const name of ['shape', 'flood']) open.result.createObjectStore(name); };
+    open.onerror = () => fail(open.error);
+    open.onsuccess = () => {
+      const db = open.result, tx = db.transaction(store, mode), q = act(tx.objectStore(store));
+      tx.oncomplete = () => { db.close(); done(q.result); };
+      tx.onerror = tx.onabort = () => { db.close(); fail(tx.error); };
+    };
+  });
+}
+const load = (store, n, key) => idb('readonly', store, s => s.get(n)).then(v => (v?.key === key ? v : null), () => null);
+const save = (store, n, value) => idb('readwrite', store, s => s.put(value, n)).catch(() => {});
+const fnv = (text, h) => { for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619); return (h >>> 0).toString(36); };
+const digest = text => `${fnv(text, 2166136261)}.${fnv(text, 0x9747b28c)}.${text.length}`;
+async function shapeKey({ n, stamps, detail: px }) {
+  const src = await Promise.all(['./rock.gen.js', './rock.cube.js'].map(f => fetch(new URL(f, import.meta.url), { cache: 'force-cache' }).then(r => r.text())));
+  return digest(src.join('\n') + JSON.stringify([n, stamps, px]));
+}
+
+// A boulder tile's directions store as one flat array.
+
+const flatDirs = dirs => Float64Array.from(dirs.flat());
+const dirsOf = flat => Array.from({ length: flat.length / 3 }, (_, i) => [flat[i * 3], flat[i * 3 + 1], flat[i * 3 + 2]]);
+
 export function server(reply) {
-  let R = null;
+  let R = null, key = null, saved = null;
   return async msg => {
     if (msg.type === 'ping') return reply({ type: 'ping' });
+
+    // Whether the store holds this shape. build() then assembles it instead of building it.
+
+    if (msg.type === 'saved') {
+      key = await shapeKey(msg).catch(() => null);
+      saved = key && await load('shape', msg.n, key);
+      if (saved) for (const c of saved.boulders) for (const t of c.tiles) t.dirs = dirsOf(t.dirs);
+      return reply({ type: 'saved', id: msg.id, hit: !!saved });
+    }
     if (msg.type === 'serve') {
       const port = msg.port, help = server((m, move) => port.postMessage(m, move ?? []));
       port.onmessage = e => help(e.data);
@@ -1015,8 +1066,8 @@ export function server(reply) {
     }
     if (msg.type === 'build') {
       const t0 = performance.now(), log = [], helpers = msg.ports?.length ? pool(msg.ports) : null;
-      const px = msg.detail ?? 512, texed = helpers?.ask({ type: 'detail', px });
-      R = await build({ n: msg.n, stamps: msg.stamps, base: msg.base, pool: helpers, log: s => log.push(s) });
+      const px = msg.detail ?? 512, texed = saved ? null : helpers?.ask({ type: 'detail', px });
+      R = await build({ n: msg.n, stamps: msg.stamps, base: msg.base, pool: helpers, saved, log: s => log.push(s) });
       let t1 = performance.now();
 
       // The first meshes: levels 0 and 1 for drawing, and the shadow level as bare positions.
@@ -1035,26 +1086,39 @@ export function server(reply) {
       }
       log.push(`chunks ${(performance.now() - t1).toFixed(0)} ms`);
       t1 = performance.now();
-      const tex = texed ? (await texed).tex : detail(px), index = chunkIndex(), H = R.H.slice();
+      const tex = saved?.tex ?? (texed ? (await texed).tex : detail(px)), index = chunkIndex(), H = R.H.slice();
       helpers?.close();
       log.push(`detail ${(performance.now() - t1).toFixed(0)} ms`);
+
+      // A new shape goes to the store after the reply, with copies of what the reply hands over.
+
+      const keep = !saved && key && {
+        key, H: R.H, alb: R.alb, pond: R.pond, cut: R.cut, AO: R.AO, stats: R.stats, tex: { ...tex, data: tex.data.slice() },
+        boulders: R.boulders.map(c => ({ ...c, tiles: c.tiles.map(t => ({ ...t, mat: t.mat.slice(), col: t.col.slice(), dirs: flatDirs(t.dirs) })) })),
+      };
       for (const cls of R.boulders) for (const t of cls.tiles) move.push(t.mat.buffer, t.col.buffer);
       move.push(tex.data.buffer, index.buffer, H.buffer);
-      return reply({
+      reply({
         type: 'ready', n: R.n, levels: R.levels, cell: R.cell, H, chunks, shadow, shadowLevel: sl, index, detail: tex,
         boulders: R.boulders.map(c => ({ lo: c.lo, hi: c.hi, tiles: c.tiles.map(t => ({ mat: t.mat, col: t.col, sphere: t.sphere })) })),
-        stats: R.stats, log, ms: performance.now() - t0,
+        stats: { ...R.stats, saved: !!saved }, log, ms: performance.now() - t0,
       }, move);
+      saved = null;
+      if (keep) await save('shape', msg.n, keep);
+      return;
     }
     if (msg.type === 'chunk') {
       const c = R.chunk(msg.f, msg.level, msg.cx, msg.cy);
       return reply({ type: 'chunk', id: msg.id, pos: c.pos, nor: c.nor, a: c.a, b: c.b, sphere: c.sphere }, [c.pos.buffer, c.nor.buffer, c.a.buffer, c.b.buffer]);
     }
     if (msg.type === 'bake') {
-      const t0 = performance.now();
-      R.bake(msg.lamps);
-      const tiles = R.boulders.map(c => c.tiles.map(t => R.boulderFlood(t.dirs)));
-      return reply({ type: 'baked', id: msg.id, ms: performance.now() - t0, tiles }, tiles.flat().map(a => a.buffer));
+      const t0 = performance.now(), bakeKey = key && `${key}/${digest(JSON.stringify(msg.lamps))}`, had = bakeKey && await load('flood', R.n, bakeKey);
+      if (had) R.flood.set(had.flood); else R.bake(msg.lamps);
+      const tiles = had?.tiles ?? R.boulders.map(c => c.tiles.map(t => R.boulderFlood(t.dirs)));
+      const keep = !had && bakeKey && { key: bakeKey, flood: R.flood.slice(), tiles: tiles.map(c => c.map(a => a.slice())) };
+      reply({ type: 'baked', id: msg.id, ms: performance.now() - t0, saved: !!had, tiles }, tiles.flat().map(a => a.buffer));
+      if (keep) await save('flood', R.n, keep);
+      return;
     }
     if (msg.type === 'light') {
       const b = R.light(msg.f, msg.level, msg.cx, msg.cy);

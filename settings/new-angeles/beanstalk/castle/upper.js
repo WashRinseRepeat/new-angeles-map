@@ -25,7 +25,7 @@ const smooth = THREE.MathUtils.smoothstep, lerp = THREE.MathUtils.lerp, clamp = 
 // The pod passes the halfway point at MID and docks at DOCKED. From GLIDE the camera backs out of the pod, and the
 // Castle's explorer takes over at END.
 
-export const DEPART = 1.6, TURN0 = 9.6, TURN = 17, MID = 16.8, DOCKED = 36.6, GLIDE = 37.4, END = 49;
+export const DEPART = 1.6, TURN0 = 9.6, TURN = 17, MID = 12, DOCKED = 36.6, GLIDE = 37.4, END = 49;
 
 // The ride shows no captions. beanstalk.js captions the change of pods at Midway itself.
 
@@ -275,11 +275,11 @@ export function upper(mw, body, far, fov) {
   const MW_MOUTH = mw.berths.up.berth + 30;
 
   // Height runs on a logit curve of the distance s climbed from Station Up's berth, ln((s + 1) / (L + 1 - s)), through
-  // keyed times: a creep off the berth, a steady factor per second, slower through the turn, up to the halfway point,
-  // the same down to the Castle, and a creep into the terminal's berth.
+  // keyed times: a creep off the berth, a fast run to the halfway point at MID, so Earth shrinks from 17° to 12° while
+  // the view still looks down, then a steady factor per second to the Castle, and a creep into the terminal's berth.
 
-  const KEYS = [[DEPART, 0], [2.8, 6], [3.9, 60], [5, 320], [6.3, 1800], [7.8, 9e3], [9.2, 6e4], [11.5, 6e5], [14.1, 6e6], [MID, L / 2],
-    [19.4, L - 6e6], [22.3, L - 1.5e6], [25.2, L - 4e5], [27, L - 1e5], [28.6, L - 3e4], [30.2, L - 9e3], [31.8, L - 2600], [33.4, L - 500],
+  const KEYS = [[DEPART, 0], [2.8, 6], [3.9, 60], [5, 320], [6.3, 1800], [7.8, 9e3], [8.9, 6e4], [10, 1e6], [11, 6e6], [MID, L / 2],
+    [15, L - 9e6], [18.5, L - 3.5e6], [22, L - 1.15e6], [25.2, L - 4e5], [27, L - 1e5], [28.6, L - 3e4], [30.2, L - 9e3], [31.8, L - 2600], [33.4, L - 500],
     [34.9, L - 60], [36, L - 5], [DOCKED, L]];
   const logit = s => Math.log(s + 1) - Math.log(L + 1 - s);
   const f = monotone(KEYS.map(k => k[0]), KEYS.map(k => logit(k[1])));
