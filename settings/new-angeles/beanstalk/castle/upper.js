@@ -27,7 +27,7 @@ const smooth = THREE.MathUtils.smoothstep, lerp = THREE.MathUtils.lerp, clamp = 
 
 export const DEPART = 1.6, TURN0 = 9.6, TURN = 17, MID = 12, DOCKED = 36.6, GLIDE = 37.4, END = 49;
 
-// The ride shows no captions. beanstalk.js captions the change of pods at Midway itself.
+// The ride shows no captions. beanstalk.js captions the passage through Midway itself.
 
 export const BEATS = [], DOWN = [];
 
@@ -598,7 +598,7 @@ export function upper(mw, body, far, fov) {
 
   // While the leg runs, Station Up's outbound lane (2) keeps the rider's berth clear at Midway, and the terminal's
   // lanes keep it clear at the Castle. Each lets go once the pod is well away. Midway's lane lets go two seconds late
-  // at the end of a ride down, so no climber rises into the berth while the rider changes pods. The terminal's lanes
+  // at the end of a ride down, so no climber rises into the berth while the rider's pod leaves it. The terminal's lanes
   // run on the Castle's clock, Midway's on now. On arrival the Castle's explorer takes over the terminal's hold. A
   // leg left early (cancel, skip) lets go of a stop when that stop's explorer next steps it, on the explorer's clock.
 

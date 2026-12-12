@@ -21,7 +21,7 @@ export const HS = GEO * 1000, HC = 70000e3;
 
 export const ENTER = 3, DEPART = 4, HANDOVER = 10.5, TURN0 = 22.6, PAN = 24.8, SIGHT = 27.4, DOCKED = 33, GLIDE = 33.8, END = 39.5;
 
-// The ride shows no captions. beanstalk.js captions the change of pods at Midway itself.
+// The ride shows no captions. beanstalk.js captions the passage through Midway itself.
 
 export const BEATS = [];
 

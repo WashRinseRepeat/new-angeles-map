@@ -7,6 +7,7 @@
 // open on its own. The module kit is in parts.js. The landmarks and the deck's top live in midway/, one file each.
 
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { climber } from '../landmarks/hall.js';
 import { TAU, D, rand, seed, pause, spans, WIDE, windows, plates, ribbons, markers, mod, finish, std, glow, tri, arc, box, ball, cyl, trim, radial, polar, slot, outline, rod, disc, fin,
   beads, dome, funnel, at, room, floors, sphereFloors, boxFloors, geo, quads } from './parts.js';
@@ -24,9 +25,10 @@ import { satellites } from './midway/satellites.js';
 // Station Down and, mirrored, Station Up: three tiers that step in toward the far end, round a dock bay that a
 // climber rises into through a flared mouth. v counts meters from the trunk toward the mouth. The bay is BAY
 // wide in radius and the mouth MOUTH. A docked climber's frame sits at DOCK_V in Station Down and at UP_V in
-// Station Up, where it hangs toward the roof. All of it is invented.
+// Station Up, where it hangs toward the roof. The core shaft (shaft()) leaves the bay's roof through a hole HOLE
+// wide in radius, which runs on through the hub. All of it is invented.
 
-const BAY = 34, MOUTH = 52, DOCK_V = 76, UP_V = 92;
+const BAY = 34, MOUTH = 52, DOCK_V = 76, UP_V = 92, HOLE = 20;
 
 function down(m, y, up = false) {
   const s = up ? -1 : 1, Y = v => y - s * v;
@@ -38,7 +40,7 @@ function down(m, y, up = false) {
   // Tier 1, the concourse drum under the trunk: a gallery band between plated walls, ribs, and a girder ring
   // with floodlights under its overhang.
 
-  ring(14, 150, 0, 14); ring(14, 150, 14, 28, 'band'); ring(14, 150, 28, 50);
+  ring(HOLE, 150, 0, 14); ring(HOLE, 150, 14, 28, 'band'); ring(HOLE, 150, 28, 50);
   floors(m, 30, 148, ...ys(0, 50), 0, TAU, 10);
   trim(m, 150, ...ys(.5, 2.5), 0, TAU, 'dim');
   each(24, a => radial(m, a, 149, 155, Y(25), 3, 49, 'keel'), 7.5);
@@ -47,7 +49,7 @@ function down(m, y, up = false) {
 
   // Tier 2, the arrival halls: two gallery bands and ribs. Its first 6 m roof the bay.
 
-  ring(14, 120, 50, 56); ring(BAY + 2, 120, 56, 62); ring(BAY + 2, 120, 62, 72, 'band');
+  ring(HOLE, 120, 50, 56); ring(BAY + 2, 120, 56, 62); ring(BAY + 2, 120, 62, 72, 'band');
   ring(BAY + 2, 120, 72, 78); ring(BAY + 2, 120, 78, 88, 'band'); ring(BAY + 2, 120, 88, 95);
   trim(m, 120, ...ys(50.5, 52.5), 0, TAU, 'dim');
   each(16, a => radial(m, a, 119, 124, Y(72.5), 2.5, 43, 'keel'), 11.25);
@@ -189,7 +191,7 @@ function brace(m, deg) {
 function hub(m) {
   const Y = [-180, -155, -130, -105, -80, -55, -29], R = Y.slice(1).map(y => 110 + 1.4 * (Math.min(y, -30) + 180));
   for (let i = 0; i < 6; i++) {
-    arc(m, 0, R[i], Y[i], Y[i + 1] + (i < 5 ? 1 : 0), 0, TAU, 'band', 'keel');
+    arc(m, HOLE, R[i], Y[i], Y[i + 1] + (i < 5 ? 1 : 0), 0, TAU, 'band', 'keel');
     if (i % 2) trim(m, R[i], Y[i] + .6, Y[i] + 2.2, 0, TAU, 'dim');
     if (i) for (let k = 0; k < 12; k++) fin(m, [[R[i - 1] - 2, Y[i] + 1], [R[i] - 3, Y[i] + 1], [R[i - 1] - 2, Y[i] - 16]], 5, (k * 30 + 15 * (i % 2)) * D);
   }
@@ -215,6 +217,79 @@ function lifts(m) {
   }
 }
 
+// The core shaft takes the tether through the station from Station Down's bay roof to Station Up's, so a chained
+// ride's pod passes straight through. Its wall stands SHAFT.r from the tether, a meter clear of the farthest pod
+// on either face (17.9 m), and ends 0.4 m inside both roofs. A lamp ring on a rib every SHAFT.step meters lights it,
+// amber every fourth and amber at both ends, with a red ring at the Operations Center's level, the station's
+// middle. Six teal guide rails run its length, clear of the pods' sectors round +z and -z. Window bands look into
+// the Transfer Concourse where the shaft runs through the trunk and the core. Glows go into m; the wall, ribs, sills
+// and rail bodies go into w under 'wall', 'rib' and 'rail', and the windows under 'win', for shaftMeshes(). All of
+// it is invented.
+
+export const SHAFT = { r: 18.9, y0: -955.6, y1: 675.6, step: 30, at: 20 };
+
+function shaft(m, w) {
+  const { r, y0, y1, step, at } = SHAFT, h = y1 - y0, mid = (y0 + y1) / 2;
+
+  // Rings go round in eighths, so their faces stay within 0.3% of their radius.
+
+  const round = (r0, r1, a, b, key) => { for (let i = 0; i < 8; i++) arc(w, r0, r1, a, b, i * TAU / 8, (i + 1) * TAU / 8, key, key); };
+  round(r, r + .6, y0, y1, 'wall');
+  const lamps = (y, key, n = 12, a0 = 15) => {
+    round(r - .4, r + .3, y - .7, y + .7, 'rib');
+    for (let k = 0; k < n; k++) radial(m, (a0 + k * 360 / n) * D, r - .6, r - .3, y, 2.2, .5, key);
+  };
+  for (let y = at + step * Math.ceil((y0 + 12 - at) / step), k = 0; y < y1 - 12; y += step, k++) lamps(y, y === -100 ? 'red' : k % 4 ? 'lamp' : 'warm');
+  for (const y of [y0 + 4, y1 - 4]) lamps(y, 'warm', 24, 7.5);
+  for (const deg of [0, 25, 155, 180, 205, 335]) {
+    radial(w, deg * D, r - .5, r + .2, mid, 1.2, h, 'rail');
+    radial(m, deg * D, r - .62, r - .48, mid, .35, h, 'dim');
+  }
+
+  // Each window band centers on a strip of the ribbon windows (one every 8 m, at 4 m past each 8).
+
+  for (const [a, b] of [[-900, -180], [0, 620]]) for (let y = at + step / 2 + step * Math.ceil((a - at) / step); y < b - 6; y += 2 * step) {
+    const c = Math.round((y - 4) / 8) * 8 + 4;
+    round(r - .15, r + .1, c - 1.5, c + 1.5, 'win');
+    for (const s of [1, -1]) round(r - .35, r + .1, ...(s > 0 ? [c + 1.5, c + 1.8] : [c - 1.8, c - 1.5]), 'rib');
+  }
+}
+
+// The shaft's wall, ribs and rail bodies draw unlit: plates that the lamp rings seem to light, brightest within a
+// few meters of a ring, with the keel's marker lights. Faces that look away from the tether stay dark. Every scene
+// that draws the station (each ride's, each explorer's) then shows the shaft the same under its own lights. While a
+// pod rides through, speed(v) blurs the plates and the markers, so they never strobe. The windows show the ribbon
+// windows' lit strips.
+
+const SHAFT_VERT = `
+  varying vec2 vUv;
+  varying vec3 vP, vN;
+  void main() {
+    vUv = uv; vP = position; vN = normal;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+  }`;
+const SHAFT_FRAG = `
+  uniform sampler2D uPlate, uMarks;
+  uniform vec3 uTint;
+  uniform float uVel;
+  varying vec2 vUv;
+  varying vec3 vP, vN;
+  void main() {
+    float d = abs(fract((vP.y - ${SHAFT.at.toFixed(1)}) / ${SHAFT.step.toFixed(1)} + .5) - .5) * ${SHAFT.step.toFixed(1)};
+    float inward = step(dot(vN.xz, vP.xz), 0.), blur = smoothstep(30., 160., abs(uVel));
+    vec3 plate = mix(texture2D(uPlate, vUv / 32.).rgb, vec3(.36), blur);
+    float lit = mix(.2, .28 + 1.1 * exp(-d * d / 30.), inward);
+    vec3 c = plate * uTint * lit + texture2D(uMarks, vUv / 64.).rgb * 2.5 * inward * (1. - blur);
+    gl_FragColor = vec4(c, 1.);
+  }`;
+
+function shaftMeshes(w, { plate, marks, ribbon }, uVel) {
+  const mat = tint => new THREE.ShaderMaterial({ uniforms: { uPlate: { value: plate }, uMarks: { value: marks }, uTint: { value: new THREE.Color(tint) }, uVel },
+    vertexShader: SHAFT_VERT, fragmentShader: SHAFT_FRAG });
+  const mats = { wall: mat(0x5d6878), rib: mat(0x8a95a4), rail: mat(0x3a424d), win: new THREE.MeshBasicMaterial({ map: ribbon, color: new THREE.Color(1.5, 1.5, 1.5) }) };
+  return Object.entries(w.bins).map(([k, list]) => Object.assign(new THREE.Mesh(mergeGeometries(list), mats[k]), { name: `Core shaft:${k}` }));
+}
+
 const CONCOURSE = 'A cylindrical hall thirty meters wide inside the station. Every passenger crosses it between Down and Up.';
 const OPS = 'A spherical room deep in the hub. Ops runs every pod past the halfway point.';
 
@@ -226,9 +301,10 @@ async function platform(M, P, K, step) {
   const RD = 600;
   const frame = M('frame', TEAL);
 
-  // The spine runs between the dock bays' roofs, stopping 0.5 m inside them.
+  // The core shaft runs between the dock bays' roofs.
 
-  box(frame, 40, 1631, 10, 0, -140, 0, 'dark');
+  const sw = mod('Core shaft walls');
+  shaft(M('Core shaft', TEAL), sw);
 
   // The deck: a disc thirty meters thick, the station's ground, with a rim of buildings.
 
@@ -260,7 +336,7 @@ async function platform(M, P, K, step) {
   for (let y = -166; y < -40; y += 14) {
     if (Math.abs(y + 100) < 32) continue;
     const r = 104 + 210 * (y + 180) / 150;
-    hm.put('deck', new THREE.CylinderGeometry(r, r, .8, 48).translate(0, y, 0));
+    arc(hm, HOLE, r, y - .4, y + .4, 0, TAU, 'deck', 'deck');
     for (let i = 0; i < 12; i++) if (rand() < .55) { const a = i * TAU / 12 + rand() * .3, q = 30 + rand() * (r - 45); room(hm, 9, 7, 6, q * Math.cos(a), y + 4.4, q * Math.sin(a), -a); }
   }
   ball(hm, 28, 0, -100, 175, 'plain');
@@ -320,6 +396,7 @@ async function platform(M, P, K, step) {
     // points from the bay along the tether, away from the station.
 
     berths: { down: { berth: -900 - DOCK_V, hatch: -920, dir: -1 }, up: { berth: 620 + UP_V, hatch: 668, dir: 1 } },
+    shaft: sw,
   };
 }
 
@@ -362,6 +439,8 @@ export async function midway(wait = () => Promise.resolve()) {
 
   for (const m of modules) if (m.tips?.length > 1) m.tips = m.tips.filter((_, i) => i % 2 === 0);
   const kit = finish(modules, { tex: { win, plate, ribbon, marks }, tipMat });
+  const shaftVel = { value: 0 };
+  group.add(...shaftMeshes(plan.shaft, { plate, marks, ribbon }, shaftVel));
   await step();
   group.updateMatrixWorld(true);
   for (const p of places) p.at = p.m.group.localToWorld(p.local.clone());
@@ -466,6 +545,10 @@ export async function midway(wait = () => Promise.resolve()) {
     // time t starts the lane afresh, so the next climber comes from far off.
 
     hold(on, t, lane = 0) { const l = LANES[lane]; if (l.held && !on) l.resumed = t; l.held = on; },
+
+    // The speed in m/s of a pod riding through the core shaft, which blurs the shaft's walls.
+
+    speed(v) { shaftVel.value = v; },
     update(t) {
       for (const m of modules) m.tick?.(t);
       for (const [m, axis, w] of spin) m.rotation[axis] = t * w;

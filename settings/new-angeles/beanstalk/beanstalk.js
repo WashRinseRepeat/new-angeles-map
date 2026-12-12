@@ -2,7 +2,7 @@
 // Station and the Castle. A trip runs through these phases:
 //   city: the map draws the frame. This module flies the map's camera to the docked pod, boards it and rides it.
 //   space: the map rests, and this module draws the far scene and a leg's near scene round the climber.
-//   transfer: a chained ride waits in the pod at Midway while the rider changes pods.
+//   transfer: a chained ride rides on through Midway's core in the same pod (the passage).
 //   midway, castle: the map rests, and this module draws the stop with its own orbit, labels and card.
 // A leg is one ride between two stops: lower from the Root to Midway (climb.js), upper from Midway to the Castle
 // (castle/upper.js once it exists, else a placeholder here). A route chains legs, such as the Root to the Castle.
@@ -31,7 +31,7 @@ import { explore, homeView, tripBloom } from './midway.js';
 
 const smooth = THREE.MathUtils.smoothstep, smoother = THREE.MathUtils.smootherstep, clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp;
 const $ = id => document.getElementById(id);
-const FADE = .7, FLY = 2.4, TRANSFER = 1.8;
+const FADE = .7, FLY = 2.4;
 
 // Bloom on the ride, in the dock bay, where bright walls fill the view, and at the stops. The glide from the bay
 // blends into Midway's, so the orbit takes over with no step.
@@ -151,7 +151,8 @@ function lowerLeg(up, mw) {
 }
 
 // The upper leg until castle/upper.js exists: from Station Up's berth a short rush up the ribbon toward the
-// Castle, a glint at the end of the thread, looking up the tether. Both ends dissolve.
+// Castle, a glint at the end of the thread, looking up the tether. Both ends dissolve. stub keeps the passage
+// through Midway out of its scene, which holds no Midway.
 
 function upperStub(far, mw, fov) {
   const END = 7, H0 = HS + mw.berths.up.berth, H1 = HC - 400;
@@ -175,7 +176,7 @@ function upperStub(far, mw, fov) {
   const heightAt = t => H0 + (H1 - H0) * (s(t) - s0) / (s1 - s0);
   const euler = new THREE.Euler(0, 0, 0, 'YXZ'), EYE = new THREE.Vector3(2, 0, 16);
   return {
-    name: 'upper', bottom: 'midway', top: 'castle', scene, cam, END, TOP: END, glide: false,
+    name: 'upper', bottom: 'midway', top: 'castle', scene, cam, END, TOP: END, glide: false, stub: true,
     BEATS: [], DOWN: [],
     heightAt,
     pose(t) {
@@ -584,7 +585,7 @@ function ready() {
   $('bsGo').disabled = false; $('bsGo').textContent = 'Ride up';
   for (const id of ['bsGoCastle', 'bsUp']) { $(id).disabled = !S.ex.castle; $(id).textContent = S.ex.castle ? 'Ride up' : off; }
   const upT = S.legs.upper?.END ?? 7;
-  $('bsCastleT').textContent = `${Math.round(GLIDE + TRANSFER + upT)} s`;
+  $('bsCastleT').textContent = `${Math.round(GLIDE + PASS + WAIT + upT)} s`;
 }
 
 // nav.js calls open each time the tab opens, with the tab's body and the menu's hooks: stop ends the map's own
@@ -922,6 +923,7 @@ function depart(final) {
 
 function enterStop(stop, pose = null, saved = null) {
   const ex = S.ex[stop];
+  unpass(S.now);
   if (stop === 'castle' && !(trip.leg?.name === 'upper' && trip.dir > 0)) S.castleEpoch = S.now;
   Object.assign(trip, { phase: stop, route: null, leg: null, say: null, status: null, skipWhenReady: false });
   S.stopAt = S.now;
@@ -948,6 +950,7 @@ function leaveCity() {
 function finish(how = 'back') {
   const { from, keep } = trip;
   trip.leg?.hold?.(false, S.now);
+  unpass(S.now);
   S.ex[trip.phase]?.exit();
   trip = null;
   Object.assign(OFFWORLD, { active: false, frame: null, tick: null, after: null });
@@ -1015,12 +1018,12 @@ $('bsSkip').onclick = skip;
 $('bsStop').onclick = cancel;
 addEventListener('keydown', e => { if (e.key === 'Escape' && riding()) cancel(); });
 
-// Captions follow the leg's beats, BEATS up and DOWN down. A transfer says its own. A new caption waits .3 s of
-// trip time while the old one fades.
+// Captions follow the leg's beats, BEATS up and DOWN down. The passage says its own, which holds as its scene
+// changes. A new caption waits .3 s of trip time while the old one fades.
 
 function caption(dt) {
   const { t, leg, dir } = trip, list = dir > 0 ? leg.BEATS : leg.DOWN, cap = $('bsCap');
-  const i = trip.say ? -2 : dir > 0 ? list.findLastIndex(([bt]) => t >= bt) : list.findLastIndex(([bt]) => t <= bt), key = `${leg.name}${dir}:${i}`;
+  const i = trip.say ? -2 : dir > 0 ? list.findLastIndex(([bt]) => t >= bt) : list.findLastIndex(([bt]) => t <= bt), key = trip.say ? 'say' : `${leg.name}${dir}:${i}`;
   if (key !== trip.beat) { trip.beat = key; trip.capWait = .3; cap.style.opacity = 0; }
   if (!(trip.capWait > 0) || (trip.capWait -= dt) > 0 || i === -1) return;
   const [, h, p] = trip.say ? [0, ...trip.say] : list[i];
@@ -1054,8 +1057,9 @@ function frame(dt, now) {
     settle();
     return true;
   }
-  const leg = trip.leg, r = trip.route, last = r.i === r.legs.length - 1;
+  const r = trip.route, last = r.i === r.legs.length - 1;
   if (trip.phase === 'space' && !trip.sw) {
+    const leg = trip.leg;
     if (trip.dir > 0 && !last && trip.t >= leg.TOP) transfer();
     else if (trip.dir > 0 && trip.t >= leg.END) {
       const pose = leg.arrival();
@@ -1065,11 +1069,16 @@ function frame(dt, now) {
       if (last) dissolve(() => enterStop(leg.bottom)); else transfer();
     }
   }
-  if (trip.phase === 'transfer') changePods(dt, now);
-  const h = leg.heightAt(trip.t);
-  leg.pose(trip.t, h);
-  renderer.toneMappingExposure = leg.update(trip.t, now, h, dt);
-  leg.bloom(trip.t, bloom);
+  if (trip.phase === 'transfer' && !trip.sw) onward();
+  let h;
+  if (trip.phase === 'transfer') h = passage(dt, now);
+  else {
+    h = trip.leg.heightAt(trip.t);
+    trip.leg.pose(trip.t, h);
+    renderer.toneMappingExposure = trip.leg.update(trip.t, now, h, dt);
+    trip.leg.bloom(trip.t, bloom);
+  }
+  const leg = trip.leg;
   glow(bloom);
   composer.render(dt);
   laySnapshot(1 - trip.fade / FADE);
@@ -1084,22 +1093,83 @@ function frame(dt, now) {
   return true;
 }
 
-// A chained route changes pods at Midway: the ride holds in the pod for TRANSFER seconds under a caption, and
-// waits there with a status line until the next leg is built. Then the next pod dissolves in, docked.
+// ---------- the passage through Midway ----------
+
+// A chained route rides on through Midway in the same pod. The pod runs the core shaft (station.js) between Station
+// Up's berth and Station Down's in PASS seconds on a smootherstep, so it eases out of one berth and into the other
+// at up to about 230 m/s. It waits WAIT seconds at the far berth under a caption, and the next leg rides on from its
+// docked pose. The view keeps the berths' heading, tilts TILT along the shaft while the pod runs fast, and settles
+// on the next leg's docked view. The half above the shaft's middle draws in the upper leg's layers and the half
+// below in the lower leg's scene, so each berth looks as its own leg draws it. They swap at the middle, where only
+// the shaft's unlit walls are in view, and the exposure eases between the legs' values. Without the real upper leg
+// the lower leg's scene runs the whole way, and the upper leg comes in under a dissolve. While the pod runs, both
+// berths' lanes on its face stay held (lanes 0 and 2, station.js). Timing, speed and tilt are INVENTED.
+
+const PASS = 14, WAIT = 2, TILT = 40 * Math.PI / 180;
+const _pe = new THREE.Euler(0, 0, 0, 'YXZ'), layered = leg => !!leg && !leg.stub;
+
+// A leg's docked height and view at time t.
+
+function docked(leg, t) {
+  const h = leg.heightAt(t);
+  leg.pose(t, h);
+  _pe.setFromQuaternion(leg.cam.quaternion, 'YXZ');
+  return { h, pitch: _pe.x, yaw: _pe.y };
+}
 
 function transfer() {
-  Object.assign(trip, { phase: 'transfer', tt: 0, say: ['Midway Station', 'Change pods at Midway.'] });
+  const r = trip.route, [name, dir] = r.legs[r.i + 1], leg = trip.leg, lower = S.legs.lower;
+  trip.t = dir > 0 ? leg.TOP : 0;
+  const a = docked(leg, trip.t), h1 = dir > 0 ? HS + S.mw.berths.up.berth : lower.heightAt(lower.TOP);
+  trip.pass = { name, dir, s: 0, a, b: null, h1, h: a.h, mid: (a.h + h1) / 2, e: renderer.toneMappingExposure };
+  Object.assign(trip, { phase: 'transfer', say: ['Midway Station', `Through the core to Station ${dir > 0 ? 'Up' : 'Down'}.`] });
 }
-function changePods(dt, now) {
-  const r = trip.route, [name, dir] = r.legs[r.i + 1], next = S.legs[name];
-  trip.tt += dt;
-  trip.status = next ? null : 'Preparing the Castle…';
-  if (!next || trip.tt < TRANSFER || trip.sw) return;
-  dissolve(() => {
-    trip.leg.hold(false, now);
-    r.i++;
-    startLeg(next, dir, dir > 0 ? 0 : next.TOP);
-  });
+
+// Steps the passage and sets up its frame: the leg whose scene draws, the pose, the exposure and the bloom. Returns
+// the height.
+
+function passage(dt, now) {
+  const p = trip.pass, lower = S.legs.lower, upper = S.legs.upper, next = S.legs[p.name];
+  p.s += dt;
+  const h = lerp(p.a.h, p.h1, smoother(p.s, 0, PASS)), want = h > p.mid && layered(upper) ? upper : lower;
+  if (want !== trip.leg && !trip.sw) {
+    const go = () => { want.stage(); want.hold(true, now); S.near.scene = want.scene; S.near.camera = want.cam; trip.leg = want; trip.t = want === lower ? lower.TOP : 0; };
+    if (layered(trip.leg)) go(); else dissolve(go);
+  }
+  if (!p.b && layered(next)) p.b = docked(next, p.dir > 0 ? 0 : next.TOP);
+  const leg = trip.leg, b = p.b ?? p.a, along = smooth(p.s, 1, 5) * (1 - smooth(p.s, PASS - 5, PASS - .5)), k = smoother(p.s, 1, PASS - .5);
+  const pitch = lerp(lerp(p.a.pitch, b.pitch, k), p.dir * TILT, along), yaw = p.a.yaw + Math.atan2(Math.sin(b.yaw - p.a.yaw), Math.cos(b.yaw - p.a.yaw)) * k;
+  leg.pose(trip.t, h);
+  leg.cam.quaternion.setFromEuler(_pe.set(pitch, yaw, 0));
+  const e = leg.update(trip.t, now, h, dt);
+  p.e += (e - p.e) * (1 - Math.exp(-dt / .5));
+  renderer.toneMappingExposure = p.e;
+  Object.assign(S.bloom, BLOOM.bay);
+  S.mw.hold(true, now, 0); S.mw.hold(true, now, 2);
+  S.mw.speed(dt > 0 ? (h - p.h) / dt : 0);
+  p.h = h;
+  const stop = `Station ${p.dir > 0 ? 'Up' : 'Down'}`, left = Math.abs(p.h1 - h);
+  if (!trip.skipWhenReady) trip.status = !next && p.s >= PASS + WAIT ? 'Preparing the Castle…' : left < 1 ? `Docked at Midway ${stop}` : `${stop} in ${fmt(left)}`;
+  return h;
+}
+
+// Once the pod has waited at the far berth, the next leg rides on from where it stands. Going up it waits there
+// with a status line until the upper leg is built.
+
+function onward() {
+  const p = trip.pass, r = trip.route, next = S.legs[p.name];
+  if (p.s < PASS + WAIT || !next) return;
+  const go = () => { unpass(S.now); r.i++; startLeg(next, p.dir, p.dir > 0 ? 0 : next.TOP); };
+  if (trip.leg === next) go(); else dissolve(() => { trip.leg.hold(false, S.now); go(); });
+}
+
+// Lets go of the passage's lanes and stills the shaft.
+
+function unpass(now) {
+  if (!trip?.pass) return;
+  S.mw.hold(false, now, 0); S.mw.hold(false, now, 2);
+  S.mw.speed(0);
+  trip.pass = null;
 }
 
 // The city phase: the map has done its own camera work, and the trip sets the camera. Before boarding it flies
