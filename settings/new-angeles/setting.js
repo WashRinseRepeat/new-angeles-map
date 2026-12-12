@@ -56,13 +56,13 @@ export default {
   terrain: 'landmarks/terrain.js',
 
   // ---------- scale ----------
-  // The start view looks south-west over Chakana from about 1 km up.
+  // The start view looks south-west over Chakana from about 1.3 km up. The audio tours' wide shot uses it too.
   // maxPolar is a share of pi. tourDistance is the zoom limit while an audio-tour move plays. edit is the first
   // top-down view in GM edit mode, over the crew's haunts in Base de Cayambe. The start target sits on the smoothed
   // ground, where the map's orbit keeps it.
 
   camera: {
-    fov: 45, near: 3, far: 24000, position: [1782.6, 1009.4, -3134.2], target: [473.5, 254.5, -1285.2],
+    fov: 45, near: 3, far: 24000, position: [1786.1, 1323.5, -3137.9], target: [478.4, 250.9, -1369.8],
     maxPolar: .46, minDistance: 20, maxDistance: 8400, tourDistance: 32000, groundReach: 16000,
     edit: { position: [-400, 1000, -20], target: [-400, 0, -120] },
   },
