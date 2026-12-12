@@ -138,14 +138,19 @@ export async function core(ctx, G, kit, mat) {
   // Lamp light at a point with unit normal n: each lamp within 150 m in y adds power · color · cos / (1 + (d / fall)²),
   // faded to nothing at 5 · fall.
 
+  // A lamp past 5 · fall adds nothing, so the loop skips it before the square root.
+
   const byY = lamps.map(([x, z, y, c, p]) => [y, x, z, c, p]).sort((a, b) => a[0] - b[0]), lit = [0, 0, 0];
   function light(px, py, pz, nx, ny, nz, fall) {
     lit[0] = lit[1] = lit[2] = 0;
     let lo = 0, hi = byY.length;
     while (lo < hi) { const md = (lo + hi) >> 1; if (byY[md][0] < py - 150) lo = md + 1; else hi = md; }
+    const reach = (5 * fall) ** 2;
     for (let k = lo; k < byY.length && byY[k][0] < py + 150; k++) {
-      const [ly, lx, lz, c, p] = byY[k], dx = lx - px, dy = ly - py, dz = lz - pz, d = Math.hypot(dx, dy, dz) || 1;
-      const f = p * Math.max(0, (dx * nx + dy * ny + dz * nz) / d) / (1 + (d / fall) ** 2) * Math.max(0, 1 - d / (5 * fall)) ** 2;
+      const L = byY[k], dx = L[1] - px, dy = L[0] - py, dz = L[2] - pz;
+      if (dx * dx + dy * dy + dz * dz >= reach) continue;
+      const c = L[3], d = Math.hypot(dx, dy, dz) || 1;
+      const f = L[4] * Math.max(0, (dx * nx + dy * ny + dz * nz) / d) / (1 + (d / fall) ** 2) * Math.max(0, 1 - d / (5 * fall)) ** 2;
       lit[0] += c[0] * f; lit[1] += c[1] * f; lit[2] += c[2] * f;
     }
     return lit;
@@ -153,11 +158,12 @@ export async function core(ctx, G, kit, mat) {
 
   // The steel's glow: its paint's color times the light, capped.
 
-  const geo = m.bake(), pos = geo.attributes.position, nor = geo.attributes.normal, col = geo.attributes.color, glo = geo.attributes.aGlow, win = geo.attributes.aWin;
-  for (let i = 0; i < pos.count; i++) {
+  const geo = m.bake(), pos = geo.attributes.position.array, nor = geo.attributes.normal.array, col = geo.attributes.color, glo = geo.attributes.aGlow, win = geo.attributes.aWin;
+  const G3 = glo.array, W1 = win.array;
+  for (let i = 0; i < glo.count; i++) {
     if (i % 40000 === 0) await ctx.idle?.();
-    if (glo.getX(i) + glo.getY(i) + glo.getZ(i) > 0 || win.getX(i) > 0) continue;
-    const [r, g, b] = light(pos.getX(i), pos.getY(i), pos.getZ(i), nor.getX(i), nor.getY(i), nor.getZ(i), 30), f = Math.min((r + g + b) * .04, .5);
+    if (G3[i * 3] + G3[i * 3 + 1] + G3[i * 3 + 2] > 0 || W1[i] > 0) continue;
+    const [r, g, b] = light(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2], nor[i * 3], nor[i * 3 + 1], nor[i * 3 + 2], 30), f = Math.min((r + g + b) * .04, .5);
     glo.setXYZ(i, col.getX(i) * f, col.getY(i) * f * .95, col.getZ(i) * f * .88);
   }
   const shaftMesh = new THREE.Mesh(geo, mat);

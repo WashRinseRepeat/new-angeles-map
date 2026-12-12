@@ -228,7 +228,7 @@ export function kit(ctx) {
   const paint = (g, color) => {
     _c.set(color).convertSRGBToLinear();
     const n = g.attributes.position.count, a = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) a.set([_c.r, _c.g, _c.b], i * 3);
+    for (let i = 0; i < n * 3; i += 3) { a[i] = _c.r; a[i + 1] = _c.g; a[i + 2] = _c.b; }
     g.setAttribute('color', new THREE.BufferAttribute(a, 3));
     return g;
   };

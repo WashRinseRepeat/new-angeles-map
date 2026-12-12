@@ -65,7 +65,7 @@ export function painter(THREE, rand = Math.random) {
         const [hex, gl, win, fw = 1, us = 1] = PAINT[k], c = new THREE.Color(hex), gw = gl || [0, 0, 0];
         for (const g of geos) {
           const n = g.attributes.position.count, C = new Float32Array(n * 3), G = new Float32Array(n * 3), W = new Float32Array(n).fill(win);
-          for (let i = 0; i < n; i++) { C.set([c.r, c.g, c.b], i * 3); G.set(gw, i * 3); }
+          for (let i = 0; i < n * 3; i += 3) { C[i] = c.r; C[i + 1] = c.g; C[i + 2] = c.b; G[i] = gw[0]; G[i + 1] = gw[1]; G[i + 2] = gw[2]; }
           if (flood && !gl && !win && fw > 0) lit(g, C, G, flood, fw);
           if (us !== 1) { const u = g.attributes.uv.array; for (let i = 0; i < u.length; i++) u[i] *= us; }
           g.setAttribute('color', new THREE.BufferAttribute(C, 3));

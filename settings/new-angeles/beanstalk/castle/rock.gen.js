@@ -350,7 +350,10 @@ function halve(g) {
 
 // ---------- the builder ----------
 
-export function build({ n = 1024, stamps = [], seed = 5, base = null, log = () => {} } = {}) {
+// pool, when given, asks helper workers for the occlusion of each face (see server), so the scans run side by side
+// while this worker seats the boulders. build() then resolves once they are in.
+
+export async function build({ n = 1024, stamps = [], seed = 5, base = null, pool = null, log = () => {} } = {}) {
   const C = cube(n), m = C.m, size = C.size, cell = RREF * Math.PI / 2 / n;
   const H = new Float32Array(size * 6), alb = new Uint8Array(size * 6), pond = new Uint8Array(size * 6), cut = new Uint8Array(size * 6);
   const tan = new Float64Array(m), t3 = [0, 0, 0], d3 = [0, 0, 0];
@@ -617,19 +620,21 @@ export function build({ n = 1024, stamps = [], seed = 5, base = null, log = () =
   // ---------- occlusion ----------
 
   // A horizon scan on every second sample: eight directions, six steps that double. The sky a point sees is the
-  // mean of cos² of its horizons.
+  // mean of cos² of its horizons. With a pool, each face's scan runs in a helper.
 
-  const an = n / 2, am = an + 1, asize = am * am, AO = new Uint8Array(asize * 6);
+  const an = n / 2, am = an + 1, asize = am * am, AO = new Uint8Array(asize * 6), scans = [];
   {
     // Each face's positions with a margin read from its neighbors, so the scan never leaves the array.
-    const pw = am + 2 * REACH, P = new Float32Array(pw * pw * 3), q = [0, 0, 0];
+    const pw = am + 2 * REACH, q = [0, 0, 0];
     for (let f = 0; f < 6; f++) {
+      const P = new Float32Array(pw * pw * 3);
       for (let j = -REACH; j <= an + REACH; j++) for (let i = -REACH; i <= an + REACH; i++) {
         point(f, i * 2, j * 2, q);
         const o = ((j + REACH) * pw + i + REACH) * 3;
         P[o] = q[0]; P[o + 1] = q[1]; P[o + 2] = q[2];
       }
-      occlude(P, an, AO, f * asize);
+      if (pool) scans.push(pool.ask({ type: 'occlude', P, an }, [P.buffer]).then(r => AO.set(r.ao, f * asize)));
+      else occlude(P, an, AO, f * asize);
     }
   }
   lap('occlusion');
@@ -672,8 +677,10 @@ export function build({ n = 1024, stamps = [], seed = 5, base = null, log = () =
     return { lo, hi, tiles, list };
   });
 
-  // Each boulder of the two larger classes darkens the ground it stands on.
+  // Each boulder of the two larger classes darkens the ground it stands on, once the scans are in.
 
+  await Promise.all(scans);
+  lap('boulders placed, scans in');
   for (const cls of boulders.slice(0, 2)) for (const b of cls.list) {
     const α = b.sz * 1.1 / b.r;
     toFace(b.d[0], b.d[1], b.d[2], t3);
@@ -971,17 +978,45 @@ function vnoiseTile(x, y, period, s) {
 
 // Answers the worker's messages (see rock.worker.js) through reply(message, transferables).
 
+// A helper takes a port for build()'s pool: { type: 'serve', port }. Over it, it answers 'occlude' with one face's
+// occlusion and 'detail' with the detail texture, each tagged with the asking id.
+
+function pool(ports) {
+  const waiting = new Map();
+  let id = 0;
+  for (const p of ports) p.onmessage = e => { waiting.get(e.data.id)(e.data); waiting.delete(e.data.id); };
+  return {
+    ask: (msg, move = []) => new Promise(done => { msg.id = ++id; waiting.set(id, done); ports[id % ports.length].postMessage(msg, move); }),
+    close: () => ports.forEach(p => p.close()),
+  };
+}
+
 export function server(reply) {
   let R = null;
-  return msg => {
+  return async msg => {
     if (msg.type === 'ping') return reply({ type: 'ping' });
+    if (msg.type === 'serve') {
+      const port = msg.port, help = server((m, move) => port.postMessage(m, move ?? []));
+      port.onmessage = e => help(e.data);
+      return;
+    }
+    if (msg.type === 'occlude') {
+      const ao = new Uint8Array((msg.an + 1) ** 2);
+      occlude(msg.P, msg.an, ao, 0);
+      return reply({ type: 'occluded', id: msg.id, ao }, [ao.buffer]);
+    }
+    if (msg.type === 'detail') {
+      const tex = detail(msg.px);
+      return reply({ type: 'detail', id: msg.id, tex }, [tex.data.buffer]);
+    }
     if (msg.type === 'base') {
       const b = baseFace(msg.f, msg.n, msg.stamps);
       return reply({ type: 'base', f: msg.f, h: b.h, weather: b.weather }, [b.h.buffer, b.weather.buffer]);
     }
     if (msg.type === 'build') {
-      const t0 = performance.now(), log = [];
-      R = build({ n: msg.n, stamps: msg.stamps, base: msg.base, log: s => log.push(s) });
+      const t0 = performance.now(), log = [], helpers = msg.ports?.length ? pool(msg.ports) : null;
+      const px = msg.detail ?? 512, texed = helpers?.ask({ type: 'detail', px });
+      R = await build({ n: msg.n, stamps: msg.stamps, base: msg.base, pool: helpers, log: s => log.push(s) });
       let t1 = performance.now();
 
       // The first meshes: levels 0 and 1 for drawing, and the shadow level as bare positions.
@@ -1000,7 +1035,8 @@ export function server(reply) {
       }
       log.push(`chunks ${(performance.now() - t1).toFixed(0)} ms`);
       t1 = performance.now();
-      const tex = detail(msg.detail ?? 512), index = chunkIndex(), H = R.H.slice();
+      const tex = texed ? (await texed).tex : detail(px), index = chunkIndex(), H = R.H.slice();
+      helpers?.close();
       log.push(`detail ${(performance.now() - t1).toFixed(0)} ms`);
       for (const cls of R.boulders) for (const t of cls.tiles) move.push(t.mat.buffer, t.col.buffer);
       move.push(tex.data.buffer, index.buffer, H.buffer);

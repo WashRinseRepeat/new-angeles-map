@@ -213,6 +213,9 @@ function upperStub(far, mw, fov) {
 // worker is done, castle() seats its districts step by step. Each heavy step waits for an idle moment, so the map
 // keeps drawing between them. castle() takes the same wait as its idle option.
 
+// bs:* performance marks time each build step, as the city's na:* marks do.
+
+const mark = n => performance.mark('bs:' + n);
 const idle = () => new Promise(done => (window.requestIdleCallback ? requestIdleCallback(done, { timeout: 300 }) : setTimeout(done, 30)));
 
 // The Castle builds while the visitor may already ride to Midway. Its build waits out each ride, so the ride keeps
@@ -289,14 +292,20 @@ function cloudTune() {
 }
 
 async function build() {
+  mark('open');
   const made = makeCastle();
   cloudTune();
   await new Promise(r => setTimeout(r, 30));
-  const far = space(), mw = await midway(idle);
+  const far = space();
+  mark('space');
+  const mw = await midway(idle);
+  mark('midway');
   await idle();
   const up = climb(mw, far, CENTRE_API.dock ?? 400, camera.fov);
+  mark('climb');
   await idle();
   const ex = explore(mw, far, renderer.domElement, camera.fov);
+  mark('explore');
   const composer = new EffectComposer(renderer), near = new RenderPass(up.scene, up.cam), bloom = tripBloom(renderer, .85, .55, .62);
   near.clear = false; near.clearDepth = true;
   composer.addPass(new RenderPass(far.scene, far.camera));
@@ -332,17 +341,21 @@ async function build() {
   mw.group.visible = shows;
   await Promise.all([far.ready, stop, fading, ...rides, compile(scene, camera), compile(cityFrame, camera, scene), compile(far.scene, far.camera),
     renderer.compileAsync(fadeScene, fadeCam), renderer.compileAsync(cloudScene, fadeCam)]);
+  mark('compile');
   const at = mw.group.position.clone();
   ex.scene.add(mw.group);
   mw.group.position.set(0, 0, 0);
   await warm(ex, mw, [...ex.scene.children, ...mw.group.children].filter(o => o !== mw.group && !lit(o)));
   mw.group.position.copy(at);
   home?.add(mw.group);
+  mark('warm');
   await upload(far.scene);
+  mark('upload');
   await idle();
   offscreen(up.scene, up.cam);
   grab();
   ready();
+  mark('midway-ready');
   S.castleReady = made.then(body => body && buildCastle(body));
   await S.castleReady;
 }
@@ -396,7 +409,7 @@ async function makeCastle() {
   try {
     castleT0 = performance.now();
     const { castle } = await import('./castle/castle.js');
-    await calm();
+    mark('castle-import');
     return await castle({ quality: castleQuality(), idle: calm });
   } catch (e) {
     unavailable(e);
@@ -413,13 +426,16 @@ async function buildCastle(body) {
   try {
     await calm();
     await body.prepare?.(renderer);
+    mark('castle-prepare');
     const ex = explore(body, S.far, renderer.domElement, camera.fov, {
       id: 'castle', since: () => S.castleEpoch,
     });
     ex.scene.add(body.group);
     await calm();
     await compile(ex.scene, ex.cam);
+    mark('castle-compile');
     await warm(ex, body);
+    mark('castle-warm');
     await calm();
     const upper = await import('./castle/upper.js').then(m => m.upper?.(S.mw, body, S.far, camera.fov), () => null);
 
@@ -438,6 +454,7 @@ async function buildCastle(body) {
       for (const [o, p, at, shown] of back) { if (p) p.add(o); else o.removeFromParent(); o.position.copy(at); o.visible = shown; }
       await fading;
     }
+    mark('castle-upper');
     Object.assign(S, { castle: body, castleMs: performance.now() - castleT0 });
     S.ex.castle = ex;
     bumps.set();
@@ -446,6 +463,7 @@ async function buildCastle(body) {
     await lend(body.places, 'castle');
     atlas('castle', body, ex);
     ready();
+    mark('castle-ready');
   } catch (e) { unavailable(e); }
 }
 

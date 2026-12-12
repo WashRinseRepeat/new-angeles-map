@@ -123,7 +123,7 @@ export function rock({ stamps = [], quality = 'high' } = {}) {
     f?.(data);
   };
   const ready = (async () => {
-    const t0 = Date.now(), url = new URL('./rock.worker.js', import.meta.url);
+    const t0 = Date.now(), url = new URL('./rock.worker.js', import.meta.url), helpers = [];
     let base = null;
     try {
       worker = new Worker(url, { type: 'module' });
@@ -131,12 +131,13 @@ export function rock({ stamps = [], quality = 'high' } = {}) {
       worker.onerror = e => console.error('rock worker', e.message ?? e);
       worker.onmessage = e => receive(e.data);
 
-      // Helpers build the six base faces side by side, then leave.
+      // Helpers build the six base faces side by side. Then each gets a port to the worker, which hands them the
+      // occlusion scans and the detail texture, and they leave once the shape is built.
 
       const cores = Math.min(6, Math.max(1, (navigator.hardwareConcurrency ?? 4) - 2)), jobs = [0, 1, 2, 3, 4, 5], plain = stamps.map(s => JSON.parse(JSON.stringify(s)));
       if (cores > 1) base = await Promise.all(Array.from({ length: cores }, () => new Promise(done => {
         const w = new Worker(url, { type: 'module' }), out = [];
-        const more = () => { if (jobs.length) w.postMessage({ type: 'base', f: jobs.shift(), n, stamps: plain }); else { w.terminate(); done(out); } };
+        const more = () => { if (jobs.length) w.postMessage({ type: 'base', f: jobs.shift(), n, stamps: plain }); else { helpers.push(w); done(out); } };
         w.onmessage = e => { out.push(e.data); more(); };
         w.onerror = () => { w.terminate(); done(out); };
         more();
@@ -154,10 +155,12 @@ export function rock({ stamps = [], quality = 'high' } = {}) {
     stats.base = Date.now() - t0;
 
     const light = await import('./light.js').catch(() => null);
+    const ports = helpers.map(w => { const { port1, port2 } = new MessageChannel(); w.postMessage({ type: 'serve', port: port2 }, [port2]); return port1; });
     const built = await new Promise(done => {
       first = done;
-      worker.postMessage({ type: 'build', n, stamps: stamps.map(s => JSON.parse(JSON.stringify(s))), base, shadowLevel: 2, detail: quality === 'low' ? 256 : 512 }, base ? base.flatMap(b => [b.h.buffer, b.weather.buffer]) : []);
+      worker.postMessage({ type: 'build', n, stamps: stamps.map(s => JSON.parse(JSON.stringify(s))), base, ports, shadowLevel: 2, detail: quality === 'low' ? 256 : 512 }, [...ports, ...(base ? base.flatMap(b => [b.h.buffer, b.weather.buffer]) : [])]);
     });
+    helpers.forEach(w => w.terminate());
     const t1 = Date.now();
     H = built.H;
     C = cube(built.n);

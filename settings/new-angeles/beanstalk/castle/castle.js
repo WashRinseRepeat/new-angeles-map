@@ -75,16 +75,18 @@ export async function castle({ only = DISTRICTS, quality = 'high', idle = async 
   const group = new THREE.Group(), places = [], movers = [], lamps = [], views = [], holds = [];
   group.name = 'castle';
   group.userData.quality = quality;
-  const loaded = [];
-  for (const name of only) {
-    try { loaded.push({ name, mod: await import(`./${name}.js`) }); } catch (e) { if (!/Failed to fetch|404|Cannot find|error loading|Importing a module script failed/i.test(String(e))) console.error(name, e); }
-  }
-  const light = await import('./light.js').catch(() => null);
+
+  // The districts load side by side, so the rock's worker starts as soon as their stamps are in.
+
+  const missing = (name, e) => { if (!/Failed to fetch|404|Cannot find|error loading|Importing a module script failed/i.test(String(e))) console.error(name, e); return null; };
+  const [light, ...mods] = await Promise.all([import('./light.js').catch(() => null), ...only.map(name => import(`./${name}.js`).catch(e => missing(name, e)))]);
+  const loaded = only.map((name, i) => ({ name, mod: mods[i] })).filter(d => d.mod);
 
   // The rock first, with every district's cuts.
 
   const rock = makeRock({ stamps: loaded.flatMap(d => (d.mod.STAMPS ?? []).map(s => ({ ...s, district: d.name }))), quality });
   await rock.ready;
+  performance.mark('bs:rock');
   group.add(rock.group);
   const seat = seater(rock);
 
@@ -112,10 +114,12 @@ export async function castle({ only = DISTRICTS, quality = 'high', idle = async 
         if (out.hold) holds.push(out.hold);
         if (out.dock) group.userData.dock = out.dock;
       } catch (e) { console.error(name, e); }
+      performance.mark('bs:d-' + name);
     }
     await idle();
     const kit = parts.finish(modules, { patch: light?.patch });
     movers.push(t => kit.update(t));
+    performance.mark('bs:finish');
   }
   light?.rig?.(group);
   group.updateMatrixWorld(true);
