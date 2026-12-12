@@ -6,9 +6,11 @@
 //   midway, castle: the map rests, and this module draws the stop with its own orbit, labels and card.
 // A leg is one ride between two stops: lower from the Root to Midway (climb.js), upper from Midway to the Castle
 // (castle/upper.js once it exists, else a placeholder here). A route chains legs, such as the Root to the Castle.
-// Boarding the pod dissolves: the last frame outside is copied and fades out over the first frames inside. The
-// step between city and space happens inside a cloud deck that hides it. The city stays in memory for the trip.
-// The ride down ends with the camera leaving the pod for a view over the top of the Root, where the map takes over.
+// From the Root the ride boards in the maglev hall under it (board.js) and rises up the horn into the climb. Without
+// the hall, boarding the pod dissolves: the last frame outside is copied and fades out over the first frames inside.
+// The step between city and space happens inside a cloud deck that hides it. The city stays in memory for the trip.
+// The ride down ends in the hall and rises back out of the throat to a view over the top of the Root, where the map
+// takes over; without the hall the camera leaves the pod for that view.
 // At a stop the map's menu shows two tabs: Atlas lists the stop's places by district, and Beanstalk holds the rides
 // and the way home. Help and settings stay, with help for the stop.
 
@@ -28,6 +30,7 @@ import { EARTH, space } from './space.js';
 import { midway } from './station.js';
 import { AIM, BEATS, DEPART, DOCKED, END, ENTER, GLIDE, HANDOVER, HC, HS, IN, RIDE_BLOOM, climb } from './climb.js';
 import { explore, homeView, tripBloom } from './midway.js';
+import { TAIL, board } from './board.js';
 
 const smooth = THREE.MathUtils.smoothstep, smoother = THREE.MathUtils.smootherstep, clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp;
 const $ = id => document.getElementById(id);
@@ -83,7 +86,7 @@ const TAB = `
 <div class="bsStops">
   <ol>
     <li><span class="dot"></span><div><b>The Castle</b><small>70,000 km · counterweight · <span id="bsCastleT"></span></small></div><button id="bsGoCastle" class="go">Ride up</button></li>
-    <li><span class="dot"></span><div><b>Midway Station</b><small>35,786 km · geostationary · ${Math.round(END)} s</small></div><button id="bsGo" class="go">Ride up</button></li>
+    <li><span class="dot"></span><div><b>Midway Station</b><small>35,786 km · geostationary · <span id="bsMidT">${Math.round(END)} s</span></small></div><button id="bsGo" class="go">Ride up</button></li>
     <li class="here"><span class="dot"></span><div><b>The Root</b><small>New Angeles</small></div><span class="tag">You are here</span></li>
   </ol>
   <p class="beyond">Shuttles to Heinlein on the Moon leave from the Castle. Later.</p>
@@ -332,7 +335,7 @@ async function build() {
 
   let a = DEPART, b = HANDOVER;
   for (let i = 0; i < 40; i++) { const m = (a + b) / 2; if (up.heightAt(m) + IN.y < LAND.C.y) a = m; else b = m; }
-  S = { far, mw, up, composer, near, bloom, landT: (a + b) / 2, ex: { midway: ex }, legs: { lower: lowerLeg(up, mw) }, castle: null, castleEpoch: 0, now: 0 };
+  S = { far, mw, up, composer, near, bloom, landT: (a + b) / 2, ex: { midway: ex }, legs: { lower: lowerLeg(up, mw) }, castle: null, castleEpoch: 0, now: 0, board: board(up) };
   await lend(mw.places, 'midway');
   atlas('midway', mw, ex);
 
@@ -584,8 +587,9 @@ function ready() {
   const off = castleFailed ? 'Unavailable' : 'Loading…';
   $('bsGo').disabled = false; $('bsGo').textContent = 'Ride up';
   for (const id of ['bsGoCastle', 'bsUp']) { $(id).disabled = !S.ex.castle; $(id).textContent = S.ex.castle ? 'Ride up' : off; }
-  const up = S.legs.upper, run = layered(up) ? handover(up) : { t: 0, T: RUN };
-  $('bsCastleT').textContent = `${Math.round(GLIDE + WAIT + run.T + (up?.END ?? 7) - run.t)} s`;
+  const up = S.legs.upper, run = layered(up) ? handover(up) : { t: 0, T: RUN }, hall = S.board ? S.board.U.J - S.board.tJ : 0;
+  $('bsMidT').textContent = `${Math.round(END + hall)} s`;
+  $('bsCastleT').textContent = `${Math.round(GLIDE + WAIT + run.T + (up?.END ?? 7) - run.t + hall)} s`;
 }
 
 // nav.js calls open each time the tab opens, with the tab's body and the menu's hooks: stop ends the map's own
@@ -882,6 +886,7 @@ function start(final) {
   S.near.scene = lower.scene; S.near.camera = lower.cam;
   Object.assign(trip, { leg: lower, dir: 1, t: 0, phase: 'city' });
   lower.hold(true);
+  if (S.board) trip.board = S.board.start(1, camera, trip.from);
   mode('ride');
   show(['bsHud', 'bsCap', 'bsBar'], true);
   tune(TUNE.ride);
@@ -941,6 +946,8 @@ function enterStop(stop, pose = null, saved = null) {
 
 function leaveCity() {
   if (trip.phase !== 'city') return;
+  trip.board?.stop();
+  trip.board = null;
   CENTRE_API.pod?.(null);
 }
 
@@ -948,7 +955,9 @@ function leaveCity() {
 // ride down flies to the same view ('land'). Any other end flies back to where the trip began. Every way back shuts the menu and the stop's help, as the map opens.
 
 function finish(how = 'back') {
-  const { from, keep } = trip;
+  const { from, keep } = trip, p = camera.position;
+  const inHall = !!trip.board && trip.board.mode !== null || p.y < G() || p.y < G() + 400 && Math.hypot(p.x - CENTRE.x, p.z - CENTRE.y) < 260;
+  trip.board?.stop();
   trip.leg?.hold?.(false, S.now);
   unpass(S.now);
   S.ex[trip.phase]?.exit();
@@ -968,6 +977,16 @@ function finish(how = 'back') {
   if ($('helpPanel')) { $('helpPanel').hidden = true; $('help')?.setAttribute('aria-expanded', false); }
   if (how === 'here') return;
   const { C, T } = how === 'land' ? landing() : from;
+
+  // From the hall, or low by the Root where a cancelled run leaves the camera, a flight would cross the ground or the
+  // Root, so the view cuts.
+
+  if (inHall) {
+    camera.position.copy(C);
+    if (how === 'land') camera.lookAt(T); else camera.quaternion.copy(from.Q);
+    controls.target.copy(T);
+    return;
+  }
   controls.target.copy(camera.position).add(camera.getWorldDirection(_v).multiplyScalar(300));
   flyTo(T, C.distanceTo(T), C.clone().sub(T).normalize(), 1.8);
 }
@@ -1040,11 +1059,16 @@ function hud(h) {
 
 function frame(dt, now) {
   S.now = now;
-  if (trip.phase === 'city' || trip.phase === 'space') trip.t = clamp(trip.t + dt * trip.dir, 0, trip.leg.END);
+  if (trip.phase === 'city' && trip.board) { trip.board.s += dt; trip.t = trip.board.t(); }
+  else if (trip.phase === 'city' || trip.phase === 'space') trip.t = clamp(trip.t + dt * trip.dir, 0, trip.leg.END);
   trip.fade += dt;
   if (trip.skipWhenReady && S.ex.castle) { trip.skipWhenReady = false; trip.status = null; skip(); }
   if (trip.phase === 'city') {
-    if (trip.dir < 0 && (trip.landed || trip.t <= 0)) finish('here');
+    const b = trip.board;
+    if (b && b.s >= b.END) {
+      if (trip.dir < 0) finish('here');
+      else { b.stop(); trip.board = null; trip.entered = true; }
+    } else if (!b && trip.dir < 0 && (trip.landed || trip.t <= 0)) finish('here');
     return false;
   }
   const { composer, bloom } = S, ex = S.ex[trip.phase];
@@ -1086,9 +1110,13 @@ function frame(dt, now) {
   caption(dt); hud(h);
   if (trip.phase === 'space') wake(leg, h, dt);
 
-  // On the way down, the city takes over below HANDOVER, inside the cloud deck.
+  // On the way down, the city takes over below HANDOVER, inside the cloud deck. The hall's loops are out of sight
+  // there, so a train is timed to reach the platform as the camera does.
 
-  if (leg.name === 'lower' && trip.dir < 0 && trip.t <= HANDOVER && trip.phase === 'space') trip.phase = 'city';
+  if (leg.name === 'lower' && trip.dir < 0 && trip.t <= HANDOVER && trip.phase === 'space') {
+    trip.phase = 'city';
+    if (S.board) trip.plat = S.board.train(trip.t - S.board.tJ - TAIL + S.board.Dn.PLAT + 1.4);
+  }
   settle();
   return true;
 }
@@ -1236,10 +1264,24 @@ function unpass(now) {
 function tick(dt) {
   if (trip?.phase !== 'city') return;
   const { up } = S, t = trip.t, h = up.heightAt(t);
+
+  // Through the hall the run owns the camera. Going down it starts TAIL seconds above the join.
+
+  if (S.board && trip.dir < 0 && !trip.board && t <= S.board.tJ + TAIL) {
+    trip.board = S.board.start(-1, camera);
+    Object.assign(trip.board, { plat: trip.plat ?? null, land: landing() });
+  }
+  if (trip.board) {
+    const b = trip.board, p = b.pose(camera), k = trip.dir > 0 ? smooth(b.s, 0, 1.6) : 1;
+    controls.target.lerpVectors(trip.from.T, aimGround(), k);
+    CENTRE_API.pod?.(p.h, 1e-4);
+    caption(dt); hud(p.eye);
+    return;
+  }
   W.set(CENTRE.x, G() + h, CENTRE.y);
   let inPod = trip.entered;
-  if (trip.dir < 0) inPod = land(t, h);
-  else if (trip.entered) {
+  if (trip.dir < 0 && !S.board) inPod = land(t, h);
+  else if (trip.entered || trip.dir < 0) {
     up.pose(Math.max(t, ENTER), h);
     camera.position.copy(up.cam.position).add(W);
     camera.quaternion.copy(up.cam.quaternion);

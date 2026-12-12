@@ -157,44 +157,62 @@ export function build(H, group) {
   const body = new THREE.LatheGeometry(prof, 24);
   for (const y of [28, 52, 76, 100, 124].map(y => y * RISE)) add('glow', cyl(bodyR(y) + .5, bodyR(y) + .5, .9, 48, 0, y, 0, true), CYAN);
 
-  // Fins: concave buttresses from the plinth to the crown.
+  // Fins: concave buttresses from the plinth to the crown. From CORE_Y up to the crown they stand inside the hall's
+  // horn, so that part belongs to the core (see the crown).
 
+  const CORE_Y = 220, split = (key, g) => {
+    g = g.toNonIndexed();
+    const p = g.attributes.position, out = [], mid = [];
+    for (let i = 0; i < p.count; i += 3) { const y = (p.getY(i) + p.getY(i + 1) + p.getY(i + 2)) / 3; (y > CORE_Y && y < CROWN ? mid : out).push(i); }
+    for (const [k, list] of [[key, out], ['core' + key[0].toUpperCase() + key.slice(1), mid]]) {
+      if (!list.length) continue;
+      const part = new THREE.BufferGeometry();
+      for (const name of Object.keys(g.attributes)) {
+        const a = g.attributes[name], arr = new Float32Array(list.length * 3 * a.itemSize);
+        list.forEach((i, j) => arr.set(a.array.subarray(i * a.itemSize, (i + 3) * a.itemSize), j * 3 * a.itemSize));
+        part.setAttribute(name, new THREE.BufferAttribute(arr, a.itemSize));
+      }
+      add(k, part);
+    }
+  };
   for (let k = 0; k < FINS; k++) {
     const sh = new THREE.Shape();
     sh.moveTo(bodyR(0) - 4, 0);
     for (let y = 0; y <= FIN; y += 8) sh.lineTo(finR(y), y + 3);
     for (let y = FIN; y >= 0; y -= 12) sh.lineTo(bodyR(y) - 3, y);
     const g = new THREE.ExtrudeGeometry(sh, { depth: 8, bevelEnabled: false, curveSegments: 1 }).translate(0, 0, -4);
-    add('steel', at(g, finA(k)));
+    split('steel', at(g, finA(k)));
     for (let y = 6; y < BODY; y += 7) {
       const p = polar(finR(y - 3) + .5, finA(k), y);
-      add('chaser', box(1.6, 1.6, 2.2, 0, 0, 0).rotateY(-finA(k)).translate(p.x, p.y, p.z));
+      add(y > CORE_Y ? 'coreChaser' : 'chaser', box(1.6, 1.6, 2.2, 0, 0, 0).rotateY(-finA(k)).translate(p.x, p.y, p.z));
     }
     add('red', at(box(2, 2, 2, finR(0) + 1, 5, 0), finA(k)));
     add('red', at(box(2, 2, 2, finR(77) + 1, 80, 0), finA(k)));
   }
 
   // ---------- crown: Plaza del Cielo, Earth Station dome, tensioners, climber dock ----------
+  // The core parts (coreSteel, coreGlow) close the hall's throat from above, or stand where the pod passes. A ride
+  // that rises through the throat hides them (hall.js view).
 
-  add('steel', cyl(54, 28, 22, 48, 0, CROWN - 11, 0));
-  add('steel', cyl(54, 54, 2, 48, 0, CROWN + 1, 0));
+  add('coreSteel', cyl(54, 28, 22, 48, 0, CROWN - 11, 0));
+  add('coreSteel', cyl(54, 54, 2, 48, 0, CROWN + 1, 0));
   add('glow', new THREE.TorusGeometry(54.2, .35, 4, 96).rotateX(Math.PI / 2).translate(0, CROWN + 2.2, 0), WARM);
   add('glow', cyl(54.1, 50, .6, 96, 0, CROWN - 4, 0, true), CYAN);
   for (let k = 0; k < 20; k++) {
     const a = k / 20 * TAU + .1, h = 4 + r() * 6, rad = 40 + r() * 6;
-    add('steel', at(box(5, h, 9, rad, CROWN + 2 + h / 2, 0), a));
-    add('glow', at(box(.3, 1, 7, rad + 2.6, CROWN + 2 + h * .6, 0), a), WARM);
+    add('coreSteel', at(box(5, h, 9, rad, CROWN + 2 + h / 2, 0), a));
+    add('coreGlow', at(box(.3, 1, 7, rad + 2.6, CROWN + 2 + h * .6, 0), a), WARM);
   }
   for (let k = 0; k < 8; k++) add('red', at(box(1.4, 1.4, 1.4, 54, CROWN + 3.5, 0), gapA(k)));
 
   // Tensioning machinery inside the dome: an anchor collar ringed by drums.
 
-  add('steel', cyl(11, 13, 10, 24, 0, CROWN + 7, 0));
-  add('glow', cyl(13.2, 13.2, .7, 48, 0, CROWN + 9, 0, true), CYAN);
+  add('coreSteel', cyl(11, 13, 10, 24, 0, CROWN + 7, 0));
+  add('coreGlow', cyl(13.2, 13.2, .7, 48, 0, CROWN + 9, 0, true), CYAN);
   for (let k = 0; k < 6; k++) {
     const a = k / 6 * TAU;
-    add('steel', at(cyl(3.2, 3.2, 7, 16, 0, 0, 0).rotateX(Math.PI / 2).translate(17, CROWN + 6, 0), a));
-    add('glow', at(cyl(3.3, 3.3, .6, 16, 0, 0, 0, true).rotateX(Math.PI / 2).translate(17, CROWN + 6, 0), a), CYAN);
+    add('coreSteel', at(cyl(3.2, 3.2, 7, 16, 0, 0, 0).rotateX(Math.PI / 2).translate(17, CROWN + 6, 0), a));
+    add('coreGlow', at(cyl(3.3, 3.3, .6, 16, 0, 0, 0, true).rotateX(Math.PI / 2).translate(17, CROWN + 6, 0), a), CYAN);
   }
   const domeR = 26;
   const glass = new THREE.MeshStandardMaterial({ color: 0x3a6a90, emissive: 0x10283c, roughness: .1, metalness: .4,
@@ -504,8 +522,12 @@ export function build(H, group) {
   // A climber clamps one face of the ribbon with a beanpod hanging below it. Up climbers ride the +z face, down
   // climbers the -z face. Each way, a climber leaves every GAP seconds, and FLEET climbers take turns.
 
-  const mats = { steel: steelMat, dark: darkMat, glow: glowMat, red: redMat, chaser: chaserMat, glass };
-  for (const [k, list] of Object.entries(bins)) group.add(new THREE.Mesh(mergeGeometries(list), mats[k]));
+  const mats = { steel: steelMat, dark: darkMat, glow: glowMat, red: redMat, chaser: chaserMat, glass, coreSteel: steelMat, coreGlow: glowMat, coreChaser: chaserMat };
+  for (const [k, list] of Object.entries(bins)) {
+    const m = new THREE.Mesh(mergeGeometries(list), mats[k]);
+    if (k.startsWith('core')) m.userData.core = true;
+    group.add(m);
+  }
   const CLIMB = climber(THREE, { WARM, CYAN, WHITE, GREEN }), podLitMat = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false });
   const FLEET = 4, MOVING = 2 * FLEET, TOUR = MOVING, N = TOUR + 1;
   const climBody = new THREE.InstancedMesh(CLIMB.body, steelMat, N);

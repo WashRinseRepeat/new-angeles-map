@@ -291,6 +291,7 @@ The author called Gareth's first skyline landmarks plain, and the second pass ha
 ## 10. Motion, people and the interface
 
 - **Tune motion quickly by eye, but give it a physical curve.** Climber acceleration went 6 → 12 → 24 → 48 → 96 m/s² before a cubic jerk curve gave the wanted "creep off the dock, then shoot up". Change the curve's shape, not just its scale. [e4b41a7 → 2b6557f]
+- **Give a camera key that holds a shot a zero slope.** A cubic key takes its slope from its neighbors. After a fast move, the camera overshoots the hold and swings back. A desktop's wide view hides the swing, and a phone's narrow view shows it. Check held shots at 375×812. Route a camera that follows a moving object round it, not through it. (board.js, the hall's clamp shot)
 - **Input heuristics need real logs from every browser.** Wheel and trackpad detection took three fixes in 40 minutes:
   - Chrome on macOS sends notches as multiples of 4.000244140625 px
   - a scroll reverser sends 120 px steps

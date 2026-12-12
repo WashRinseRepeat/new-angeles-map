@@ -66,15 +66,15 @@ export function climber(THREE, C) {
     return g;
   };
   const hang = g => g.clone().rotateY(-Math.PI / 2).translate(0, PY, PZ);
-  const body = mergeGeometries([
-    box(22, 6, 3, 0, 0, 3.2), ...[-8.4, 8.4].map(x => box(5, 9, 6, x, 0, .8 * S)), box(18, 3, 7, 0, 4.4, 5),
-    box(4, 3, (PZ - 3) / S, 0, -4.5, (PZ + 3) / 2), hang(P.body),
-  ]);
-  const lit = mergeGeometries([
-    box(17, .6, .4, 0, 6, 5 + 3.5 * S + .15, C.WHITE), box(.8, .8, .8, -11.4, 0, 3.2, [3, .2, .1]), box(.8, .8, .8, 11.4, 0, 3.2, C.GREEN),
-    ...[-1, 1].map(s => box(.3, 7, 4, s * 10.95, 0, .8 * S, C.WARM)), hang(P.lit),
-  ]);
-  return { body, lit, pod: [0, PY, PZ], r: P.r, h: P.h };
+  const grips = [-8.4, 8.4].map(x => box(5, 9, 6, x, 0, .8 * S)), gripLit = [-1, 1].map(s => box(.3, 7, 4, s * 10.95, 0, .8 * S, C.WARM));
+  const frame = [box(18, 3, 7, 0, 4.4, 5), box(4, 3, (PZ - 3) / S, 0, -4.5, (PZ + 3) / 2), hang(P.body)], beam = box(22, 6, 3, 0, 0, 3.2);
+  const lamps = [box(17, .6, .4, 0, 6, 5 + 3.5 * S + .15, C.WHITE), box(.8, .8, .8, -11.4, 0, 3.2, [3, .2, .1]), box(.8, .8, .8, 11.4, 0, 3.2, C.GREEN)];
+  const body = mergeGeometries([beam, ...grips, ...frame]), lit = mergeGeometries([...lamps, ...gripLit, hang(P.lit)]);
+
+  // bare and bareLit leave out the grips, for a pod whose grips move (hall.js rider).
+
+  const bare = mergeGeometries([beam, ...frame]), bareLit = mergeGeometries([...lamps, hang(P.lit)]);
+  return { body, lit, bare, bareLit, pod: [0, PY, PZ], r: P.r, h: P.h };
 }
 
 export function hall(H, look) {
@@ -155,14 +155,19 @@ export function hall(H, look) {
     for (let i = 0; i <= seg; i++) for (let j = 0; j < pts.length; j++) { const k = i * pts.length + j; uv.setXY(k, (phi + uv.getX(k) * len) / TAU * ku, vs[j]); }
     return g;
   };
-  add('shell', lathe(prof, 192, 5, arc.map(a => a / 160)));
+
+  // The windows repeat KU times round the horn, an even number, so the horn looks the same half a turn round. The
+  // ride down changes faces in the throat (beanstalk/board.js).
+
+  const KU = 6;
+  add('shell', lathe(prof, 192, KU, arc.map(a => a / 160)));
 
   // The outer wall below the canopy stands in half-degree panels, open where the tracks come through.
 
   for (let k = 0; k < 720; k++) {
     const phi = k / 720 * TAU, d = TAU / 720;
     if ([0, .25, .5, .75, 1].some(f => inOpening(Math.sin(phi + f * d) * RG, Math.cos(phi + f * d) * RG))) continue;
-    add('shell', lathe([[RG, FLOOR], [RG, G + 8]], 1, 5, [(G + 8 - FLOOR) / -160, 0], phi, d));
+    add('shell', lathe([[RG, FLOOR], [RG, G + 8]], 1, KU, [(G + 8 - FLOOR) / -160, 0], phi, d));
   }
 
   // Each opening holds the tunnel in a steel collar, with a lit frame and the loop's sign on the hall side.
@@ -611,21 +616,34 @@ export function hall(H, look) {
   // hall's wall, or in a tunnel and looking within 70° of the hall. So the city stays out of the hall, and a rider
   // who looks out of a tunnel sees the city through the mouth. The scene hook runs inside the render, after the
   // ride has placed the camera.
+  // A ride through the hall and up the horn sets force (view(mode)), since the horn rises far above the ground:
+  //   'open'     the city draws, and neither hall nor tunnels
+  //   'tunnel'   the city and the tunnels draw, and not the hall
+  //   'hall'     the hall and tunnels draw, and not the city
+  //   'both'     all draw but the Root's core (userData.core: the crown, which closes the throat from above)
+  //   'city'     the city draws without the core
+  //   null       the rules above
 
-  let near = false;
+  const FORCE = {
+    open: { hall: false, tunnel: false, near: false, core: true }, tunnel: { hall: false, tunnel: true, near: false, core: true },
+    hall: { hall: true, tunnel: true, near: true, core: true }, both: { hall: true, tunnel: true, near: false, core: false },
+    city: { hall: false, tunnel: false, near: false, core: false },
+  };
+  let near = false, force = null;
   const _f = V3(0, 0, 0), FACING = Math.cos(70 * Math.PI / 180);
   const reach = Math.max(RG, ...BUNDLES.flatMap(({ line }) => line.map(p => Math.hypot(p.x - OX, p.z - OZ)))) + 10;
   const inHood = (x, y, z) => BUNDLES.some(({ line, hw }) => line.some(p => Math.hypot(x - p.x, z - p.z) < hw && y < groundAt(p.x, p.z) + 6.8));
   const show = cam => {
     const c = cam.position, g = groundAt(c.x, c.z), under = c.y < g - .05, dx = OX - c.x, dz = OZ - c.z, dist = Math.hypot(dx, dz);
-    const covered = under || dist < reach && inHood(c.x, c.y, c.z);
-    group.visible = tunnel.visible = covered;
-    mouths.visible = !covered;
-    labels.domElement.style.visibility = covered ? 'hidden' : '';
+    const f = FORCE[force], covered = under || dist < reach && inHood(c.x, c.y, c.z);
+    group.visible = f ? f.hall : covered;
+    tunnel.visible = f ? f.tunnel : covered;
+    mouths.visible = !tunnel.visible;
+    labels.domElement.style.visibility = tunnel.visible ? 'hidden' : '';
     cam.getWorldDirection(_f);
     const facing = _f.x * dx + _f.z * dz > FACING * Math.hypot(_f.x, _f.z) * dist;
-    near = c.y < g - 4 && (dist < RG || dist < RG + 160 && facing);
-    for (const m of look.root) m.visible = !near;
+    near = f ? f.near : c.y < g - 4 && (dist < RG || dist < RG + 160 && facing);
+    for (const m of look.root) m.visible = !near && !(m.userData.core && f && !f.core);
   };
   const hidden = [], before = scene.onBeforeRender, after = scene.onAfterRender;
   scene.onBeforeRender = function (renderer, s, cam, ...rest) {
@@ -710,10 +728,102 @@ export function hall(H, look) {
     slats.instanceMatrix.needsUpdate = true;
   };
 
+  // ---------- the rider's pod ----------
+  // A ride up or down the Beanstalk (beanstalk/board.js) boards its own pod here: a climber whose grips swing shut
+  // round the edge cables, with a sliding door on the pod's -x side. rider(state) places it, rider(null) hides it.
+  //   x, y, z   the climber's origin in the hall's frame
+  //   face      1 on the +z face, -1 on the -z face
+  //   grip      0 open to 1 shut. The jaws' strips turn green as they lock
+  //   door      0 shut to 1 open
+  //   hull      1 drawn to 0 hidden, so the camera can pass into the pod. The door's leaves keep drawing
+  //   leaves    1 drawn to 0 hidden
+  //   lock      0 to 1, the lock's flash
+  //   belt      'up' or 'down' while it rides that belt, so its dock's door opens for it
+  // hold(belt, on) keeps a belt's own climbers in their dock while a ride uses it. Set while the hall is hidden, it
+  // takes them away at once; let go, each comes back from its dock on its next turn. The jaws, the door and the
+  // flash are INVENTED.
+
+  const HINGE = 7.63, JAW_Z = 1.62, DOOR_A = 10.3 * Math.PI / 180, DOOR_H = 4.5;
+  const riderMats = { steel: look.steel.clone(), lit: look.podLit.clone(), leaf: look.dark.clone(), jaw: new THREE.MeshBasicMaterial({ color: new THREE.Color(...C.WARM) }),
+    edge: new THREE.MeshBasicMaterial({ color: new THREE.Color(...C.WARM), side: THREE.DoubleSide }) };
+  riderMats.leaf.side = THREE.DoubleSide;
+  riderMats.doorway = new THREE.MeshBasicMaterial({ color: new THREE.Color(...C.WARM).multiplyScalar(.2) });
+
+  // The pod's materials stay transparent, so fading them never swaps their shaders mid-ride.
+
+  for (const m of Object.values(riderMats)) m.transparent = true;
+
+  // Its window bands burn softer than the other pods', since the camera passes close by them.
+
+  riderMats.lit.color.setScalar(.5);
+  const rider = new THREE.Group(), hull = [], jaws = [], leaves = [];
+  const part = (geo, mat, into = rider) => { const m = mesh(geo, mat); into.add(m); return m; };
+  hull.push(part(CL.bare, riderMats.steel), part(CL.bareLit, riderMats.lit));
+  for (const s of [-1, 1]) {
+    hull.push(part(new THREE.BoxGeometry(3.5, 6.3, 1.04).translate(s * 5.88, 0, 2.14), riderMats.steel));
+    const hinge = new THREE.Group();
+    hinge.position.set(s * HINGE, 0, JAW_Z);
+    hull.push(part(mergeGeometries([new THREE.BoxGeometry(1.1, 6.3, 3.72).translate(-s * .55, 0, -1.86), new THREE.BoxGeometry(2.4, 6.3, .48).translate(-s * 2.3, 0, -3.48)]), riderMats.steel, hinge));
+
+    // Lit strips run along the jaw's top and bottom edges, so the hook it makes round the cable reads from above.
+
+    const lit = [new THREE.BoxGeometry(.14, 4.9, 2.8).translate(s * .07, 0, -1.86), new THREE.BoxGeometry(.3, 1.2, .3).translate(-s * 3.2, 0, -3.1)];
+    for (const y of [-3.21, 3.21]) lit.push(new THREE.BoxGeometry(.3, .12, 3.6).translate(-s * .55, y, -1.86), new THREE.BoxGeometry(2.2, .12, .3).translate(-s * 2.3, y, -3.48));
+    hull.push(part(mergeGeometries(lit), riderMats.jaw, hinge));
+    rider.add(hinge);
+    jaws.push({ s, hinge });
+  }
+
+  // The door: a lit doorway on the hull and two curved leaves that slide apart round it. Leaf k spans the door's
+  // half on side k when shut. The pod's +x faces out (beanpod), so the door at local angle a lies at -x.
+
+  const DOOR_Y = -CL.h + CL.r - .1 + DOOR_H / 2, pivot = new THREE.Group();
+  pivot.position.set(0, PY, PZ);
+  rider.add(pivot);
+  const panel = (rad, a0, len) => new THREE.CylinderGeometry(rad, rad, DOOR_H, 6, 1, true, a0, len).translate(0, DOOR_Y, 0);
+  const doorway = mesh(panel(PR + .1, -Math.PI / 2 - DOOR_A, 2 * DOOR_A), riderMats.doorway);
+  pivot.add(doorway);
+  hull.push(doorway);
+  for (const k of [-1, 1]) {
+    const leaf = new THREE.Group();
+    leaf.add(mesh(panel(PR + .22, -Math.PI / 2 + (k > 0 ? 0 : -DOOR_A), DOOR_A), riderMats.leaf));
+    const edge = -Math.PI / 2 + (k > 0 ? .012 : -.012);
+    leaf.add(mesh(new THREE.BoxGeometry(.16, DOOR_H, .16).translate(Math.sin(edge) * (PR + .3), DOOR_Y, Math.cos(edge) * (PR + .3)), riderMats.edge));
+    pivot.add(leaf);
+    leaves.push({ k, leaf });
+  }
+  rider.visible = false;
+  group.add(rider);
+  let riding = null;
+  const LOCKED = new THREE.Color(...C.GREEN), MOVING = new THREE.Color(...C.WARM);
+  const ride = st => {
+    riding = st;
+    rider.visible = !!st;
+    if (!st) return;
+    rider.position.set(st.x, st.y, st.z);
+    rider.rotation.y = st.face > 0 ? 0 : Math.PI;
+    for (const { s, hinge } of jaws) hinge.rotation.y = -s * (1 - st.grip) * 1.75;
+    for (const { k, leaf } of leaves) { leaf.rotation.y = k * st.door * 1.1 * DOOR_A; leaf.visible = st.leaves > 0; }
+    for (const m of [riderMats.steel, riderMats.lit, riderMats.jaw, riderMats.doorway]) m.opacity = st.hull;
+    for (const m of [riderMats.leaf, riderMats.edge]) m.opacity = st.leaves;
+    for (const m of hull) m.visible = st.hull > 0;
+    riderMats.jaw.color.copy(MOVING).lerp(LOCKED, Math.min(1, st.grip >= 1 ? 1 : 0)).multiplyScalar(1 + 2.5 * (st.lock ?? 0));
+  };
+  const held = { up: false, down: false };
+  const hold = (belt, on) => {
+    held[belt] = on;
+    for (const p of pods) if (p.belt === belt && on) p.held = true;
+  };
+
   const placePods = t => {
-    pods.forEach(p => podAt(p, ((t - (p.belt === 'up' ? 0 : SLOT / 2) - p.k * SLOT) % CYCLE + CYCLE) % CYCLE));
+    pods.forEach(p => {
+      podAt(p, ((t - (p.belt === 'up' ? 0 : SLOT / 2) - p.k * SLOT) % CYCLE + CYCLE) % CYCLE);
+      if (p.held && !held[p.belt] && (p.state === 'gone' || !group.visible)) p.held = false;
+      if (p.held) { p.state = 'gone'; p.scale = 0; }
+    });
     docks.forEach((dk, j) => {
-      const b = j ? 'down' : 'up', q = Math.min(Infinity, ...pods.filter(p => p.belt === b && p.state === 'belt').map(p => Math.abs(Math.abs(p.z) + PZ - DOOR)));
+      const b = j ? 'down' : 'up', q = Math.min(Infinity, ...pods.filter(p => p.belt === b && p.state === 'belt').map(p => Math.abs(Math.abs(p.z) + PZ - DOOR)),
+        riding?.belt === b ? Math.abs(Math.abs(riding.z) + PZ - DOOR) : Infinity);
       dk.door = dk.light = 1 - THREE.MathUtils.smoothstep(q, 12, 20);
       _o.position.set(0, YD + DH / 2 - (DH + YD - FLOOR + .2) * dk.door, (j ? -1 : 1) * (DOOR + .3)); _o.rotation.set(0, 0, 0); _o.scale.setScalar(1); _o.updateMatrix();
       doors.setMatrixAt(j, _o.matrix);
@@ -732,7 +842,9 @@ export function hall(H, look) {
 
   let built = false;
   return {
-    group, tunnel, mouths, pods, docks, belts, cables, oculus: TOP, floor: FLOOR,
+    group, tunnel, mouths, pods, docks, belts, cables, oculus: TOP, floor: FLOOR, rider: ride, hold, roots: look.root,
+    view: mode => { force = mode; },
+    rig: { OX, OZ, G, FLOOR, TOP, RO, KR, KY, YC, OPEN, DOOR, DEPTH, DW, DH, YD, PY, PZ, PR, DOOR_A, DOOR_Y, hornR },
     update(t, cam) {
       if (!built && STATIONS.every(st => st.sides)) { group.add(platforms()); built = true; }
       placePods(t);
