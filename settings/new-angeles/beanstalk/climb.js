@@ -86,9 +86,9 @@ const VERT = `
 
 // The tether as both rides draw it: a dark buckyweave ribbon, woven in 1.25 m tapes, between two lit edge cables.
 // Seen along its length from the pod it reads as a ribbon, not a flat sheet. The ribbon carries collars every 60 m
-// and node rings every 480 m. The collars fade as the marks speed up, before they would strobe. The node rings stay
-// and smear over the distance they cover in a frame, at twice the light the smear would keep, so they rush past as
-// faint dashes. The cables glow steadily, as in New
+// and node rings every 480 m, both in the collars' cyan. The collars fade as the marks speed up, before they would
+// strobe. The node rings stay and smear over the distance they cover in half a frame, at twice the light the smear
+// would keep, so they rush past as thin dashes. The cables glow steadily, as in New
 // Angeles, brighter with distance so they still read as lines where they narrow. ring() antialiases each ring by
 // the meters a pixel spans and fades it where the rings crowd. set(y0, y1, phase, vel) spans it from y0 to y1 in
 // its layer's meters; phase is the marks' height at y = 0 (marks()), and vel their signed speed in m/s.
@@ -100,7 +100,7 @@ const RING = `
   }`;
 const DASH = `
   float dash(float h, float P, float w, float vel) {
-    float L = min(.4 * P, abs(vel) / 60.);
+    float L = min(.4 * P, abs(vel) / 120.);
     if (L < 1.) return ring(h, P, w);
     float fw = max(fwidth(h), 1e-4), u = fract(h / P) * P, t = vel > 0. ? u : P - u;
     t = t > P - w - fw ? t - P : t;
@@ -128,7 +128,7 @@ const RIBBON = {
       float q = vX * .8, fq = fwidth(q), tape = mix(.75 + .5 * smoothstep(.5 - fq, .5 + fq, fract(q)), 1., smoothstep(.2, .45, fq));
       float h = vW.y + uPhase;
       vec3 e = vec3(.35, .75, 1.2) * ring(h, 60., .6) * .9 * (1. - smoothstep(150., 900., abs(uVel)));
-      e += vec3(1.4, 1.1, .7) * dash(h, 480., 1.9, uVel) * 2.5;
+      e += vec3(.35, .75, 1.2) * dash(h, 480., 1., uVel) * 2.5;
       gl_FragColor = vec4(vec3(.011, .013, .017) * lam * tape + e, 1.);
     }`,
 };

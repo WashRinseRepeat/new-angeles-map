@@ -127,7 +127,7 @@ const TETHER_FRAG = `
     float weave = .86 + .14 * step(.5, fract(vL.x * .8 + step(.5, fract(h * .25)) * .5));
     float cable = step(.75, vE), rib = step(.25, vE) * (1. - cable), near = mix(.3, 1., smoothstep(.4, 3., fwidth(h)));
     vec3 c = vec3(.085, .095, .11) * lam * mix(weave, 1.25, cable);
-    vec3 e = vec3(.35, .75, 1.2) * ring(h, 60., .6) * .9 + vec3(1.4, 1.1, .7) * ring(h, 480., 1.9) * 2.5;
+    vec3 e = vec3(.35, .75, 1.2) * (ring(h, 60., .6) * .9 + ring(h, 480., 1.) * 2.5);
     e = e * near + cable * vec3(.06, .14, .24) + rib * vec3(.05, .09, .14);
     gl_FragColor = vec4((c + e) * sqrt(vCover), 1.);
   }`;
