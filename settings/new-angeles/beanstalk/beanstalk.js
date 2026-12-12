@@ -100,7 +100,7 @@ const TAB = `
 <div class="bsCastle">
   <div class="hd">The Castle · 70,000 km</div>
   <div class="row"><button id="bsCHome">Home</button><button id="bsCDown">Ride down</button><button id="bsCEarth">Down to Earth</button></div>
-  <small>Drag to turn. Right-drag or two fingers slide along the tether. Atlas lists the Castle's places and views.</small>
+  <small>Drag to turn. Right-drag or two fingers slide along the tether. Atlas lists the Castle's places.</small>
 </div>`;
 
 // The stops' Atlas, a body of its own in the map's menu beside the city's Atlas, which it stands in for at a stop.
@@ -326,7 +326,10 @@ async function build() {
   mark('explore');
   const composer = new EffectComposer(renderer), near = new RenderPass(up.scene, up.cam), bloom = tripBloom(renderer, .85, .55, .62);
   near.clear = false; near.clearDepth = true;
-  composer.addPass(new RenderPass(far.scene, far.camera));
+
+  // Space clears to black itself. The city's render on the ride down (wake) leaves the clear colour at the city's fog.
+
+  composer.addPass(new RenderPass(far.scene, far.camera, null, new THREE.Color(0), 1));
   composer.addPass(near);
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
@@ -515,9 +518,8 @@ async function warm(ex, body, parts = body.group.children.filter(o => !o.isLight
   }
 }
 
-// A stop's Atlas: its places by district, as the map's Atlas lists the city's. Each district lists its views,
-// then its places, under subheads. A view named like a place in its district stays off the list, since the
-// place's card frames it. Opening a district closes the others and flies to its first view, or frames its places.
+// A stop's Atlas: its places by district, as the map's Atlas lists the city's. Opening a district closes the
+// others and flies to its first view, or frames its places.
 // Places without a district go to Other, last. DISTRICTS names each stop's districts in order; other names show as
 // they are. While no place at a stop has a district, its places list flat, landmarks first.
 
@@ -529,14 +531,12 @@ const DISTRICTS = {
   castle: { terminal: 'Terminal', club: 'Castle Club', nearside: 'Nearside', farside: 'Farside', mines: 'Mines', mcnair: 'Port McNair', port: 'Shuttle Port', traffic: 'Around the rock' },
 };
 const esc = t => String(t ?? '').replace(/[&<>"]/g, c => `&${{ '&': 'amp', '<': 'lt', '>': 'gt', '"': 'quot' }[c]};`);
-const same = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
 
 function atlas(stop, body, ex) {
   const el = document.querySelector(`.bsAtlas[data-stop=${stop}]`), names = DISTRICTS[stop], views = body.views ?? [];
   const sub = k => names[k] ?? STOPS[stop], go = f => () => { f(); if (phone()) ctx?.hide(); };
   ROWS[stop] = [
     ...body.places.map(p => ({ kind: 'Place', name: p.name, alt: p.label, sub: sub(p.district), go: go(() => ex.select(p)) })),
-    ...views.filter(w => !body.places.some(p => same(p.name, w.name))).map(w => ({ kind: 'View', name: w.name, sub: sub(w.district), go: go(() => ex.view(w)) })),
   ];
   if (!el) return;
   const sorted = [...body.places].sort((a, b) => a.pri - b.pri);
@@ -544,7 +544,7 @@ function atlas(stop, body, ex) {
   el.onclick = e => {
     const b = e.target.closest('.leaf');
     if (!b) return;
-    if (b.dataset.v) ex.view(views[+b.dataset.v]); else ex.select(body.places[+b.dataset.p]);
+    ex.select(body.places[+b.dataset.p]);
     if (phone()) ctx?.hide();
   };
   if (!sorted.some(p => p.district)) { el.innerHTML = sorted.map(leaf).join(''); return; }
@@ -555,13 +555,9 @@ function atlas(stop, body, ex) {
   for (const w of views) group(w.district).views.push(w);
   const other = groups.get('\0other');
   if (other) { groups.delete('\0other'); groups.set('\0other', other); }
-  const list = [...groups.values()].filter(g => g.places.length || g.views.length);
-  el.innerHTML = list.map((g, i) => {
-    const vs = g.views.filter(w => !g.places.some(p => same(p.name, w.name)));
-    return `<details class="d" data-g="${i}"><summary><span>${esc(g.name)}</span><b>${vs.length + g.places.length}</b></summary>
-      ${vs.length ? `<div class="hd">Views</div>${vs.map(w => `<button class="leaf view" data-v="${views.indexOf(w)}"><i></i>${esc(w.name)}</button>`).join('')}` : ''}
-      ${g.places.length ? `<div class="hd">Places</div>${g.places.map(leaf).join('')}` : ''}</details>`;
-  }).join('');
+  const list = [...groups.values()].filter(g => g.places.length);
+  el.innerHTML = list.map((g, i) => `<details class="d" data-g="${i}"><summary><span>${esc(g.name)}</span><b>${g.places.length}</b></summary>
+      <div class="hd">Places</div>${g.places.map(leaf).join('')}</details>`).join('');
 
   // A district without a view frames its places from where the camera looks now.
 
@@ -778,7 +774,7 @@ function wake(leg, h, dt) {
     leg.pose(HANDOVER, hH);
     w = trip.wake = {
       parts: scene.children.filter(o => !o.isLight && (tiles.has(o) ? far.has(o) : o.visible)),
-      at: 0, pos: leg.cam.position.clone().add(_v.set(CENTRE.x, G() + hH, CENTRE.y)), quat: leg.cam.quaternion.clone(),
+      at: 0, h: hH, pos: leg.cam.position.clone().add(_v.set(CENTRE.x, G() + hH, CENTRE.y)), quat: leg.cam.quaternion.clone(),
     };
     leg.pose(trip.t, h);
   }
@@ -789,12 +785,24 @@ function wake(leg, h, dt) {
   for (const o of kids) o.visible = o.isLight || slice.has(o);
   camera.position.copy(w.pos);
   camera.quaternion.copy(w.quat);
+  reach(w.h);
+  camera.near = Math.max(camera.near, NEAR.floor);
+  camera.updateProjectionMatrix();
   camera.updateMatrixWorld();
   for (const o of slice) NEAR.prime(o);
   renderer.setRenderTarget(cityComposer.renderTarget1);
   renderer.render(scene, camera);
   renderer.setRenderTarget(null);
   kids.forEach((o, i) => { o.visible = shown[i]; });
+}
+
+// High over the city the map's camera sees past its usual far plane, and its near plane moves out with the height,
+// so the depth buffer keeps its precision. The composer's near hook (render.js) starts from NEAR.floor.
+
+function reach(h) {
+  const far = trip.keep.far + Math.max(0, h) * 1.5;
+  NEAR.floor = Math.max(.4, (h - 2000) * .003);
+  if (camera.far !== far) { camera.far = far; camera.updateProjectionMatrix(); }
 }
 
 // ---------- trips ----------
@@ -813,7 +821,7 @@ const G = () => groundAt(CENTRE.x, CENTRE.y);
 const fmt = h => h < 1e4 ? `${Math.round(h).toLocaleString('en-US')} m` : h < 1e6 ? `${(h / 1000).toFixed(1)} km` : `${Math.round(h / 1000).toLocaleString('en-US')} km`;
 const ROUTES = {
   'root>midway': [['lower', 1]], 'root>castle': [['lower', 1], ['upper', 1]],
-  'midway>castle': [['upper', 1]], 'midway>root': [['lower', -1]],
+  'midway>castle': [['lower', -1], ['upper', 1]], 'midway>root': [['lower', -1]],
   'castle>midway': [['upper', -1]], 'castle>root': [['upper', -1], ['lower', -1]],
 };
 
@@ -866,7 +874,7 @@ function begin() {
   trip = {
     dir: 1, t: 0, phase: null, leg: null, route: null, entered: false, fade: Infinity, beat: null,
     from: { C: camera.position.clone(), T: controls.target.clone(), Q: camera.quaternion.clone() },
-    keep: { near: NEAR.floor, exposure: renderer.toneMappingExposure, local: renderer.localClippingEnabled },
+    keep: { near: NEAR.floor, far: camera.far, exposure: renderer.toneMappingExposure, local: renderer.localClippingEnabled },
   };
   OFFWORLD.active = true;
   Object.assign(OFFWORLD, { frame, tick, after });
@@ -907,7 +915,8 @@ function startLeg(leg, dir, t) {
 }
 
 // From a stop. A ride down a leg with a glide glides from the explorer's camera into the pod; any other start
-// dissolves from the explorer into the pod.
+// dissolves from the explorer into the pod. From Midway toward the Castle the pod boards at Station Down and runs
+// up through the core (the passage), as a ride from the Root does.
 
 function depart(final) {
   const origin = trip?.phase, ex = S?.ex[origin];
@@ -952,7 +961,8 @@ function leaveCity() {
 }
 
 // Back in the city. A ride down that ran to the end is already where the map takes over ('here'). Skipping the
-// ride down flies to the same view ('land'). Any other end flies back to where the trip began. Every way back shuts the menu and the stop's help, as the map opens.
+// ride down flies to the view over the Root ('land'). Any other end flies back to where the trip began. Every way
+// back shuts the menu and the stop's help, as the map opens.
 
 function finish(how = 'back') {
   const { from, keep } = trip, p = camera.position;
@@ -966,6 +976,8 @@ function finish(how = 'back') {
   CENTRE_API.pod?.(null);
   controls.enabled = true;
   NEAR.floor = keep.near;
+  camera.far = keep.far;
+  camera.updateProjectionMatrix();
   renderer.toneMappingExposure = keep.exposure;
   renderer.localClippingEnabled = keep.local;
   labels.domElement.style.display = '';
@@ -1085,6 +1097,7 @@ function frame(dt, now) {
   if (trip.phase === 'space' && !trip.sw) {
     const leg = trip.leg;
     if (trip.dir > 0 && !last && trip.t >= leg.TOP) transfer();
+    else if (trip.dir < 0 && !last && leg.name === 'lower' && trip.t <= leg.TOP) { trip.dir = 1; transfer(); }
     else if (trip.dir > 0 && trip.t >= leg.END) {
       const pose = leg.arrival();
       if (pose) { enterStop(leg.top, pose); return frame(0, now); }
@@ -1110,13 +1123,9 @@ function frame(dt, now) {
   caption(dt); hud(h);
   if (trip.phase === 'space') wake(leg, h, dt);
 
-  // On the way down, the city takes over below HANDOVER, inside the cloud deck. The hall's loops are out of sight
-  // there, so a train is timed to reach the platform as the camera does.
+  // On the way down, the city takes over below HANDOVER, inside the cloud deck.
 
-  if (leg.name === 'lower' && trip.dir < 0 && trip.t <= HANDOVER && trip.phase === 'space') {
-    trip.phase = 'city';
-    if (S.board) trip.plat = S.board.train(trip.t - S.board.tJ - TAIL + S.board.Dn.PLAT + 1.4);
-  }
+  if (leg.name === 'lower' && trip.dir < 0 && trip.t <= HANDOVER && trip.phase === 'space') trip.phase = 'city';
   settle();
   return true;
 }
@@ -1264,12 +1273,12 @@ function unpass(now) {
 function tick(dt) {
   if (trip?.phase !== 'city') return;
   const { up } = S, t = trip.t, h = up.heightAt(t);
+  reach(h);
 
   // Through the hall the run owns the camera. Going down it starts TAIL seconds above the join.
 
   if (S.board && trip.dir < 0 && !trip.board && t <= S.board.tJ + TAIL) {
     trip.board = S.board.start(-1, camera);
-    Object.assign(trip.board, { plat: trip.plat ?? null, land: landing() });
   }
   if (trip.board) {
     const b = trip.board, p = b.pose(camera), k = trip.dir > 0 ? smooth(b.s, 0, 1.6) : 1;

@@ -1,9 +1,10 @@
 // The ride from the Root's dock to Midway Station Down. The camera flies to the docked pod, boards it, and rides
 // inside it, facing the middle of New Angeles. Near the top it turns to the tether and looks up it as the pod
-// rises into Station Down's dock bay, then backs out of the pod to Midway's home view. The first stretch, to 8 km, runs in the city itself: beanstalk.js puts the map's camera on this
-// pose. Above it this module's near scene takes over: the tether, the pod, satellites and Midway in meters round
-// the climber, drawn over space.js's far scene. Times are seconds from the click. Heights are meters over the
-// Root's ground, and the near scene's origin is the climber on the tether.
+// rises into Station Down's dock bay, then backs out of the pod to Midway's home view. The first stretch, to about
+// 75 km, runs in the city itself: beanstalk.js puts the map's camera on this pose. Above it this module's near
+// scene takes over: the tether, the pod, satellites and Midway in meters round the climber, drawn over space.js's
+// far scene. Times are seconds from the click. Heights are meters over the Root's ground, and the near scene's
+// origin is the climber on the tether.
 
 import * as THREE from 'three';
 import { climber } from '../landmarks/hall.js';
@@ -19,7 +20,7 @@ export const HS = GEO * 1000, HC = 70000e3;
 // from PAN turns to the tether. Midway comes into sight at SIGHT, and the pod docks in the bay at DOCKED. From
 // GLIDE the view backs out of the pod to Midway's home, and Midway opens at END.
 
-export const ENTER = 3, DEPART = 4, HANDOVER = 11.5, TURN0 = 22.6, PAN = 24.8, SIGHT = 27.4, DOCKED = 33, GLIDE = 33.8, END = 39.5;
+export const ENTER = 3, DEPART = 4, HANDOVER = 13.5, TURN0 = 22.6, PAN = 24.8, SIGHT = 27.4, DOCKED = 33, GLIDE = 33.8, END = 39.5;
 
 // The ride shows no captions. beanstalk.js captions the passage through Midway itself.
 

@@ -180,7 +180,8 @@ export function explore(body, far, canvas, fov, { id = 'midway', since = () => 0
   const ctl = homeOf(), goal = homeOf(), pts = new Map(), pivot = new THREE.Vector3(), v = new THREE.Vector3();
   let slide = false, pinch = 0, on = false, pod = null, podT = 0, dragged = false, lastNow = 0;
 
-  // arm is the orbit arm's length after the rock has had its say; clipped means the rock shortened it.
+  // arm is the orbit arm's length after the rock has had its say. clipped means the rock's answer is shorter than
+  // the orbit's length. It ignores the arm's easing, so an arm that trails a zoom out is not clipped.
 
   let arm = null, clipped = false;
 
@@ -287,6 +288,7 @@ export function explore(body, far, canvas, fov, { id = 'midway', since = () => 0
     card.querySelector('h2').textContent = p.name;
     card.querySelector('.type').textContent = p.lore?.kicker ?? '';
     card.querySelector('.sum').replaceChildren(...[p.lore?.text ?? p.text].flat().map(t => Object.assign(document.createElement('p'), { textContent: t })));
+    card.querySelector('.body').scrollTop = 0;
   }
 
   // ---------- landmarks that open up close ----------
@@ -358,7 +360,7 @@ export function explore(body, far, canvas, fov, { id = 'midway', since = () => 0
     let a = arm ?? want;
     a += (want - a) * (1 - Math.exp(-dt * (want < a ? 14 : 6)));
     a = clampN(a, Math.max(0, min - 12), max + 12);
-    clipped = a < len - 1;
+    clipped = want < len - 1;
     return a;
   }
 

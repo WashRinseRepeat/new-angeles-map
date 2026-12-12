@@ -193,6 +193,7 @@ export function select(p) {
   if (href) link.href = href;
   card.classList.remove('min'); cMin.textContent = '–';
   card.style.display = 'block';
+  card.querySelector('.body').scrollTop = 0;
   shownPlace = p;
 
   // On the train the camera stays aboard and turns to follow the place.

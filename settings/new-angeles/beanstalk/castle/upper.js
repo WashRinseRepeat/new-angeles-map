@@ -34,7 +34,7 @@ export const BEATS = [], DOWN = [];
 // While both stops are under 40 px wide on screen, the bloom runs at HALO.far of its strength, so a far stop's lamps
 // glow softly. It is full again once either stop is 160 px wide. The tuning panel's Castle tab sets far.
 
-export const HALO = { far: .5 };
+export const HALO = { far: .2 };
 
 // beanstalk.js's bloom for the ride, the dock bays and the Castle, so the glide hands over with no step.
 

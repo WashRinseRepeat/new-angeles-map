@@ -24,7 +24,6 @@ body.offworld #music { right: 12px; }
 #bsAtlas .bsAtlas { display: none; }
 body.midway #nav[data-tab=atlas] #bsAtlas, body.castle #nav[data-tab=atlas] #bsAtlas,
 body.midway #bsAtlas [data-stop=midway], body.castle #bsAtlas [data-stop=castle] { display: block; }
-#bsAtlas .leaf.view i { box-sizing: border-box; border: 2px solid var(--accent); background: none; }
 #helpPanel .bsHelp { display: none; }
 :is(body.midway, body.castle) #helpPanel > :not(#helpClose, .bsHelp) { display: none; }
 body.midway #helpPanel .bsHelp[data-stop=midway], body.castle #helpPanel .bsHelp[data-stop=castle] { display: block; }

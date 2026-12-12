@@ -5,11 +5,11 @@
 // glides in through the pod's door and turns into the seat as the door shuts, and the pod kicks off up the horn. It
 // bursts from the throat, passes the dock collars without stopping, and meets the climb (climb.js) above them at
 // the same height and speed, where beanstalk.js rides on.
-// Down: the same in reverse. The pod leaves the climb above the collars, drops through the throat onto the -z face
-// and brakes down the horn. The camera steps out to watch the grips open, follows the pod down the belt to the
-// unloading dock, and crosses to a platform as a train glides in. Then it rises up the horn and out of the throat
-// to the map's view over the Root (beanstalk.js LAND), where the map takes over. The map's own orbit cannot stay
-// in the hall, since on a relief it lifts its target onto the ground.
+// Down: the pod leaves the climb above the collars, drops through the throat onto the -z face and brakes down the
+// horn. The camera steps out to watch the grips open and follows the pod down the belt to the unloading dock. Then
+// it crosses the hall, flies out through the west tunnel and its trench, and climbs, swinging round, to a view of
+// the Root from the west, where the map takes over. The map's own orbit cannot stay in the hall, since on a relief
+// it lifts its target onto the ground.
 // The hall draws only while the camera is under ground, so the run sets the hall's view mode (hall.js view). The
 // hall and the city swap in the throat, each step on the first frame where nothing it adds or takes away is in
 // view (unseen). Going down, the pod changes faces at the step where the city stops drawing: the throat looks the
@@ -18,7 +18,7 @@
 
 import * as THREE from 'three';
 import { CENTRE_API } from '../../../engine/api.js';
-import { BUNDLES, ROUTES, STATIONS, TRAFFIC, UNDER } from '../../../engine/transport.js';
+import { BUNDLES, ROUTES, UNDER } from '../../../engine/transport.js';
 import { groundAt } from '../../../engine/relief.js';
 import { IN } from './climb.js';
 
@@ -106,7 +106,6 @@ function seen(cam, pts) {
 
 // ---------- the boarding ----------
 // board(up) sets up both runs once the hall exists; up is the climb (climb.js). It returns null without a hall.
-// train(wait) times a train into the hall and gives the platform a run down stands on.
 
 export function board(up) {
   const hall = CENTRE_API.hall;
@@ -243,11 +242,11 @@ export function board(up) {
   // ---------- down ----------
   // Times from the run's start, TAIL seconds before the join. The pod brakes down the horn onto the clamp by
   // CLAMP, the camera steps out through the door, the grips open, the pod leaves the face and rides the down belt
-  // to its dock by DOCK, the camera crosses to the platform by PLAT, and rises to the map's view by END.
+  // to its dock by DOCK, and the camera flies out through the tunnel to the map's view by END.
 
   const Dn = { CLAMP: TAIL + T };
-  Object.assign(Dn, { OUT: Dn.CLAMP + 1.7, OPEN: Dn.CLAMP + 2.6, OFF: Dn.CLAMP + 3.3, DOCK: Dn.CLAMP + 7.4, PLAT: Dn.CLAMP + 10.4 });
-  Dn.END = Dn.PLAT + 9;
+  Object.assign(Dn, { OUT: Dn.CLAMP + 1.7, OPEN: Dn.CLAMP + 2.6, OFF: Dn.CLAMP + 3.3, DOCK: Dn.CLAMP + 7.4 });
+  Dn.END = Dn.DOCK + 8.4;
   const BELT_D = hall.belts.down, BLD = BELT_D.slice(1).reduce((s, q, i) => s + Math.hypot(...q.map((v, k) => v - BELT_D[i][k])), 0), BACK = [...BELT_D].reverse();
   const podDown = (s, out = []) => {
     if (s < Dn.CLAMP) { out[0] = 0; out[1] = G + law(Dn.CLAMP - s); out[2] = 0; }
@@ -257,41 +256,22 @@ export function board(up) {
   };
   const gripDown = s => 1 - smoother(s, Dn.OPEN - .7, Dn.OPEN), lockDown = s => s < Dn.OPEN - .7 ? 0 : Math.exp(-(s - Dn.OPEN + .7) / .3);
 
-  // The platform: the hall's station on whichever loop a train reaches soonest, standing on its open side, and the
-  // way that train comes in. The camera comes onto it from over, above the trains.
+  // The way out: across the floor to the west tunnel, along its track over the trains and under its hood to the
+  // mouth, where the deck meets the ground (transport.js PORTALS). There it pulls up over the track and swings south
+  // of the towers that line it, turning back to the Root. The view at END looks down at least 8°, so the map's
+  // orbit takes it as it is (maxPolar in setting.js).
 
-  const halls = STATIONS.filter(st => st.route.lap && st.name === 'The Beanstalk');
-  function platform(st) {
-    const Rt = st.route, p = Rt.curve.getPointAt(st.u), t = Rt.curve.getTangentAt(st.u).setY(0).normalize(), k = st.sides?.[1] ? 1 : -1;
-    const x = new THREE.Vector3(t.z, 0, -t.x).multiplyScalar(k), g = Rt.segs?.find(g => g.D == null && g.st === st);
-    const from = -(g?.dir ?? 1) * (Rt.sign ?? 1), at = (lat, y, along) => [p.x - OX + x.x * lat + t.x * along, p.y + y, p.z - OZ + x.z * lat + t.z * along];
-    return { st, stand: at(6.2, 2.7, from * -14), over: at(6.2, 8, from * -32), look: at(1, 3, from * 60), from };
-  }
+  let sM = 600;
+  while (sM < 800 && track(sM)[1] < groundAt(OX + track(sM)[0], OZ + track(sM)[2])) sM += 2;
 
-  // Shifts the chosen loop's timetable, while the city is out of sight, so a train comes to rest at the platform
-  // `wait` seconds from now. Picks the loop that needs the smaller shift.
-
-  function timeTrain(wait) {
-    const rate = TRAFFIC.speed / .3;
-    let pick = null;
-    for (const st of halls) {
-      const Rt = st.route, i = Rt.segs?.findIndex(g => g.D == null && g.st === st);
-      if (!Rt.trains?.length || i == null || i < 0 || rate <= 0) continue;
-      const P = Rt.P, H = P / Rt.trains.length, sign = Rt.sign ?? 1, start = Rt.segs.slice(0, i).reduce((s, g) => s + g.T, 0), arrive = sign > 0 ? start : start + Rt.segs[i].T;
-      const next = (((sign > 0 ? arrive - Rt.t : Rt.t - arrive) % H) + H) % H, shift = wrap((next - wait * rate) / H * Math.PI * 2) / (Math.PI * 2) * H;
-      if (!pick || Math.abs(shift) < Math.abs(pick.shift)) pick = { st, Rt, shift: shift * sign };
-    }
-    if (pick) pick.Rt.t += pick.shift;
-    return pick ? platform(pick.st) : platform(halls[0]);
-  }
-
-  function downKeys(aspect, plat, L) {
+  function downKeys(aspect) {
     const V = vantage(aspect, -1), seat = eyeAt([0, R.YC, 0], -1), door = [R.PR + 4.5, seat[1], -R.PZ], inDoor = [R.PR - .6, seat[1], -R.PZ];
     const clampAim = [0, R.YC, -1], pc = s => { const o = podDown(s); return [o[0] - POD[0], o[1] + POD[1], o[2] - POD[2]]; };
     const side = (s, dx, dy, dz) => { const p = pc(s); return [p[0] + dx, p[1] + dy, p[2] + dz]; };
     const dockFront = [-26, R.FLOOR + 14, -60], dockAim = [0, R.YD + 12, -R.DOOR - 10];
-    const rise = [plat.stand[0] * .55, R.FLOOR + 120, plat.stand[2] * .55], throat = [IN.x, TOP - 80, IN.z], mouth = [IN.x, TOP + 30, IN.z];
-    const lc = [L.C.x - OX, L.C.y, L.C.z - OZ], lt = [L.T.x - OX, L.T.y, L.T.z - OZ], turn = mouth.map((v, i) => lerp(v, lc[i], .3));
+    const tr = (s, dy) => { const p = track(s); return [p[0], p[1] + dy, p[2]]; }, x = Dn.DOCK;
+    const A = [-110, R.FLOOR + 13, 8], B = tr(505, 5.5), C = tr(546, 4.6), D = tr(600, 4.6), H = tr((600 + sM) / 2, 4.6), M = tr(sM + 6, 5);
+    const E2 = [M[0] - 18, G + 55, M[2] - 8], E3 = [-490, G + 110, -90], E4 = [-620, G + 200, -125], END = [-730, G + 300, -130];
     return unwrap([
       key(Dn.CLAMP, seat, [YAW, 14 * D2R]),
       key(Dn.CLAMP + .6, inDoor, [-Math.PI / 2, 0]),
@@ -301,26 +281,28 @@ export function board(up) {
       key(Dn.OFF + .8, side(Dn.OFF + .8, -20, 34, 2), aim(side(Dn.OFF + .8, -20, 34, 2), pc(Dn.OFF + .8))),
       key(Dn.OFF + 1.6, side(Dn.OFF + 1.6, -22, 10, 6), aim(side(Dn.OFF + 1.6, -22, 10, 6), pc(Dn.OFF + 1.6))),
       key(Dn.OFF + 3, side(Dn.OFF + 3, -24, 6, 12), aim(side(Dn.OFF + 3, -24, 6, 12), pc(Dn.OFF + 3))),
-      key(Dn.DOCK, dockFront, aim(dockFront, dockAim)),
-      key(Dn.PLAT - 1, plat.over, aim(plat.over, plat.look)),
-      key(Dn.PLAT, plat.stand, aim(plat.stand, plat.look), [0, 0, 0, 0, 0]),
-      key(Dn.PLAT + 1.4, plat.stand.map((v, i) => v + (i === 1 ? .3 : 0)), aim(plat.stand, plat.look), [0, 0, 0, 0, 0]),
-      key(Dn.PLAT + 3.4, rise, [aim(rise, [0, TOP, 0])[0], 38 * D2R]),
-      key(Dn.PLAT + 4.8, throat, [Math.PI + YAW, 30 * D2R]),
-      key(Dn.PLAT + 5.8, mouth, [Math.PI + YAW, 42 * D2R]),
-      key(Dn.PLAT + 6.8, turn, aim(lc, lt), [...lc.map((v, i) => (v - mouth[i]) / (Dn.END - Dn.PLAT - 5.8)), 0, 0]),
-      key(Dn.END, lc, aim(lc, lt)),
+      key(x, dockFront, aim(dockFront, dockAim)),
+      key(x + 1.2, A, aim(A, tr(560, 5))),
+      key(x + 2.2, B, aim(B, tr(590, 5))),
+      key(x + 2.75, C, aim(C, tr(630, 5))),
+      key(x + 3.3, D, aim(D, tr(sM, 5))),
+      key(x + 3.85, H, aim(H, tr(sM + 40, 6))),
+      key(x + 4.4, M, [aim(M, tr(sM + 60, 0))[0], 12 * D2R]),
+      key(x + 5, E2, [aim(E2, [-600, 0, -120])[0], 4 * D2R]),
+      key(x + 5.8, E3, aim(E3, [-620, G + 30, -400])),
+      key(x + 6.9, E4, aim(E4, [-250, G + 40, -480])),
+      key(Dn.END, END, aim(END, [0, G + 189, 0])),
     ]);
   }
 
   // ---------- runs ----------
   // A run poses the map's camera for its clock s, places the rider's pod and steps the hall's view (hall.js view).
   // Its steps go one way: up 'open', 'tunnel', 'hall', 'both', 'city', null; down null, 'city', 'both', 'hall', and
-  // out again. pops counts steps forced while their parts were in view.
+  // out through the tunnel 'tunnel', 'open'. pops counts steps forced while their parts were in view.
 
   const _e = new THREE.Euler(0, 0, 0, 'YXZ'), _q = new THREE.Vector3(), out = [];
   function start(dir, cam, from) {
-    const run = { dir, s: 0, face: 1, mode: null, steps: dir > 0 ? UP_STEPS : DOWN_STEPS, step: 0, pops: 0, keys: null, hop: 0, plat: null, land: null, END: dir > 0 ? U.J + TAIL : Dn.END };
+    const run = { dir, s: 0, face: 1, mode: null, steps: dir > 0 ? UP_STEPS : DOWN_STEPS, step: 0, pops: 0, keys: null, hop: 0, END: dir > 0 ? U.J + TAIL : Dn.END };
     if (dir > 0) {
       _e.setFromQuaternion(from.Q, 'YXZ');
       run.keys = keyed(upKeys({ p: [from.C.x - OX, from.C.y, from.C.z - OZ], a: [_e.y, _e.x] }, cam.aspect));
@@ -333,9 +315,6 @@ export function board(up) {
       // The climb's time while the run covers it, for the HUD and the hand back to beanstalk.js.
       t: () => (dir > 0 ? tJ + Math.max(0, run.s - U.J) : tJ + Math.max(0, TAIL - run.s)),
       pose: c => pose(run, c),
-      platform: wait => { run.plat = timeTrain(wait); },
-      // Seconds from now until the camera stands on the platform, for a run that starts at the climb's time t.
-      until: t => t - (tJ + TAIL) + Dn.PLAT + 1.4,
       stop: () => { hall.rider(null); hall.view(null); hall.hold('up', false); hall.hold('down', false); },
     });
   }
@@ -356,7 +335,13 @@ export function board(up) {
     { mode: 'both', from: 40, to: 3, pts: hornSet },
     { mode: 'hall', from: -40, to: -110, pts: opening, flip: true },
   ];
-  const OUT_STEPS = UP_STEPS.slice(3);
+  // Going out, the city starts to draw 12 m inside the portal, where the trench walls still hide it. Deeper in,
+  // its ground would cut across the tunnel.
+
+  const EXIT_STEPS = [
+    { mode: 'tunnel', when: (run, cam) => _q.copy(cam.position).sub(mE).dot(mN) < 12, by: Dn.DOCK + 3.5, pts: null },
+    { mode: 'open', when: (run, cam) => _q.copy(cam.position).sub(mE).dot(mN) < -15, by: Dn.DOCK + 4.6, pts: new Float32Array([...tube, ...core]) },
+  ];
   function viewStep(run, cam, e) {
     const st = run.steps[run.step];
     if (!st) return false;
@@ -395,7 +380,7 @@ export function board(up) {
       if (s < Dn.CLAMP) horn(run, cam, o, s - TAIL);
       else if (s < Dn.END) {
         if (!run.down) {
-          run.down = keyed(downKeys(cam.aspect, run.plat ?? platform(halls[0]), run.land));
+          run.down = keyed(downKeys(cam.aspect));
           run.face = f = -1;
         }
         run.down(s, out);
@@ -407,10 +392,10 @@ export function board(up) {
       belt = s > Dn.OFF + .5 && s < Dn.DOCK + 1 ? 'down' : null;
       rideOn = s < Dn.DOCK + 2;
 
-      // Past the dock the camera rises out of the hall and through the throat, stepping the view out again.
+      // From the dock the camera leaves through the tunnel, stepping the view out to the city.
 
-      if (s > Dn.PLAT) {
-        if (run.steps !== OUT_STEPS) { run.steps = OUT_STEPS; run.step = 0; }
+      if (s > Dn.DOCK) {
+        if (run.steps !== EXIT_STEPS) { run.steps = EXIT_STEPS; run.step = 0; }
         viewStep(run, cam, lift.y - TOP);
       }
     }
@@ -454,5 +439,5 @@ export function board(up) {
     return e0;
   }
 
-  return { tJ, T, U, Dn, YAW, start, law, hC, train: timeTrain };
+  return { tJ, T, U, Dn, YAW, start, law, hC };
 }
