@@ -235,20 +235,224 @@ export function geo(P, N, UV) {
   return g;
 }
 
-// Quads from four [point, normal, uv] corners in order round the face. The winding follows the normal.
+// Quads from four [point, normal, uv] corners in order round the face. The winding follows the normal. corners(s)
+// takes one quad as 32 numbers, [x, y, z, nx, ny, nz, u, v] for each corner, so a busy caller makes no arrays.
+// Values go straight into float arrays, which round them as geo() would. A missing coordinate counts as 0 in the
+// winding test, as in a Vector3. size, if given, makes room for that many quads up front.
 
-export function quads() {
-  const P = [], N = [], UV = [];
-  const push = c => { for (const [p, n, uv] of c) { P.push(...p); N.push(...n); UV.push(...uv); } };
+const or0 = x => x === undefined ? 0 : x, KEEP = [0, 8, 16, 0, 16, 24], FLIP = [0, 24, 16, 0, 16, 8];
+const grow = (a, k) => { const b = new Float32Array(Math.max(2 * a.length, k)); b.set(a); return b; };
+
+export function quads(size = 8) {
+  let P = new Float32Array(18 * size), N = new Float32Array(18 * size), UV = new Float32Array(12 * size), np = 0, nn = 0, nu = 0;
+  const push = c => {
+    const p = c[0], n = c[1], uv = c[2];
+    if (np + p.length > P.length) P = grow(P, np + p.length);
+    if (nn + n.length > N.length) N = grow(N, nn + n.length);
+    if (nu + uv.length > UV.length) UV = grow(UV, nu + uv.length);
+    for (let i = 0; i < p.length; i++) P[np++] = p[i];
+    for (let i = 0; i < n.length; i++) N[nn++] = n[i];
+    for (let i = 0; i < uv.length; i++) UV[nu++] = uv[i];
+  };
   return {
     quad(c) {
-      const [a, b, cc, d] = c.map(k => new THREE.Vector3(...k[0]));
-      const f = cc.clone().sub(a).cross(d.clone().sub(b));
-      const q = f.dot(new THREE.Vector3(...c[0][1])) >= 0 ? c : [c[0], c[3], c[2], c[1]];
-      push([q[0], q[1], q[2]]); push([q[0], q[2], q[3]]);
+      const a = c[0][0], b = c[1][0], cc = c[2][0], d = c[3][0], n = c[0][1];
+      const ex = or0(cc[0]) - or0(a[0]), ey = or0(cc[1]) - or0(a[1]), ez = or0(cc[2]) - or0(a[2]);
+      const gx = or0(d[0]) - or0(b[0]), gy = or0(d[1]) - or0(b[1]), gz = or0(d[2]) - or0(b[2]);
+      const fx = ey * gz - ez * gy, fy = ez * gx - ex * gz, fz = ex * gy - ey * gx;
+      if (fx * or0(n[0]) + fy * or0(n[1]) + fz * or0(n[2]) >= 0) { push(c[0]); push(c[1]); push(c[2]); push(c[0]); push(c[2]); push(c[3]); }
+      else { push(c[0]); push(c[3]); push(c[2]); push(c[0]); push(c[2]); push(c[1]); }
     },
-    geo: () => geo(P, N, UV),
+    corners(s) {
+      const ex = s[16] - s[0], ey = s[17] - s[1], ez = s[18] - s[2], gx = s[24] - s[8], gy = s[25] - s[9], gz = s[26] - s[10];
+      const fx = ey * gz - ez * gy, fy = ez * gx - ex * gz, fz = ex * gy - ey * gx;
+      const o = fx * s[3] + fy * s[4] + fz * s[5] >= 0 ? KEEP : FLIP;
+      if (np + 18 > P.length) P = grow(P, np + 18);
+      if (nn + 18 > N.length) N = grow(N, nn + 18);
+      if (nu + 12 > UV.length) UV = grow(UV, nu + 12);
+      for (let k = 0; k < 6; k++) {
+        const j = o[k];
+        P[np] = s[j]; P[np + 1] = s[j + 1]; P[np + 2] = s[j + 2]; np += 3;
+        N[nn] = s[j + 3]; N[nn + 1] = s[j + 4]; N[nn + 2] = s[j + 5]; nn += 3;
+        UV[nu] = s[j + 6]; UV[nu + 1] = s[j + 7]; nu += 2;
+      }
+    },
+    geo: () => geo(P.subarray(0, np), N.subarray(0, nn), UV.subarray(0, nu)),
   };
+}
+
+// QS holds one quad for corners(). corner(k, ...) fills its kth corner.
+
+const QS = new Float64Array(32);
+const corner = (k, x, y, z, nx, ny, nz, u, v) => {
+  const o = 8 * k;
+  QS[o] = x; QS[o + 1] = y; QS[o + 2] = z; QS[o + 3] = nx; QS[o + 4] = ny; QS[o + 5] = nz; QS[o + 6] = u; QS[o + 7] = v;
+};
+
+// The kit builds three's BoxGeometry and CylinderGeometry as drafts. A draft holds n indexed corners in the float
+// arrays P, N and UV, with the index I and the groups G. Each value takes the same float steps as in three, so a
+// draft moved by move(), mapped by uvs() and expanded by flat() holds the same bits as the three geometry after
+// applyMatrix4, tri() and toNonIndexed(), without three's objects for each shape. There is one draft, so a shape
+// must flat() it before the next shape starts.
+
+const mx = new THREE.Matrix4(), nm = new THREE.Matrix3();
+const DRAFT = { P: new Float32Array(240), N: new Float32Array(240), UV: new Float32Array(160), n: 0, I: null, G: null };
+function draft(n, I, G) {
+  if (DRAFT.P.length < 3 * n) { DRAFT.P = new Float32Array(3 * n); DRAFT.N = new Float32Array(3 * n); DRAFT.UV = new Float32Array(2 * n); }
+  DRAFT.n = n; DRAFT.I = I; DRAFT.G = G;
+  return DRAFT;
+}
+const BOX_I = [], BOX_G = [];
+for (let f = 0; f < 6; f++) { const b = 4 * f; BOX_I.push(b, b + 2, b + 1, b + 2, b + 3, b + 1); BOX_G.push([6 * f, 6, f]); }
+
+// Writes one face of a box as three's buildPlane makes it, with one segment each way. u, v and w index x, y and z.
+
+function face(P, N, UV, u, v, w, udir, vdir, width, height, depth, at) {
+  const widthHalf = width / 2, heightHalf = height / 2, depthHalf = depth / 2, nw = depth > 0 ? 1 : -1;
+  for (let iy = 0; iy < 2; iy++) {
+    const y = iy * height - heightHalf;
+    for (let ix = 0; ix < 2; ix++) {
+      const x = ix * width - widthHalf, k = at + 2 * iy + ix;
+      P[3 * k + u] = x * udir; P[3 * k + v] = y * vdir; P[3 * k + w] = depthHalf;
+      N[3 * k + u] = 0; N[3 * k + v] = 0; N[3 * k + w] = nw;
+      UV[2 * k] = ix; UV[2 * k + 1] = 1 - iy;
+    }
+  }
+}
+
+function boxDraft(width = 1, height = 1, depth = 1) {
+  const s = draft(24, BOX_I, BOX_G), { P, N, UV } = s;
+  face(P, N, UV, 2, 1, 0, -1, -1, depth, height, width, 0);
+  face(P, N, UV, 2, 1, 0, 1, -1, depth, height, -width, 4);
+  face(P, N, UV, 0, 2, 1, 1, 1, width, depth, height, 8);
+  face(P, N, UV, 0, 2, 1, 1, -1, width, depth, -height, 12);
+  face(P, N, UV, 0, 1, 2, 1, -1, width, height, depth, 16);
+  face(P, N, UV, 0, 1, 2, -1, -1, width, height, -depth, 20);
+  return s;
+}
+
+// cylDraft() builds a closed cylinder with one height segment round the full turn. Its sines, index and groups
+// depend only on the segment count and its caps, so the kit keeps them per count.
+
+const rings = new Map(), cylIndex = new Map();
+function ring(n) {
+  let t = rings.get(n);
+  if (!t) {
+    t = [[], []];
+    for (let x = 0; x <= n; x++) { const theta = x / n * (Math.PI * 2) + 0; t[0].push(Math.sin(theta)); t[1].push(Math.cos(theta)); }
+    rings.set(n, t);
+  }
+  return t;
+}
+function cylDraft(radiusTop = 1, radiusBottom = 1, height = 1, radialSegments = 32) {
+  const n = Math.floor(radialSegments), top = radiusTop > 0, bottom = radiusBottom > 0, [sin, cos] = ring(n);
+  const count = Math.max(0, 2 * (n + 1) + (top ? 2 * n + 1 : 0) + (bottom ? 2 * n + 1 : 0)), halfHeight = height / 2;
+  const d = draft(count, null, null), { P, N, UV } = d, slope = (radiusBottom - radiusTop) / height;
+  let k = 0;
+  for (let v = 0; v <= 1; v++) {
+    const radius = v * (radiusBottom - radiusTop) + radiusTop;
+    for (let x = 0; x <= n; x++, k++) {
+      const s = sin[x], c = cos[x], f = 1 / (Math.sqrt(s * s + slope * slope + c * c) || 1);
+      P[3 * k] = radius * s; P[3 * k + 1] = -v * height + halfHeight; P[3 * k + 2] = radius * c;
+      N[3 * k] = s * f; N[3 * k + 1] = slope * f; N[3 * k + 2] = c * f;
+      UV[2 * k] = x / n; UV[2 * k + 1] = 1 - v;
+    }
+  }
+  if (top) k = cylCap(P, N, UV, k, sin, cos, radiusTop, halfHeight, 1);
+  if (bottom) cylCap(P, N, UV, k, sin, cos, radiusBottom, halfHeight, -1);
+  const key = 4 * n + 2 * top + bottom;
+  let ig = cylIndex.get(key);
+  if (!ig) {
+    const I = [], G = [];
+    for (let x = 0; x < n; x++) I.push(x, n + 1 + x, x + 1, n + 1 + x, n + 2 + x, x + 1);
+    G.push([0, I.length, 0]);
+    let at = 2 * (n + 1);
+    if (top) {
+      const start = I.length;
+      for (let x = 0; x < n; x++) { const c = at + x, i = at + n + x; I.push(i, i + 1, c); }
+      G.push([start, I.length - start, 1]);
+      at += 2 * n + 1;
+    }
+    if (bottom) {
+      const start = I.length;
+      for (let x = 0; x < n; x++) { const c = at + x, i = at + n + x; I.push(i + 1, i, c); }
+      G.push([start, I.length - start, 2]);
+    }
+    cylIndex.set(key, ig = { I, G });
+  }
+  d.I = ig.I; d.G = ig.G;
+  return d;
+}
+
+// Writes a cylinder's cap from corner k on, with n centers and then a ring of n + 1 corners. Returns the next free
+// corner.
+
+function cylCap(P, N, UV, k, sin, cos, radius, halfHeight, sign) {
+  const n = sin.length - 1;
+  for (let x = 1; x <= n; x++, k++) {
+    P[3 * k] = 0; P[3 * k + 1] = halfHeight * sign; P[3 * k + 2] = 0;
+    N[3 * k] = 0; N[3 * k + 1] = sign; N[3 * k + 2] = 0;
+    UV[2 * k] = .5; UV[2 * k + 1] = .5;
+  }
+  for (let x = 0; x <= n; x++, k++) {
+    const s = sin[x], c = cos[x];
+    P[3 * k] = radius * s; P[3 * k + 1] = halfHeight * sign; P[3 * k + 2] = radius * c;
+    N[3 * k] = 0; N[3 * k + 1] = sign; N[3 * k + 2] = 0;
+    UV[2 * k] = c * .5 + .5; UV[2 * k + 1] = s * .5 * sign + .5;
+  }
+  return k;
+}
+
+// Moves a draft by a Matrix4 as BufferGeometry.applyMatrix4 does. Positions go through the full matrix. Normals go
+// through its normal matrix and are normalized. Each step rounds to float.
+
+function move(s, matrix) {
+  const { P, N } = s, e = matrix.elements, end = 3 * s.n;
+  for (let i = 0; i < end; i += 3) {
+    const x = P[i], y = P[i + 1], z = P[i + 2], w = 1 / (e[3] * x + e[7] * y + e[11] * z + e[15]);
+    P[i] = (e[0] * x + e[4] * y + e[8] * z + e[12]) * w;
+    P[i + 1] = (e[1] * x + e[5] * y + e[9] * z + e[13]) * w;
+    P[i + 2] = (e[2] * x + e[6] * y + e[10] * z + e[14]) * w;
+  }
+  const n = nm.getNormalMatrix(matrix).elements;
+  for (let i = 0; i < end; i += 3) {
+    const x0 = N[i], y0 = N[i + 1], z0 = N[i + 2];
+    const x = n[0] * x0 + n[3] * y0 + n[6] * z0, y = n[1] * x0 + n[4] * y0 + n[7] * z0, z = n[2] * x0 + n[5] * y0 + n[8] * z0;
+    const f = 1 / (Math.sqrt(x * x + y * y + z * z) || 1);
+    N[i] = x * f; N[i + 1] = y * f; N[i + 2] = z * f;
+  }
+  return s;
+}
+
+// Sets a draft's UVs as tri() does.
+
+function uvs(s, key) {
+  const { P, N, UV } = s, lit = key === 'hull' || key === 'band';
+  for (let i = 0; i < s.n; i++) {
+    const ax = Math.abs(N[3 * i]), ay = Math.abs(N[3 * i + 1]), az = Math.abs(N[3 * i + 2]);
+    if (ay > ax && ay > az) { UV[2 * i] = lit ? .3 : P[3 * i]; UV[2 * i + 1] = lit ? .25 : P[3 * i + 2]; }
+    else if (ax >= az) { UV[2 * i] = P[3 * i + 2]; UV[2 * i + 1] = P[3 * i + 1]; }
+    else { UV[2 * i] = P[3 * i]; UV[2 * i + 1] = P[3 * i + 1]; }
+  }
+  return s;
+}
+
+// Expands a draft into the geometry toNonIndexed() makes, with one corner per index and the same groups.
+
+function flat({ P, N, UV, I, G }) {
+  const n = I.length, p = new Float32Array(3 * n), q = new Float32Array(3 * n), t = new Float32Array(2 * n);
+  for (let k = 0; k < n; k++) {
+    const i = I[k];
+    p[3 * k] = P[3 * i]; p[3 * k + 1] = P[3 * i + 1]; p[3 * k + 2] = P[3 * i + 2];
+    q[3 * k] = N[3 * i]; q[3 * k + 1] = N[3 * i + 1]; q[3 * k + 2] = N[3 * i + 2];
+    t[2 * k] = UV[2 * i]; t[2 * k + 1] = UV[2 * i + 1];
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(p, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(q, 3));
+  g.setAttribute('uv', new THREE.BufferAttribute(t, 2));
+  for (const [start, count, k] of G) g.addGroup(start, count, k);
+  return g;
 }
 
 // A module: one landmark or one piece of frame, with geometry bins by material key. opts:
@@ -268,11 +472,38 @@ export function mod(name, { district = null, open, accent, palette, shared = nul
   if (shared && open) console.warn(`parts: shared module ${name} cannot open`);
   if (district) m.group.name = name;
   m.put = (key, g) => {
-    g = g.index ? g.toNonIndexed() : g;
-    for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv', 'color'].includes(k)) g.deleteAttribute(k);
+    g = g.index ? unindex(g) : g;
+    for (const k of Object.keys(g.attributes)) if (!BINNED.has(k)) g.deleteAttribute(k);
     (m.bins[key] ??= []).push(g);
   };
+  kitPut.add(m.put);
   return m;
+}
+
+// Shapes build drafts only for a module whose put is the kit's own. Any other sink, such as one that keeps raw
+// geometry, gets three's indexed geometry.
+
+const BINNED = new Set(['position', 'normal', 'uv', 'color']), kitPut = new WeakSet(), own = m => kitPut.has(m.put);
+
+// Does what toNonIndexed() does for a module's bins, but skips the attributes put() drops. Geometry with interleaved
+// or morph attributes goes through three.
+
+function unindex(g) {
+  const I = g.index.array, A = g.attributes, n = I.length;
+  for (const k in g.morphAttributes) return g.toNonIndexed();
+  for (const k in A) if (A[k].isInterleavedBufferAttribute) return g.toNonIndexed();
+  const out = new THREE.BufferGeometry();
+  for (const k in A) {
+    if (!BINNED.has(k)) continue;
+    const { array: a, itemSize: s, normalized } = A[k], b = new a.constructor(n * s);
+    if (s === 3) for (let i = 0; i < n; i++) { const j = 3 * I[i]; b[3 * i] = a[j]; b[3 * i + 1] = a[j + 1]; b[3 * i + 2] = a[j + 2]; }
+    else if (s === 2) for (let i = 0; i < n; i++) { const j = 2 * I[i]; b[2 * i] = a[j]; b[2 * i + 1] = a[j + 1]; }
+    else for (let i = 0, o = 0; i < n; i++) for (let j = I[i] * s, e = j + s; j < e; j++) b[o++] = a[j];
+    out.setAttribute(k, new THREE.BufferAttribute(b, s, normalized));
+  }
+  out.morphTargetsRelative = g.morphTargetsRelative;
+  for (const { start, count, materialIndex } of g.groups) out.addGroup(start, count, materialIndex);
+  return out;
 }
 
 // A closed ring sector between radii r0 and r1, heights y0 and y1 and angles a0 to a1, with x = r cos a and
@@ -280,19 +511,36 @@ export function mod(name, { district = null, open, accent, palette, shared = nul
 
 export function arc(m, r0, r1, y0, y1, a0 = 0, a1 = TAU, wall = 'hull', cap = 'plain', under = cap) {
   const full = a1 - a0 >= TAU - 1e-6, seg = Math.max(6, Math.ceil((a1 - a0) * r1 / 12));
-  const W = quads(), C = quads(), U = under === cap ? C : quads(), pt = (r, a, y) => [r * Math.cos(a), y, r * Math.sin(a)];
+  const W = quads(r0 > 0 ? 2 * seg : seg), C = quads(under === cap ? 2 * seg + 2 : seg + 2), U = under === cap ? C : quads(seg);
+
+  // Each segment starts at the angle the last one ended on, so it reuses that angle's cosine and sine.
+
+  let a = a0 + (a1 - a0) * 0 / seg, ca = Math.cos(a), sa = Math.sin(a);
   for (let i = 0; i < seg; i++) {
-    const a = a0 + (a1 - a0) * i / seg, b = a0 + (a1 - a0) * (i + 1) / seg;
-    const na = [Math.cos(a), 0, Math.sin(a)], nb = [Math.cos(b), 0, Math.sin(b)], neg = v => v.map(x => -x);
-    W.quad([[pt(r1, a, y0), na, [a * r1, y0]], [pt(r1, b, y0), nb, [b * r1, y0]], [pt(r1, b, y1), nb, [b * r1, y1]], [pt(r1, a, y1), na, [a * r1, y1]]]);
-    if (r0 > 0) W.quad([[pt(r0, a, y0), neg(na), [a * r0, y0]], [pt(r0, b, y0), neg(nb), [b * r0, y0]], [pt(r0, b, y1), neg(nb), [b * r0, y1]], [pt(r0, a, y1), neg(na), [a * r0, y1]]]);
-    for (const [y, n, Q] of [[y1, [0, 1, 0], C], [y0, [0, -1, 0], U]]) {
-      Q.quad([pt(r0, a, y), pt(r1, a, y), pt(r1, b, y), pt(r0, b, y)].map(p => [p, n, [p[0], p[2]]]));
+    const b = a0 + (a1 - a0) * (i + 1) / seg, cb = Math.cos(b), sb = Math.sin(b);
+    corner(0, r1 * ca, y0, r1 * sa, ca, 0, sa, a * r1, y0); corner(1, r1 * cb, y0, r1 * sb, cb, 0, sb, b * r1, y0);
+    corner(2, r1 * cb, y1, r1 * sb, cb, 0, sb, b * r1, y1); corner(3, r1 * ca, y1, r1 * sa, ca, 0, sa, a * r1, y1);
+    W.corners(QS);
+    if (r0 > 0) {
+      corner(0, r0 * ca, y0, r0 * sa, -ca, -0, -sa, a * r0, y0); corner(1, r0 * cb, y0, r0 * sb, -cb, -0, -sb, b * r0, y0);
+      corner(2, r0 * cb, y1, r0 * sb, -cb, -0, -sb, b * r0, y1); corner(3, r0 * ca, y1, r0 * sa, -ca, -0, -sa, a * r0, y1);
+      W.corners(QS);
     }
+    const x0 = r0 * ca, z0 = r0 * sa, x1 = r1 * ca, z1 = r1 * sa, x2 = r1 * cb, z2 = r1 * sb, x3 = r0 * cb, z3 = r0 * sb;
+    corner(0, x0, y1, z0, 0, 1, 0, x0, z0); corner(1, x1, y1, z1, 0, 1, 0, x1, z1);
+    corner(2, x2, y1, z2, 0, 1, 0, x2, z2); corner(3, x3, y1, z3, 0, 1, 0, x3, z3);
+    C.corners(QS);
+    corner(0, x0, y0, z0, 0, -1, 0, x0, z0); corner(1, x1, y0, z1, 0, -1, 0, x1, z1);
+    corner(2, x2, y0, z2, 0, -1, 0, x2, z2); corner(3, x3, y0, z3, 0, -1, 0, x3, z3);
+    U.corners(QS);
+    a = b; ca = cb; sa = sb;
   }
-  if (!full) for (const [a, s] of [[a0, -1], [a1, 1]]) {
-    const n = [-Math.sin(a) * s, 0, Math.cos(a) * s];
-    C.quad([pt(r0, a, y0), pt(r1, a, y0), pt(r1, a, y1), pt(r0, a, y1)].map(p => [p, n, [Math.hypot(p[0], p[2]), p[1]]]));
+  if (!full) for (const [e, s] of [[a0, -1], [a1, 1]]) {
+    const c = Math.cos(e), sn = Math.sin(e), nx = -sn * s, nz = c * s, x0 = r0 * c, z0 = r0 * sn, x1 = r1 * c, z1 = r1 * sn;
+    const h0 = Math.hypot(x0, z0), h1 = Math.hypot(x1, z1);
+    corner(0, x0, y0, z0, nx, 0, nz, h0, y0); corner(1, x1, y0, z1, nx, 0, nz, h1, y0);
+    corner(2, x1, y1, z1, nx, 0, nz, h1, y1); corner(3, x0, y1, z0, nx, 0, nz, h0, y1);
+    C.corners(QS);
   }
   m.put(wall, W.geo()); m.put(cap, C.geo());
   if (U !== C) m.put(under, U.geo());
@@ -305,20 +553,30 @@ export function tri(g, key) {
   const p = g.attributes.position, n = g.attributes.normal, uv = new Float32Array(p.count * 2), lit = key === 'hull' || key === 'band';
   for (let i = 0; i < p.count; i++) {
     const ax = Math.abs(n.getX(i)), ay = Math.abs(n.getY(i)), az = Math.abs(n.getZ(i));
-    const [u, v] = ay > ax && ay > az ? (lit ? [.3, .25] : [p.getX(i), p.getZ(i)]) : ax >= az ? [p.getZ(i), p.getY(i)] : [p.getX(i), p.getY(i)];
-    uv[i * 2] = u; uv[i * 2 + 1] = v;
+    if (ay > ax && ay > az) { uv[i * 2] = lit ? .3 : p.getX(i); uv[i * 2 + 1] = lit ? .25 : p.getZ(i); }
+    else if (ax >= az) { uv[i * 2] = p.getZ(i); uv[i * 2 + 1] = p.getY(i); }
+    else { uv[i * 2] = p.getX(i); uv[i * 2 + 1] = p.getY(i); }
   }
   g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   return g;
 }
-export const box = (m, w, h, d, x, y, z, key = 'hull', ry = 0) => m.put(key, tri(new THREE.BoxGeometry(w, h, d).rotateY(ry).translate(x, y, z), key));
+export const box = (m, w, h, d, x, y, z, key = 'hull', ry = 0) => {
+  if (!own(m)) return m.put(key, tri(new THREE.BoxGeometry(w, h, d).rotateY(ry).translate(x, y, z), key));
+  const s = move(boxDraft(w, h, d), mx.makeRotationY(ry));
+  return m.put(key, flat(uvs(move(s, mx.makeTranslation(x, y, z)), key)));
+};
 export const ball = (m, r, x, y, z, key = 'hull', sx = 1, sy = 1) => m.put(key, tri(new THREE.SphereGeometry(r, 40, 20).scale(sx, sy, sx).translate(x, y, z), key));
-export const cyl = (m, r0, r1, y0, y1, key = 'hull', x = 0, z = 0) =>
-  m.put(key, tri(new THREE.CylinderGeometry(r1, r0, y1 - y0, Math.max(16, Math.ceil(Math.max(r0, r1) / 3))).translate(x, (y0 + y1) / 2, z), key));
+export const cyl = (m, r0, r1, y0, y1, key = 'hull', x = 0, z = 0) => {
+  const n = Math.max(16, Math.ceil(Math.max(r0, r1) / 3));
+  if (!own(m)) return m.put(key, tri(new THREE.CylinderGeometry(r1, r0, y1 - y0, n).translate(x, (y0 + y1) / 2, z), key));
+  return m.put(key, flat(uvs(move(cylDraft(r1, r0, y1 - y0, n), mx.makeTranslation(x, (y0 + y1) / 2, z)), key)));
+};
 export const trim = (m, r, y0, y1, a0 = 0, a1 = TAU, key = 'neon') => arc(m, r - .8, r + .8, y0, y1, a0, a1, key, key);
 export const radial = (m, a, r0, r1, y, w, h, key = 'hull') => {
   const r = (r0 + r1) / 2;
-  m.put(key, tri(new THREE.BoxGeometry(r1 - r0, h, w).rotateY(-a).translate(r * Math.cos(a), y, r * Math.sin(a)), key));
+  if (!own(m)) { m.put(key, tri(new THREE.BoxGeometry(r1 - r0, h, w).rotateY(-a).translate(r * Math.cos(a), y, r * Math.sin(a)), key)); return; }
+  const s = move(boxDraft(r1 - r0, h, w), mx.makeRotationY(-a));
+  m.put(key, flat(uvs(move(s, mx.makeTranslation(r * Math.cos(a), y, r * Math.sin(a))), key)));
 };
 export const polar = (deg, r, y) => [r * Math.cos(deg * D), y, r * Math.sin(deg * D)];
 
@@ -330,7 +588,9 @@ export const slot = (a, r, t, y) => [r * Math.cos(a) - t * Math.sin(a), y, r * M
 
 export function outline(m, w, d, x, y, z, key = 'neon', ry = 0) {
   for (const [bw, bd, ox, oz] of [[w, .8, 0, d / 2], [w, .8, 0, -d / 2], [.8, d, w / 2, 0], [.8, d, -w / 2, 0]]) {
-    m.put(key, new THREE.BoxGeometry(bw, .8, bd).translate(ox, 0, oz).rotateY(ry).translate(x, y, z));
+    if (!own(m)) { m.put(key, new THREE.BoxGeometry(bw, .8, bd).translate(ox, 0, oz).rotateY(ry).translate(x, y, z)); continue; }
+    const s = move(move(boxDraft(bw, .8, bd), mx.makeTranslation(ox, 0, oz)), mx.makeRotationY(ry));
+    m.put(key, flat(move(s, mx.makeTranslation(x, y, z))));
   }
 }
 
@@ -338,8 +598,10 @@ export function outline(m, w, d, x, y, z, key = 'neon', ry = 0) {
 
 export function rod(m, p, q, r, key = 'dark') {
   const a = new THREE.Vector3(...p), b = new THREE.Vector3(...q), d = b.clone().sub(a), len = d.length();
-  const g = new THREE.CylinderGeometry(r, r, len, 6).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()));
-  m.put(key, g.translate(...a.add(b).multiplyScalar(.5).toArray()));
+  const turn = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()), c = a.add(b).multiplyScalar(.5);
+  if (!own(m)) { m.put(key, new THREE.CylinderGeometry(r, r, len, 6).applyQuaternion(turn).translate(c.x, c.y, c.z)); return; }
+  const s = move(cylDraft(r, r, len, 6), mx.makeRotationFromQuaternion(turn));
+  m.put(key, flat(move(s, mx.makeTranslation(c.x, c.y, c.z))));
 }
 
 // A flat ring face round (x, z) at height y that looks up or down.
@@ -394,9 +656,10 @@ export const at = (m, a, y, r) => { m.group.position.set(r * Math.cos(a), y, r *
 
 const ROOM = [[1, .85, .6], [1, .95, .85], [.5, .95, 1], [1, .5, .8], [.6, 1, .6]];
 export function room(m, w, h, d, x, y, z, ry = 0) {
-  const g = new THREE.BoxGeometry(w, h, d).rotateY(ry).translate(x, y, z).toNonIndexed();
-  const c = ROOM[m.rand() * ROOM.length | 0], k = .6 + m.rand() * 1.6, n = g.attributes.position.count;
-  g.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: n * 3 }, (_, i) => c[i % 3] * k), 3));
+  const g = flat(move(move(boxDraft(w, h, d), mx.makeRotationY(ry)), mx.makeTranslation(x, y, z)));
+  const c = ROOM[m.rand() * ROOM.length | 0], k = .6 + m.rand() * 1.6, n = g.attributes.position.count, col = new Float32Array(n * 3);
+  for (let i = 0; i < n * 3; i++) col[i] = c[i % 3] * k;
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   m.put('room', g);
 }
 
@@ -420,7 +683,7 @@ export function sphereFloors(m, r, step = 8) {
   m.interior = true;
   for (let y = -r + step; y < r - 2; y += step) {
     const rr = Math.sqrt(r * r - y * y) - 2;
-    m.put('deck', new THREE.CylinderGeometry(rr, rr, .8, 40).translate(0, y, 0));
+    m.put('deck', own(m) ? flat(move(cylDraft(rr, rr, .8, 40), mx.makeTranslation(0, y, 0))) : new THREE.CylinderGeometry(rr, rr, .8, 40).translate(0, y, 0));
     for (let i = 0; i < 8; i++) if (m.rand() < .6) { const a = i * TAU / 8 + m.rand() * .3, q = rr * (.3 + m.rand() * .6); room(m, 6, step * .55, 5, q * Math.cos(a), y + .4 + step * .28, q * Math.sin(a), -a); }
   }
 }
@@ -461,18 +724,31 @@ export const glow = (color, k) => new THREE.MeshBasicMaterial({ color: new THREE
 export const WIDE = ['neon', 'white', 'dim', 'green', 'warm', 'lamp', 'red'];
 const WIDE_MAX = 4, wideU = { uWideH: { value: 800 }, uWidePx: { value: 1.5 } }, bufSize = new THREE.Vector2(), spanned = new WeakSet();
 
-function axes3(c) {
-  const v = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
-  for (let sweep = 0; sweep < 8; sweep++) for (const [p, q] of [[0, 1], [0, 2], [1, 2]]) {
-    if (Math.abs(c[p][q]) < 1e-9) continue;
-    const th = (c[q][q] - c[p][p]) / (2 * c[p][q]), t = Math.sign(th || 1) / (Math.abs(th) + Math.hypot(th, 1));
-    const co = 1 / Math.hypot(t, 1), s = t * co, rot = (a, b) => { const x = a(), y = b(); return [co * x - s * y, s * x + co * y]; };
-    for (let k = 0; k < 3; k++) [c[k][p], c[k][q]] = rot(() => c[k][p], () => c[k][q]);
-    for (let k = 0; k < 3; k++) [c[p][k], c[q][k]] = rot(() => c[p][k], () => c[q][k]);
-    for (let k = 0; k < 3; k++) [v[k][p], v[k][q]] = rot(() => v[k][p], () => v[k][q]);
+// Finds the axes of part r with Jacobi sweeps on its spread, C[9r] to C[9r + 8]. Axis j goes to AX[9r + j],
+// AX[9r + 3 + j] and AX[9r + 6 + j].
+
+const A3 = new Float64Array(9), V9 = new Float64Array(9);
+function axes3(C, r, AX) {
+  const c = A3, v = V9;
+  for (let k = 0; k < 9; k++) { c[k] = C[9 * r + k]; v[k] = k % 4 === 0 ? 1 : 0; }
+  for (let sweep = 0; sweep < 8; sweep++) for (let pq = 0; pq < 3; pq++) {
+    const p = pq === 2 ? 1 : 0, q = pq === 0 ? 1 : 2;
+    if (Math.abs(c[3 * p + q]) < 1e-9) continue;
+    const th = (c[3 * q + q] - c[3 * p + p]) / (2 * c[3 * p + q]), t = Math.sign(th || 1) / (Math.abs(th) + Math.hypot(th, 1));
+    const co = 1 / Math.hypot(t, 1), s = t * co;
+    for (let k = 0; k < 3; k++) { const x = c[3 * k + p], y = c[3 * k + q]; c[3 * k + p] = co * x - s * y; c[3 * k + q] = s * x + co * y; }
+    for (let k = 0; k < 3; k++) { const x = c[3 * p + k], y = c[3 * q + k]; c[3 * p + k] = co * x - s * y; c[3 * q + k] = s * x + co * y; }
+    for (let k = 0; k < 3; k++) { const x = v[3 * k + p], y = v[3 * k + q]; v[3 * k + p] = co * x - s * y; v[3 * k + q] = s * x + co * y; }
   }
-  return [0, 1, 2].map(j => new THREE.Vector3(v[0][j], v[1][j], v[2][j]));
+  AX.set(v, 9 * r);
 }
+
+// spans() keeps its scratch arrays from call to call for parts of up to 16k corners, and grows them to fit. It finds
+// equal corners through an open-addressed table (hk, hv, hs) whose size is a power of two. A slot is in use when its
+// stamp is the current call's.
+
+const SC = {}, scratch = (sc, k, Type, n) => sc[k]?.length >= n ? sc[k] : (sc[k] = new Type(n));
+let stamp = 0;
 
 export function spans(g) {
   if (spanned.has(g)) return g;
@@ -480,36 +756,112 @@ export function spans(g) {
   g.computeBoundingBox();
   const P = g.attributes.position.array, n = P.length / 3, { min, max } = g.boundingBox;
   const q = Math.max(1e-3, (Math.max(max.x - min.x, max.y - min.y, max.z - min.z) + 1) / 131000);
-  const id = new Int32Array(n), first = [], up = [], seen = new Map();
-  const find = i => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
+  const sc = n <= 16384 ? SC : {}, id = scratch(sc, 'id', Int32Array, n), first = scratch(sc, 'first', Int32Array, n), up = scratch(sc, 'up', Int32Array, n);
+  let size = 1024;
+  while (size < 2 * n) size *= 2;
+  const hk = scratch(sc, 'hk', Float64Array, size), hv = scratch(sc, 'hv', Int32Array, size), hs = scratch(sc, 'hs', Int32Array, size);
+  if (++stamp > 1e9) { SC.hs?.fill(0); hs.fill(0); stamp = 1; }
 
   // Corners closer than q (a millimeter in most parts) are one corner. Triangles join their corners into parts.
 
-  for (let i = 0; i < n; i++) {
-    const key = (Math.round((P[3 * i] - min.x) / q) * 131072 + Math.round((P[3 * i + 1] - min.y) / q)) * 131072 + Math.round((P[3 * i + 2] - min.z) / q);
-    let u = seen.get(key);
-    if (u === undefined) { seen.set(key, u = up.length); up.push(u); first.push(i); }
-    id[i] = u;
-  }
-  for (let i = 0; i + 2 < n; i += 3) { const r = find(id[i]); up[find(id[i + 1])] = r; up[find(id[i + 2])] = find(id[i]); }
+  const U = weld(P, n, q, min.x, min.y, min.z, id, first, up, hk, hv, hs);
+  for (let i = 0; i + 2 < n; i += 3) { const r = find(up, id[i]); up[find(up, id[i + 1])] = r; up[find(up, id[i + 2])] = find(up, id[i]); }
 
   // Each part's center and the spread of its corners about it, whose eigenvectors are its axes.
 
-  const U = up.length, root = Int32Array.from({ length: U }, (_, u) => find(u)), sum = new Float64Array(U * 4), C = new Float64Array(U * 9);
-  for (let u = 0; u < U; u++) { const r = root[u], i = first[u]; for (let a = 0; a < 3; a++) sum[4 * r + a] += P[3 * i + a]; sum[4 * r + 3]++; }
-  for (let u = 0; u < U; u++) {
-    const r = root[u], i = first[u], d = [0, 1, 2].map(a => P[3 * i + a] - sum[4 * r + a] / sum[4 * r + 3]);
-    for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) C[9 * r + 3 * a + b] += d[a] * d[b];
-  }
-  const axes = new Map(), S = [0, 1, 2].map(() => new Float32Array(n * 3)), d = new THREE.Vector3();
-  for (let i = 0; i < n; i++) {
-    const r = root[id[i]];
-    if (!axes.has(r)) axes.set(r, axes3([0, 1, 2].map(a => [0, 1, 2].map(b => C[9 * r + 3 * a + b]))));
-    d.set(P[3 * i] - sum[4 * r] / sum[4 * r + 3], P[3 * i + 1] - sum[4 * r + 1] / sum[4 * r + 3], P[3 * i + 2] - sum[4 * r + 2] / sum[4 * r + 3]);
-    axes.get(r).forEach((e, a) => { const t = d.dot(e); S[a][3 * i] = e.x * t; S[a][3 * i + 1] = e.y * t; S[a][3 * i + 2] = e.z * t; });
-  }
+  const root = scratch(sc, 'root', Int32Array, U), M = scratch(sc, 'M', Float64Array, 3 * U), AX = scratch(sc, 'AX', Float64Array, 9 * U);
+  const sum = scratch(sc, 'sum', Float64Array, 4 * U).fill(0, 0, 4 * U), C = scratch(sc, 'C', Float64Array, 9 * U).fill(0, 0, 9 * U);
+  for (let u = 0; u < U; u++) root[u] = find(up, u);
+  spread(P, U, first, root, sum, M, C);
+  for (let u = 0; u < U; u++) if (root[u] === u) axes3(C, u, AX);
+  const S = [0, 1, 2].map(() => new Float32Array(n * 3));
+  offsets(P, n, id, first, root, M, AX, S[0], S[1], S[2]);
   S.forEach((s, a) => g.setAttribute(`aSpan${a}`, new THREE.BufferAttribute(s, 3)));
   return g;
+}
+
+// The phases of spans() are functions of their own, so each one compiles early and fast. find() returns the
+// union-find root of i and halves the path on the way.
+
+function find(up, i) {
+  while (up[i] !== i) i = up[i] = up[up[i]];
+  return i;
+}
+
+// Gives each corner the index of its key in id, and each key its first corner in first. Keys match as in a Map, so
+// every NaN key is one key. Returns the count of keys.
+
+function weld(P, n, q, x0, y0, z0, id, first, up, hk, hv, hs) {
+  const mask = hk.length - 1;
+  let U = 0, nan = -1;
+  for (let i = 0; i < n; i++) {
+    const key = (Math.round((P[3 * i] - x0) / q) * 131072 + Math.round((P[3 * i + 1] - y0) / q)) * 131072 + Math.round((P[3 * i + 2] - z0) / q);
+    let u;
+    if (key !== key) {
+      if (nan < 0) { nan = U; up[U] = U; first[U++] = i; }
+      u = nan;
+    } else {
+      let h = Math.imul((key >>> 0) ^ Math.imul((key / 4294967296) | 0, 0x85ebca6b), 0x9e3779b1);
+      h = (h ^ h >>> 15) & mask;
+      while (hs[h] === stamp && hk[h] !== key) h = h + 1 & mask;
+      if (hs[h] === stamp) u = hv[h];
+      else { hs[h] = stamp; hk[h] = key; hv[h] = u = U; up[U] = U; first[U++] = i; }
+    }
+    id[i] = u;
+  }
+  return U;
+}
+
+// Sums each part's corners, one per key, into its center M and its spread C.
+
+function spread(P, U, first, root, sum, M, C) {
+  for (let u = 0; u < U; u++) { const r = root[u], i = first[u]; for (let a = 0; a < 3; a++) sum[4 * r + a] += P[3 * i + a]; sum[4 * r + 3]++; }
+  for (let r = 0; r < U; r++) if (root[r] === r) { const c = sum[4 * r + 3]; M[3 * r] = sum[4 * r] / c; M[3 * r + 1] = sum[4 * r + 1] / c; M[3 * r + 2] = sum[4 * r + 2] / c; }
+  for (let u = 0; u < U; u++) {
+    const r = root[u], i = first[u], o = 9 * r;
+    const d0 = P[3 * i] - M[3 * r], d1 = P[3 * i + 1] - M[3 * r + 1], d2 = P[3 * i + 2] - M[3 * r + 2];
+    C[o] += d0 * d0; C[o + 1] += d0 * d1; C[o + 2] += d0 * d2;
+    C[o + 3] += d1 * d0; C[o + 4] += d1 * d1; C[o + 5] += d1 * d2;
+    C[o + 6] += d2 * d0; C[o + 7] += d2 * d1; C[o + 8] += d2 * d2;
+  }
+}
+
+// Each corner's offset from its part's center along each axis. A corner at the very same point as its key's first
+// corner, zeros signed alike, copies that corner's offsets.
+
+function offsets(P, n, id, first, root, M, AX, S0, S1, S2) {
+  for (let i = 0, k = 0; i < n; i++, k += 3) {
+    const x = P[k], y = P[k + 1], z = P[k + 2], j = 3 * first[id[i]];
+    if (j < k && x === P[j] && y === P[j + 1] && z === P[j + 2] && (x !== 0 || 1 / x === 1 / P[j]) && (y !== 0 || 1 / y === 1 / P[j + 1]) && (z !== 0 || 1 / z === 1 / P[j + 2])) {
+      S0[k] = S0[j]; S0[k + 1] = S0[j + 1]; S0[k + 2] = S0[j + 2];
+      S1[k] = S1[j]; S1[k + 1] = S1[j + 1]; S1[k + 2] = S1[j + 2];
+      S2[k] = S2[j]; S2[k + 1] = S2[j + 1]; S2[k + 2] = S2[j + 2];
+      continue;
+    }
+    const r = root[id[i]], o = 9 * r, dx = x - M[3 * r], dy = y - M[3 * r + 1], dz = z - M[3 * r + 2];
+    let ex = AX[o], ey = AX[o + 3], ez = AX[o + 6], t = dx * ex + dy * ey + dz * ez;
+    S0[k] = ex * t; S0[k + 1] = ey * t; S0[k + 2] = ez * t;
+    ex = AX[o + 1]; ey = AX[o + 4]; ez = AX[o + 7]; t = dx * ex + dy * ey + dz * ez;
+    S1[k] = ex * t; S1[k + 1] = ey * t; S1[k + 2] = ez * t;
+    ex = AX[o + 2]; ey = AX[o + 5]; ez = AX[o + 8]; t = dx * ex + dy * ey + dz * ez;
+    S2[k] = ex * t; S2[k + 1] = ey * t; S2[k + 2] = ez * t;
+  }
+}
+
+// Copies a bin's geometry and moves it as g.clone().applyMatrix4(matrix) does, through move() when its corners and
+// normals are plain floats. Only the merged mesh keeps the copy, so the copy leaves out what merging ignores, such
+// as groups and bounds.
+
+function moved(g, matrix) {
+  const A = g.attributes, p = A.position, n = A.normal;
+  const plain = a => a?.isBufferAttribute && a.itemSize === 3 && !a.normalized && a.array instanceof Float32Array;
+  if (g.index || A.tangent || !plain(p) || !plain(n) || p.count !== n.count) return g.clone().applyMatrix4(matrix);
+  for (const k in g.morphAttributes) return g.clone().applyMatrix4(matrix);
+  const c = new THREE.BufferGeometry();
+  for (const k in A) c.setAttribute(k, A[k].clone());
+  c.morphTargetsRelative = g.morphTargetsRelative;
+  move({ P: c.attributes.position.array, N: c.attributes.normal.array, n: p.count }, matrix);
+  return c;
 }
 
 // Makes a glow material widen its parts as above. Before it draws, the mesh sets the frame's height and the width it
@@ -664,7 +1016,7 @@ export function finish(modules, { patch, tex, tipMat } = {}) {
     for (const m of list) {
       m.group.updateWorldMatrix(true, false);
       rel.multiplyMatrices(inv, m.group.matrixWorld);
-      for (const [k, geos] of Object.entries(m.bins)) if (k !== 'room' && k !== 'deck') for (const g of geos) (bins[k] ??= []).push(g.clone().applyMatrix4(rel));
+      for (const [k, geos] of Object.entries(m.bins)) if (k !== 'room' && k !== 'deck') for (const g of geos) (bins[k] ??= []).push(moved(g, rel));
       for (const [x, y, z, s] of m.tips ?? []) tips.push([...v.set(x, y, z).applyMatrix4(rel).toArray(), s]);
     }
     const mats = materials(head, bins);
