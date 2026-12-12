@@ -24,7 +24,8 @@ import { TILES } from '../../../engine/instances.js';
 import { tune } from '../../../engine/music.js';
 import { CENTRE } from '../../../engine/core.js';
 import { CENTRE_API } from '../../../engine/api.js';
-import { groundAt, softAt } from '../../../engine/relief.js';
+import { groundAt } from '../../../engine/relief.js';
+import { SETTING } from '../../../engine/setting.js';
 import { flyTo, tuneGroup } from '../../../engine/ui.js';
 import { EARTH, space } from './space.js';
 import { midway } from './station.js';
@@ -46,10 +47,6 @@ const BLOOM = {
   castle: { strength: .7, radius: .5, threshold: .68 },
 };
 
-// Where the ride down ends: the eye and a point ahead on its line of sight, in meters east, up and south of the
-// Root's ground.
-
-const LAND = { C: new THREE.Vector3(-11.6, 1062.7, 56.6), T: new THREE.Vector3(-39.9, 1042, 92.3) };
 
 // ---------- page ----------
 // index.html links this tab's CSS (beanstalk.css), so the menu is styled on its first open. A page that a browser
@@ -334,10 +331,11 @@ async function build() {
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
 
-  // The ride down reaches LAND as the pod's eye passes its height, so the camera never sinks below it.
+  // Without the hall, the ride down reaches the start view as the pod's eye passes its height, so the camera never
+  // sinks below it.
 
   let a = DEPART, b = HANDOVER;
-  for (let i = 0; i < 40; i++) { const m = (a + b) / 2; if (up.heightAt(m) + IN.y < LAND.C.y) a = m; else b = m; }
+  for (let i = 0; i < 40; i++) { const m = (a + b) / 2; if (up.heightAt(m) + IN.y < landing().C.y - G()) a = m; else b = m; }
   S = { far, mw, up, composer, near, bloom, landT: (a + b) / 2, ex: { midway: ex }, legs: { lower: lowerLeg(up, mw) }, castle: null, castleEpoch: 0, now: 0, board: board(up) };
   await lend(mw.places, 'midway');
   atlas('midway', mw, ex);
@@ -961,7 +959,7 @@ function leaveCity() {
 }
 
 // Back in the city. A ride down that ran to the end is already where the map takes over ('here'). Skipping the
-// ride down flies to the view over the Root ('land'). Any other end flies back to where the trip began. Every way
+// ride down flies to the start view ('land'). Any other end flies back to where the trip began. Every way
 // back shuts the menu and the stop's help, as the map opens.
 
 function finish(how = 'back') {
@@ -1003,16 +1001,10 @@ function finish(how = 'back') {
   flyTo(T, C.distanceTo(T), C.clone().sub(T).normalize(), 1.8);
 }
 
-// The map keeps its orbit target on the smooth ground, so LAND's target is where the line of sight meets it.
+// Where a ride down ends and a skip lands: the map's start view (setting.js camera). Its target already sits on the
+// smooth ground, where the map keeps its orbit target.
 
-const landing = () => {
-  const root = new THREE.Vector3(CENTRE.x, G(), CENTRE.y), C = LAND.C.clone().add(root), d = LAND.T.clone().add(root).sub(C).normalize();
-  const above = s => C.y + d.y * s > softAt(C.x + d.x * s, C.z + d.z * s);
-  let a = 0, b = 20;
-  while (b < 2e4 && above(b)) { a = b; b += 20; }
-  for (let i = 0; i < 20; i++) { const m = (a + b) / 2; if (above(m)) a = m; else b = m; }
-  return { C, T: C.clone().addScaledVector(d, b) };
-};
+const landing = () => ({ C: new THREE.Vector3(...SETTING.camera.position), T: new THREE.Vector3(...SETTING.camera.target) });
 
 // The menu opens shut at every stop. On a phone it would cover the stop, so it shuts again when the visitor picks
 // a place or a view, as the map's own menu does.
@@ -1268,7 +1260,8 @@ function unpass(now) {
 
 // The city phase: the map has done its own camera work, and the trip sets the camera. Before boarding it flies
 // from where the map was to the docked pod. In the pod it takes the climb's pose. On the way down the camera
-// leaves the pod for LAND. The orbit target lies on what the camera looks at, so the map's fog fits the view.
+// leaves the pod for the start view. The orbit target lies on what the camera looks at, so the map's fog fits the
+// view, and on the way down it moves onto the start view's target over the run's last 4 s.
 
 function tick(dt) {
   if (trip?.phase !== 'city') return;
@@ -1278,11 +1271,12 @@ function tick(dt) {
   // Through the hall the run owns the camera. Going down it starts TAIL seconds above the join.
 
   if (S.board && trip.dir < 0 && !trip.board && t <= S.board.tJ + TAIL) {
-    trip.board = S.board.start(-1, camera);
+    trip.board = S.board.start(-1, camera, landing());
   }
   if (trip.board) {
-    const b = trip.board, p = b.pose(camera), k = trip.dir > 0 ? smooth(b.s, 0, 1.6) : 1;
-    controls.target.lerpVectors(trip.from.T, aimGround(), k);
+    const b = trip.board, p = b.pose(camera);
+    if (trip.dir > 0) controls.target.lerpVectors(trip.from.T, aimGround(), smooth(b.s, 0, 1.6));
+    else controls.target.lerpVectors(aimGround(), b.land.T, smooth(b.s, b.END - 4, b.END));
     CENTRE_API.pod?.(p.h, 1e-4);
     caption(dt); hud(p.eye);
     return;
@@ -1311,9 +1305,9 @@ function tick(dt) {
   if (trip.dir > 0 && t >= HANDOVER) trip.toSpace = true;
 }
 
-// On the way down the camera eases from the pod's eye onto LAND over the stretch from HANDOVER to S.landT, and
-// turns from the pod's heading a little right onto LAND's. The pod goes on to the dock alone. Returns whether the
-// eye is still in the pod.
+// Without the hall, the camera eases on the way down from the pod's eye onto the start view over the stretch from
+// HANDOVER to S.landT, and turns from the pod's heading onto the view's. The pod goes on to the dock alone. Returns
+// whether the eye is still in the pod.
 
 const _e = new THREE.Euler(0, 0, 0, 'YXZ');
 function land(t, h) {

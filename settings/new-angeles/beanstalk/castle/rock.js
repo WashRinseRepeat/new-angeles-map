@@ -51,7 +51,7 @@ const PX = 1000, SHADOW_LAYER = 31;
 
 export const LOOK = {
   albedo: .02, spec: .02, rough: .9, grazing: 1, crest: .07, rim: .15, outline: .12, bump: 2.7,
-  loss: 2, lunar: .2, range: 1, cavity: 2.45, grain: 1.5, warm: .8, fill: .8, shadow: 1, depth: 5,
+  loss: 2, lunar: .2, range: 1, cavity: 2.45, grain: 1.5, warm: .8, fill: 7, shadow: 1, depth: 5,
 };
 
 export function rock({ stamps = [], quality = 'high' } = {}) {

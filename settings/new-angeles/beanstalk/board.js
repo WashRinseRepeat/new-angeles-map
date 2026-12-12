@@ -7,8 +7,8 @@
 // the same height and speed, where beanstalk.js rides on.
 // Down: the pod leaves the climb above the collars, drops through the throat onto the -z face and brakes down the
 // horn. The camera steps out to watch the grips open and follows the pod down the belt to the unloading dock. Then
-// it crosses the hall, flies out through the west tunnel and its trench, and climbs, swinging round, to a view of
-// the Root from the west, where the map takes over. The map's own orbit cannot stay in the hall, since on a relief
+// it crosses the hall, flies out through the west tunnel and its trench, and pulls back up past the Root to the
+// map's start view, where the map takes over. The map's own orbit cannot stay in the hall, since on a relief
 // it lifts its target onto the ground.
 // The hall draws only while the camera is under ground, so the run sets the hall's view mode (hall.js view). The
 // hall and the city swap in the throat, each step on the first frame where nothing it adds or takes away is in
@@ -246,7 +246,7 @@ export function board(up) {
 
   const Dn = { CLAMP: TAIL + T };
   Object.assign(Dn, { OUT: Dn.CLAMP + 1.7, OPEN: Dn.CLAMP + 2.6, OFF: Dn.CLAMP + 3.3, DOCK: Dn.CLAMP + 7.4 });
-  Dn.END = Dn.DOCK + 8.4;
+  Dn.END = Dn.DOCK + 11.5;
   const BELT_D = hall.belts.down, BLD = BELT_D.slice(1).reduce((s, q, i) => s + Math.hypot(...q.map((v, k) => v - BELT_D[i][k])), 0), BACK = [...BELT_D].reverse();
   const podDown = (s, out = []) => {
     if (s < Dn.CLAMP) { out[0] = 0; out[1] = G + law(Dn.CLAMP - s); out[2] = 0; }
@@ -257,21 +257,23 @@ export function board(up) {
   const gripDown = s => 1 - smoother(s, Dn.OPEN - .7, Dn.OPEN), lockDown = s => s < Dn.OPEN - .7 ? 0 : Math.exp(-(s - Dn.OPEN + .7) / .3);
 
   // The way out: across the floor to the west tunnel, along its track over the trains and under its hood to the
-  // mouth, where the deck meets the ground (transport.js PORTALS). There it pulls up over the track and swings south
-  // of the towers that line it, turning back to the Root. The view at END looks down at least 8°, so the map's
-  // orbit takes it as it is (maxPolar in setting.js).
+  // mouth, where the deck meets the ground (transport.js PORTALS). There it pulls up over the track and backs away
+  // south of the Root and up, turning to the start view L (beanstalk.js landing), so the Root comes into frame from
+  // the right.
 
   let sM = 600;
   while (sM < 800 && track(sM)[1] < groundAt(OX + track(sM)[0], OZ + track(sM)[2])) sM += 2;
 
-  function downKeys(aspect) {
+  function downKeys(aspect, L) {
     const V = vantage(aspect, -1), seat = eyeAt([0, R.YC, 0], -1), door = [R.PR + 4.5, seat[1], -R.PZ], inDoor = [R.PR - .6, seat[1], -R.PZ];
     const clampAim = [0, R.YC, -1], pc = s => { const o = podDown(s); return [o[0] - POD[0], o[1] + POD[1], o[2] - POD[2]]; };
     const side = (s, dx, dy, dz) => { const p = pc(s); return [p[0] + dx, p[1] + dy, p[2] + dz]; };
     const dockFront = [-26, R.FLOOR + 14, -60], dockAim = [0, R.YD + 12, -R.DOOR - 10];
     const tr = (s, dy) => { const p = track(s); return [p[0], p[1] + dy, p[2]]; }, x = Dn.DOCK;
     const A = [-110, R.FLOOR + 13, 8], B = tr(505, 5.5), C = tr(546, 4.6), D = tr(600, 4.6), H = tr((600 + sM) / 2, 4.6), M = tr(sM + 6, 5);
-    const E2 = [M[0] - 18, G + 55, M[2] - 8], E3 = [-490, G + 110, -90], E4 = [-620, G + 200, -125], END = [-730, G + 300, -130];
+    const E2 = [M[0] - 18, G + 55, M[2] - 8], E3 = [-450, G + 250, -400], END = [L.C.x - OX, L.C.y, L.C.z - OZ], look = [L.T.x - OX, L.T.y, L.T.z - OZ];
+    const E4 = [lerp(E3[0], END[0], .55), lerp(E3[1], END[1], .65), lerp(E3[2], END[2], .55)];
+    const yM = aim(M, tr(sM + 60, 0))[0], yaw = k => yM + wrap(aim(END, look)[0] - yM) * k;
     return unwrap([
       key(Dn.CLAMP, seat, [YAW, 14 * D2R]),
       key(Dn.CLAMP + .6, inDoor, [-Math.PI / 2, 0]),
@@ -287,11 +289,11 @@ export function board(up) {
       key(x + 2.75, C, aim(C, tr(630, 5))),
       key(x + 3.3, D, aim(D, tr(sM, 5))),
       key(x + 3.85, H, aim(H, tr(sM + 40, 6))),
-      key(x + 4.4, M, [aim(M, tr(sM + 60, 0))[0], 12 * D2R]),
-      key(x + 5, E2, [aim(E2, [-600, 0, -120])[0], 4 * D2R]),
-      key(x + 5.8, E3, aim(E3, [-620, G + 30, -400])),
-      key(x + 6.9, E4, aim(E4, [-250, G + 40, -480])),
-      key(Dn.END, END, aim(END, [0, G + 189, 0])),
+      key(x + 4.4, M, [yM, 12 * D2R]),
+      key(x + 5, E2, [yaw(.15), 4 * D2R]),
+      key(x + 6.6, E3, [yaw(.45), -12 * D2R]),
+      key(x + 9, E4, [yaw(.8), -20 * D2R]),
+      key(Dn.END, END, aim(END, look)),
     ]);
   }
 
@@ -301,14 +303,17 @@ export function board(up) {
   // out through the tunnel 'tunnel', 'open'. pops counts steps forced while their parts were in view.
 
   const _e = new THREE.Euler(0, 0, 0, 'YXZ'), _q = new THREE.Vector3(), out = [];
-  function start(dir, cam, from) {
+  // view is the map's camera { C, T, Q } a run up starts from, or the view { C, T } a run down ends on.
+
+  function start(dir, cam, view) {
     const run = { dir, s: 0, face: 1, mode: null, steps: dir > 0 ? UP_STEPS : DOWN_STEPS, step: 0, pops: 0, keys: null, hop: 0, END: dir > 0 ? U.J + TAIL : Dn.END };
     if (dir > 0) {
-      _e.setFromQuaternion(from.Q, 'YXZ');
-      run.keys = keyed(upKeys({ p: [from.C.x - OX, from.C.y, from.C.z - OZ], a: [_e.y, _e.x] }, cam.aspect));
-      run.hop = Math.min(250, from.C.distanceTo(W(...track(700))) * .15);
+      _e.setFromQuaternion(view.Q, 'YXZ');
+      run.keys = keyed(upKeys({ p: [view.C.x - OX, view.C.y, view.C.z - OZ], a: [_e.y, _e.x] }, cam.aspect));
+      run.hop = Math.min(250, view.C.distanceTo(W(...track(700))) * .15);
       hall.hold('up', true);
     } else {
+      run.land = view;
       hall.hold('up', true); hall.hold('down', true);
     }
     return Object.assign(run, {
@@ -380,7 +385,7 @@ export function board(up) {
       if (s < Dn.CLAMP) horn(run, cam, o, s - TAIL);
       else if (s < Dn.END) {
         if (!run.down) {
-          run.down = keyed(downKeys(cam.aspect));
+          run.down = keyed(downKeys(cam.aspect, run.land));
           run.face = f = -1;
         }
         run.down(s, out);
