@@ -19,7 +19,7 @@ export const HS = GEO * 1000, HC = 70000e3;
 // from PAN turns to the tether. Midway comes into sight at SIGHT, and the pod docks in the bay at DOCKED. From
 // GLIDE the view backs out of the pod to Midway's home, and Midway opens at END.
 
-export const ENTER = 3, DEPART = 4, HANDOVER = 10.5, TURN0 = 22.6, PAN = 24.8, SIGHT = 27.4, DOCKED = 33, GLIDE = 33.8, END = 39.5;
+export const ENTER = 3, DEPART = 4, HANDOVER = 11.5, TURN0 = 22.6, PAN = 24.8, SIGHT = 27.4, DOCKED = 33, GLIDE = 33.8, END = 39.5;
 
 // The ride shows no captions. beanstalk.js captions the passage through Midway itself.
 
@@ -195,7 +195,7 @@ export function climb(mw, far, dock, fov) {
 
   // The pod creeps off the dock and gathers speed.
 
-  const KEYS = [[DEPART, dock], [5, dock + 6], [6, dock + 60], [7, dock + 300], [8.2, 1600], [9.4, 4200], [HANDOVER, 8000],
+  const KEYS = [[DEPART, dock], [5, dock + 6], [6, dock + 60], [7, dock + 300], [8.2, 1600], [9.4, 4200], [10.5, 8000],
     [11.6, 15e3], [13.6, 8e4], [15.8, 6e5], [18.6, 8e6], [21.4, 3.08e7], [23.2, 3.35e7], [25, HD - 1.2e6], [27.2, HD - 4e4],
     [29.4, HD - 3000], [31.4, HD - 60], [DOCKED, HD - .2]];
   const logit = h => Math.log(h) - Math.log(HD - h);
