@@ -584,8 +584,8 @@ function ready() {
   const off = castleFailed ? 'Unavailable' : 'Loading…';
   $('bsGo').disabled = false; $('bsGo').textContent = 'Ride up';
   for (const id of ['bsGoCastle', 'bsUp']) { $(id).disabled = !S.ex.castle; $(id).textContent = S.ex.castle ? 'Ride up' : off; }
-  const upT = S.legs.upper?.END ?? 7;
-  $('bsCastleT').textContent = `${Math.round(GLIDE + PASS + WAIT + upT)} s`;
+  const up = S.legs.upper, run = layered(up) ? handover(up) : { t: 0, T: RUN };
+  $('bsCastleT').textContent = `${Math.round(GLIDE + WAIT + run.T + (up?.END ?? 7) - run.t)} s`;
 }
 
 // nav.js calls open each time the tab opens, with the tab's body and the menu's hooks: stop ends the map's own
@@ -1065,11 +1065,11 @@ function frame(dt, now) {
       const pose = leg.arrival();
       if (pose) { enterStop(leg.top, pose); return frame(0, now); }
       dissolve(() => enterStop(leg.top));
-    } else if (trip.dir < 0 && trip.t <= 0 && leg.name !== 'lower') {
+    } else if (trip.dir < 0 && leg.name !== 'lower' && trip.t <= (!last && layered(leg) ? handover(leg).t : 0)) {
       if (last) dissolve(() => enterStop(leg.bottom)); else transfer();
     }
   }
-  if (trip.phase === 'transfer' && !trip.sw) onward();
+  if (trip.phase === 'transfer' && !trip.sw) onward(dt);
   let h;
   if (trip.phase === 'transfer') h = passage(dt, now);
   else {
@@ -1095,20 +1095,25 @@ function frame(dt, now) {
 
 // ---------- the passage through Midway ----------
 
-// A chained route rides on through Midway in the same pod. The pod runs the core shaft (station.js) between Station
-// Up's berth and Station Down's in PASS seconds on a smootherstep, so it eases out of one berth and into the other
-// at up to about 230 m/s. It waits WAIT seconds at the far berth under a caption, and the next leg rides on from its
-// docked pose. The view keeps the berths' heading, tilts TILT along the shaft while the pod runs fast, and settles
-// on the next leg's docked view. The half above the shaft's middle draws in the upper leg's layers and the half
-// below in the lower leg's scene, so each berth looks as its own leg draws it. They swap at the middle, where only
-// the shaft's unlit walls are in view, and the exposure eases between the legs' values. Without the real upper leg
-// the lower leg's scene runs the whole way, and the upper leg comes in under a dissolve. While the pod runs, both
-// berths' lanes on its face stay held (lanes 0 and 2, station.js). Timing, speed and tilt are INVENTED.
+// A chained route rides on through Midway in the same pod, through the core shaft (station.js), and stops only at
+// Station Down. Toward the Castle the pod waits WAIT seconds in Station Down's berth, then runs the shaft at a
+// steady acceleration and passes Station Up's berth without stopping. At the handover it meets the upper leg's
+// climb at the same height and speed, and the upper leg's own acceleration takes over. Toward Earth the same runs
+// backwards: the upper leg hands the pod to the shaft at speed, and it slows steadily into Station Down's berth and
+// waits there. The handover is the upper leg's time where a steady acceleration from Station Down takes RUN seconds.
+// The view keeps the berths' heading and tilts TILT along the shaft while the pod runs fast. For FOLLOW seconds
+// round the handover it follows the upper leg's own view, shifted in time, so the view carries on without a step.
+// The half above the shaft's middle draws in the upper leg's layers and the half below in the lower leg's scene.
+// They swap at the middle, where only the shaft's unlit walls are in view, and the exposure eases between the legs'
+// values. While the pod runs, both berths' lanes on its face stay held (lanes 0 and 2, station.js). Without the
+// real upper leg the pod eases into Station Up's berth and the stand-in comes in under a dissolve. Going up, the pod
+// waits in Station Down's berth until the upper leg is built. Timing and tilt are INVENTED.
 
-const PASS = 14, WAIT = 2, TILT = 40 * Math.PI / 180;
-const _pe = new THREE.Euler(0, 0, 0, 'YXZ'), layered = leg => !!leg && !leg.stub;
+const RUN = 13, WAIT = 2, TILT = 40 * Math.PI / 180, FOLLOW = 3;
+const _pe = new THREE.Euler(0, 0, 0, 'YXZ'), _bl = {}, layered = leg => !!leg && !leg.stub;
+const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 
-// A leg's docked height and view at time t.
+// A leg's height and view at time t.
 
 function docked(leg, t) {
   const h = leg.heightAt(t);
@@ -1117,49 +1122,101 @@ function docked(leg, t) {
   return { h, pitch: _pe.x, yaw: _pe.y };
 }
 
+// The upper leg's time t where a steady acceleration from Station Down's berth reaches its height and speed in
+// about RUN seconds, and that run's length T.
+
+let hand = null;
+function handover(up) {
+  if (hand?.up === up) return hand;
+  const lower = S.legs.lower, h0 = lower.heightAt(lower.TOP);
+  const run = t => 2 * (up.heightAt(t) - h0) / Math.max(1e-9, (up.heightAt(t + .01) - up.heightAt(t - .01)) / .02);
+  let a = 0, b = 12;
+  for (let i = 0; i < 50; i++) { const m = (a + b) / 2; if (run(m) > RUN) a = m; else b = m; }
+  return (hand = { up, t: b, T: run(b) });
+}
+
 function transfer() {
-  const r = trip.route, [name, dir] = r.legs[r.i + 1], leg = trip.leg, lower = S.legs.lower;
-  trip.t = dir > 0 ? leg.TOP : 0;
-  const a = docked(leg, trip.t), h1 = dir > 0 ? HS + S.mw.berths.up.berth : lower.heightAt(lower.TOP);
-  trip.pass = { name, dir, s: 0, a, b: null, h1, h: a.h, mid: (a.h + h1) / 2, e: renderer.toneMappingExposure };
-  Object.assign(trip, { phase: 'transfer', say: ['Midway Station', `Through the core to Station ${dir > 0 ? 'Up' : 'Down'}.`] });
+  const r = trip.route, [name, dir] = r.legs[r.i + 1], lower = S.legs.lower;
+  const h0 = lower.heightAt(lower.TOP), berthUp = HS + S.mw.berths.up.berth;
+  if (dir > 0) trip.t = trip.leg.TOP;
+  trip.pass = { name, dir, s: 0, fresh: true, h0, berthUp, mid: (h0 + berthUp) / 2, pre: dir > 0 ? WAIT : 0, law: null, h: trip.leg.heightAt(trip.t), e: renderer.toneMappingExposure, L: docked(lower, lower.TOP) };
+  setLaw(trip.pass);
+  Object.assign(trip, { phase: 'transfer', say: ['Midway Station', dir > 0 ? 'Through the core and on to the Castle.' : 'Through the core to Station Down.'] });
+}
+
+// Sets the passage's height law once the upper leg is known: a steady acceleration to the handover, or an eased
+// run to Station Up's berth for the stand-in. Returns false while the upper leg is still being built.
+
+function setLaw(p) {
+  const up = S.legs.upper;
+  if (!up) return false;
+  if (layered(up)) {
+    const { t, T } = handover(up), h1 = up.heightAt(t), D = h1 - p.h0;
+    Object.assign(p, { T, tU: t, law: p.dir > 0 ? u => p.h0 + D * Math.min(1, u / T) ** 2 : u => p.h0 + D * Math.max(0, 1 - u / T) ** 2 });
+    if (p.dir < 0) p.s = Math.max(0, t - trip.t);
+  } else {
+    const [from, to] = p.dir > 0 ? [p.h0, p.berthUp] : [p.berthUp, p.h0];
+    Object.assign(p, { T: RUN, tU: null, law: u => lerp(from, to, smoother(u, 0, RUN)) });
+  }
+  return true;
 }
 
 // Steps the passage and sets up its frame: the leg whose scene draws, the pose, the exposure and the bloom. Returns
-// the height.
+// the height. Its first frame keeps the time transfer() gave it, which already counts this frame.
 
 function passage(dt, now) {
-  const p = trip.pass, lower = S.legs.lower, upper = S.legs.upper, next = S.legs[p.name];
-  p.s += dt;
-  const h = lerp(p.a.h, p.h1, smoother(p.s, 0, PASS)), want = h > p.mid && layered(upper) ? upper : lower;
+  const p = trip.pass, lower = S.legs.lower, upper = S.legs.upper;
+  if (p.fresh) p.fresh = false;
+  else if (p.law || setLaw(p)) p.s += dt;
+  const T = p.T ?? RUN, u = clamp(p.s - p.pre, 0, T), h = p.law ? p.law(u) : p.h0;
+  const want = h > p.mid && layered(upper) ? upper : lower;
   if (want !== trip.leg && !trip.sw) {
-    const go = () => { want.stage(); want.hold(true, now); S.near.scene = want.scene; S.near.camera = want.cam; trip.leg = want; trip.t = want === lower ? lower.TOP : 0; };
+    const go = () => { want.stage(); want.hold(true, now); S.near.scene = want.scene; S.near.camera = want.cam; trip.leg = want; trip.t = want === lower ? lower.TOP : p.tU ?? 0; };
     if (layered(trip.leg)) go(); else dissolve(go);
   }
-  if (!p.b && layered(next)) p.b = docked(next, p.dir > 0 ? 0 : next.TOP);
-  const leg = trip.leg, b = p.b ?? p.a, along = smooth(p.s, 1, 5) * (1 - smooth(p.s, PASS - 5, PASS - .5)), k = smoother(p.s, 1, PASS - .5);
-  const pitch = lerp(lerp(p.a.pitch, b.pitch, k), p.dir * TILT, along), yaw = p.a.yaw + Math.atan2(Math.sin(b.yaw - p.a.yaw), Math.cos(b.yaw - p.a.yaw)) * k;
+
+  // d is the run's seconds from the handover. The view blends from Station Down's docked view to the upper leg's
+  // view at the same distance from the handover, with the tilt along the shaft in between.
+
+  const d = p.dir > 0 ? T - u : u, tShift = p.tU == null ? 0 : clamp(p.tU - d, 0, p.tU);
+  const w = p.tU == null ? 0 : 1 - smoother(d, FOLLOW, T - 1), along = smooth(d, FOLLOW, FOLLOW + 3) * smooth(T - d, 1, 4);
+  const U = w > 0 ? docked(upper, tShift) : p.L;
+  const pitch = lerp(lerp(p.L.pitch, U.pitch, w), p.dir * TILT, along), yaw = p.L.yaw + wrap(U.yaw - p.L.yaw) * w;
+  const leg = trip.leg;
   leg.pose(trip.t, h);
   leg.cam.quaternion.setFromEuler(_pe.set(pitch, yaw, 0));
   const e = leg.update(trip.t, now, h, dt);
   p.e += (e - p.e) * (1 - Math.exp(-dt / .5));
   renderer.toneMappingExposure = p.e;
+
+  // The shaft draws with the bay's bloom. Near the handover it blends into the upper leg's own.
+
   Object.assign(S.bloom, BLOOM.bay);
+  if (leg === upper && w > 0) {
+    upper.bloom(tShift, _bl);
+    const k = 1 - smooth(d, 0, FOLLOW);
+    for (const key in BLOOM.bay) S.bloom[key] = lerp(BLOOM.bay[key], _bl[key], k);
+  }
   S.mw.hold(true, now, 0); S.mw.hold(true, now, 2);
   S.mw.speed(dt > 0 ? (h - p.h) / dt : 0);
   p.h = h;
-  const stop = `Station ${p.dir > 0 ? 'Up' : 'Down'}`, left = Math.abs(p.h1 - h);
-  if (!trip.skipWhenReady) trip.status = !next && p.s >= PASS + WAIT ? 'Preparing the Castle…' : left < 1 ? `Docked at Midway ${stop}` : `${stop} in ${fmt(left)}`;
+  const left = p.dir > 0 ? p.berthUp - h : h - p.h0;
+  if (!trip.skipWhenReady) {
+    trip.status = !p.law ? 'Preparing the Castle…'
+      : p.dir < 0 ? (left < 1 ? 'Docked at Midway Station Down' : `Station Down in ${fmt(left)}`)
+      : u <= 0 ? 'Docked at Midway Station Down' : left > 1 ? `Station Up in ${fmt(left)}` : upper.hud(p.tU ?? 0, 1, h);
+  }
   return h;
 }
 
-// Once the pod has waited at the far berth, the next leg rides on from where it stands. Going up it waits there
-// with a status line until the upper leg is built.
+// Once the run and the wait are done, the next leg rides on: going up from the handover, at the run's speed, and
+// going down from Station Down's berth. Going up it starts a frame on, as the run would have.
 
-function onward() {
+function onward(dt) {
   const p = trip.pass, r = trip.route, next = S.legs[p.name];
-  if (p.s < PASS + WAIT || !next) return;
-  const go = () => { unpass(S.now); r.i++; startLeg(next, p.dir, p.dir > 0 ? 0 : next.TOP); };
+  if (!p.law || !next || p.s < p.T + WAIT) return;
+  const t = p.dir < 0 ? next.TOP : p.tU != null ? p.tU + p.s + dt - p.pre - p.T : 0;
+  const go = () => { unpass(S.now); r.i++; startLeg(next, p.dir, t); };
   if (trip.leg === next) go(); else dissolve(() => { trip.leg.hold(false, S.now); go(); });
 }
 
