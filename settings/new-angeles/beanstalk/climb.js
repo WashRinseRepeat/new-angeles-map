@@ -49,7 +49,7 @@ const GAP = Math.atan2(.052, -.9986);
 // Pitches the rider holds: up the tether toward the station, and at the berth's arms once docked. Once docked the
 // view also turns SIDE off the tether, to look across the bay.
 
-const ZENITH = 76 * Math.PI / 180, BERTH = 24 * Math.PI / 180, SIDE = -50 * Math.PI / 180;
+const ZENITH = 76 * Math.PI / 180, BERTH = 12 * Math.PI / 180, SIDE = -50 * Math.PI / 180;
 
 // A cubic through the keys that never overshoots (Fritsch–Carlson).
 

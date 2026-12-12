@@ -28,7 +28,7 @@ import { satellites } from './midway/satellites.js';
 // Station Up, where it hangs toward the roof. The core shaft (shaft()) leaves the bay's roof through a hole HOLE
 // wide in radius, which runs on through the hub. All of it is invented.
 
-const BAY = 34, MOUTH = 52, DOCK_V = 76, UP_V = 92, HOLE = 20;
+const BAY = 34, MOUTH = 52, DOCK_V = 66, UP_V = 92, HOLE = 20;
 
 function down(m, y, up = false) {
   const s = up ? -1 : 1, Y = v => y - s * v;
