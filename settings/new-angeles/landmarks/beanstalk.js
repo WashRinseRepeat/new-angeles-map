@@ -436,16 +436,14 @@ export function build(H, group) {
     return g.translate(0, (y0 + y1) / 2, 0);
   })); };
 
-  // The vertex shader holds the tether's depth inside the near and far planes, so neither cuts it. High on a ride
-  // the near plane moves out past the ribbon beside the pod (beanstalk.js reach).
+  // The vertex shader holds the tether's depth just inside the far plane, so the far plane never cuts it.
 
-  const tetherShader = {
-    uniforms: U,
+  const uVel = { value: 0 }, tetherShader = {
+    uniforms: { ...U, uVel },
     vertexShader: `attribute float aEdge; varying vec3 vW, vN, vL; varying float vE;
       void main(){ vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; vL = position; vN = normalize(mat3(modelMatrix) * normal); vE = aEdge;
-        gl_Position = projectionMatrix * viewMatrix * w; gl_Position.z = min(gl_Position.z, gl_Position.w * .99999);
-        if (gl_Position.w > 0.) gl_Position.z = max(gl_Position.z, -gl_Position.w * .99999); }`,
-    fragmentShader: `varying vec3 vW, vN, vL; varying float vE; ${H.FOG_GLSL}
+        gl_Position = projectionMatrix * viewMatrix * w; gl_Position.z = min(gl_Position.z, gl_Position.w * .99999); }`,
+    fragmentShader: `uniform float uVel; varying vec3 vW, vN, vL; varying float vE; ${H.FOG_GLSL}
       #ifdef FADE
       uniform vec2 uFade;
       #endif
@@ -454,14 +452,17 @@ export function build(H, group) {
         float h = vW.y;
         vec3 n = normalize(vN);
         float lam = .55 + .45 * max(dot(n, normalize(vec3(.5, .3, .7))), 0.) + .25 * max(-n.x, 0.);
-        float weave = .86 + .14 * step(.5, fract(vL.x * .8 + step(.5, fract(h * .25)) * .5));
+        float fh = max(fwidth(h), 1e-4), v = abs(uVel);
+        float weave = mix(.86 + .14 * step(.5, fract(vL.x * .8 + step(.5, fract(h * .25)) * .5)), .93, smoothstep(1., 2., fh));
         vec3 c = vec3(.085, .095, .11) * lam * mix(weave, 1.25, step(.75, vE));
 
-        // Segment collars every 60 m, node rings every 480 m, a faint glow on the edge cables.
+        // Segment collars every 60 m, node rings every 480 m, a faint glow on the edge cables. The weave and the marks
+        // fade where they crowd on screen, as down the ribbon from a pod on it, and the marks fade as a ride speeds
+        // up (uVel, m/s), before they strobe.
 
         float s = fract(h / 60.), node = fract(h / 480.);
-        vec3 e = vec3(.35, .75, 1.2) * (1. - smoothstep(.006, .016, s)) * .9;
-        e += vec3(1.4, 1.1, .7) * (1. - smoothstep(.002, .006, node)) * 2.5;
+        vec3 e = vec3(.35, .75, 1.2) * (1. - smoothstep(.006, .016, s)) * .9 * (1. - smoothstep(7., 15., fh)) * (1. - smoothstep(150., 900., v));
+        e += vec3(1.4, 1.1, .7) * (1. - smoothstep(.002, .006, node)) * 2.5 * (1. - smoothstep(56., 120., fh)) * (1. - smoothstep(1500., 6000., v));
         e += step(.75, vE) * vec3(.06, .14, .24);
         e += step(.25, vE) * (1. - step(.75, vE)) * vec3(.05, .09, .14);
 
@@ -483,7 +484,7 @@ export function build(H, group) {
 
   const tetherMat = new THREE.ShaderMaterial(tetherShader);
   const uFade = { value: new THREE.Vector2(FADE, T1) };
-  const fadeMat = new THREE.ShaderMaterial({ ...tetherShader, uniforms: { ...U, uFade }, defines: { FADE: '' }, transparent: true, depthWrite: false });
+  const fadeMat = new THREE.ShaderMaterial({ ...tetherShader, uniforms: { ...tetherShader.uniforms, uFade }, defines: { FADE: '' }, transparent: true, depthWrite: false });
   const tether = new THREE.Mesh(ribbon(T0, FADE), tetherMat);
   const tetherTop = new THREE.Mesh(mergeGeometries([ribbon(FADE, T1), ribbon(T1, RIDE, 1000)]), fadeMat);
   for (const m of [tether, tetherTop]) { m.frustumCulled = false; group.add(m); }
@@ -576,9 +577,16 @@ export function build(H, group) {
     tether: {
       top: T1, fade: FADE, meshes: [tether, tetherTop],
 
-      // A rider h meters over the Root's ground keeps the ribbon solid to 3 km above it. null puts the fade back.
+      // A rider h meters over the Root's ground at v m/s keeps the ribbon solid to 3 km above it, and its marks fade
+      // with the speed. The fading copy then writes depth, so its own faces hide each other beside the pod. null
+      // puts all three back.
 
-      lift(h) { const y = h == null ? -Infinity : group.position.y + h; uFade.value.set(Math.max(FADE, y + 3000), Math.max(T1, y + 20000)); },
+      lift(h, v = 0) {
+        const y = h == null ? -Infinity : group.position.y + h;
+        uFade.value.set(Math.max(FADE, y + 3000), Math.max(T1, y + 20000));
+        uVel.value = h == null ? 0 : v;
+        fadeMat.depthWrite = h != null;
+      },
     },
     top: DOCK + 18,
     dock: DOCK + 12,

@@ -795,14 +795,15 @@ function wake(leg, h, dt) {
 }
 
 // High over the city the map's camera sees past its usual far plane, and its near plane moves out with the height,
-// so the depth buffer keeps its precision. The composer's near hook (render.js) starts from NEAR.floor. The
-// tether stays solid past the rider.
+// so the depth buffer keeps its precision. It stops at 20 m: the tether in view lies 25 m or more from the eye, and
+// a near plane farther out would cut it. The composer's near hook (render.js) starts from NEAR.floor. The tether stays
+// solid past the rider, and its marks fade with the speed v (m/s).
 
-function reach(h) {
+function reach(h, v = 0) {
   const far = trip.keep.far + Math.max(0, h) * 1.5;
-  NEAR.floor = Math.max(.4, (h - 2000) * .003);
+  NEAR.floor = THREE.MathUtils.clamp((h - 2000) * .003, .4, 20);
   if (camera.far !== far) { camera.far = far; camera.updateProjectionMatrix(); }
-  CENTRE_API.tether?.lift(h);
+  CENTRE_API.tether?.lift(h, v);
 }
 
 // ---------- trips ----------
@@ -1269,7 +1270,7 @@ function unpass(now) {
 function tick(dt) {
   if (trip?.phase !== 'city') return;
   const { up } = S, t = trip.t, h = up.heightAt(t);
-  reach(h);
+  reach(h, (up.heightAt(t + .01) - up.heightAt(t - .01)) * 50);
 
   // Through the hall the run owns the camera. Going down it starts TAIL seconds above the join.
 
