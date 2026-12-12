@@ -1,20 +1,17 @@
 // Boarding the Beanstalk in the maglev hall under the Root (landmarks/hall.js), and leaving it there.
-// Up: the camera drops from the map into the Center Loop's west portal, flies down its tunnel and comes out over the
-// platforms into the horn. It glides across the floor to the up dock as the rider's pod rolls out on the belt, its
-// door open, follows it up over the anchor, and watches its grips close on the edge cables from in front. Then it
-// glides in through the pod's door and turns into the seat as the door shuts, and the pod kicks off up the horn. It
-// bursts from the throat, passes the dock collars without stopping, and meets the climb (climb.js) above them at
-// the same height and speed, where beanstalk.js rides on.
-// Down: the pod leaves the climb above the collars, drops through the throat onto the -z face and brakes down the
-// horn. The camera steps out to watch the grips open and follows the pod down the belt to the unloading dock. Then
-// it crosses the hall, flies out through the west tunnel and its trench, and pulls back up past the Root to the
-// map's start view, where the map takes over. The map's own orbit cannot stay in the hall, since on a relief
-// it lifts its target onto the ground.
+// Up: the camera drops from the map into the Center Loop's west portal, flies down its tunnel and comes out into
+// the hall, straight on to the rider's pod, which waits clamped on the +z face with its door open. It glides in
+// through the door and turns into the seat as the door shuts, and the pod kicks off up the horn. It bursts from the
+// throat, passes the dock collars without stopping, and meets the climb (climb.js) above them at the same height
+// and speed, where beanstalk.js rides on.
+// Down: the pod leaves the climb above the collars, drops through the throat and brakes down the horn to the same
+// clamp. The camera steps out through the door and flies straight back into the west tunnel, out through its
+// trench, and pulls back up past the Root to the map's start view, where the map takes over. The map's own orbit
+// cannot stay in the hall, since on a relief it lifts its target onto the ground.
 // The hall draws only while the camera is under ground, so the run sets the hall's view mode (hall.js view). The
 // hall and the city swap in the throat, each step on the first frame where nothing it adds or takes away is in
-// view (unseen). Going down, the pod changes faces at the step where the city stops drawing: the throat looks the
-// same half a turn round. Heights are meters over the Root's ground, as in climb.js; places are in the hall's
-// frame: x and z from the Root, y in world meters. Times, speeds and the camera's moves are INVENTED.
+// view (unseen). Heights are meters over the Root's ground, as in climb.js; places are in the hall's frame: x and
+// z from the Root, y in world meters. Times, speeds and the camera's moves are INVENTED.
 
 import * as THREE from 'three';
 import { CENTRE_API } from '../../../engine/api.js';
@@ -125,6 +122,7 @@ export function board(up) {
 
   const CL = ROUTES.find(r => r.name === 'Center Loop' && UNDER.get(r)?.length);
   const s0 = UNDER.get(CL)[0][0], track = s => { const p = CL.curve.getPointAt((((s0 + s) / CL.len) % 1 + 1) % 1); return [p.x - OX, p.y, p.z - OZ]; };
+  const tr = (s, dy) => { const p = track(s); return [p[0], p[1] + dy, p[2]]; };
 
   // The west portal: the black plane that closes its trench while the tunnels hide (hall.js), with the way into the
   // tunnel as its normal, and the tunnel's far end at the hall's wall. Both as point grids.
@@ -164,73 +162,42 @@ export function board(up) {
     if (gap > best) { best = gap; YAW = d * D2R; }
   }
 
-  // The pod's way up: along the up belt out of its dock to the belt's end, onto the face, then up the horn.
-
-  const BELT = hall.belts.up, BL = BELT.slice(1).reduce((s, q, i) => s + Math.hypot(...q.map((v, k) => v - BELT[i][k])), 0);
-  const walk = (path, s, out) => {
-    for (let i = 1; i < path.length; i++) {
-      const p = path[i - 1], q = path[i], L = Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]);
-      if (s <= L || i === path.length - 1) { const u = clamp(s / L, 0, 1); for (let k = 0; k < 3; k++) out[k] = p[k] + (q[k] - p[k]) * u; return out; }
-      s -= L;
-    }
-    return out;
-  };
-
   // ---------- up ----------
-  // Times in seconds from the click: the camera comes out into the horn by REVEAL, the pod rolls from ROLL to
-  // BELT_END, slides onto the face and its grips shut by SHUT, the camera is in the seat by KICK, and the pod
-  // kicks off up the horn. The climb takes over at J.
+  // Times in seconds from the click: the camera comes out of the tunnel into the hall at HALL, is 9 m from the
+  // pod's door at NEAR and in the seat at KICK, and the pod kicks off up the horn. The door shuts from DOOR. The
+  // climb takes over at J.
 
-  const U = { REVEAL: 4.6, ROLL: 5.2, BELT_END: 9.0, SHUT: 10.2, DOOR: 12.1, KICK: 12.6 };
+  const U = { HALL: 3.35, NEAR: 7.35, DOOR: 8.2, KICK: 8.7 };
   U.J = U.KICK + T;
-  const D0 = 12;
-  const podUp = (s, out = []) => {
-    if (s < U.KICK) {
-      walk(BELT, D0 + (BL - D0) * smooth(s, U.ROLL, U.BELT_END), out);
-      out[2] = s < U.BELT_END ? out[2] : R.OPEN * (1 - smoother(s, U.BELT_END, U.BELT_END + .5));
-    } else { out[0] = 0; out[1] = G + law(s - U.KICK); out[2] = 0; }
-    return out;
-  };
-  const gripUp = s => smoother(s, U.SHUT - .7, U.SHUT), lockUp = s => s < U.SHUT ? 0 : Math.exp(-(s - U.SHUT) / .3);
 
-  // Where the eye sits and how it looks, for a pod at origin o on face f.
+  // The pod u seconds into the horn: on the clamp before, at the join after T.
 
-  const eyeAt = (o, f) => [o[0] + f * IN.x, o[1] + eyeY, o[2] + f * IN.z];
+  const podAt = (u, out = []) => { out[0] = 0; out[1] = G + law(u); out[2] = 0; return out; };
 
-  // The vantage for the clamp: high in front of the face and a little off to the door's side, looking down on the
-  // frame, so both jaws swing round the ribbon's edges in plain view. It pulls back on narrow screens.
+  // The eye in a pod at origin o. The pod's door from outside and from just inside, and near, 9 m out from it.
 
-  const vantage = (aspect, f = 1) => {
-    const k = clamp(1.6 / aspect, 1, 5);
-    return [-f * 2 * k, R.YC + 26 + 4 * k, f * (14 * k + 1)];
-  };
+  const eyeAt = o => [o[0] + IN.x, o[1] + eyeY, o[2] + IN.z];
+  const seat = eyeAt([0, R.YC, 0]), atDoor = [-R.PR - 4.5, seat[1], R.PZ], inDoor = [-R.PR + .6, seat[1], R.PZ], near = [atDoor[0] - 9, atDoor[1] + 1, atDoor[2]];
 
-  function upKeys(from, aspect) {
-    const mouth = track(600), V = vantage(aspect), clampAim = [0, R.YC, 1], pc = s => { const o = podUp(s); return [o[0] + POD[0], o[1] + POD[1], o[2] + POD[2]]; };
-    const pod = s => pc(s), side = (s, dx, dy, dz) => { const p = pod(s); return [p[0] + dx, p[1] + dy, p[2] + dz]; };
-    const k1 = [track(700)[0], track(700)[1] + 30, track(700)[2]], k2 = track(626).map((v, i) => v + (i === 1 ? 3.2 : 0)), k2b = track(592).map((v, i) => v + (i === 1 ? 2.6 : 0));
-    const k3 = track(546).map((v, i) => v + (i === 1 ? 3.4 : 0)), plat = track(476), k4 = [plat[0] + 4, plat[1] + 9, plat[2] + 8];
-    const k5 = [plat[0] + 30, plat[1] + 18, plat[2] + 12], dock = [-40, R.FLOOR + 16, 58], seat = eyeAt([0, R.YC, 0], 1);
-    const door = [-R.PR - 4.5, seat[1], R.PZ], inDoor = [-R.PR + .6, seat[1], R.PZ];
+  // The way in: down the tunnel looking ahead, out of its end at the hall's wall, and straight across the hall to
+  // the door, slowing over the last 90 m.
+
+  function upKeys(from) {
+    const k1 = tr(700, 30), k2 = tr(626, 3.2), k2b = tr(592, 2.6), k3 = tr(546, 3.4), look = [0, seat[1] - 2, R.PZ];
+    const k4 = k3.map((v, i) => lerp(v, near[i], 150 / Math.hypot(...near.map((w, j) => w - k3[j]))));
     const dir = [k2[0] - k1[0], k2[1] - k1[1], k2[2] - k1[2]], L = Math.hypot(...dir), dist = Math.hypot(...k1.map((v, i) => v - from.p[i]));
     const v1 = Math.min(55, 2.5 * dist / 1.6) / L;
     return unwrap([
       key(0, from.p, from.a),
-      key(1.6, k1, aim(k1, mouth), [...dir.map(v => v * v1), 0, 0]),
-      key(2.3, k2, aim(k2, track(570))),
-      key(2.75, k2b, [aim(k2b, track(560))[0], 30 * D2R]),
-      key(3.35, k3, aim(k3, [track(500)[0], track(500)[1] + 6, track(500)[2]])),
-      key(4.1, k4, [aim(k4, [0, TOP, 0])[0], 26 * D2R]),
-      key(U.REVEAL, k5, [aim(k5, [0, TOP, 0])[0], 40 * D2R]),
-      key(6.3, dock, aim(dock, [0, R.YD + 14, R.DOOR])),
-      key(7.6, side(7.6, -34, 9, -14), aim(side(7.6, -34, 9, -14), pod(7.6))),
-      key(8.7, side(8.7, -26, 13, -6), aim(side(8.7, -26, 13, -6), pod(8.7))),
-      key(9.4, V, aim(V, clampAim), [0, 0, 0, 0, 0]),
-      key(10.7, V.map((v, i) => v * (i === 1 ? 1 : .93) + (i === 1 ? -.6 : 0)), aim(V, clampAim), [0, 0, 0, 0, 0]),
-      key(11.25, [door[0] - 9, door[1] + 4, door[2] + 3], [-Math.PI / 2 + .25, -8 * D2R]),
-      key(11.65, door, [-Math.PI / 2, -3 * D2R]),
-      key(12.0, inDoor, [-Math.PI / 2, 0]),
-      key(U.KICK, seat, [-Math.PI + YAW, 14 * D2R]),
+      key(1.6, k1, aim(k1, track(600)), [...dir.map(v => v * v1), 0, 0]),
+      key(2.3, k2, aim(k2, tr(570, 2))),
+      key(2.75, k2b, aim(k2b, tr(546, 2.6))),
+      key(U.HALL, k3, aim(k3, look)),
+      key(U.HALL + 2, k4, aim(k4, look)),
+      key(U.NEAR, near, [-Math.PI / 2, aim(near, atDoor)[1]]),
+      key(U.NEAR + .4, atDoor, [-Math.PI / 2, 0]),
+      key(U.NEAR + .75, inDoor, [-Math.PI / 2, 0]),
+      key(U.KICK, seat, [-Math.PI + YAW, hornPitch(seat[1] - TOP)]),
     ]);
   }
 
@@ -241,58 +208,40 @@ export function board(up) {
 
   // ---------- down ----------
   // Times from the run's start, TAIL seconds before the join. The pod brakes down the horn onto the clamp by
-  // CLAMP, the camera steps out through the door, the grips open, the pod leaves the face and rides the down belt
-  // to its dock by DOCK, and the camera flies out through the tunnel to the map's view by END.
+  // CLAMP. The camera steps out through the door, is 9 m out by OUT, reaches the tunnel's end at the hall's wall by
+  // WALL, and comes out at the map's start view by END.
 
   const Dn = { CLAMP: TAIL + T };
-  Object.assign(Dn, { OUT: Dn.CLAMP + 1.7, OPEN: Dn.CLAMP + 2.6, OFF: Dn.CLAMP + 3.3, DOCK: Dn.CLAMP + 7.4 });
-  Dn.END = Dn.DOCK + 11.5;
-  const BELT_D = hall.belts.down, BLD = BELT_D.slice(1).reduce((s, q, i) => s + Math.hypot(...q.map((v, k) => v - BELT_D[i][k])), 0), BACK = [...BELT_D].reverse();
-  const podDown = (s, out = []) => {
-    if (s < Dn.CLAMP) { out[0] = 0; out[1] = G + law(Dn.CLAMP - s); out[2] = 0; }
-    else if (s < Dn.OFF + .5) { out[0] = 0; out[1] = R.YC; out[2] = -R.OPEN * smoother(s, Dn.OFF, Dn.OFF + .5); }
-    else walk(BACK, (BLD - D0) * smooth(s, Dn.OFF + .5, Dn.DOCK), out);
-    return out;
-  };
-  const gripDown = s => 1 - smoother(s, Dn.OPEN - .7, Dn.OPEN), lockDown = s => s < Dn.OPEN - .7 ? 0 : Math.exp(-(s - Dn.OPEN + .7) / .3);
+  Object.assign(Dn, { OUT: Dn.CLAMP + 1.35, WALL: Dn.CLAMP + 5.35 });
+  Dn.END = Dn.WALL + 8.75;
 
-  // The way out: across the floor to the west tunnel, along its track over the trains and under its hood to the
-  // mouth, where the deck meets the ground (transport.js PORTALS). There it pulls up over the track and backs away
-  // south of the Root and up, turning to the start view L (beanstalk.js landing), so the Root comes into frame from
-  // the right.
+  // The way out: through the door and straight across the hall to the west tunnel's end, along its track over the
+  // trains and under its hood to the mouth, where the deck meets the ground (transport.js PORTALS). There it pulls up
+  // over the track and backs away south of the Root and up, turning to the start view L (beanstalk.js landing), so
+  // the Root comes into frame from the right.
 
   let sM = 600;
   while (sM < 800 && track(sM)[1] < groundAt(OX + track(sM)[0], OZ + track(sM)[2])) sM += 2;
 
-  function downKeys(aspect, L) {
-    const V = vantage(aspect, -1), seat = eyeAt([0, R.YC, 0], -1), door = [R.PR + 4.5, seat[1], -R.PZ], inDoor = [R.PR - .6, seat[1], -R.PZ];
-    const clampAim = [0, R.YC, -1], pc = s => { const o = podDown(s); return [o[0] - POD[0], o[1] + POD[1], o[2] - POD[2]]; };
-    const side = (s, dx, dy, dz) => { const p = pc(s); return [p[0] + dx, p[1] + dy, p[2] + dz]; };
-    const dockFront = [-26, R.FLOOR + 14, -60], dockAim = [0, R.YD + 12, -R.DOOR - 10];
-    const tr = (s, dy) => { const p = track(s); return [p[0], p[1] + dy, p[2]]; }, x = Dn.DOCK;
-    const A = [-110, R.FLOOR + 13, 8], B = tr(505, 5.5), C = tr(546, 4.6), D = tr(600, 4.6), H = tr((600 + sM) / 2, 4.6), M = tr(sM + 6, 5);
+  function downKeys(L) {
+    const C = tr(546, 4.6), D = tr(600, 4.6), H = tr((600 + sM) / 2, 4.6), M = tr(sM + 6, 5), x = Dn.WALL;
+    const B = C.map((v, i) => lerp(v, near[i], 150 / Math.hypot(...near.map((w, j) => w - C[j]))));
     const E2 = [M[0] - 18, G + 55, M[2] - 8], E3 = [-450, G + 250, -400], END = [L.C.x - OX, L.C.y, L.C.z - OZ], look = [L.T.x - OX, L.T.y, L.T.z - OZ];
     const E4 = [lerp(E3[0], END[0], .55), lerp(E3[1], END[1], .65), lerp(E3[2], END[2], .55)];
     const yM = aim(M, tr(sM + 60, 0))[0], yaw = k => yM + wrap(aim(END, look)[0] - yM) * k;
     return unwrap([
-      key(Dn.CLAMP, seat, [YAW, 14 * D2R]),
-      key(Dn.CLAMP + .6, inDoor, [-Math.PI / 2, 0]),
-      key(Dn.CLAMP + 1.1, door, [-Math.PI / 2, -4 * D2R]),
-      key(Dn.OUT, V, aim(V, clampAim), [0, 0, 0, 0, 0]),
-      key(Dn.OFF, V.map((v, i) => v * (i === 1 ? 1 : .93) + (i === 1 ? -.6 : 0)), aim(V, clampAim), [0, 0, 0, 0, 0]),
-      key(Dn.OFF + .8, side(Dn.OFF + .8, -20, 34, 2), aim(side(Dn.OFF + .8, -20, 34, 2), pc(Dn.OFF + .8))),
-      key(Dn.OFF + 1.6, side(Dn.OFF + 1.6, -22, 10, 6), aim(side(Dn.OFF + 1.6, -22, 10, 6), pc(Dn.OFF + 1.6))),
-      key(Dn.OFF + 3, side(Dn.OFF + 3, -24, 6, 12), aim(side(Dn.OFF + 3, -24, 6, 12), pc(Dn.OFF + 3))),
-      key(x, dockFront, aim(dockFront, dockAim)),
-      key(x + 1.2, A, aim(A, tr(560, 5))),
-      key(x + 2.2, B, aim(B, tr(590, 5))),
-      key(x + 2.75, C, aim(C, tr(630, 5))),
-      key(x + 3.3, D, aim(D, tr(sM, 5))),
-      key(x + 3.85, H, aim(H, tr(sM + 40, 6))),
-      key(x + 4.4, M, [yM, 12 * D2R]),
-      key(x + 5, E2, [yaw(.15), 4 * D2R]),
-      key(x + 6.6, E3, [yaw(.45), -12 * D2R]),
-      key(x + 9, E4, [yaw(.8), -20 * D2R]),
+      key(Dn.CLAMP, seat, [Math.PI + YAW, hornPitch(seat[1] - TOP)]),
+      key(Dn.CLAMP + .6, inDoor, [Math.PI / 2, 0]),
+      key(Dn.CLAMP + .95, atDoor, [Math.PI / 2, 0]),
+      key(Dn.OUT, near, [Math.PI / 2, aim(near, C)[1]]),
+      key(x - 2, B, aim(B, tr(560, 4.6))),
+      key(x, C, aim(C, tr(590, 5))),
+      key(x + .55, D, aim(D, tr(sM, 5))),
+      key(x + 1.1, H, aim(H, tr(sM + 40, 6))),
+      key(x + 1.65, M, [yM, 12 * D2R]),
+      key(x + 2.25, E2, [yaw(.15), 4 * D2R]),
+      key(x + 3.85, E3, [yaw(.45), -12 * D2R]),
+      key(x + 6.25, E4, [yaw(.8), -20 * D2R]),
       key(Dn.END, END, aim(END, look)),
     ]);
   }
@@ -306,10 +255,10 @@ export function board(up) {
   // view is the map's camera { C, T, Q } a run up starts from, or the view { C, T } a run down ends on.
 
   function start(dir, cam, view) {
-    const run = { dir, s: 0, face: 1, mode: null, steps: dir > 0 ? UP_STEPS : DOWN_STEPS, step: 0, pops: 0, keys: null, hop: 0, END: dir > 0 ? U.J + TAIL : Dn.END };
+    const run = { dir, s: 0, mode: null, steps: dir > 0 ? UP_STEPS : DOWN_STEPS, step: 0, pops: 0, keys: null, hop: 0, END: dir > 0 ? U.J + TAIL : Dn.END };
     if (dir > 0) {
       _e.setFromQuaternion(view.Q, 'YXZ');
-      run.keys = keyed(upKeys({ p: [view.C.x - OX, view.C.y, view.C.z - OZ], a: [_e.y, _e.x] }, cam.aspect));
+      run.keys = keyed(upKeys({ p: [view.C.x - OX, view.C.y, view.C.z - OZ], a: [_e.y, _e.x] }));
       run.hop = Math.min(250, view.C.distanceTo(W(...track(700))) * .15);
       hall.hold('up', true);
     } else {
@@ -330,7 +279,7 @@ export function board(up) {
   const UP_STEPS = [
     { mode: 'open', when: () => true, by: 0, pts: null },
     { mode: 'tunnel', when: () => true, by: 2, pts: portal },
-    { mode: 'hall', when: (run, cam) => cam.position.distanceTo(mE) < 60 && _q.copy(cam.position).sub(mE).dot(mN) > 2, by: 3.2, pts: tube },
+    { mode: 'hall', when: (run, cam) => cam.position.distanceTo(mE) < 60 && _q.copy(cam.position).sub(mE).dot(mN) > 2, by: 2.6, pts: tube },
     { mode: 'both', from: -110, to: -40, pts: opening },
     { mode: 'city', from: 2, to: 26, pts: hornSet },
     { mode: null, from: 4, to: 70, pts: core },
@@ -338,40 +287,36 @@ export function board(up) {
   const DOWN_STEPS = [
     { mode: 'city', from: 300, to: 40, pts: core },
     { mode: 'both', from: 40, to: 3, pts: hornSet },
-    { mode: 'hall', from: -40, to: -110, pts: opening, flip: true },
+    { mode: 'hall', from: -40, to: -110, pts: opening },
   ];
   // Going out, the city starts to draw 12 m inside the portal, where the trench walls still hide it. Deeper in,
   // its ground would cut across the tunnel.
 
   const EXIT_STEPS = [
-    { mode: 'tunnel', when: (run, cam) => _q.copy(cam.position).sub(mE).dot(mN) < 12, by: Dn.DOCK + 3.5, pts: null },
-    { mode: 'open', when: (run, cam) => _q.copy(cam.position).sub(mE).dot(mN) < -15, by: Dn.DOCK + 4.6, pts: new Float32Array([...tube, ...core]) },
+    { mode: 'tunnel', when: (run, cam) => _q.copy(cam.position).sub(mE).dot(mN) < 12, by: Dn.WALL + .75, pts: null },
+    { mode: 'open', when: (run, cam) => _q.copy(cam.position).sub(mE).dot(mN) < -15, by: Dn.WALL + 1.85, pts: new Float32Array([...tube, ...core]) },
   ];
   function viewStep(run, cam, e) {
     const st = run.steps[run.step];
-    if (!st) return false;
+    if (!st) return;
     const up = st.to > st.from;
     const inZone = st.when ? st.when(run, cam) : up ? e >= st.from : e <= st.from, past = st.when ? run.s > st.by : up ? e > st.to : e < st.to;
-    if (!inZone) return false;
+    if (!inZone) return;
     cam.updateMatrixWorld();
     const hidden = !st.pts || !seen(cam, st.pts);
-    if (!hidden && !past) return false;
+    if (!hidden && !past) return;
     if (!hidden) run.pops++;
     run.mode = st.mode;
     run.step++;
     hall.view(st.mode);
-    return !!st.flip;
   }
 
   function pose(run, cam) {
     const s = run.s, lift = cam.position;
-    let h, o = [0, 0, 0], grip = 1, door = 0, lock = 0, belt = null, f = run.face, rideOn = true;
+    let o, door, rideOn = true;
     if (run.dir > 0) {
-      o = podUp(s);
-      h = o[1] - G;
-      grip = gripUp(s); lock = lockUp(s);
+      o = podAt(s - U.KICK);
       door = 1 - smoother(s, U.DOOR, U.DOOR + .5);
-      belt = s < U.BELT_END ? 'up' : null;
       if (s < U.KICK) {
         run.keys(s, out);
         out[1] += run.hop * Math.sin(Math.PI * clamp(s / 1.6, 0, 1)) ** 2;
@@ -380,26 +325,20 @@ export function board(up) {
         viewStep(run, cam, lift.y - TOP);
       } else horn(run, cam, o, U.J - s);
     } else {
-      o = podDown(s);
-      h = o[1] - G;
+      o = podAt(Dn.CLAMP - s);
       if (s < Dn.CLAMP) horn(run, cam, o, s - TAIL);
       else if (s < Dn.END) {
-        if (!run.down) {
-          run.down = keyed(downKeys(cam.aspect, run.land));
-          run.face = f = -1;
-        }
+        run.down ??= keyed(downKeys(run.land));
         run.down(s, out);
         lift.set(OX + out[0], out[1], OZ + out[2]);
         cam.quaternion.setFromEuler(_e.set(out[4], out[3], 0));
       }
-      grip = gripDown(s); lock = lockDown(s);
       door = smoother(s, Dn.CLAMP + .1, Dn.CLAMP + .6);
-      belt = s > Dn.OFF + .5 && s < Dn.DOCK + 1 ? 'down' : null;
-      rideOn = s < Dn.DOCK + 2;
+      rideOn = s < Dn.WALL;
 
-      // From the dock the camera leaves through the tunnel, stepping the view out to the city.
+      // Out of the pod the camera leaves through the tunnel, stepping the view out to the city.
 
-      if (s > Dn.DOCK) {
+      if (s > Dn.CLAMP) {
         if (run.steps !== EXIT_STEPS) { run.steps = EXIT_STEPS; run.step = 0; }
         viewStep(run, cam, lift.y - TOP);
       }
@@ -408,12 +347,12 @@ export function board(up) {
     // The pod hides round the eye: its hull fades as the camera comes within a few meters, and the door's leaves
     // stay until they shut behind it.
 
-    const f2 = run.face, pc = _q.set(OX + o[0] + f2 * POD[0], o[1] + POD[1], OZ + o[2] + f2 * POD[2]);
+    const pc = _q.set(OX + o[0] + POD[0], o[1] + POD[1], OZ + o[2] + POD[2]);
     const off = Math.hypot(Math.hypot(lift.x - pc.x, lift.z - pc.z) - R.PR, Math.max(0, Math.abs(lift.y - pc.y) - 6));
     const inside = Math.hypot(lift.x - pc.x, lift.z - pc.z) < R.PR && Math.abs(lift.y - pc.y) < 13;
     const hullK = inside ? 0 : smooth(off, 2, 6.5);
-    hall.rider(rideOn ? { x: o[0], y: o[1], z: o[2], face: f2, grip, door, lock, belt, hull: hullK, leaves: inside ? smooth(door, 0, .25) : 1 } : null);
-    return { h, eye: lift.y - G };
+    hall.rider(rideOn ? { x: o[0], y: o[1], z: o[2], face: 1, grip: 1, door, lock: 0, belt: null, hull: hullK, leaves: inside ? smooth(door, 0, .25) : 1 } : null);
+    return { h: o[1] - G, eye: lift.y - G };
   }
 
   // The horn: the eye rides in the pod, looking out and up the wall. d is the seconds from the join into the hall's
@@ -421,10 +360,10 @@ export function board(up) {
   // view blends into the climb's own at the same time, and on the climb's side the camera takes the climb's eye.
 
   function horn(run, cam, o, d) {
-    const f = run.face, e0 = o[1] + eyeY - TOP;
+    const e0 = o[1] + eyeY - TOP;
     let h = o[1] - G, t = tJ;
     if (d < 0) { t = tJ - d; h = up.heightAt(t); o[1] = G + h; }
-    const P = eyeAt(o, f), yaw = (f > 0 ? Math.PI : 0) + YAW, pitch = hornPitch(o[1] + eyeY - TOP);
+    const P = eyeAt(o), yaw = Math.PI + YAW, pitch = hornPitch(o[1] + eyeY - TOP);
     cam.position.set(OX + P[0], P[1], OZ + P[2]);
     const w = smoother(-d, -1.2, TAIL);
     let qy = yaw, qp = pitch;
@@ -436,11 +375,9 @@ export function board(up) {
     }
     cam.quaternion.setFromEuler(_e.set(qp, qy, 0));
 
-    // The view steps through the throat. Going down, the step that stops the city also moves the pod to the -z
-    // face: the eye and the view turn half round the tether, and the frame stays the same.
+    // The view steps through the throat.
 
-    const e = cam.position.y - TOP;
-    if (viewStep(run, cam, e)) { run.face = -1; return horn(run, cam, o, d); }
+    viewStep(run, cam, cam.position.y - TOP);
     return e0;
   }
 
