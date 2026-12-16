@@ -184,7 +184,10 @@ export function talon(H, { seaward, toW, yacht }) {
 
   return {
     build(x, z, w, d, st, r) {
-      const [wx, wz] = toW(0, 0), C = seaward(wx, wz, 45), cx = C.x, cz = C.z, lu = -C.u, lv = -C.v;
+
+      // The bell stands 165 m off the shore, so its foot clears the city's lots by about 40 m.
+
+      const [wx, wz] = toW(0, 0), C = seaward(wx, wz, 165), cx = C.x, cz = C.z, lu = -C.u, lv = -C.v;
       const add = (geo, mat, y = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(cx, y, cz); H.decor.add(m); return m; };
       const L = [];
 
