@@ -119,6 +119,12 @@ export async function castle({ only = DISTRICTS, quality = 'high', idle = async 
     await idle();
     const kit = parts.finish(modules, { patch: light?.patch });
     movers.push(t => kit.update(t));
+
+    // Lamps fade with range (light.js far): every light point, the kit's small glows and its beacons.
+
+    const lampMats = new Set([kit.tipMat, ...modules.flatMap(m => parts.WIDE.map(k => m.mats?.[k]))]);
+    group.traverse(o => { if (o.isPoints) lampMats.add(o.material); });
+    for (const m of lampMats) light?.far?.(m);
     performance.mark('bs:finish');
   }
   light?.rig?.(group);

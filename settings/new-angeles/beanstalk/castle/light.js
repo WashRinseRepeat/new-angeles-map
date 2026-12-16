@@ -97,6 +97,47 @@ export function patch(m, { lunar = null } = {}) {
   return m;
 }
 
+// ---------- far lamps ----------
+
+// Lamps keep a floor of a pixel or more, so they read from the explorer's views. Past FAR.value meters from the eye
+// their light falls with the square of the distance, as a real lamp's does once it is far smaller than a pixel. So
+// the ride up sees a faint rock first, and its lamps come up as it nears. FAR is the uniform itself; the tuning
+// panel's Castle tab sets it.
+
+export const FAR = { value: 12000 };
+const farChunk = /* glsl */`
+uniform float uCastleFar;
+float castleFar() { float k = uCastleFar * gl_FragCoord.w; return min(k * k, 1.); }
+`;
+
+// Adds the fade to an additive lamp material: a ShaderMaterial whose main() closes its fragment shader, a
+// MeshBasicMaterial or a PointsMaterial. Safe to call twice.
+
+const faded = new WeakSet();
+export function far(m) {
+  if (!m || faded.has(m)) return m;
+  faded.add(m);
+  if (m.isShaderMaterial) {
+    const fs = m.fragmentShader, end = fs.lastIndexOf('}');
+    if (end < fs.indexOf('void main')) return console.warn('light.far: main() does not close the shader', m.name), m;
+    m.fragmentShader = `${farChunk}${fs.slice(0, end)}  gl_FragColor.rgb *= castleFar();\n${fs.slice(end)}`;
+    m.uniforms.uCastleFar = FAR;
+  } else {
+    const prev = m.onBeforeCompile, key = m.customProgramCacheKey === BASE_KEY ? () => prev.toString() : m.customProgramCacheKey.bind(m);
+    m.onBeforeCompile = (shader, renderer) => {
+      prev.call(m, shader, renderer);
+      if (!shader.fragmentShader.includes('#include <opaque_fragment>')) return console.warn('light.far: no opaque_fragment', m.name);
+      shader.uniforms.uCastleFar = FAR;
+      shader.fragmentShader = shader.fragmentShader
+        .replace('void main() {', `${farChunk}void main() {`)
+        .replace('#include <opaque_fragment>', 'outgoingLight *= castleFar();\n#include <opaque_fragment>');
+    };
+    m.customProgramCacheKey = () => `${key()}|castleFar`;
+  }
+  m.needsUpdate = true;
+  return m;
+}
+
 // ---------- rig ----------
 
 // The point lights, at most two. Districts may move them while they build (castle space). Positions are INVENTED

@@ -251,13 +251,14 @@ const lend = async (places, stop) => {
   for (const p of places) Object.assign(p, { lore: lore[p.name] ?? null, area: DISTRICTS[stop][p.district] ?? null });
 };
 
-// The tuning panel's Castle tab: the rock's shine and the bloom round a far stop's lamps. It opens once, the first
-// time the Castle is built, and a rebuilt rock starts from its values.
+// The tuning panel's Castle tab: the rock's shine, the bloom round a far stop's lamps and the range where the
+// Castle's lamps start to fade. It opens once, the first time the Castle is built, and a rebuilt rock starts from
+// its values.
 
 async function castleTune() {
   if (tuned) return;
   tuned = true;
-  const [{ LOOK }, { HALO }] = await Promise.all([import('./castle/rock.js'), import('./castle/upper.js')]);
+  const [{ LOOK }, { HALO }, { FAR }] = await Promise.all([import('./castle/rock.js'), import('./castle/upper.js'), import('./castle/light.js')]);
   const look = k => v => { LOOK[k] = v; S.castle?.rock.setLook(); };
   tuneGroup('Castle', [
     ['castleLunar', 'Rock flat shading', 0, 1, .01, LOOK.lunar, 'Share of Moon-like regolith shading. High lights each face evenly with a bright rim, which reads smooth from afar. Low shades every bump and crater, which reads rough.', look('lunar')],
@@ -277,6 +278,7 @@ async function castleTune() {
     ['castleRim', 'Rock sunlit rim', 0, .3, .005, LOOK.rim, 'A sheen on sunlit faces seen edge-on.', look('rim')],
     ['castleOutline', 'Rock outline rim', 0, 2, .02, LOOK.outline, 'Cool flecks along the rock\'s outline, from a few km out.', look('outline')],
     ['castleAlbedo', 'Rock brightness', .01, .08, .001, LOOK.albedo, 'How much light the rock sends back overall, sun and lamps alike.', look('albedo')],
+    ['castleLampFar', 'Lamp fade range', 4, 40, .5, FAR.value / 1000, 'Distance in km from which the Castle\'s lamps dim with the square of the distance, as real lamps do. Lower lets the bare rock show from closer in; higher keeps the lamps bright farther out.', v => { FAR.value = v * 1000; }],
     ['castleHalo', 'Far station halo', .1, 1, .05, HALO.far, 'Bloom strength on the Midway to Castle ride while both stations are small on screen. 1 is the ride\'s full bloom.', v => { HALO.far = v; }],
   ]);
 }
