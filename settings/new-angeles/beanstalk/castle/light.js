@@ -104,7 +104,7 @@ export function patch(m, { lunar = null } = {}) {
 // the ride up sees a faint rock first, and its lamps come up as it nears. FAR is the uniform itself; the tuning
 // panel's Castle tab sets it.
 
-export const FAR = { value: 12000 };
+export const FAR = { value: 7000 };
 const farChunk = /* glsl */`
 uniform float uCastleFar;
 float castleFar() { float k = uCastleFar * gl_FragCoord.w; return min(k * k, 1.); }
