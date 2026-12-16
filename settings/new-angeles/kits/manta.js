@@ -4,11 +4,16 @@
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { MAP } from '../map.js';
 import { K } from '../ground.js';
+import { talon } from '../landmarks/haas.js';
 
 const MAN_SIGNS = [[1.8, .2, 1.3], [.2, 1.6, 1.5], [.4, .9, 1.8], [1.8, .6, .6]];
 const HOTELS = ['PACIFICA', 'SOLARA', 'MAR AZUL', 'THE PEARL', 'OCEANO', 'LA PERLA', 'HALCYON', 'SPONDYLUS', 'MANTARAYA', 'CORAL BAY'];
 const CLUBS = ['SYNESTHESIA', 'NOX', 'SUNSET', 'AQUA', 'DEEP END', 'TIDE', 'CLUB 9', 'REEF', 'LUMEN', 'VELVET', 'SALT'];
 let M = null;
+
+// ?haas=pearl brings back the old Haas tower.
+
+const PEARL = !!globalThis.location && new URLSearchParams(location.search).get('haas') === 'pearl';
 const CORPS = ['HEUREKA', 'I/O SECURE DATA', 'PELE', 'THE BROADSHEET', 'HAAS-BIOROID', 'GENEBRIDGE', 'OCEANUS LABS', 'PACIFIC GENOMICS'];
 
 export function kits(H) {
@@ -932,108 +937,113 @@ export function landmarks(H) {
     return { x: sx + u * out, z: sz + v * out, u, v };
   };
 
+  // Haas Arcology, the pearl spire: a kilometre-tall spire on Punta San Lorenzo, its podium walls standing in the surf.
+  // Housing fills the low terraces, labs and the Haas Academy the shaft, the executives the glass apex. ?haas=pearl shows it.
+
+  function buildPearl(x, z, w, d, st, r) {
+    const [wx, wz] = toW(0, 0), C = seaward(wx, wz, 45), cx = C.x, cz = C.z;
+    const pearl = new THREE.MeshStandardMaterial({ color: new THREE.Color(.42, .43, .46), emissive: new THREE.Color(.035, .038, .045), metalness: .35, roughness: .3 });
+    const lip = [[0, -9], [178, -9], [172, 2], [154, 14], [134, 24], [0, 24]].map(([a, b]) => new THREE.Vector2(a, b));
+    add(new THREE.LatheGeometry(lip, 64), pearl, cx, 0, cz);
+
+    // Housing terraces with garden rims.
+
+    const HOUSE = look(st, { base: [.3, .31, .34], win: [1, .86, .62], lit: .3, grime: .05 });
+    let y = 24;
+    for (const [dia, th] of [[250, 20], [212, 20], [176, 20], [146, 18]]) {
+      bld(cx, cz, dia, dia, th, HOUSE, r, { y0: y, shape: 'oct', skin: SKINS.bands, roof: false, glow: .15 });
+      put(GLOWS.ring, cx, y + th + .3, cz, dia * 1.01, dia * 1.01, dia * 1.01, 0, 0, [.25, .45, .3]);
+      y += th;
+    }
+
+    // The shaft: a core and three lobes taper through fourteen tiers; joints carry halo rings, lobes carry light strips.
+
+    const LAB = look(st, { base: [.34, .35, .38], win: [.8, .93, 1], lit: .55, grime: .03 }), n = 14, th = 56, y0 = y, a0 = r() * 6.28;
+    const env = [];
+    for (let k = 0; k < n; k++) {
+      const t = k / (n - 1), yy = y0 + k * th, lr = lerp(48, 11, t ** .85), off = lerp(46, 9, t), cr = lerp(42, 10, t);
+      const S = look(LAB, { lit: k > 9 ? .42 : k > 4 ? .3 : .22 });
+      bld(cx, cz, cr * 2, cr * 2, th - 2, S, r, { y0: yy, shape: 'cyl', skin: k > 9 ? SKINS.curtain : SKINS.grid, roof: false, glow: .12 });
+      for (let q = 0; q < 3; q++) {
+        const a = a0 + q * 2.094, lx = cx + Math.cos(a) * off, lz = cz + Math.sin(a) * off;
+        bld(lx, lz, lr * 2, lr * 2, th - 2, S, r, { y0: yy, shape: 'cyl', skin: k % 3 === 2 ? SKINS.curtain : SKINS.fins, roof: false, glow: .18 });
+        if (k % 2 === 0) glow(cx + Math.cos(a) * (off + lr + .2), yy + th / 2, cz + Math.sin(a) * (off + lr + .2), 1, th - 8, 1, [.35, .5, .7]);
+      }
+      const R = off + lr + 2;
+      if (k % 2) put(GLOWS.ring, cx, yy, cz, R * 2, R * 2, R * 2, 0, 0, k % 4 === 3 ? [.4, .9, 1.2] : [.18, .22, .27]);
+      env.push([yy, R]);
+    }
+    const yTop = y0 + n * th;
+
+    // Three buttress fins between the lobes, edged in light.
+
+    for (let q = 0; q < 3; q++) {
+      const a = a0 + q * 2.094 + 1.047, shp = new THREE.Shape();
+      shp.moveTo(0, 0); shp.lineTo(200, -9);
+      for (const [yy, R] of [[24, 175], ...env.map(([yy, R]) => [yy, R * .92 + 6])]) shp.lineTo(R, yy);
+      shp.lineTo(0, yTop);
+      const geo = new THREE.ExtrudeGeometry(shp, { depth: 3, bevelEnabled: false }).translate(0, 0, -1.5);
+      const m = add(geo, pearl, cx, 0, cz);
+      m.rotation.y = -a;
+      let prev = [cx + Math.cos(a) * 175, 24, cz + Math.sin(a) * 175];
+      for (const [yy, R] of env) {
+        const p = [cx + Math.cos(a) * (R * .92 + 6.3), yy, cz + Math.sin(a) * (R * .92 + 6.3)];
+        beam(prev, p, .7, [.7, .9, 1.2], 'glow');
+        prev = p;
+      }
+    }
+
+    // Exec apex: a glass crown, a spire and halo rings.
+
+    const glass = new THREE.MeshBasicMaterial({ color: new THREE.Color(.28, .5, .66) });
+    add(new THREE.CylinderGeometry(5, 22, 70, 24, 1).translate(0, 35, 0), glass, cx, yTop, cz);
+    add(new THREE.CylinderGeometry(.4, 4, 110, 8).translate(0, 55, 0), pearl, cx, yTop + 70, cz);
+    for (const [yy, R] of [[yTop + 10, 30], [yTop + 40, 20], [yTop + 70, 12]]) put(GLOWS.ring, cx, yy, cz, R * 2, R * 2, R * 2, 0, 0, [.8, 1.3, 1.6]);
+    put(GLOWS.sphere, cx, yTop + 182, cz, 5, 5, 5, 0, 0, [2, 2.1, 2.3]);
+    beacon(cx, yTop + 140, cz, r);
+    for (let q = 0; q < 3; q++) {
+      const a = a0 + q * 2.094, R = env[11][1] + 4;
+      beam([cx + Math.cos(a) * R * .3, yTop - 120, cz + Math.sin(a) * R * .3], [cx + Math.cos(a) * (R + 30), yTop - 120, cz + Math.sin(a) * (R + 30)], 3, [.3, .31, .34]);
+      helipad(cx + Math.cos(a) * (R + 30), cz + Math.sin(a) * (R + 30), 18, yTop - 121, r);
+    }
+
+    // Logos on the lobes at the Academy level, facing out, in two lines so they fit the lobe.
+    // The camera looks at the lobe that faces the land.
+
+    let face = null, best = -2;
+    for (let q = 0; q < 3; q++) {
+      const a = a0 + q * 2.094, k = 7, [yy, R] = env[k], m = logo('HAAS\nBIOROID', '#bfe6ff', 140, 26);
+      m.position.set(cx + Math.cos(a) * (R + 1), yy + th / 2, cz + Math.sin(a) * (R + 1));
+      m.rotation.y = Math.atan2(Math.cos(a), Math.sin(a));
+      H.decor.add(m);
+      const dot = -Math.cos(a) * C.u - Math.sin(a) * C.v;
+      if (dot > best) { best = dot; face = [Math.cos(a), Math.sin(a)]; }
+    }
+
+    // Surf at the walls, landing pads on the podium and a lit quay on the land side.
+    // The surf sits just above the undercity cut at y −0.5, so the undercity view hides it.
+
+    for (const [R, c] of [[182, .28], [196, .14], [214, .07]]) put(GLOWS.ring, cx, -.3, cz, R * 2, 6, R * 2, 0, 0, [c, c * 1.1, c * 1.2]);
+    for (let q = 0; q < 3; q++) {
+      const a = a0 + q * 2.094 + 1.047;
+      helipad(cx + Math.cos(a) * 60, cz + Math.sin(a) * 60, 16, y0, r);
+    }
+    for (let k = 0; k < 10; k++) {
+      const a = Math.atan2(-C.v, -C.u) + (k - 4.5) * .12;
+      glow(cx + Math.cos(a) * 180, 1.5, cz + Math.sin(a) * 180, 1.2, 3, 1.2, [1.2, 1.25, 1.3]);
+    }
+    for (let k = 0; k < 4; k++) yacht(cx + C.u * 230 + C.v * (k - 1.5) * 40, cz + C.v * 230 - C.u * (k - 1.5) * 40, 20 + r() * 12, Math.atan2(C.u, C.v), r);
+    pool(cx - C.u * 150, cz - C.v * 150, 80, [.08, .09, .1]);
+    return { face };
+  }
+
   return {
-    // Haas Arcology: a kilometre-tall pearl spire on Punta San Lorenzo, its podium walls standing in the surf.
-    // Housing fills the low terraces, labs and the Haas Academy the shaft, the executives the glass apex.
+    // Haas Arcology: a dark pearl bell on Punta San Lorenzo, its foot in the surf, crowned by eighteen claws round a
+    // hopper pad (landmarks/haas.js).
 
     haas: {
-      at: [449, 1160], reach: 600, minSide: 40, label: 'Haas Arcology · Haas-Bioroid HQ', labelY: 1080, scaleY: .6,
-      build(x, z, w, d, st, r) {
-        const [wx, wz] = toW(0, 0), C = seaward(wx, wz, 45), cx = C.x, cz = C.z;
-        const pearl = new THREE.MeshStandardMaterial({ color: new THREE.Color(.42, .43, .46), emissive: new THREE.Color(.035, .038, .045), metalness: .35, roughness: .3 });
-        const lip = [[0, -9], [178, -9], [172, 2], [154, 14], [134, 24], [0, 24]].map(([a, b]) => new THREE.Vector2(a, b));
-        add(new THREE.LatheGeometry(lip, 64), pearl, cx, 0, cz);
-
-        // Housing terraces with garden rims.
-
-        const HOUSE = look(st, { base: [.3, .31, .34], win: [1, .86, .62], lit: .3, grime: .05 });
-        let y = 24;
-        for (const [dia, th] of [[250, 20], [212, 20], [176, 20], [146, 18]]) {
-          bld(cx, cz, dia, dia, th, HOUSE, r, { y0: y, shape: 'oct', skin: SKINS.bands, roof: false, glow: .15 });
-          put(GLOWS.ring, cx, y + th + .3, cz, dia * 1.01, dia * 1.01, dia * 1.01, 0, 0, [.25, .45, .3]);
-          y += th;
-        }
-
-        // The shaft: a core and three lobes taper through fourteen tiers; joints carry halo rings, lobes carry light strips.
-
-        const LAB = look(st, { base: [.34, .35, .38], win: [.8, .93, 1], lit: .55, grime: .03 }), n = 14, th = 56, y0 = y, a0 = r() * 6.28;
-        const env = [];
-        for (let k = 0; k < n; k++) {
-          const t = k / (n - 1), yy = y0 + k * th, lr = lerp(48, 11, t ** .85), off = lerp(46, 9, t), cr = lerp(42, 10, t);
-          const S = look(LAB, { lit: k > 9 ? .42 : k > 4 ? .3 : .22 });
-          bld(cx, cz, cr * 2, cr * 2, th - 2, S, r, { y0: yy, shape: 'cyl', skin: k > 9 ? SKINS.curtain : SKINS.grid, roof: false, glow: .12 });
-          for (let q = 0; q < 3; q++) {
-            const a = a0 + q * 2.094, lx = cx + Math.cos(a) * off, lz = cz + Math.sin(a) * off;
-            bld(lx, lz, lr * 2, lr * 2, th - 2, S, r, { y0: yy, shape: 'cyl', skin: k % 3 === 2 ? SKINS.curtain : SKINS.fins, roof: false, glow: .18 });
-            if (k % 2 === 0) glow(cx + Math.cos(a) * (off + lr + .2), yy + th / 2, cz + Math.sin(a) * (off + lr + .2), 1, th - 8, 1, [.35, .5, .7]);
-          }
-          const R = off + lr + 2;
-          if (k % 2) put(GLOWS.ring, cx, yy, cz, R * 2, R * 2, R * 2, 0, 0, k % 4 === 3 ? [.4, .9, 1.2] : [.18, .22, .27]);
-          env.push([yy, R]);
-        }
-        const yTop = y0 + n * th;
-
-        // Three buttress fins between the lobes, edged in light.
-
-        for (let q = 0; q < 3; q++) {
-          const a = a0 + q * 2.094 + 1.047, shp = new THREE.Shape();
-          shp.moveTo(0, 0); shp.lineTo(200, -9);
-          for (const [yy, R] of [[24, 175], ...env.map(([yy, R]) => [yy, R * .92 + 6])]) shp.lineTo(R, yy);
-          shp.lineTo(0, yTop);
-          const geo = new THREE.ExtrudeGeometry(shp, { depth: 3, bevelEnabled: false }).translate(0, 0, -1.5);
-          const m = add(geo, pearl, cx, 0, cz);
-          m.rotation.y = -a;
-          let prev = [cx + Math.cos(a) * 175, 24, cz + Math.sin(a) * 175];
-          for (const [yy, R] of env) {
-            const p = [cx + Math.cos(a) * (R * .92 + 6.3), yy, cz + Math.sin(a) * (R * .92 + 6.3)];
-            beam(prev, p, .7, [.7, .9, 1.2], 'glow');
-            prev = p;
-          }
-        }
-
-        // Exec apex: a glass crown, a spire and halo rings.
-
-        const glass = new THREE.MeshBasicMaterial({ color: new THREE.Color(.28, .5, .66) });
-        add(new THREE.CylinderGeometry(5, 22, 70, 24, 1).translate(0, 35, 0), glass, cx, yTop, cz);
-        add(new THREE.CylinderGeometry(.4, 4, 110, 8).translate(0, 55, 0), pearl, cx, yTop + 70, cz);
-        for (const [yy, R] of [[yTop + 10, 30], [yTop + 40, 20], [yTop + 70, 12]]) put(GLOWS.ring, cx, yy, cz, R * 2, R * 2, R * 2, 0, 0, [.8, 1.3, 1.6]);
-        put(GLOWS.sphere, cx, yTop + 182, cz, 5, 5, 5, 0, 0, [2, 2.1, 2.3]);
-        beacon(cx, yTop + 140, cz, r);
-        for (let q = 0; q < 3; q++) {
-          const a = a0 + q * 2.094, R = env[11][1] + 4;
-          beam([cx + Math.cos(a) * R * .3, yTop - 120, cz + Math.sin(a) * R * .3], [cx + Math.cos(a) * (R + 30), yTop - 120, cz + Math.sin(a) * (R + 30)], 3, [.3, .31, .34]);
-          helipad(cx + Math.cos(a) * (R + 30), cz + Math.sin(a) * (R + 30), 18, yTop - 121, r);
-        }
-
-        // Logos on the lobes at the Academy level, facing out, in two lines so they fit the lobe.
-        // The camera looks at the lobe that faces the land.
-
-        let face = null, best = -2;
-        for (let q = 0; q < 3; q++) {
-          const a = a0 + q * 2.094, k = 7, [yy, R] = env[k], m = logo('HAAS\nBIOROID', '#bfe6ff', 140, 26);
-          m.position.set(cx + Math.cos(a) * (R + 1), yy + th / 2, cz + Math.sin(a) * (R + 1));
-          m.rotation.y = Math.atan2(Math.cos(a), Math.sin(a));
-          H.decor.add(m);
-          const dot = -Math.cos(a) * C.u - Math.sin(a) * C.v;
-          if (dot > best) { best = dot; face = [Math.cos(a), Math.sin(a)]; }
-        }
-
-        // Surf at the walls, landing pads on the podium and a lit quay on the land side.
-        // The surf sits just above the undercity cut at y −0.5, so the undercity view hides it.
-
-        for (const [R, c] of [[182, .28], [196, .14], [214, .07]]) put(GLOWS.ring, cx, -.3, cz, R * 2, 6, R * 2, 0, 0, [c, c * 1.1, c * 1.2]);
-        for (let q = 0; q < 3; q++) {
-          const a = a0 + q * 2.094 + 1.047;
-          helipad(cx + Math.cos(a) * 60, cz + Math.sin(a) * 60, 16, y0, r);
-        }
-        for (let k = 0; k < 10; k++) {
-          const a = Math.atan2(-C.v, -C.u) + (k - 4.5) * .12;
-          glow(cx + Math.cos(a) * 180, 1.5, cz + Math.sin(a) * 180, 1.2, 3, 1.2, [1.2, 1.25, 1.3]);
-        }
-        for (let k = 0; k < 4; k++) yacht(cx + C.u * 230 + C.v * (k - 1.5) * 40, cz + C.v * 230 - C.u * (k - 1.5) * 40, 20 + r() * 12, Math.atan2(C.u, C.v), r);
-        pool(cx - C.u * 150, cz - C.v * 150, 80, [.08, .09, .1]);
-        return { face };
-      },
+      at: [449, 1160], reach: 600, minSide: 40, label: 'Haas Arcology · Haas-Bioroid HQ',
+      ...(PEARL ? { labelY: 1080, scaleY: .6, build: buildPearl } : { labelY: 690, scaleY: 1, ...talon(H, { seaward, toW, yacht }) }),
     },
 
     // Al-Ghym: a sky-blue hotel with white trim. Its floors turn slowly, and lit rooms slide up and down the core.

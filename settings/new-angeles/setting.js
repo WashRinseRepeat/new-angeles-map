@@ -275,7 +275,7 @@ export default {
           { name: 'The Beanstalk', shape: 'beanstalk', at: [11.6, 1.3] },
           { name: 'NBN Headquarters', shape: 'nbn', at: [4.5, 8] },
           { name: 'Jinteki HQ', shape: 'jinteki', at: [-1.4, 8] },
-          { name: 'Haas-Bioroid HQ', shape: 'haas', at: [-1, 18.3] },
+          { name: 'Haas-Bioroid HQ', shape: 'haas', at: [-1, 19.3] },
           { name: 'Weyland HQ', shape: 'weyland', at: [10.8, 22.1] },
         ],
       },

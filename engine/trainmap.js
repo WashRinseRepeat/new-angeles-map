@@ -30,11 +30,11 @@ const SHAPES = {
   beanstalk: 'M-40 8C-16 6-8-4-6-24H6C8-4 16 6 40 8M-48 8H48M-9-24H9M-7-28H7M-26 8C-12 4-5-6-3-24M26 8C12 4 5-6 3-24M-7-28V-32H7V-28',
   nbn: 'M-12 0V-40H12V0ZM-8-40V-48H8V-40M0-48V-60M-12-10H12M-12-20H12M-12-30H12M-4 0V-40M4 0V-40',
   jinteki: helix(56, 8, 2),
-  haas: `M-16 0L0-38L16 0${ring(0, 16)}${ring(-12.7, 10.7)}${ring(-25.3, 5.3)}`,
+  haas: `M-14 0C-8-3-5.5-16-4-40M14 0C8-3 5.5-16 4-40M-4-40H4M-4-40Q-4.6-46-2-50M4-40Q4.6-46 2-50M-1.4-40Q-1.6-45-.5-48.5M1.4-40Q1.6-45 .5-48.5${ring(0, 14)}${ring(-14, 7.6)}${ring(-27, 5.4)}`,
   weyland: `M-8 0V-52M8 0V-52${ring(0, 8)}M-8-52A8 2.6 0 0 1 8-52A8 2.6 0 0 1-8-52`,
 };
 const RINGS = { weyland: [-12, -24, -36, -48].map(y => ring(y, 9.5)).join('') };
-const SIZE = { beanstalk: 1.2, nbn: 1.1, jinteki: 1.1, haas: 1.3, weyland: 1 };
+const SIZE = { beanstalk: 1.2, nbn: 1.1, jinteki: 1.1, haas: 1, weyland: 1 };
 const SHORT = { 'NBN Headquarters': 'NBN', 'Jinteki HQ': 'Jinteki', 'Haas-Bioroid HQ': 'Haas-Bioroid', 'Weyland HQ': 'Weyland' };
 
 let el, opts, lines, lit, mark;
