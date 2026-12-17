@@ -3,12 +3,12 @@
 // tops and claws edged in violet. Light shows only in the slots between the ribs. The build runs in the site's local frame.
 
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { groundAt } from '../../../engine/relief.js';
 import { S as ES } from '../../../engine/state.js';
 
-const TAU = Math.PI * 2, HT = 600, N = 18, LIT = .75 * HT;
+const TAU = Math.PI * 2, HT = 600, N = 18, LIT = .75 * HT, DECK = 3.2;
 const R = t => 46 + 52 * (1 - t) + 72 * Math.exp(-t / .18), RT = R(1), FOOT = R(0);
-const VIOLET = [.62, .35, 1.15], EDGE = [.55, .18, 1.2], RED = [2.2, .1, .06];
+const VIOLET = [.62, .35, 1.15], EDGE = [.55, .18, 1.2], RED = [2.2, .1, .06], COLD = [1.5, 1.6, 1.8];
+const PIER = [.08, .085, .095], APRON = [.1, .1, .11], GUN = [.05, .05, .06], GATE = [FOOT + 58, FOOT + 83];
 const S = {};
 
 // The rib's outer edge from the foot to the roof, then the claw curling inward to its tip.
@@ -85,11 +85,17 @@ const SKIN_FS = FOG => `
     float band = (1. - smoothstep(w * .5, w, abs(p.y - yb))) * (.5 / w) * (gap && !stub ? 0. : 1.) * step(.5, k) * step(k, 8.5);
     col += mix(vec3(1.), uAccent, .2) * band * 1.4;
 
-    // Lobby: a lit ring of glass doors on the land side, behind mullions.
+    // Lobby: a lit ring of glass doors on the land side at the causeway's deck level, behind mullions. Where the
+    // causeway meets the bell, a taller portal of cold glass opens under a violet lintel.
 
-    if (p.y > uLobby + 1. && p.y < uLobby + 10.) {
+    float ac = abs(p.x * uLand.y - p.z * uLand.x), ly = p.y - uLobby;
+    if (ly > .6 && ly < 4.8) {
       float mf = px * 190. / arc, mull = mix(step(.14, fract(u * 190.)), .86, smoothstep(.3, .9, mf));
-      col += vec3(1., .84, .6) * .85 * mull * smoothstep(.1, .5, side);
+      col += vec3(1., .88, .7) * .75 * mull * smoothstep(.1, .5, side) * step(12.6, ac);
+    }
+    if (side > 0. && ac < 12.6 && ly > .2 && ly < 12.6) {
+      float pm = mix(step(.1, fract(ac / 2.4)), .9, smoothstep(.3, .9, px / 2.4));
+      col = ac > 12. || ly > 12. ? uAccent * 1.2 : col + vec3(.8, .88, 1.05) * .6 * pm * (.6 + .4 * smoothstep(12., 2., ly));
     }
     gl_FragColor = vec4(fogged(col, vW), 1.);
   }`;
@@ -185,9 +191,10 @@ export function talon(H, { seaward, toW, yacht }) {
   return {
     build(x, z, w, d, st, r) {
 
-      // The bell stands 165 m off the shore, so its foot clears the city's lots by about 40 m.
+      // The bell stands 245 m off the shore point, so its foot stands in the water about 120 m short of the
+      // nearest city lot. A causeway runs from its land-side foot to the coast street.
 
-      const [wx, wz] = toW(0, 0), C = seaward(wx, wz, 165), cx = C.x, cz = C.z, lu = -C.u, lv = -C.v;
+      const [wx, wz] = toW(0, 0), C = seaward(wx, wz, 245), cx = C.x, cz = C.z, lu = -C.u, lv = -C.v;
       const add = (geo, mat, y = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(cx, y, cz); H.decor.add(m); return m; };
       const L = [];
 
@@ -196,6 +203,7 @@ export function talon(H, { seaward, toW, yacht }) {
 
       const gy = H.decor.position.y, abs = ES.ABS;
       const at = (a, rr, y) => [cx + Math.cos(a) * rr, y + gy, cz + Math.sin(a) * rr];
+      const loc = (a, rr, y) => [cx + Math.cos(a) * rr, y, cz + Math.sin(a) * rr];
       ES.ABS = true;
 
       // Body: one lathe from below the sea to the roof lip, then a shallow dish to the centre.
@@ -206,7 +214,7 @@ export function talon(H, { seaward, toW, yacht }) {
       const fog = { uFog: U.uFog, uFogNear: U.uFogNear, uFogFar: U.uFogFar, uMist: U.uMist, uMistBase: U.uMistBase, uClipTop: U.uClipTop };
       const skin = new THREE.ShaderMaterial({
         uniforms: { ...fog, uLightDir: U.uLightDir, uLightCol: U.uLightCol, uLightK: U.uLightK,
-          uLand: { value: new THREE.Vector2(lu, lv) }, uLobby: { value: groundAt(...H.worldOf(cx + lu * FOOT, cz + lv * FOOT)) - gy }, uAccent: { value: new THREE.Color(...VIOLET) } },
+          uLand: { value: new THREE.Vector2(lu, lv) }, uLobby: { value: DECK - gy }, uAccent: { value: new THREE.Color(...VIOLET) } },
         vertexShader: SKIN_VS, fragmentShader: SKIN_FS(H.FOG_GLSL),
       });
       add(new THREE.LatheGeometry(prof.map(([r, y]) => new THREE.Vector2(r, y)), 180), skin);
@@ -232,7 +240,7 @@ export function talon(H, { seaward, toW, yacht }) {
           beam(at(a, x0 + nx * .1 - ex, y0 + ny * .1 - ey), at(a, x1 + nx * .1 + ex, y1 + ny * .1 + ey), .6, EDGE, 'glow');
         }
         const [tx, ty] = claw[claw.length - 1];
-        L.push([...at(a, tx - .6, ty + 1.6), 1.8, 1, (i % 2) * .05, 3.5, RED]);
+        L.push([...loc(a, tx - .6, ty + 1.6), 1.8, 1, (i % 2) * .05, 3.5, RED]);
       }
       const ribMat = new THREE.ShaderMaterial({
         uniforms: { ...fog, uLightDir: U.uLightDir, uLightCol: U.uLightCol, uLightK: U.uLightK, uEdge: { value: new THREE.Color(...EDGE) } },
@@ -256,9 +264,8 @@ export function talon(H, { seaward, toW, yacht }) {
       });
       add(new THREE.CircleGeometry(pr - .6, 96).rotateX(-Math.PI / 2), H.layer(new THREE.MeshBasicMaterial({ map: decal, color: 0x6a6f7a }), 1), top + .15);
       for (let k = 0; k < 48; k++) beam(at(k / 48 * TAU, pr + .1, py + 1.7), at((k + 1) / 48 * TAU, pr + .1, py + 1.7), .7, VIOLET.map(v => v * .82), 'glow');
-      for (let k = 0; k < 64; k++) L.push([...at(k / 64 * TAU, pr - 1.6, top + .8), .9, 2, k, 2, [.8, .55, 1.3]]);
-      for (let q = 0; q < 4; q++) L.push([...at(q * Math.PI / 2 + Math.PI / 4, pr + 1, top + 1), 1.4, 1, .8, 2.5, RED]);
-      H.decor.add(lamps(L));
+      for (let k = 0; k < 64; k++) L.push([...loc(k / 64 * TAU, pr - 1.6, top + .8), .9, 2, k, 2, [.8, .55, 1.3]]);
+      for (let q = 0; q < 4; q++) L.push([...loc(q * Math.PI / 2 + Math.PI / 4, pr + 1, top + 1), 1.4, 1, .8, 2.5, RED]);
 
       // A hopper parked on the pad, as static parts.
 
@@ -268,7 +275,58 @@ export function talon(H, { seaward, toW, yacht }) {
         if (bright(rgb)) glow(px, park[1] + y, pz, w, h, l, rgb, ph);
         else prop('box', px, park[1] + y, pz, w, h, l, rgb.map(v => v * 2.4), ph);
       }
+      // Causeway: a 20 m deck at DECK from inside the bell's foot to the coast street, on piers every 22 m, with low
+      // parapets, cold lamps every 20 m and a violet line along both edges. A forecourt apron 10 cm below the deck
+      // holds the gate: a gatehouse, barrier arms, retractable bollards and two autogun turrets facing the land.
+      // P(q, c) is q metres from the tower's axis toward the land and c across; parts turned by RY face the land.
+
+      const P = (q, c) => [cx + lu * q - lv * c, cz + lv * q + lu * c], RY = Math.atan2(lu, lv), q0 = FOOT - 2;
+      const pt = (q, c, y) => { const [x, z] = P(q, c); return [x, y + gy, z]; };
+      const box = (q, c, y0, y1, w, l, rgb) => prop('box', ...pt(q, c, (y0 + y1) / 2), w, y1 - y0, l, rgb, RY);
+      const line = (q1, c1, q2, c2, y, rgb, t = .35) => beam(pt(q1, c1, y), pt(q2, c2, y), t, rgb, 'glow');
+      const lamp = (q, c, y) => {
+        prop('cyl', ...pt(q, c, y + 2.45), .25, 5.1, .25, PIER, RY);
+        glow(...pt(q, c, y + 5.27), .7, .2, .7, COLD);
+        const [x, z] = P(q, c);
+        L.push([x, y + 5.4 - gy, z, 1, 0, 0, 2.5, COLD]);
+      };
+      const [g0, end] = GATE;
+      box((q0 + end) / 2, 0, DECK - 1.2, DECK, 20, end - q0, PIER);
+      for (let q = q0 + 12; q < g0; q += 22) box(q, 0, -5, DECK - .9, 16, 3, PIER);
+      for (const sd of [-1, 1]) {
+        box((q0 + g0) / 2, sd * 9.6, DECK - .2, DECK + 1, .5, g0 - q0, PIER);
+        line(q0, sd * 10.12, g0 - .12, sd * 10.12, DECK - .6, VIOLET);
+        line(g0 - .12, sd * 10, g0 - .12, sd * 22.12, DECK - .6, VIOLET);
+        line(g0 - .12, sd * 22.12, end, sd * 22.12, DECK - .6, VIOLET);
+        for (let q = q0 + 8; q < g0; q += 20) lamp(q, sd * 9.6, DECK + 1);
+        lamp(g0 + 3, sd * 20, DECK - .1);
+        lamp(end - 2, sd * 20, DECK - .1);
+      }
+      for (let q = q0 + 4; q < end - 3; q += 6) line(q, 0, q + 2.5, 0, DECK + .22, [.55, .58, .65], .2);
+      box((g0 + end) / 2, 0, -1, DECK - .1, 44, end - g0, APRON);
+
+      // The gate: the house stands right of the drive, arms close both lanes, bollards wait in the drive and two
+      // turrets flank it.
+
+      const gq = g0 + 13;
+      box(gq, 15, DECK - .3, DECK + 3.9, 8, 8, PIER);
+      box(gq, 15, DECK + 3.8, DECK + 4.2, 9, 9, PIER);
+      glow(...pt(gq, 15, DECK + 2.4), 8.3, .9, 8.3, COLD, RY);
+      for (const [c1, c2] of [[-10.5, -.3], [10.5, .3]]) {
+        box(gq, c1, DECK - .2, DECK + 1.3, .6, .6, PIER);
+        line(gq, c1, gq, c2, DECK + 1.1, [1.1, 1.15, 1.25], .22);
+        glow(...pt(gq, c2, DECK + 1.1), .3, .3, .3, RED);
+      }
+      for (let k = -4; k <= 4; k++) if (k) prop('cyl', ...pt(gq - 6, k * 2, DECK + .35), .5, .9, .5, PIER, RY);
+      for (const sd of [-1, 1]) {
+        const tq = g0 + 4, tc = sd * 13;
+        box(tq, tc, DECK - .2, DECK + 2.1, 1.4, 1.4, PIER);
+        box(tq, tc, DECK + 2, DECK + 3, 1.6, 2, GUN);
+        for (const o of [-.35, .35]) prop('cyl', ...pt(tq + 1.9, tc + o, DECK + 2.5), .14, 1.8, .14, GUN, RY, Math.PI / 2);
+        glow(...pt(tq + 1.05, tc, DECK + 2.8), .25, .25, .25, RED);
+      }
       ES.ABS = abs;
+      H.decor.add(lamps(L));
 
       // The flying hopper: its own meshes, moved by update(). Wingtip lamps and a strobe hold a few pixels.
 
@@ -285,14 +343,12 @@ export function talon(H, { seaward, toW, yacht }) {
       const land = new THREE.Vector3(cx - pr * .35, top + 1.6, cz + pr * .2);
       Object.assign(S, { fly, land, above: land.clone().setY(top + 120), from: sea(.55, 1900, HT + 260), to: sea(-.6, 1900, HT + 320) });
 
-      // Surf at the bell's foot, a lit quay on the land side, the yachts offshore and the lobby's light spill. These
-      // stand on the ground or the sea under each part, as put() places them.
+      // Surf at the bell's foot, the yachts offshore and the gate's light spill on the coast street. These stand on
+      // the ground or the sea under each part, as put() places them.
 
-      for (const [rr, k] of [[174, .28], [188, .14], [206, .07]]) put(GLOWS.ring, cx, -.3, cz, rr * 2, 6, rr * 2, 0, 0, [k, k * 1.1, k * 1.2]);
-      const la = Math.atan2(lv, lu);
-      for (let k = 0; k < 10; k++) { const a = la + (k - 4.5) * .12; glow(cx + Math.cos(a) * (FOOT + 12), 1.5, cz + Math.sin(a) * (FOOT + 12), 1.2, 3, 1.2, [1.2, 1.25, 1.3]); }
+      for (const [rr, k] of [[174, .17], [188, .09], [206, .05]]) put(GLOWS.ring, cx, -.3, cz, rr * 2, 6, rr * 2, 0, 0, [k, k * 1.1, k * 1.2]);
       for (let k = 0; k < 4; k++) yacht(cx + C.u * 230 + C.v * (k - 1.5) * 40, cz + C.v * 230 - C.u * (k - 1.5) * 40, 20 + r() * 12, Math.atan2(C.u, C.v), r);
-      pool(cx + lu * (FOOT + 30), cz + lv * (FOOT + 30), 60, [.1, .085, .06]);
+      pool(...P(GATE[1] + 9, 0), 24, [.12, .12, .14]);
       return { face: [lu, lv] };
     },
 
