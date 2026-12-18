@@ -2,19 +2,18 @@
 // It binds 127.0.0.1 only and writes two targets:
 //   POST /api/places    → spikes/map/places.json
 //   POST /api/requests  → spikes/map/requests/<id>.json and <id>.png
-// GET /api/requests lists the request files.
-//   POST /api/feedback  → spikes/map/feedback/<id>.json and its pictures (review mode, ?review=1)
-//   POST /api/feedback/status { id, status } marks an entry open or done; POST /api/feedback/delete moves it to .trash/
-// GET /api/feedback lists the entries.
+// GET /api/requests lists the request files. /api/feedback keeps the review notes in spikes/map/feedback/
+// (feedback-store.mjs).
 // POST /api/check { key, label } runs the quick checks for a moved landmark; GET /api/check reports the run.
 // Run from anywhere: node spikes/map/gen/serve.mjs [port]   (default 8766)
 
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PACK, validPlaces } from './places-shape.mjs';
+import { feedbackApi } from './feedback-store.mjs';
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 const MAP = join(ROOT, 'spikes', 'map');
@@ -91,54 +90,6 @@ async function runCheck(key, label) {
   RUN.lines.push(RUN.failed.length ? `DONE: failed in ${RUN.failed.join(', ')}` : 'DONE: all passed');
 }
 
-// ---------- review feedback ----------
-// One JSON per entry, named by the second it was made, with its pictures next to it as <id>-<n>.png or .jpg.
-// gen/feedback.mjs prints the open ones for a Claude session; feedback/README.md says how to work them.
-
-const FEED_ID = /^\d{4}-\d{2}-\d{2}-\d{6}(-\d{1,3})?$/;
-const feedFile = id => join(FEED, `${id}.json`);
-const feedbackList = () => existsSync(FEED) ? readdirSync(FEED).filter(f => FEED_ID.test(f.slice(0, -5)) && f.endsWith('.json')).sort()
-  .map(f => { try { return JSON.parse(readFileSync(join(FEED, f), 'utf8')); } catch { return null; } }).filter(Boolean) : [];
-
-function feedback(res, path, body) {
-  mkdirSync(FEED, { recursive: true });
-  if (path === '/api/feedback') {
-    const { entry: e, pictures = [] } = body ?? {};
-    if (!e || typeof e !== 'object' || !FEED_ID.test(e.id ?? '') || typeof e.text !== 'string' || !Array.isArray(pictures)) return send(res, 400, { error: 'entry shape' });
-    let id = e.id;
-    for (let k = 2; existsSync(feedFile(id)); k++) id = `${e.id}-${k}`;
-    e.id = id;
-    e.pictures = pictures.map((p, i) => {
-      const m = typeof p === 'string' && /^data:image\/(png|jpeg);base64,/.exec(p);
-      if (!m) return null;
-      const name = `${id}-${i + 1}.${m[1] === 'jpeg' ? 'jpg' : 'png'}`;
-      writeFileSync(join(FEED, name), Buffer.from(p.slice(m[0].length), 'base64'));
-      return name;
-    }).filter(Boolean);
-    writeFileSync(feedFile(id), JSON.stringify(e, null, 2) + '\n');
-    return send(res, 200, { ok: true, entry: e, file: `spikes/map/feedback/${id}.json` });
-  }
-  const id = body?.id;
-  if (!FEED_ID.test(id ?? '') || !existsSync(feedFile(id))) return send(res, 404, { error: 'no such entry' });
-  const e = JSON.parse(readFileSync(feedFile(id), 'utf8'));
-  if (path === '/api/feedback/status' && ['open', 'done'].includes(body.status)) {
-    e.status = body.status;
-    if (e.status === 'open') e.resolved = null;
-    writeFileSync(feedFile(id), JSON.stringify(e, null, 2) + '\n');
-    return send(res, 200, { ok: true, entry: e });
-  }
-
-  // Delete keeps the files in .trash/, so a slip can be undone by moving them back.
-
-  if (path === '/api/feedback/delete') {
-    const trash = join(FEED, '.trash');
-    mkdirSync(trash, { recursive: true });
-    for (const f of [`${id}.json`, ...e.pictures ?? []]) if (existsSync(join(FEED, f))) renameSync(join(FEED, f), join(trash, f));
-    return send(res, 200, { ok: true });
-  }
-  send(res, 400, { error: 'feedback request' });
-}
-
 const send = (res, code, body, type = 'application/json') => {
   res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store' });
   res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body));
@@ -161,13 +112,17 @@ const sameOrigin = req => {
   return !o || /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(o);
 };
 
+// Review notes go to spikes/map/feedback/ (feedback-store.mjs).
+
+const feedback = feedbackApi(FEED, o => !o || /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(o));
+
 async function api(req, res, path) {
+  if (path === '/api/feedback' || path.startsWith('/api/feedback/')) return feedback(req, res, path);
   if (path === '/api/requests' && req.method === 'GET') {
     const rows = existsSync(REQS) ? readdirSync(REQS).filter(f => f.endsWith('.json')).sort()
       .map(f => { try { return JSON.parse(readFileSync(join(REQS, f), 'utf8')); } catch { return null; } }).filter(Boolean) : [];
     return send(res, 200, rows);
   }
-  if (path === '/api/feedback' && req.method === 'GET') return send(res, 200, feedbackList());
   if (path === '/api/check' && req.method === 'GET') return send(res, 200, RUN ?? { running: false, lines: [] });
   if (req.method !== 'POST') return send(res, 405, { error: 'method' });
   if (!sameOrigin(req) || !String(req.headers['content-type']).startsWith('application/json')) return send(res, 403, { error: 'origin' });
@@ -200,7 +155,6 @@ async function api(req, res, path) {
     writeFileSync(join(REQS, `${id}.json`), JSON.stringify(r, null, 2) + '\n');
     return send(res, 200, { ok: true, id, file: `spikes/map/requests/${id}.json` });
   }
-  if (path.startsWith('/api/feedback')) return feedback(res, path, body);
   if (path === '/api/check') {
     const { key, label } = body ?? {};
     if (RUN?.running) return send(res, 409, { error: `a check for ${RUN.key} is running` });

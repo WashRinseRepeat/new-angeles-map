@@ -11,6 +11,7 @@ import { GLOW_U, SHAPES, TILE, TILES, glows, pools, put, signs, untile, yawAt } 
 import { ARCHETYPES, ARCH_BASE, ARCH_WEIGHTS, MERGED_MAT, TALLY, decor, insidePoly, merged } from './grammar.js';
 import { rideFocus, rideTick, riding } from './ride.js';
 import { OFFWORLD } from './offworld.js';
+import { REVIEW } from './paths.js';
 import { mountMusic } from './music.js';
 import { TRAFFIC, centre, hwCars, hwTraffic, moveCars, nearHighway, track, uploadUsed } from './transport.js';
 import { BLOCK_MAX, CITYTUNE, FRAMES, QUERY, SC, SITES, buildState, fillBytes, frontOf, generate } from './generator.js';
@@ -1039,9 +1040,20 @@ renderer.domElement.addEventListener('pointerdown', () => music?.show(false));
 
 if (QUERY.has('edit') && /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) import('./edit.js');
 
-// ?review=1 opens the feedback drawer and the path scrubber (review.js), on the local dev server only.
+// The tuning panel's Feedback button, or ?review=1, opens review mode (review.js): the feedback drawer and the path
+// scrubber. Saving needs the dev server, or Nic's login on the live site.
 
-if (QUERY.get('review') === '1' && /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) import('./review.js');
+// The public copy (standalone) has no notes service, so it shows no button.
+
+const openReview = () => { REVIEW.on = true; import('./review.js').then(m => m.showReview()); };
+const reviewBtn = document.getElementById('treview');
+if (REVIEW.on) openReview();
+// The button shuts the tuning panel, which would sit under the drawer.
+
+if (reviewBtn) {
+  reviewBtn.hidden = !!document.querySelector('meta[name="standalone"]');
+  reviewBtn.onclick = () => { if (!document.getElementById('tune').hidden) toggleTune(); openReview(); };
+}
 
 // ?probe measures what each part of the scene costs on this device. ?probe=live shows frame times as you move,
 // and ?probe=gpu times the GPU at fixed views.

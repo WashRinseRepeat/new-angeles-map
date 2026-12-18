@@ -1,8 +1,9 @@
-// Review mode, ?review=1 on the local dev server. A drawer on the right keeps feedback notes, each saved with what
+// Review mode, from the tuning panel's Feedback button or ?review=1. A drawer on the right keeps feedback notes, each saved with what
 // the map shows at that moment: the camera, layer, open card, hour, graphics settings and, on a ride, an audio tour
 // or the Beanstalk trip, the path and the second along it. A scrubber pauses and moves any such path (paths.js).
-// gen/serve.mjs writes the entries to spikes/map/feedback/, one JSON each with its pictures, for a Claude session
-// to read (feedback/README.md). Every entry keeps a link that opens the map at the same spot, paused.
+// The notes API (gen/feedback-store.mjs) saves one JSON per entry with its pictures: on the dev server (serve.mjs)
+// into spikes/map/feedback/, on the live site into the VPS's map-feedback service behind Nic's login. A Claude
+// session reads both (feedback/README.md). Every entry keeps a link that opens the map at the same spot, paused.
 
 import { PATHS, activePath } from './paths.js';
 import { SHOTS, TUNE_KEY, setLayer, layer, viewText } from './ui.js';
@@ -44,16 +45,21 @@ const pad = n => String(n).padStart(2, '0');
 const hhmm = h => `${pad(Math.floor(h) % 24)}:${pad(Math.floor(h % 1 * 60))}`;
 let entries = [], showDone = false, atts = [], apiOk = true, marks = null;
 
+// The dev server answers at /api/; the live site at /beanstalkarchive/api/, next to the map's folder.
+
+const DEV = location.pathname.includes('/spikes/'), API = DEV ? '/api/' : new URL('../api/', location.href).pathname;
+
 const toast = (html, ms = 3500) => { const t = $('fbToast'); t.innerHTML = html; t.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(() => { t.hidden = true; }, ms); };
 const api = async (path, body) => {
-  const r = await fetch(`/api/${path}`, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
-  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error ?? r.status);
+  const r = await fetch(`${API}${path}`, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
+  if (!r.ok) throw Object.assign(new Error((await r.json().catch(() => ({}))).error ?? r.status), { status: r.status });
   return r.json();
 };
 
 // ---------- drawer ----------
 
 const setOpen = on => { $('fb').hidden = !on; $('fbOpen').hidden = on; document.body.classList.toggle('fbOpen', on); };
+export const showReview = () => setOpen(true);
 $('fbHide').onclick = () => setOpen(false);
 $('fbOpen').onclick = () => setOpen(true);
 setOpen(true);
@@ -102,17 +108,18 @@ const chips = c => [
 
 function render() {
   const open = entries.filter(e => e.status === 'open').length, done = entries.length - open;
-  $('fbCount').textContent = apiOk ? `${open} open` : '';
+  $('fbCount').textContent = apiOk === true ? `${open} open` : '';
   $('fbShowDone').textContent = showDone ? 'Hide done' : `Show done (${done})`;
   $('fbShowDone').hidden = !done;
   const shown = entries.filter(e => showDone || e.status === 'open');
-  $('fbLog').innerHTML = !apiOk ? '<p class="warn">Saving needs the map\'s dev server. Run <code>node spikes/map/gen/serve.mjs</code> and open the map from it.</p>'
+  $('fbLog').innerHTML = apiOk === 'login' ? '<p class="warn">Notes save only with Nic\'s login. <button id="fbLogin">Sign in</button></p>'
+    : !apiOk ? `<p class="warn">${DEV ? 'Saving needs the map\'s dev server. Run <code>node spikes/map/gen/serve.mjs</code> and open the map from it.' : 'The notes service does not answer.'}</p>`
     : !shown.length ? '<p class="empty">No open notes. Type one below. It saves with the view, the hour and the graphics settings.</p>'
     : shown.map(e => `
     <div class="msg ${e.status}" data-id="${e.id}">
       ${e.text ? `<div class="txt">${esc(e.text)}</div>` : ''}
       ${(e.json ?? []).map(j => `<details><summary>Pasted values · ${Object.keys(j).length}</summary><pre>${esc(JSON.stringify(j, null, 1))}</pre></details>`).join('')}
-      ${e.pictures?.length ? `<div class="shots">${e.pictures.map(p => `<img src="feedback/${p}" alt="">`).join('')}</div>` : ''}
+      ${e.pictures?.length ? `<div class="shots">${e.pictures.map(p => `<img src="${API}feedback/files/${p}" alt="">`).join('')}</div>` : ''}
       <div class="ctx">${chips(e.context)}</div>
       ${e.resolved?.note ? `<div class="reply">Claude: ${esc(e.resolved.note)}</div>` : ''}
       <div class="acts"><span class="id">${e.id}</span><button data-act="go">↺ Go there</button>
@@ -123,11 +130,12 @@ function render() {
 }
 
 // The list reloads every 10 s while the page shows, so entries a Claude session marks done turn up with its note.
+// It stops while signed out, so a declined login does not ask again on its own.
 
 let loaded = '';
 async function load() {
   let list = entries;
-  try { list = await api('feedback'); apiOk = true; } catch { apiOk = false; }
+  try { list = await api('feedback'); apiOk = true; } catch (err) { apiOk = err.status === 401 ? 'login' : false; }
   const key = JSON.stringify([apiOk, list]);
   if (key === loaded) return;
   loaded = key;
@@ -135,9 +143,10 @@ async function load() {
   render();
 }
 load();
-setInterval(() => { if (!document.hidden) load(); }, 10000);
+setInterval(() => { if (!document.hidden && apiOk === true) load(); }, 10000);
 
 $('fbLog').onclick = async e => {
+  if (e.target.id === 'fbLogin') return load();
   if (e.target.tagName === 'IMG') { $('fbZoom').querySelector('img').src = e.target.src; $('fbZoom').hidden = false; return; }
   const act = e.target.dataset.act, id = e.target.closest('.msg')?.dataset.id, ent = entries.find(x => x.id === id);
   if (!act || !ent) return;
@@ -145,7 +154,7 @@ $('fbLog').onclick = async e => {
     if (act === 'go') return goTo(ent);
     if (act === 'done') Object.assign(ent, (await api('feedback/status', { id, status: ent.status === 'done' ? 'open' : 'done' })).entry);
     if (act === 'del') {
-      if (!confirm('Delete this note? Its files move to spikes/map/feedback/.trash/.')) return;
+      if (!confirm('Delete this note? Its files move to the notes folder\'s .trash/.')) return;
       await api('feedback/delete', { id });
       entries.splice(entries.indexOf(ent), 1);
     }
@@ -190,7 +199,7 @@ const snapView = () => new Promise(done => SHOTS.push(c => {
 async function send() {
   const text = $('fbText').value.trim();
   if (!text && !atts.length) return toast('Type a note or paste something first');
-  if (!apiOk) return toast('Saving needs <code>node spikes/map/gen/serve.mjs</code>');
+  if (apiOk !== true) return toast(apiOk === 'login' ? 'Sign in first' : DEV ? 'Saving needs <code>node spikes/map/gen/serve.mjs</code>' : 'The notes service does not answer');
   const now = new Date(), c = context();
   const id = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
   const pictures = [...$('fbSnap').checked ? [await snapView()] : [], ...atts.filter(a => a.img).map(a => a.img)];
@@ -309,12 +318,12 @@ function build(p) {
   const len = p.len() || 1, w = track.clientWidth || 600;
   track.querySelectorAll('.st, .mark').forEach(n => n.remove());
 
-  // A stop's name shows only where it clears the one before.
+  // A stop's name shows only where the name before it has ended.
 
-  let lastX = -1e9;
+  let free = -1e9;
   for (const { t, name, minor } of p.ticks()) {
-    const x = t / len * 100, label = !minor && (x - lastX) / 100 * w > 8 + name.length * 5.5;
-    if (label) lastX = x;
+    const x = t / len * 100, px = x / 100 * w, label = !minor && px >= free;
+    if (label) free = px + 10 + name.length * 6.2;
     track.insertAdjacentHTML('beforeend', `<div class="st${minor ? ' minor' : ''}" style="left:${x}%" title="${esc(name)} · ${fmt(t)}">${label ? `<b>${esc(name)}</b>` : ''}</div>`);
   }
   for (const e of entries) {

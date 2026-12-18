@@ -19,7 +19,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { OFFWORLD } from '../../../engine/offworld.js';
-import { PATHS } from '../../../engine/paths.js';
+import { PATHS, REVIEW } from '../../../engine/paths.js';
 import { EXTRAS, NEAR, QUALITY, camera, composer as cityComposer, controls, labels, renderer, scene } from '../../../engine/render.js';
 import { TILES } from '../../../engine/instances.js';
 import { tune } from '../../../engine/music.js';
@@ -1076,7 +1076,7 @@ function hud(h) {
 // Every frame starts here. Time moves on while riding, and every phase but the city draws the frame itself.
 
 function frame(dt, now) {
-  if (RV.on) {
+  if (REVIEW.on) {
     dt = RV.paused ? 0 : dt;
     RV.t += dt; RV.dt = dt;
     RV.base ??= now - RV.t;
@@ -1285,7 +1285,7 @@ function unpass(now) {
 
 function tick(dt) {
   if (trip?.phase !== 'city') return;
-  if (RV.on) dt = RV.dt;
+  if (REVIEW.on) dt = RV.dt;
   const { up } = S, t = trip.t, h = up.heightAt(t);
   reach(h, (up.heightAt(t + .01) - up.heightAt(t - .01)) * 50);
 
@@ -1369,13 +1369,13 @@ function after() {
 }
 
 // ---------- review scrubbing ----------
-// With ?review=1 the trip runs on its own clock RV.t, the seconds since the route started, and every frame's now
+// In review mode (REVIEW.on, paths.js) the trip runs on its own clock RV.t, the seconds since the route started, and every frame's now
 // is RV.base + RV.t. Pause holds the clock, so the frame stands still. A seek runs the trip's own frames without
 // drawing (dry) until the clock reaches the spot, so the hall, the climbs, the Midway passage, the dissolves and
 // the docking glides land exactly where a live ride would be. A seek back starts the route again from its first
-// frame, with the camera and settings it started with. Without the flag nothing here runs.
+// frame, with the camera and settings it started with. Outside review mode nothing here runs.
 
-const RV = { on: new URLSearchParams(location.search).get('review') === '1', route: null, t: 0, base: null, dt: 0, paused: false, dry: false, busy: false, len: 0, ticks: [] };
+const RV = { route: null, t: 0, base: null, dt: 0, paused: false, dry: false, busy: false, len: 0, ticks: [] };
 const PLACE = { root: 'Earth', midway: 'Midway', castle: 'the Castle' }, STEP = 1 / 30;
 const atStop = () => !trip.route && !trip.sw && !!S.ex[trip.phase];
 const segment = () => trip.board ? 'Root hall' : trip.phase === 'transfer' ? 'Midway passage' : trip.phase === 'city' ? 'Over the city'
@@ -1384,7 +1384,7 @@ const segment = () => trip.board ? 'Root hall' : trip.phase === 'transfer' ? 'Mi
 // A route starts: keep what restarts it, then measure its length and stops in one dry run.
 
 function started(origin, final, saved = null) {
-  if (!RV.on || RV.busy) return;
+  if (!REVIEW.on || RV.busy) return;
   RV.route = { origin, final, saved, from: trip.from, keep: trip.keep, base: S.now ?? 0 };
   Object.assign(RV, { t: 0, base: RV.route.base, paused: false });
   measure();
@@ -1449,7 +1449,7 @@ function measure() {
 
 PATHS.trip = {
   kind: 'trip',
-  live: () => RV.on && !!RV.route && !!trip,
+  live: () => REVIEW.on && !!RV.route && !!trip,
   name: () => `${PLACE[RV.route.origin]} → ${PLACE[RV.route.final]}`,
   sub: () => trip.route ? $('bsTo').textContent : STOPS[trip.phase] ?? '',
   len: () => RV.len,

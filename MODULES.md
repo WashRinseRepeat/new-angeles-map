@@ -9,7 +9,7 @@ The engine (`engine/`) is generic. Everything that belongs to New Angeles lives 
 - One location: `?focus=<slug>`
 - One kit family on an empty grid, at style weights 0 / 0.5 / 1: `?showcase=<family>`
 - GM edit mode: `?edit=1` on localhost or 127.0.0.1. See "Edit mode" below.
-- Review mode: `?review=1` on the dev server opens the feedback drawer and the path scrubber (`engine/review.js`). Notes go to `feedback/`; `feedback/README.md` says how a session reads and works them (`node spikes/map/gen/feedback.mjs`).
+- Review mode: the tuning panel's Feedback button or `?review=1` opens the feedback drawer and the path scrubber (`engine/review.js`). The dev server saves notes into `feedback/`; the live site saves them to the VPS notes service (`gen/feedback-server.mjs`). `feedback/README.md` says how a session reads and works them (`node spikes/map/gen/feedback.mjs`).
 - One layer: `?layer=all|undercity`. Layers are a horizontal slice. Built-in materials clip through `renderer.clippingPlanes`, and custom shaders should discard above `uClipTop`.
 - `window.spike` exposes `camera`, `controls`, `PLACES` and more for screenshots.
 - Page check: `node spikes/map/gen/check-pages.mjs` lists any element id or tab the engine reads that a setting's page lacks. Run it after changing the page markup, because every page is a copy.
@@ -56,9 +56,10 @@ The engine (`engine/`) is generic. Everything that belongs to New Angeles lives 
 | `engine/api.js` | fills `H`, loads kit families and landmarks, seats places, first build |
 | `engine/ui.js` | layers, labels, card, tuning panel, frame loop (entry point). `tuneGroup(name, rows)` adds a tab to the tuning panel for a part that loads later, such as the Castle's rock and halo |
 | `engine/nav.js` | search, atlas, session tours, minimap, category chips (Gareth) |
-| `engine/review.js`, `review.css` | review mode: feedback drawer, path scrubber, replay links (loaded only with `?review=1` on localhost) |
+| `engine/review.js`, `review.css` | review mode: feedback drawer, path scrubber, replay links (loaded by the tuning panel's Feedback button or `?review=1`) |
+| `gen/feedback-store.mjs`, `feedback-server.mjs` | the notes API, used by `serve.mjs` and by the live notes service on the VPS, which `deploy.sh` updates |
 | `engine/paths.js` | the scripted paths review mode scrubs: rides (ride.js), audio tours (audiotour.js), the Beanstalk trip (beanstalk.js) |
-| `feedback/` | review notes, one JSON and its pictures each, gitignored except `README.md`. `gen/feedback.mjs` prints and closes them |
+| `feedback/` | dev review notes, one JSON and its pictures each, and `live/`, the mirror of the live notes. Gitignored except `README.md`. `gen/feedback.mjs` prints and closes both |
 | `engine/edit.js` | GM edit mode: place footprints, change requests (loaded only with `?edit=1` on localhost) |
 | `places.json` | seat of each campaign place: `at`, `size`, `rot`, `snap` |
 | `requests/` | GM change requests, one JSON and PNG each. `requests/README.md` says how to work them |

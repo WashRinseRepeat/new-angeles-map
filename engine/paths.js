@@ -15,5 +15,9 @@
 //   start(q)     starts the path from such parameters (URLSearchParams) and resolves once it runs
 //   stop()       ends it, as its own close button does
 
+// REVIEW.on turns on review mode's clocks, such as the Beanstalk trip's. ?review=1 or the tuning panel's Feedback
+// button sets it.
+
+export const REVIEW = { on: new URLSearchParams(location.search).get('review') === '1' };
 export const PATHS = {};
 export const activePath = () => Object.values(PATHS).find(p => p.live()) ?? null;
