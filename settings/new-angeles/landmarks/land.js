@@ -18,7 +18,7 @@ export const FRAME = [...px(0, 0), ...px(1272, 1600)];
 // The ground mesh keeps its 18 m grid out to x 3700, so the forest on the Andes slopes behind the suburbs sits on fine
 // ground.
 
-const MESH = [FRAME[0], FRAME[1], 3700 * K, FRAME[3]];
+const MESH = [FRAME[0], FRAME[1] - 1800, 3700 * K, FRAME[3]];
 
 // Ground above 800 real metres rises up to PEAK times higher by 4500 m, so the foothills stay low, Cayambe and
 // Cotopaxi stand about 700 m over the city, and their peaks keep more of their outline in the haze.
@@ -32,23 +32,47 @@ const smooth01 = t => (t = Math.min(1, Math.max(0, t))) * t * (3 - 2 * t);
 
 const TREELINE = [3000, 3700], CLIMB = 2500;
 
-// INVENTED: a mountain range south of the city, like the Andes to the east. It starts about 400 m past the
-// city's southern edge (HILLS.z0) and climbs over HILLS.run metres to ridges of up to HILLS.max real metres,
-// above the treeline, so the high ground is bare like the eastern peaks. It fades out toward the sea.
+// INVENTED: a mountain range north of the city (world -z), past Chakana and the farms, like the Andes to the
+// east. Nic painted its front (requests/2026-12-18-terrain-paint): a jagged ridge rises straight from the farms'
+// northern edge (FRONT) and peaks about 330 m in, highest west of Chakana. FRONT_RISE gives the ridge's height
+// along x, in real metres. Behind it the main range climbs over HILLS.run metres to HILLS.max real metres, above
+// the treeline, so the high ground is bare like the eastern peaks. It fades out toward the sea.
 
-const HILLS = { z0: -3000, run: 1800, max: 4000 };
+const HILLS = { z0: -2950, run: 1800, max: 4000 }, FRONT = -2790;
+const FRONT_RISE = [[-2950, 0], [-2820, 80], [-2620, 240], [-2420, 560], [-2220, 750], [-2020, 820], [-1820, 830],
+  [-1620, 700], [-1420, 610], [-1220, 590], [-1020, 500], [-820, 350], [-620, 290], [-420, 270], [-220, 190], [0, 50], [150, 0]];
 const h2 = (i, j) => { const t = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return t - Math.floor(t); };
 const vn = (x, z) => {
   const i = Math.floor(x), j = Math.floor(z), u = smooth01(x - i), v = smooth01(z - j);
   return (h2(i, j) * (1 - u) + h2(i + 1, j) * u) * (1 - v) + (h2(i, j + 1) * (1 - u) + h2(i + 1, j + 1) * u) * v;
 };
 const ridge = (x, z) => 1 - Math.abs(2 * vn(x, z) - 1);
+const rise = x => {
+  if (x <= FRONT_RISE[0][0] || x >= FRONT_RISE.at(-1)[0]) return 0;
+  const k = FRONT_RISE.findIndex(([a]) => a > x), [a, p] = FRONT_RISE[k - 1], [b, q] = FRONT_RISE[k];
+  return p + (q - p) * smooth01((x - a) / (b - a));
+};
+
+// Sharp ridged noise makes the tops jagged. Above about 600 real metres the map adds only 5 cm a real metre, so
+// the spires take thousands of real metres to show.
+
+const jag = (x, z) => .55 * ridge(x / 240 + 3, z / 240 + 5) ** 2 + .3 * ridge(x / 95 + 1, z / 95 + 8) ** 2 + .15 * vn(x / 40, z / 40);
+
 export function hills(x, z) {
+  const f = FRONT - 40 * Math.sin(x / 210 + .7) - z;
+  let h = 0;
+  if (f > 0) {
+    const crest = smooth01(f / 330) * (1 - .4 * smooth01((f - 480) / 500));
+    const j = jag(x, z);
+    h = rise(x) * crest * (.6 + .8 * j + 3 * j ** 3);
+  }
   const d = HILLS.z0 - 220 * Math.sin(x / 700 + 1.3) - 120 * Math.sin(x / 290 + .4) - z;
-  if (d <= 0) return 0;
-  const rise = Math.pow(smooth01(d / HILLS.run), 1.3);
-  const relief = .5 * ridge(x / 1500, z / 1500) + .3 * ridge(x / 600 + 7, z / 600 + 3) + .2 * vn(x / 220 + 2, z / 220 + 9);
-  return HILLS.max * rise * (.25 + .75 * relief);
+  if (d > 0) {
+    const up = Math.pow(smooth01(d / HILLS.run), 1.3);
+    const relief = .5 * ridge(x / 1500, z / 1500) + .3 * ridge(x / 600 + 7, z / 600 + 3) + .2 * vn(x / 220 + 2, z / 220 + 9);
+    h = Math.max(h, HILLS.max * up * (.25 + .75 * relief) * (.85 + .3 * jag(x, z)));
+  }
+  return h;
 }
 
 // Height field: real elevation, plus the hills, flat over the districts and along the highways.
@@ -65,7 +89,7 @@ export function landField({ n, e }, CITY, relief) {
     const v = Math.min(n - 1.001, Math.max(0, (z - CZ + EXT) / (2 * EXT) * n - .5));
     const i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j, k = j * n + i;
     const r = (e[k] * (1 - fu) + e[k + 1] * fu) * (1 - fv) + (e[k + n] * (1 - fu) + e[k + n + 1] * fu) * fv;
-    return r > 0 ? r + hills(x, z) * smooth01(r / 80) : r;
+    return r > 0 ? r + hills(x, z) * smooth01(r / 15) : r;
   };
 
   // The distance to the city: 0 inside a district, else the nearest edge of a district whose box lies within reach,
@@ -100,7 +124,7 @@ export function landField({ n, e }, CITY, relief) {
   const height = (x, z, d = reachDist(x, z)) => {
     const r = real(x, z), base = relief.on ? relief.channel(x, z, relief.reliefAt(x, z)) - (d === 0 ? 3 : .5) : -.5;
     if (r < 0) return d === 0 ? base : SEA - .5 + r * V * .3;
-    const t = smooth(FLAT, reach, d);
+    const t = smooth(FLAT, reach + (FLAT + 160 - reach) * smooth01(hills(x, z) / 120), d);
     return d <= FLAT ? base : (r * V * lift(r) + boost(r)) * t + base * (1 - t);
   };
   return { real, height, cityDist };
@@ -200,15 +224,17 @@ export function* forestCrowns(land) {
     at.push([tx, tz, line, land.cityDist(tx, tz, 5) <= 4 ? 1 : 0]);
   }
 
-  // The invented mountains south of the city carry a loose, patchy canopy on their lower slopes, one crown per
-  // jittered 12 m cell at most, thinning toward the treeline.
+  // The invented mountains north of the city carry a loose, patchy canopy on their lower slopes, one crown per
+  // jittered 12 m cell at most, thinning toward the treeline. The upper ridges stay bare rock.
 
   for (let z = HILLS.z0 - HILLS.run - 400; z < HILLS.z0 + 400; z += 12, yield) for (let x = -3400; x < 1400; x += 12) {
     const tx = x + (r() - .5) * 10, tz = z + (r() - .5) * 10, roll = r(), h = hills(tx, tz);
     if (h < 1) continue;
     const e = land.real(tx, tz);
+    if (land.cityDist(tx, tz, 5) <= 4) continue;
     const line = 1 - smooth(TREELINE[0] - 1200, TREELINE[0] - 200, e), patch = smooth01((vn(tx / 300, tz / 300) - .35) / .4);
-    if (e < 2 || roll > .55 * line * patch * smooth01(h / 400)) continue;
+    const rock = 1 - smooth01((h - 180) / 260);
+    if (e < 2 || roll > .55 * line * patch * rock * smooth01(h / 120)) continue;
     at.push([tx, tz, .6 + .4 * line, 0]);
   }
   const out = new Float64Array(at.length * 11);
