@@ -138,14 +138,17 @@ function* terrainMesh(H, { W, D, pos, elev }) {
         col = mix(col, vec3(.019, .02, .016), smoothstep(2700., 3900., vE));
         col = mix(col, vec3(.022, .021, .021), smoothstep(.3, .65, slope) + smoothstep(4300., 4700., vE) * .7);
         float snow = smoothstep(4650., 4950., vE + n.y * 120.) * (1. - smoothstep(.6, .85, slope));
-        col = mix(col, vec3(.2, .24, .31), snow);
+        // High massifs carry broad snowfields, so their snow dims with height above the snowline. Lone peaks
+        // near it keep their full shine.
+        float glare = 1. - smoothstep(5000., 5700., vE);
+        col = mix(col, vec3(.2, .24, .31) * (.5 + .5 * glare), snow);
         col = mix(col, vec3(.018, .025, .013), smoothstep(-.5, -.2, -abs(vW.y + .5)));
 
         // A pale band of sand and mud where the land meets the sea.
         col = mix(col, vec3(.08, .07, .052), smoothstep(-3., 0., vE) * (1. - smoothstep(2., 9., vE)));
 
         float moon = max(dot(n, uMoon), 0.);
-        vec3 lit = col * (.55 + .5 * n.y) + col * moon * (1.1 + snow * 1.5);
+        vec3 lit = col * (.55 + .5 * n.y) + col * moon * (1.1 + snow * (.4 + 1.1 * glare));
 
         // Engine fog near the city. High ground keeps more of its silhouette. The rim fades into the sky.
         vec3 f = fogged(lit, vW);
