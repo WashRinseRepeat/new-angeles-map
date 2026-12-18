@@ -1,0 +1,19 @@
+// Scripted paths that review mode (review.js) can pause and scrub: maglev rides (ride.js), audio tours
+// (audiotour.js) and the Beanstalk trip (the pack's offworld module). Each source sets its entry once, and
+// live() says whether it runs now. Positions are in seconds along the path.
+//
+//   live()       true while the path owns the camera
+//   kind         'ride', 'tour' or 'trip'
+//   name()       the path's name, such as 'Loop Line'
+//   sub()        a short line under the name, or ''
+//   len()        the path's length in seconds
+//   at()         the position now
+//   paused(), pause(on)
+//   seek(s)      moves to s and pauses there
+//   ticks()      [{ t, name }] stops along the path
+//   link()       URL parameters that bring the spot back, such as { ride: 'Loop Line', at: 192.4 }
+//   start(q)     starts the path from such parameters (URLSearchParams) and resolves once it runs
+//   stop()       ends it, as its own close button does
+
+export const PATHS = {};
+export const activePath = () => Object.values(PATHS).find(p => p.live()) ?? null;

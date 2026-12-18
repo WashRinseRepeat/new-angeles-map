@@ -12,6 +12,7 @@ import { TUNNELS } from './generator.js';
 import { GLOWS, beam, glow, glows, prop, puff, put, textSign } from './instances.js';
 import { rideSound, stopSound } from './ridesound.js';
 import { audio, musicOn, tune } from './music.js';
+import { PATHS } from './paths.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const districtAt = (x, z) => CITY.districts.find(d => sdPoly(x, z, d.poly) > 0);
@@ -928,3 +929,41 @@ addEventListener('keydown', e => {
   if (turn) { e.preventDefault(); release(); ride.yaw += turn[0]; ride.pitch = THREE.MathUtils.clamp(ride.pitch + turn[1], -1.2, 1.2); }
   if (e.key === 'Escape') stopRide();
 });
+
+// ---------- review scrubbing ----------
+// A ride's position is its timetable time within one cycle. A lollipop's cycle is two trips, because odd trips
+// ride the car backwards. A seek keeps the cycle count, drops any blend or platform wait and snaps the view to the
+// heading, so the paused frame shows the cab at that time.
+
+const span = R => R.balloon ? 2 * R.P : R.P, mod = (a, n) => ((a % n) + n) % n;
+PATHS.ride = {
+  kind: 'ride',
+  live: () => !!ride,
+  name: () => ride.R.name,
+  sub: () => $('rNext').textContent,
+  len: () => span(ride.R),
+  at: () => mod(ride.R.t, span(ride.R)),
+  paused: () => !!ride.paused,
+  pause(on) { if (!!ride.paused !== on) $('rPause').click(); },
+  seek(s) {
+    const R = ride.R;
+    R.t += s - mod(R.t, span(R));
+    Object.assign(ride, { wait: null, boarding: null, blend: null, aim: null, face: 0 });
+    this.pause(true);
+  },
+  ticks() {
+    const R = ride.R, out = [];
+    let t = 0;
+    for (let k = 0; k < span(R) / R.P; k++) for (const g of R.segs) { if (g.D == null && g.st) out.push({ t, name: g.st.name }); t += g.T; }
+    return out;
+  },
+  stop: () => stopRide(),
+  link: () => ({ ride: ride.R.name, at: +PATHS.ride.at().toFixed(2), dir: ride.R.sign ?? 1 }),
+  async start(q) {
+    const R = [...TOURS, ...ROUTES].find(R => R.name === q.get('ride') && R.stops?.length);
+    if (!R) throw new Error(`no ride named ${q.get('ride')}`);
+    startRide(R.stops[0]);
+    if (cyc(R)) R.sign = +q.get('dir') < 0 ? -1 : 1;
+    PATHS.ride.seek(+q.get('at') || 0);
+  },
+};

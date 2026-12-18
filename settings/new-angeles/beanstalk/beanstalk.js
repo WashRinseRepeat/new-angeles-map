@@ -19,6 +19,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { OFFWORLD } from '../../../engine/offworld.js';
+import { PATHS } from '../../../engine/paths.js';
 import { EXTRAS, NEAR, QUALITY, camera, composer as cityComposer, controls, labels, renderer, scene } from '../../../engine/render.js';
 import { TILES } from '../../../engine/instances.js';
 import { tune } from '../../../engine/music.js';
@@ -627,6 +628,7 @@ const fadeMat = new THREE.ShaderMaterial({
 const fadeScene = new THREE.Scene(), fadeCam = new THREE.OrthographicCamera();
 fadeScene.add(Object.assign(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), fadeMat), { frustumCulled: false }));
 function grab() {
+  if (RV.dry) return;
   renderer.getDrawingBufferSize(shot.size);
   if (shot.tex?.image.width !== shot.size.x || shot.tex?.image.height !== shot.size.y) { shot.tex?.dispose(); shot.tex = new THREE.FramebufferTexture(shot.size.x, shot.size.y); }
   renderer.setRenderTarget(null);
@@ -634,7 +636,7 @@ function grab() {
   fadeMat.uniforms.uTex.value = shot.tex;
 }
 function laySnapshot(a) {
-  if (a <= 0) return;
+  if (a <= 0 || RV.dry) return;
   fadeMat.uniforms.uA.value = a;
   const auto = renderer.autoClear;
   renderer.autoClear = false;
@@ -739,7 +741,7 @@ cloudScene.add(Object.assign(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), cloud
 
 let cloudBuilt = false;
 function cloud(cam) {
-  if (trip.leg !== S.legs.lower) return;
+  if (trip.leg !== S.legs.lower || RV.dry) return;
   const dt = Math.abs(trip.t - HANDOVER), k = 1 - smooth(dt, .45, 1.45), w = cloudBuilt ? 1 - smooth(dt, 1.6, 2.45) : 0;
   if (w <= 0 && cloudBuilt) return;
   cloudBuilt = true;
@@ -767,7 +769,7 @@ function cloud(cam) {
 
 const SWEEP = 2;
 function wake(leg, h, dt) {
-  if (leg.name !== 'lower' || trip.dir > 0) return;
+  if (leg.name !== 'lower' || trip.dir > 0 || RV.dry) return;
   let w = trip.wake;
   if (!w) {
     const tiles = new Set(TILES.map(tl => tl.mesh)), far = new Set(TILES.filter(tl => !tl.detail).map(tl => tl.mesh)), hH = leg.heightAt(HANDOVER);
@@ -871,13 +873,13 @@ const glow = bloom => { bloom.strength *= QUALITY.glow ?? 1; bloom.enabled = QUA
 
 // Leaves the map: the trip takes over its frames and camera.
 
-function begin() {
+function begin(prev = null) {
   ctx?.stop();
   resize();
   trip = {
     dir: 1, t: 0, phase: null, leg: null, route: null, entered: false, fade: Infinity, beat: null,
-    from: { C: camera.position.clone(), T: controls.target.clone(), Q: camera.quaternion.clone() },
-    keep: { near: NEAR.floor, far: camera.far, exposure: renderer.toneMappingExposure, local: renderer.localClippingEnabled },
+    from: prev?.from ?? { C: camera.position.clone(), T: controls.target.clone(), Q: camera.quaternion.clone() },
+    keep: prev?.keep ?? { near: NEAR.floor, far: camera.far, exposure: renderer.toneMappingExposure, local: renderer.localClippingEnabled },
   };
   OFFWORLD.active = true;
   Object.assign(OFFWORLD, { frame, tick, after });
@@ -886,10 +888,11 @@ function begin() {
   labels.domElement.style.display = 'none';
 }
 
-// From the Root: the map's camera flies to the docked pod and boards it.
+// From the Root: the map's camera flies to the docked pod and boards it. prev carries the first start's camera
+// and settings when review mode starts the route again.
 
-function start(final) {
-  begin();
+function start(final, prev = null) {
+  begin(prev);
   const lower = S.legs.lower;
   trip.route = { legs: ROUTES[`root>${final}`], i: 0, origin: 'root', final };
   lower.stage();
@@ -901,6 +904,7 @@ function start(final) {
   mode('ride');
   show(['bsHud', 'bsCap', 'bsBar'], true);
   tune(TUNE.ride);
+  started('root', final);
 }
 
 // Runs a leg from time t in direction dir, in space.
@@ -933,6 +937,7 @@ function depart(final) {
     ex.exit();
     startLeg(leg, dir, t);
   } else dissolve(() => { ex.exit(); startLeg(leg, dir, t); });
+  started(origin, final, trip.route.saved);
 }
 
 // At a stop. With a pose the explorer takes the camera from the ride; without one it starts at home. saved
@@ -975,6 +980,7 @@ function finish(how = 'back') {
   unpass(S.now);
   S.ex[trip.phase]?.exit();
   trip = null;
+  if (!RV.busy) RV.route = null;
   Object.assign(OFFWORLD, { active: false, frame: null, tick: null, after: null });
   CENTRE_API.pod?.(null);
   controls.enabled = true;
@@ -1023,6 +1029,7 @@ const phone = () => matchMedia('(max-width: 600px)').matches;
 function skip() {
   const r = trip?.route;
   if (!r || trip.sw) return;
+  RV.route = null;
   if (r.final === 'root') return finish('land');
   if (r.final === 'castle' && !S.ex.castle) { trip.skipWhenReady = true; trip.status = 'Preparing the Castle…'; return; }
   const leg = trip.leg;
@@ -1039,6 +1046,7 @@ function skip() {
 function cancel() {
   const r = trip?.route;
   if (!r || trip.sw) return;
+  RV.route = null;
   if (r.origin === 'root') return finish();
   dissolve(() => { trip.leg?.hold?.(false, S.now); leaveCity(); enterStop(r.origin, null, r.saved); });
 }
@@ -1068,6 +1076,12 @@ function hud(h) {
 // Every frame starts here. Time moves on while riding, and every phase but the city draws the frame itself.
 
 function frame(dt, now) {
+  if (RV.on) {
+    dt = RV.paused ? 0 : dt;
+    RV.t += dt; RV.dt = dt;
+    RV.base ??= now - RV.t;
+    now = RV.base + RV.t;
+  }
   S.now = now;
   if (trip.phase === 'city' && trip.board) { trip.board.s += dt; trip.t = trip.board.t(); }
   else if (trip.phase === 'city' || trip.phase === 'space') trip.t = clamp(trip.t + dt * trip.dir, 0, trip.leg.END);
@@ -1086,7 +1100,7 @@ function frame(dt, now) {
     const view = ex.frame(dt, now);
     renderer.toneMappingExposure = ex.exposure(view);
     glow(Object.assign(bloom, BLOOM[trip.phase]));
-    composer.render(dt);
+    if (!RV.dry) composer.render(dt);
     laySnapshot(1 - trip.fade / FADE);
     settle();
     return true;
@@ -1115,7 +1129,7 @@ function frame(dt, now) {
   }
   const leg = trip.leg;
   glow(bloom);
-  composer.render(dt);
+  if (!RV.dry) composer.render(dt);
   laySnapshot(1 - trip.fade / FADE);
   cloud(leg.cam);
   caption(dt); hud(h);
@@ -1271,6 +1285,7 @@ function unpass(now) {
 
 function tick(dt) {
   if (trip?.phase !== 'city') return;
+  if (RV.on) dt = RV.dt;
   const { up } = S, t = trip.t, h = up.heightAt(t);
   reach(h, (up.heightAt(t + .01) - up.heightAt(t - .01)) * 50);
 
@@ -1352,3 +1367,113 @@ function after() {
   laySnapshot(1 - trip.fade / FADE);
   cloud(camera);
 }
+
+// ---------- review scrubbing ----------
+// With ?review=1 the trip runs on its own clock RV.t, the seconds since the route started, and every frame's now
+// is RV.base + RV.t. Pause holds the clock, so the frame stands still. A seek runs the trip's own frames without
+// drawing (dry) until the clock reaches the spot, so the hall, the climbs, the Midway passage, the dissolves and
+// the docking glides land exactly where a live ride would be. A seek back starts the route again from its first
+// frame, with the camera and settings it started with. Without the flag nothing here runs.
+
+const RV = { on: new URLSearchParams(location.search).get('review') === '1', route: null, t: 0, base: null, dt: 0, paused: false, dry: false, busy: false, len: 0, ticks: [] };
+const PLACE = { root: 'Earth', midway: 'Midway', castle: 'the Castle' }, STEP = 1 / 30;
+const atStop = () => !trip.route && !trip.sw && !!S.ex[trip.phase];
+const segment = () => trip.board ? 'Root hall' : trip.phase === 'transfer' ? 'Midway passage' : trip.phase === 'city' ? 'Over the city'
+  : trip.phase === 'space' ? (trip.leg.name === 'lower' ? 'Lower climb' : 'Upper climb') : STOPS[trip.phase] ?? '';
+
+// A route starts: keep what restarts it, then measure its length and stops in one dry run.
+
+function started(origin, final, saved = null) {
+  if (!RV.on || RV.busy) return;
+  RV.route = { origin, final, saved, from: trip.from, keep: trip.keep, base: S.now ?? 0 };
+  Object.assign(RV, { t: 0, base: RV.route.base, paused: false });
+  measure();
+}
+
+function step(dt) {
+  const paused = RV.paused;
+  RV.paused = false;
+  if (!frame(dt, 0) && trip) { tick(dt); after(); }
+  RV.paused = paused;
+}
+
+// Runs dry to time T, or to the route's end: a stop, the map, or a Castle still being built.
+
+function run(T, seen) {
+  for (let n = 0; trip && RV.t < T - 1e-6 && n < 60000; n++) {
+    if (atStop() || trip.status === 'Preparing the Castle…') break;
+    step(Math.min(STEP, T - RV.t));
+    seen?.();
+  }
+}
+
+function restart(r) {
+  if (trip) {
+    trip.board?.stop();
+    trip.leg?.hold?.(false, S.now);
+    unpass(S.now);
+    S.ex[trip.phase]?.exit();
+    CENTRE_API.pod?.(null);
+    trip.sw = null;
+  }
+  RV.t = 0; RV.base = r.base;
+  if (r.origin === 'root') start(r.final, r);
+  else {
+    if (!trip) begin(r);
+    enterStop(r.origin, null, r.saved);
+    depart(r.final);
+  }
+}
+
+function dry(fn) {
+  const r = RV.route;
+  Object.assign(RV, { busy: true, dry: true });
+  try { fn(r); } finally { Object.assign(RV, { busy: false, dry: false, route: r }); }
+}
+
+function measure() {
+  dry(r => {
+    const ticks = [], cap = $('bsCap').querySelector('h2');
+    let seg = '', said = cap.textContent;
+    run(Infinity, () => {
+      if (!trip) return;
+      const g = segment(), c = cap.textContent;
+      if (g !== seg) { seg = g; ticks.push({ t: RV.t, name: g }); }
+      if (c && c !== said) { said = c; ticks.push({ t: RV.t, name: c, minor: true }); }
+    });
+    RV.len = RV.t;
+    RV.ticks = ticks;
+    restart(r);
+  });
+}
+
+PATHS.trip = {
+  kind: 'trip',
+  live: () => RV.on && !!RV.route && !!trip,
+  name: () => `${PLACE[RV.route.origin]} → ${PLACE[RV.route.final]}`,
+  sub: () => trip.route ? $('bsTo').textContent : STOPS[trip.phase] ?? '',
+  len: () => RV.len,
+  at: () => Math.min(RV.t, RV.len),
+  paused: () => RV.paused,
+  pause(on) { RV.paused = on; },
+  seek(T) {
+    dry(r => {
+      if (T < RV.t - 1e-6 || !trip) restart(r);
+      run(Math.min(T, RV.len));
+    });
+    RV.paused = true;
+  },
+  ticks: () => RV.ticks,
+  stop: () => (trip?.route ? cancel() : finish()),
+  link: () => ({ trip: `${RV.route.origin}>${RV.route.final}`, at: +PATHS.trip.at().toFixed(2) }),
+  async start(q) {
+    const [origin, final] = (q.get('trip') ?? '').split('>');
+    if (!ROUTES[`${origin}>${final}`]) throw new Error(`no Beanstalk route ${q.get('trip')}`);
+    while (!building) await new Promise(done => setTimeout(done, 100));
+    await building;
+    if (origin === 'castle' || final === 'castle') await S.castleReady;
+    if (origin === 'root') start(final);
+    else { if (!trip) begin(); enterStop(origin); depart(final); }
+    PATHS.trip.seek(+q.get('at') || 0);
+  },
+};

@@ -7,7 +7,7 @@ import { camera, controls, scene } from './render.js';
 import { insidePoly } from './grammar.js';
 import { groundAt } from './relief.js';
 import { FIND_FAMILIES, LANDMARK_SITES } from './api.js';
-import { DISTRICT_LABELS, LOCAL, card, flyTo, hideCard, loadLayer, pins, select, viewPlace } from './ui.js';
+import { DISTRICT_LABELS, LOCAL, card, flyTo, hideCard, loadLayer, pins, refreshPicture, select, viewPlace } from './ui.js';
 import { fireworks } from './fireworks.js';
 import { EPISODES, initAudioTour, resumeAt, startAudioTour, stopAudioTour } from './audiotour.js';
 import { ROUTES } from './transport.js';
@@ -624,7 +624,9 @@ export async function initNav() {
     for (const p of CARDS) {
       const loc = locOf(p.slug);
       if (loc && !p.summary) Object.assign(p, { summary: loc.summary, type: loc.type ?? p.type, district: loc.district ?? '' });
+      if (loc?.img) p.img = loc.img;
     }
+    refreshPicture();
   }
   buildSessions();
   rail.querySelector('[data-tab=sessions]').hidden = !EPISODES.length && !RECAPS.length && !WALKS.length;

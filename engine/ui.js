@@ -168,6 +168,16 @@ export function viewPlace(p, dur, face) {
 
   flyTo(at, dist, dir, dur);
 }
+function cardPicture(p) {
+  const img = document.getElementById('cImg');
+  img.hidden = !p.img || !SITE;
+  if (!img.hidden) { img.onerror = () => { img.hidden = true; }; img.src = `${LOCAL ? '/public/' : '../'}${p.img}`; }
+}
+
+// The site index brings the pictures, sometimes after a ?focus= link has opened the card.
+
+export const refreshPicture = () => { if (shownPlace) cardPicture(shownPlace); };
+
 export function select(p) {
 
   // A dungeon place opens on its own level. Any other card opens in the town when the view is underground.
@@ -177,12 +187,11 @@ export function select(p) {
   if (jump) setLayer(want);
   if (card.style.display !== 'block' && !riding()) home = jump ? null : { t: controls.target.clone(), c: camera.position.clone() };
 
-  // Campaign places carry a slug, an image and a page. District and landmark cards may have neither,
-  // can hold several paragraphs, and bring their own camera move.
+  // Campaign places carry a slug, a page and, from the site index, a picture cut to the card. District and
+  // landmark cards may have neither, can hold several paragraphs, and bring their own camera move.
 
-  const img = document.getElementById('cImg'), link = document.getElementById('cLink');
-  img.hidden = !p.slug || !SITE;
-  if (!img.hidden) { img.onerror = () => { img.hidden = true; }; img.src = `${LOCAL ? '/content/images/' : '../images/'}${p.slug}.png`; }
+  const link = document.getElementById('cLink');
+  cardPicture(p);
   document.getElementById('cDist').textContent = (p.district ?? '').replace(/\s+District$/i, '');
   document.getElementById('cTitle').textContent = p.title;
   document.getElementById('cType').textContent = p.type ?? '';
@@ -590,11 +599,16 @@ export const waving = [];
 decor.traverse(m => { if (m.userData.wave) waving.push(m); });
 const fpsEl = document.getElementById('fps');
 
+// SHOTS holds callbacks that read the canvas right after a frame is drawn, while it still holds the picture.
+
+export const SHOTS = [];
+const shoot = () => { while (SHOTS.length) SHOTS.shift()(renderer.domElement); };
+
 // The tuning panel shows the camera as ?view=x,y,z,tx,ty,tz. The target sits 50 m ahead along the view,
 // so the pose holds on a ride too, where the orbit target is not used. A click copies the link.
 
 const tune = document.getElementById('tune'), viewEl = document.getElementById('tview'), _d = new THREE.Vector3();
-const viewText = () => {
+export const viewText = () => {
   const r = n => Math.round(n * 10) / 10, t = camera.getWorldDirection(_d).multiplyScalar(50).add(camera.position);
   return [...camera.position.toArray(), ...t.toArray()].map(r).join(',');
 };
@@ -684,7 +698,7 @@ renderer.setAnimationLoop(now => {
     autoQuality(fps);
     fpsN = 0; fpsT = 0;
   }
-  if (OFFWORLD.frame?.(dt, t)) return;
+  if (OFFWORLD.frame?.(dt, t)) return shoot();
   S.trafficT += dt * TRAFFIC.speed;
   U.uTime.value = t;
 
@@ -844,6 +858,7 @@ renderer.setAnimationLoop(now => {
   if (!S.drawn) performance.mark('na:frame0');
   composer.render();
   OFFWORLD.after?.();
+  shoot();
   if (!S.drawn) { S.drawn = true; performance.mark('na:frame1'); requestAnimationFrame(() => performance.mark('na:painted')); }
 
   // Labels rewrite every element's style, so they redraw only when the camera moved, and every sixth frame
@@ -1023,6 +1038,10 @@ music = mountMusic(gfxPanel, () => { showHelp(false); showGfx(false); });
 renderer.domElement.addEventListener('pointerdown', () => music?.show(false));
 
 if (QUERY.has('edit') && /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) import('./edit.js');
+
+// ?review=1 opens the feedback drawer and the path scrubber (review.js), on the local dev server only.
+
+if (QUERY.get('review') === '1' && /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) import('./review.js');
 
 // ?probe measures what each part of the scene costs on this device. ?probe=live shows frame times as you move,
 // and ?probe=gpu times the GPU at fixed views.

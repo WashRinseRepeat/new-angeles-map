@@ -303,6 +303,7 @@ The author called Gareth's first skyline landmarks plain, and the second pass ha
   [a6319b2, eec8915, bf01e2c]
 - **When a card is open, hold the camera on its subject and dither away what stands in front.** Use the subject's box, not a cone. Keep 15 m round the camera solid. Don't fade during moving shots. [7f4eb6d, 9e4a26b, 064bebc, 41b8bbc]
 - **On phones, frame the subject with a camera view offset, not by moving the target.** Pivot on the building's middle. Give buttons at least 46 px height. [ff09ab7, b3a3683, e542e88]
+- **Scrub a stateful sequence by replaying it, not by setting its clock.** The Beanstalk trip changes scenes, dissolves and steps the hall's view as it goes, so no single clock describes a frame. With `?review=1` its frames run on their own clock, and a seek starts the route again and runs its frames without drawing until the clock reaches the spot (beanstalk.js RV). A seek to 50 s takes about 40 ms, and the same second always gives the same pose. [review mode, 2026-12-18]
 - **Give touch users a way into hidden tools:** four taps on "?" open the tuning panel. [4bd9176]
 - **Slider defaults come from the pack.** Store only changed values. Make the panel searchable. [524b96e, d75863d]
 - **A style for the interface belongs to the pack.** A neon interface over a medieval town looks wrong. [deb06c0]

@@ -11,6 +11,7 @@ import { camera, controls } from './render.js';
 import { LOCAL, blocked, flying, flyTo, hideCard, tourFade, viewPlace } from './ui.js';
 import { fireworks } from './fireworks.js';
 import { clearStoryFx, storyFx, updateStoryFx } from './storyfx.js';
+import { PATHS } from './paths.js';
 
 // Episodes come from the setting pack. Session podcasts belong to the archive site, so the public copy keeps
 // only the guide.
@@ -49,6 +50,7 @@ const ACTIVE = `${SETTING.storage}-tour-active`;
 const setActive = id => { try { id ? localStorage.setItem(ACTIVE, id) : localStorage.removeItem(ACTIVE); } catch {} };
 function restore() {
   const q = new URLSearchParams(location.search), asked = EPISODES.find(x => x.id === q.get('listen'));
+  if (asked && q.has('at')) return startAudioTour(asked, false, false).then(() => jump(+q.get('at')));
   if (asked) return startAudioTour(asked, true, false);
   let id = null;
   try { id = localStorage.getItem(ACTIVE); } catch {}
@@ -366,4 +368,27 @@ speedBtn.onclick = () => {
   audio.defaultPlaybackRate = audio.playbackRate = rate;
   showSpeed();
   try { localStorage.setItem(SPEED_KEY, String(rate)); } catch {}
+};
+
+// Review mode scrubs an episode on the audio clock. ?listen=<id>&at=<s> opens it paused at that second.
+
+PATHS.tour = {
+  kind: 'tour',
+  live: () => !!ep,
+  name: () => `${ep.show ?? 'Audio guide'} · ${ep.title}`,
+  sub: () => label,
+  len: () => audio.duration || +seek.max || ep.min * 60,
+  at: () => audio.currentTime,
+  paused: () => audio.paused,
+  pause(on) { on ? audio.pause() : audio.play().catch(() => {}); },
+  seek(s) { audio.pause(); jump(s); },
+  ticks: () => cams.filter(c => c.name).map(c => ({ t: c.t, name: c.name })),
+  stop: () => stopAudioTour(),
+  link: () => ({ listen: ep.id, at: +audio.currentTime.toFixed(2) }),
+  async start(q) {
+    const e = EPISODES.find(x => x.id === q.get('listen'));
+    if (!e) throw new Error(`no episode ${q.get('listen')}`);
+    if (ep !== e) await startAudioTour(e, false, false);
+    jump(+q.get('at') || 0);
+  },
 };

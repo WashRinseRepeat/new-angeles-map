@@ -3,12 +3,15 @@
 //   POST /api/places    → spikes/map/places.json
 //   POST /api/requests  → spikes/map/requests/<id>.json and <id>.png
 // GET /api/requests lists the request files.
+//   POST /api/feedback  → spikes/map/feedback/<id>.json and its pictures (review mode, ?review=1)
+//   POST /api/feedback/status { id, status } marks an entry open or done; POST /api/feedback/delete moves it to .trash/
+// GET /api/feedback lists the entries.
 // POST /api/check { key, label } runs the quick checks for a moved landmark; GET /api/check reports the run.
 // Run from anywhere: node spikes/map/gen/serve.mjs [port]   (default 8766)
 
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
-import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PACK, validPlaces } from './places-shape.mjs';
@@ -17,10 +20,11 @@ const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 const MAP = join(ROOT, 'spikes', 'map');
 const PLACES = join(MAP, 'places.json');
 const REQS = join(MAP, 'requests');
+const FEED = join(MAP, 'feedback');
 const PORT = +(process.argv[2] ?? 8766);
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.css': 'text/css',
   '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.glb': 'model/gltf-binary',
-  '.wasm': 'application/wasm', '.woff2': 'font/woff2', '.md': 'text/plain; charset=utf-8', '.txt': 'text/plain; charset=utf-8' };
+  '.wasm': 'application/wasm', '.mp3': 'audio/mpeg', '.woff2': 'font/woff2', '.md': 'text/plain; charset=utf-8', '.txt': 'text/plain; charset=utf-8' };
 
 const REQ_ID = /^\d{4}-\d{2}-\d{2}-[a-z0-9-]{1,60}$/;
 const GEN = join(MAP, 'gen'), PACK_DIR = join(MAP, 'settings', PACK);
@@ -87,16 +91,64 @@ async function runCheck(key, label) {
   RUN.lines.push(RUN.failed.length ? `DONE: failed in ${RUN.failed.join(', ')}` : 'DONE: all passed');
 }
 
+// ---------- review feedback ----------
+// One JSON per entry, named by the second it was made, with its pictures next to it as <id>-<n>.png or .jpg.
+// gen/feedback.mjs prints the open ones for a Claude session; feedback/README.md says how to work them.
+
+const FEED_ID = /^\d{4}-\d{2}-\d{2}-\d{6}(-\d{1,3})?$/;
+const feedFile = id => join(FEED, `${id}.json`);
+const feedbackList = () => existsSync(FEED) ? readdirSync(FEED).filter(f => FEED_ID.test(f.slice(0, -5)) && f.endsWith('.json')).sort()
+  .map(f => { try { return JSON.parse(readFileSync(join(FEED, f), 'utf8')); } catch { return null; } }).filter(Boolean) : [];
+
+function feedback(res, path, body) {
+  mkdirSync(FEED, { recursive: true });
+  if (path === '/api/feedback') {
+    const { entry: e, pictures = [] } = body ?? {};
+    if (!e || typeof e !== 'object' || !FEED_ID.test(e.id ?? '') || typeof e.text !== 'string' || !Array.isArray(pictures)) return send(res, 400, { error: 'entry shape' });
+    let id = e.id;
+    for (let k = 2; existsSync(feedFile(id)); k++) id = `${e.id}-${k}`;
+    e.id = id;
+    e.pictures = pictures.map((p, i) => {
+      const m = typeof p === 'string' && /^data:image\/(png|jpeg);base64,/.exec(p);
+      if (!m) return null;
+      const name = `${id}-${i + 1}.${m[1] === 'jpeg' ? 'jpg' : 'png'}`;
+      writeFileSync(join(FEED, name), Buffer.from(p.slice(m[0].length), 'base64'));
+      return name;
+    }).filter(Boolean);
+    writeFileSync(feedFile(id), JSON.stringify(e, null, 2) + '\n');
+    return send(res, 200, { ok: true, entry: e, file: `spikes/map/feedback/${id}.json` });
+  }
+  const id = body?.id;
+  if (!FEED_ID.test(id ?? '') || !existsSync(feedFile(id))) return send(res, 404, { error: 'no such entry' });
+  const e = JSON.parse(readFileSync(feedFile(id), 'utf8'));
+  if (path === '/api/feedback/status' && ['open', 'done'].includes(body.status)) {
+    e.status = body.status;
+    if (e.status === 'open') e.resolved = null;
+    writeFileSync(feedFile(id), JSON.stringify(e, null, 2) + '\n');
+    return send(res, 200, { ok: true, entry: e });
+  }
+
+  // Delete keeps the files in .trash/, so a slip can be undone by moving them back.
+
+  if (path === '/api/feedback/delete') {
+    const trash = join(FEED, '.trash');
+    mkdirSync(trash, { recursive: true });
+    for (const f of [`${id}.json`, ...e.pictures ?? []]) if (existsSync(join(FEED, f))) renameSync(join(FEED, f), join(trash, f));
+    return send(res, 200, { ok: true });
+  }
+  send(res, 400, { error: 'feedback request' });
+}
+
 const send = (res, code, body, type = 'application/json') => {
   res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store' });
   res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body));
 };
 
-// Body up to 25 MB: a request carries one screenshot.
+// Body up to 60 MB: a feedback entry carries a few pictures.
 
 const readBody = req => new Promise((ok, fail) => {
   const parts = []; let n = 0;
-  req.on('data', c => { n += c.length; if (n > 25e6) { fail(new Error('too large')); req.destroy(); } else parts.push(c); });
+  req.on('data', c => { n += c.length; if (n > 60e6) { fail(new Error('too large')); req.destroy(); } else parts.push(c); });
   req.on('end', () => ok(Buffer.concat(parts).toString('utf8')));
   req.on('error', fail);
 });
@@ -115,6 +167,7 @@ async function api(req, res, path) {
       .map(f => { try { return JSON.parse(readFileSync(join(REQS, f), 'utf8')); } catch { return null; } }).filter(Boolean) : [];
     return send(res, 200, rows);
   }
+  if (path === '/api/feedback' && req.method === 'GET') return send(res, 200, feedbackList());
   if (path === '/api/check' && req.method === 'GET') return send(res, 200, RUN ?? { running: false, lines: [] });
   if (req.method !== 'POST') return send(res, 405, { error: 'method' });
   if (!sameOrigin(req) || !String(req.headers['content-type']).startsWith('application/json')) return send(res, 403, { error: 'origin' });
@@ -147,6 +200,7 @@ async function api(req, res, path) {
     writeFileSync(join(REQS, `${id}.json`), JSON.stringify(r, null, 2) + '\n');
     return send(res, 200, { ok: true, id, file: `spikes/map/requests/${id}.json` });
   }
+  if (path.startsWith('/api/feedback')) return feedback(res, path, body);
   if (path === '/api/check') {
     const { key, label } = body ?? {};
     if (RUN?.running) return send(res, 409, { error: `a check for ${RUN.key} is running` });
@@ -178,8 +232,20 @@ createServer(async (req, res) => {
       file = join(file, 'index.html');
     }
     if (!existsSync(file)) return send(res, 404, 'not found', 'text/plain');
-    res.writeHead(200, { 'Content-Type': MIME[extname(file).toLowerCase()] ?? 'application/octet-stream', 'Cache-Control': 'no-store' });
-    res.end(req.method === 'HEAD' ? undefined : readFileSync(file));
+    const type = MIME[extname(file).toLowerCase()] ?? 'application/octet-stream', data = readFileSync(file);
+
+    // Byte ranges let a browser seek in audio, which Chrome needs to jump within a tour.
+
+    const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? '');
+    if (range && (range[1] || range[2])) {
+      const end = range[1] ? Math.min(range[2] ? +range[2] : data.length - 1, data.length - 1) : data.length - 1;
+      const start = range[1] ? +range[1] : Math.max(0, data.length - +range[2]);
+      if (start > end) { res.writeHead(416, { 'Content-Range': `bytes */${data.length}` }); return res.end(); }
+      res.writeHead(206, { 'Content-Type': type, 'Cache-Control': 'no-store', 'Accept-Ranges': 'bytes', 'Content-Range': `bytes ${start}-${end}/${data.length}`, 'Content-Length': end - start + 1 });
+      return res.end(req.method === 'HEAD' ? undefined : data.subarray(start, end + 1));
+    }
+    res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-store', 'Accept-Ranges': 'bytes', 'Content-Length': data.length });
+    res.end(req.method === 'HEAD' ? undefined : data);
   } catch (e) {
     send(res, 500, { error: String(e.message) });
   }
