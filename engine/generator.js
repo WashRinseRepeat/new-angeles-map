@@ -563,7 +563,8 @@ function* infillSites(open, edge, W, D, S, at, free, sides = SIDES) {
 // Plots take 4.5–9 m of frontage, face their lane (front) and tilt a little more. Some stay empty, and some
 // blocks hold an old walk-up (kit ec_flats) over the strip's full depth. Near the outskirt's posh district
 // (posh 1 at its edge, 0 at reach) plots widen and walk-ups grow more common. Near its urban district (urban 1
-// at its edge, 0 at reach) walk-ups grow more common and the kits build higher. A plot builds only where all its
+// at its edge, 0 at reach) walk-ups grow more common and the kits build higher. An outskirt with fade treats every
+// district as urban within fade metres, and its tall blocks there turn to walk-ups. A plot builds only where all its
 // ground is open. Each block then closes its ground and a 0.5 m margin, so later blocks keep off it.
 // An outskirt's grain scales every size but the lanes, plot backs and block shifts, which grow at most 1.5x, or by its
 // lane. Turns shrink with the grain, so big blocks stay square to their neighbours. Its tall kit replaces ec_flats, and
@@ -581,7 +582,9 @@ function* lanePlots(o, open, at, edgeOf) {
   const rich = o.posh && CITY.districts.find(d => d.id === o.posh.id)?.poly;
   const poshAt = (x, z) => rich ? 1 - smooth(0, o.posh.reach, -sdPoly(x, z, rich, o.posh.reach)) : 0;
   const town = o.urban && CITY.districts.find(d => d.id === o.urban.id)?.poly;
-  const urbanAt = (x, z) => town ? 1 - smooth(0, o.urban.reach, -sdPoly(x, z, town, o.urban.reach)) : 0;
+  const towns = o.fade ? CITY.districts.map(d => d.poly) : [];
+  const urbanAt = (x, z) => town ? 1 - smooth(0, o.urban.reach, -sdPoly(x, z, town, o.urban.reach))
+    : towns.reduce((m, p) => Math.max(m, 1 - smooth(0, o.fade, -sdPoly(x, z, p, o.fade))), 0);
 
   // A rectangle of half sides hw, hd round (cx, cz) at angle a: test or close its cells on a 1 m grid.
 
@@ -607,7 +610,7 @@ function* lanePlots(o, open, at, edgeOf) {
       if (len > 26 * g && r() < (o.tallShare ?? .1) + .3 * posh + .55 * urban) {
         const L = (18 + r() * 8) * g, p0 = -len / 2 + r() * (len - L);
         flats = [p0, p0 + L];
-        place(...at2(p0 + L / 2, 0), L, 2 * deep, ba, -1, posh, tall, urban);
+        place(...at2(p0 + L / 2, 0), L, 2 * deep, ba, -1, posh, o.fade && r() < urban ? 'ec_flats' : tall, urban);
       }
       for (const [q0, front] of [[-deep, -1], [0, 1]]) for (let p = -len / 2; p < len / 2 - 4 * g; ) {
         const q = len / 2 - p < (12 + 4 * posh) * g ? len / 2 : p + (4.5 + r() * 4.5 + 4 * posh) * g;
@@ -637,10 +640,12 @@ export const HUSH = [];
 const hushAt = (x, z) => HUSH.reduce((m, h) => m * lerp(.35, 1, smooth(h.r * .3, h.r, Math.hypot(x - h.x, z - h.z))), 1);
 
 // An outskirt with urban fades its district into it: that district's lots within urban.inner metres of the outskirt
-// build lower, from 45 % of their height at the edge to full height at inner.
+// build lower, from 45 % of their height at the edge to full height at inner. An outskirt with fade does the same
+// for every district it touches, within fade metres.
 
-const FRINGES = (CITY.outskirts ?? []).filter(o => o.urban?.inner).map(o => ({ poly: o.poly, id: o.urban.id, inner: o.urban.inner }));
-const fringeAt = (x, z, id) => FRINGES.reduce((m, o) => o.id !== id ? m : m * lerp(.45, 1, smooth(0, o.inner, -sdPoly(x, z, o.poly, o.inner))), 1);
+const FRINGES = (CITY.outskirts ?? []).filter(o => o.urban?.inner || o.fade)
+  .map(o => ({ poly: o.poly, id: o.fade ? null : o.urban.id, inner: o.fade ?? o.urban.inner }));
+const fringeAt = (x, z, id) => FRINGES.reduce((m, o) => o.id && o.id !== id ? m : m * lerp(.45, 1, smooth(0, o.inner, -sdPoly(x, z, o.poly, o.inner))), 1);
 
 const BOOST = SETTING.centre.boost;
 function buildLot(f, g, blend, k = 1, bare = false, slab = 0) {

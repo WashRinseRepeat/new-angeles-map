@@ -161,7 +161,9 @@ export function* meshHeights(land) {
 // the belt it climbs the slopes and thins with distance. Toward the treeline the crowns thin, shrink and darken,
 // and the line itself wanders by up to 250 m of elevation.
 
-// forestCrowns gives ten numbers a crown: x, y, z, its turn, its three scales and its rgb.
+// forestCrowns gives eleven numbers a crown: x, y, z, its turn, its three scales, its rgb, and 1 where it stands
+// inside a district's outline. The worker cannot read the frayed edge, so terrain.js keeps those only where the
+// edge has cut the city back.
 
 export function* forestCrowns(land) {
   const r = rng(hash(7177, 233));
@@ -174,13 +176,14 @@ export function* forestCrowns(land) {
     const line = 1 - smooth(TREELINE[0], TREELINE[1], e + 250 * (Math.sin(tx * .0041 + tz * .0017) * .6 + Math.sin(tz * .0063 - tx * .0029) * .4));
     if (roll > line) continue;
     const near = inside(tx, tz, FOREST) ? 1 : Math.exp(-outside(tx, tz) / 900);
-    if (roll > line * near || land.cityDist(tx, tz, 5) <= 4) continue;
-    at.push([tx, tz, line]);
+    if (roll > line * near) continue;
+    at.push([tx, tz, line, land.cityDist(tx, tz, 5) <= 4 ? 1 : 0]);
   }
-  const out = new Float64Array(at.length * 10);
-  for (const [i, [x, z, line]] of at.entries()) {
+  const out = new Float64Array(at.length * 11);
+  for (const [i, [x, z, line, city]] of at.entries()) {
     if (i % 4000 === 3999) yield;
-    const s = (4.5 + r() * 4) * (.45 + .55 * line), k = .7 + .3 * line, q = i * 10;
+    const s = (4.5 + r() * 4) * (.45 + .55 * line), k = .7 + .3 * line, q = i * 11;
+    out[q + 10] = city;
     out[q] = x; out[q + 1] = land.height(x, z) + s * .6; out[q + 2] = z; out[q + 3] = r() * 6;
     out[q + 4] = s * (.8 + r() * .5); out[q + 5] = s * (.55 + r() * .4); out[q + 6] = s * (.8 + r() * .5);
     out[q + 7] = (.02 + r() * .02) * k; out[q + 8] = (.04 + r() * .04) * k; out[q + 9] = (.022 + r() * .015) * k;

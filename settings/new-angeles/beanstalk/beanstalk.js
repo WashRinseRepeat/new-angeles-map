@@ -665,16 +665,18 @@ function settle() {
 // same way, a second slower. The clouds shrink toward the point straight below as the pod rises, and grow out of it on the way down.
 // WISP sets the wisps' look, and the tuning panel's Cloud deck tab changes it. stretch is a streak's length over
 // its width, fiber how strongly fine strands comb it, and opacity its cover where it is thickest.
-// The tether runs a few meters from the eye, so the deck lies mostly behind it: it draws again over the deck, and
-// the deck draws over it once more at VEIL of its cover.
+// The tether runs a few meters from the eye, so the deck lies mostly behind it. It draws again over the deck, and
+// the deck draws over it once more at VEIL of its cover for each distance in VEIL_AT it lies past, so it fades into
+// the cloud with distance and is gone within a few hundred meters.
 
-const WISP = { stretch: 5, fiber: .8, opacity: .6 }, VEIL = .55, TETHER_LAYER = 8;
+const WISP = { stretch: 5, fiber: .8, opacity: .6 }, VEIL = .45, VEIL_AT = [12, 40, 90, 180, 350, 700], TETHER_LAYER = 8;
 const cloudMat = new THREE.ShaderMaterial({
   uniforms: {
     uK: { value: 0 }, uW: { value: 0 }, uZ: { value: 0 }, uAspect: { value: 1 }, uC: { value: new THREE.Vector2() },
     uStretch: { value: WISP.stretch }, uFiber: { value: WISP.fiber }, uOpacity: { value: WISP.opacity }, uMul: { value: 1 },
+    uDepth: { value: 0 },
   },
-  vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
+  vertexShader: 'uniform float uDepth; varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, uDepth, 1.); }',
   fragmentShader: `
     uniform float uK, uW, uZ, uAspect, uStretch, uFiber, uOpacity, uMul;
     uniform vec2 uC;
@@ -768,8 +770,13 @@ function cloud(cam, scn) {
     renderer.clearDepth();
     renderer.render(scn, cam);
     scn.background = bg; cam.layers.mask = layers; renderer.shadowMap.autoUpdate = shadows;
-    u.uMul.value = VEIL;
-    renderer.render(cloudScene, fadeCam);
+
+    // Each veil is a screen quad at its distance's depth, so it covers only the tether behind that distance.
+
+    const P = cam.projectionMatrix.elements;
+    cloudMat.depthTest = true; u.uMul.value = VEIL;
+    for (const d of VEIL_AT) { u.uDepth.value = (P[14] - P[10] * d) / d; renderer.render(cloudScene, fadeCam); }
+    cloudMat.depthTest = false; u.uDepth.value = 0;
   }
   renderer.autoClear = auto;
 }

@@ -66,15 +66,19 @@ if (EDGE) {
   for (let j = 0, i = 0; j < D; j++) for (let x = 0; x < W; x++, i++) if (inside[i] = px[i * 4] > 128) city[(j >> 2) * BW + (x >> 2)] = 1;
   const dist = chamfer(inside, W, D);
 
-  // Bays fade out within a few widths of the coast. Concentric strokes on a coarse raster give that ramp cheaply.
+  // Bays fade out within a few widths of the coast and the highways, so a highway still ends in streets. Concentric
+  // strokes on a coarse raster give that ramp cheaply.
 
   const C = 8, CW = Math.ceil(W / C), CD = Math.ceil(D / C);
   const c = new OffscreenCanvas(CW, CD).getContext('2d', { willReadFrequently: true });
   c.setTransform(1 / (S * C), 0, 0, 1 / (S * C), -OX / (S * C), -OZ / (S * C));
   c.strokeStyle = '#fff'; c.lineCap = c.lineJoin = 'round'; c.globalAlpha = 1 / 8;
+  const lines = [...CITY.coast ?? [], ...(CITY.highways ?? []).map(h => h.pts)];
   for (let t = 0; t < 8; t++) {
     c.lineWidth = EDGE * (2.4 + 2 * (BAY + 1) * (1 - t / 8));
-    for (const L of CITY.coast ?? []) { c.beginPath(); L.forEach(([x, z], i) => i ? c.lineTo(x, z) : c.moveTo(x, z)); c.stroke(); }
+    c.beginPath();
+    for (const L of lines) L.forEach(([x, z], i) => i ? c.lineTo(x, z) : c.moveTo(x, z));
+    c.stroke();
   }
   const near = c.getImageData(0, 0, CW, CD).data;
 

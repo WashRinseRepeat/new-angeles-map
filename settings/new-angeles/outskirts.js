@@ -17,7 +17,8 @@ const SUBURBS = [[732, 1006], [760, 1000], [790, 975], [845, 985], [917, 1018], 
 
 // The agriplexes fill the green band north of Esmeraldas, between the coast and Chakana. Their farm tracks run
 // along the coast. Plots start at four times a suburb's size on suburb-width tracks,
-// then finer passes fill the ground left over. Bare ground shows crop rows.
+// then finer passes fill the ground left over. Bare ground shows crop rows. The districts round them build lower
+// within 450 m (fade), so the city steps down to the fields.
 
 const AGRIPLEX = [[300, 8], [520, 12], [500, 60], [505, 150], [520, 240], [480, 330], [440, 336], [380, 335], [320, 340],
   [260, 336], [210, 340], [185, 345], [208, 300], [230, 250], [248, 200], [262, 150], [275, 100], [285, 60]];
@@ -32,6 +33,6 @@ export function addOutskirts(city) {
   city.outskirts = [
     { id: 'ec-suburbs', poly: SUBURBS.map(world), a: -Math.atan2(bz - az, bx - ax), posh: { id: 'laguna-velasco', reach: 350 },
       urban: { id: 'guayaquil', reach: 700, inner: 500 } },
-    { id: 'ec-agriplex', poly: AGRIPLEX.map(world), a: -Math.atan2(dz - cz, dx - cx), grain: 4, refill: [2, 1, .5], lane: 1, ground: 'crops', tall: 'ec_agritower', tallShare: .07 },
+    { id: 'ec-agriplex', poly: AGRIPLEX.map(world), a: -Math.atan2(dz - cz, dx - cx), fade: 450, grain: 4, refill: [2, 1, .5], lane: 1, ground: 'crops', tall: 'ec_agritower', tallShare: .07 },
   ];
 }

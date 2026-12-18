@@ -323,20 +323,24 @@ function* jungle(H, land) {
   return [...yield* chunked(H, crowns, 500), huts, lamps];
 }
 
-// The forest's crowns, from land.js: one InstancedMesh, cut into chunks.
+// The forest's crowns, from land.js: one InstancedMesh, cut into chunks. A crown inside a district's outline grows
+// only where the frayed edge has cut the city back, so the canopy closes over the bays.
 
 function* forest(H, at) {
-  const { THREE } = H, n = at.length / 10;
+  const { THREE } = H, n = at.length / 11;
   const crowns = new THREE.InstancedMesh(new THREE.OctahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true }), n);
   const o = new THREE.Object3D(), c = new THREE.Color();
+  let m = 0;
   for (let i = 0; i < n; i++) {
     if (i % 4000 === 3999) yield;
-    const q = i * 10;
+    const q = i * 11;
+    if (at[q + 10] && edgeAt(at[q], at[q + 2]) >= 0) continue;
     o.position.set(at[q], at[q + 1], at[q + 2]); o.rotation.set(0, at[q + 3], 0);
     o.scale.set(at[q + 4], at[q + 5], at[q + 6]);
-    o.updateMatrix(); crowns.setMatrixAt(i, o.matrix);
-    crowns.setColorAt(i, c.setRGB(at[q + 7], at[q + 8], at[q + 9]));
+    o.updateMatrix(); crowns.setMatrixAt(m, o.matrix);
+    crowns.setColorAt(m++, c.setRGB(at[q + 7], at[q + 8], at[q + 9]));
   }
+  crowns.count = m;
   return yield* chunked(H, crowns, 500);
 }
 
@@ -391,8 +395,8 @@ function edgeLights(H, land, sea) {
   }
 
   // Suburb carpets: east of Rabotgorod and the slum ring beyond Guayaquil. They light the outskirts' lanes too,
-  // but not the forest.
-  const lane = (x, z) => (H.CITY.outskirts ?? []).some(o => inside(x, z, o.poly));
+  // where the frayed edge left them standing, but not the forest.
+  const lane = (x, z) => edgeAt(x, z) >= 0 && (H.CITY.outskirts ?? []).some(o => inside(x, z, o.poly));
   for (const [cx, cz, sx, sz, n] of [[...px(945, 1072), 700 * K, 900 * K, 1500], [...px(1340, 1350), 900 * K, 1100 * K, 1300], [...px(1100, 860), 500 * K, 600 * K, 900]]) {
     for (let i = 0; i < n; i++) {
       const x = cx + gauss() * sx, z = cz + gauss() * sz;
