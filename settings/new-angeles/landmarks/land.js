@@ -32,24 +32,23 @@ const smooth01 = t => (t = Math.min(1, Math.max(0, t))) * t * (3 - 2 * t);
 
 const TREELINE = [3000, 3700], CLIMB = 2500;
 
-// INVENTED: rolling hills south of the city, so the flat land there reads as a natural border. They rise from
-// about 600 m past the city's southern edge (HILLS.z0) to full height by HILLS.z1, up to HILLS.max real metres
-// (about 270 world metres once boosted). Along parts of the front facing the city they start with a short cliff.
-// They fade out toward the sea.
+// INVENTED: a mountain range south of the city, like the Andes to the east. It starts about 400 m past the
+// city's southern edge (HILLS.z0) and climbs over HILLS.run metres to ridges of up to HILLS.max real metres,
+// above the treeline, so the high ground is bare like the eastern peaks. It fades out toward the sea.
 
-const HILLS = { z0: -3300, z1: -4200, max: 1200 };
+const HILLS = { z0: -3000, run: 1800, max: 4000 };
 const h2 = (i, j) => { const t = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return t - Math.floor(t); };
 const vn = (x, z) => {
   const i = Math.floor(x), j = Math.floor(z), u = smooth01(x - i), v = smooth01(z - j);
   return (h2(i, j) * (1 - u) + h2(i + 1, j) * u) * (1 - v) + (h2(i, j + 1) * (1 - u) + h2(i + 1, j + 1) * u) * v;
 };
+const ridge = (x, z) => 1 - Math.abs(2 * vn(x, z) - 1);
 export function hills(x, z) {
-  const front = HILLS.z0 - 180 * Math.sin(x / 650 + 1.3) - 110 * Math.sin(x / 270 + .4), d = front - z;
+  const d = HILLS.z0 - 220 * Math.sin(x / 700 + 1.3) - 120 * Math.sin(x / 290 + .4) - z;
   if (d <= 0) return 0;
-  const roll = .5 * vn(x / 900, z / 900) + .3 * vn(x / 380 + 7, z / 380 + 3) + .2 * vn(x / 140 + 2, z / 140 + 9);
-  const hill = smooth01(d / (front - HILLS.z1)) * smooth01((roll - .2) / .6);
-  const cliff = smooth01(d / 60) * smooth01((vn(x / 500 + 4, 1.7) - .5) / .2) * (.15 + .25 * roll);
-  return HILLS.max * Math.max(hill, cliff);
+  const rise = Math.pow(smooth01(d / HILLS.run), 1.3);
+  const relief = .5 * ridge(x / 1500, z / 1500) + .3 * ridge(x / 600 + 7, z / 600 + 3) + .2 * vn(x / 220 + 2, z / 220 + 9);
+  return HILLS.max * rise * (.25 + .75 * relief);
 }
 
 // Height field: real elevation, plus the hills, flat over the districts and along the highways.
@@ -201,12 +200,16 @@ export function* forestCrowns(land) {
     at.push([tx, tz, line, land.cityDist(tx, tz, 5) <= 4 ? 1 : 0]);
   }
 
-  // The invented hills south of the city carry a looser canopy, one crown per jittered 10 m cell.
+  // The invented mountains south of the city carry a loose, patchy canopy on their lower slopes, one crown per
+  // jittered 12 m cell at most, thinning toward the treeline.
 
-  for (let z = HILLS.z1 - 1000; z < HILLS.z0 + 300; z += 10, yield) for (let x = -3400; x < 1400; x += 10) {
-    const tx = x + (r() - .5) * 8, tz = z + (r() - .5) * 8, roll = r(), h = hills(tx, tz);
-    if (h < 20 || roll > .75 * smooth01(h / 150) || land.real(tx, tz) < 2) continue;
-    at.push([tx, tz, 1, 0]);
+  for (let z = HILLS.z0 - HILLS.run - 400; z < HILLS.z0 + 400; z += 12, yield) for (let x = -3400; x < 1400; x += 12) {
+    const tx = x + (r() - .5) * 10, tz = z + (r() - .5) * 10, roll = r(), h = hills(tx, tz);
+    if (h < 1) continue;
+    const e = land.real(tx, tz);
+    const line = 1 - smooth(TREELINE[0] - 1200, TREELINE[0] - 200, e), patch = smooth01((vn(tx / 300, tz / 300) - .35) / .4);
+    if (e < 2 || roll > .55 * line * patch * smooth01(h / 400)) continue;
+    at.push([tx, tz, .6 + .4 * line, 0]);
   }
   const out = new Float64Array(at.length * 11);
   for (const [i, [x, z, line, city]] of at.entries()) {
