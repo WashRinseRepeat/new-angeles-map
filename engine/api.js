@@ -13,7 +13,7 @@ import { fillGreens } from './greens.js';
 import { SOIL, soil } from './soil.js';
 import { packClouds } from './clouds.js';
 import { keep } from './edge.js';
-import { BUNDLES, FOOTPRINTS, STREETS, buildPylons, centre, clearOfTrains, corridorIn, inTrain, onFootprint, solid, traffic } from './transport.js';
+import { BUNDLES, FOOTPRINTS, STATIONS, STREETS, buildPylons, centre, clearOfTrains, corridorIn, inTrain, onFootprint, solid, traffic } from './transport.js';
 import { buildStations } from './ride.js';
 import { cityKey, readCity } from './citycache.js';
 import { ALL_BLOCK_FRAMES, BLOCK_FRAMES, BLOCK_KITS, BLOCK_MAX, CLAIMS, FAMILY_KITS, SC, FRAMES, HUSH, frontOf, LANDMARKS_KITS, OWN_TIERS, SHOWCASE, SMALL_LOTS, inRect, own, showcase, slices, startBuild } from './generator.js';
@@ -218,12 +218,13 @@ if (SETTING.centre.module) {
     LANDMARKS.push(CENTRE_API = api);
   }
 }
-// Seats saved in GM edit mode (see below). Landmarks and places keep solid ground where the city's edge frays,
-// before the pack's forest grows into it.
+// Seats saved in GM edit mode (see below). Landmarks, places and maglev stations keep solid ground where the city's
+// edge frays, before the pack's forest grows into it.
 
 const SEATS = await SEATS_JSON;
 for (const lm of LANDMARKS_KITS) keep(...(SEATS[`lm:${lm.name}`]?.at ?? mapToWorld(lm.at ?? [0, 0])), lm.free ? Math.hypot(lm.free[0], lm.free[1]) / 2 + 20 : 70);
 for (const p of CITY.places ?? []) keep(...(SEATS[p.slug]?.at ?? p.at), 70);
+for (const s of STATIONS) { const p = s.route.curve.getPointAt(s.u); keep(p.x, p.z, 110); }
 
 // The city file's keep list holds more ground solid, as [x, z, r] circles, where hand-added lots meet the edge.
 

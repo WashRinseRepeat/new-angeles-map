@@ -90,6 +90,9 @@ export default {
   look: {
     fog: 0x142036, fogStart: [400, 3800], fogBase: { near: 850, far: 3900 }, mist: .32,
     hemi: [0x7f9cc8, 0x1a1410, 1.5], moon: [0x8899cc, .7, [300, 800, 200]], bloom: [.45, .35, 1.0],
+    // bays: how deep broad bays bend the outer edge, in edge widths, and each district's share. The fringes get the
+    // full depth; the dense districts by the mountains keep most of their ground (rest).
+    bays: { depth: 3.2, rest: .2, chakana: 1, 'ec-agriplex': 1, 'ec-suburbs': 1, guayaquil: 1 },
     edge: 140, flicker: { beat: .8, on: .15, dim: .06, stutter: -1.2 }, searchlight: [1, .92, .72], cardColor: [.6, 1.8, 2.6],
     ground: { outer: 0x0c140f, streets: [.048, .05, .058], plaza: [.03, .035, .045], blocks: [0x24262d, 0x121317],
       parks: [0x18261a, 0x0a140b], slab: 0x0d1118, sea: 0x06101e },

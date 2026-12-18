@@ -129,7 +129,7 @@ function lowerLeg(up, mw) {
   return {
     name: 'lower', bottom: 'root', top: 'midway', scene: up.scene, cam: up.cam, END, TOP: GLIDE, BEATS, glide: true,
     DOWN: [],
-    heightAt: up.heightAt, pose: up.pose, glideTo: up.glideTo, update: up.update,
+    heightAt: up.heightAt, pose: up.pose, glideTo: up.glideTo, update: up.update, tether: up.tether,
     arrival() {
       const h = up.heightAt(END);
       up.pose(END, h);
@@ -662,19 +662,21 @@ function settle() {
 
 // Around HANDOVER the view passes through a cloud deck, lit from below by the city. Cirrus wisps stream past for a
 // second, then haze thickens to a full cover for about a second, which hides the swap, and it all thins out the
-// same way. The clouds shrink toward the point straight below as the pod rises, and grow out of it on the way down.
+// same way, a second slower. The clouds shrink toward the point straight below as the pod rises, and grow out of it on the way down.
 // WISP sets the wisps' look, and the tuning panel's Cloud deck tab changes it. stretch is a streak's length over
 // its width, fiber how strongly fine strands comb it, and opacity its cover where it is thickest.
+// The tether runs a few meters from the eye, so the deck lies mostly behind it: it draws again over the deck, and
+// the deck draws over it once more at VEIL of its cover.
 
-const WISP = { stretch: 5, fiber: .8, opacity: .6 };
+const WISP = { stretch: 5, fiber: .8, opacity: .6 }, VEIL = .55, TETHER_LAYER = 8;
 const cloudMat = new THREE.ShaderMaterial({
   uniforms: {
     uK: { value: 0 }, uW: { value: 0 }, uZ: { value: 0 }, uAspect: { value: 1 }, uC: { value: new THREE.Vector2() },
-    uStretch: { value: WISP.stretch }, uFiber: { value: WISP.fiber }, uOpacity: { value: WISP.opacity },
+    uStretch: { value: WISP.stretch }, uFiber: { value: WISP.fiber }, uOpacity: { value: WISP.opacity }, uMul: { value: 1 },
   },
   vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
   fragmentShader: `
-    uniform float uK, uW, uZ, uAspect, uStretch, uFiber, uOpacity;
+    uniform float uK, uW, uZ, uAspect, uStretch, uFiber, uOpacity, uMul;
     uniform vec2 uC;
     varying vec2 vUv;
     float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -729,7 +731,7 @@ const cloudMat = new THREE.ShaderMaterial({
       puff = clamp(puff, 0., 1.) * uOpacity * uW;
       float A = puff + alpha * (1. - puff);
       vec3 C = (vec3(.46, .37, .5) * puff + col * alpha * (1. - puff)) / max(A, 1e-4);
-      gl_FragColor = vec4(C, A);
+      gl_FragColor = vec4(C, A * uMul);
     }`,
   transparent: true, depthTest: false, depthWrite: false,
 });
@@ -740,9 +742,12 @@ cloudScene.add(Object.assign(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), cloud
 // draws it once fully clear.
 
 let cloudBuilt = false;
-function cloud(cam) {
+function cloud(cam, scn) {
   if (trip.leg !== S.legs.lower || RV.dry) return;
-  const dt = Math.abs(trip.t - HANDOVER), k = 1 - smooth(dt, .45, 1.45), w = cloudBuilt ? 1 - smooth(dt, 1.6, 2.45) : 0;
+  // Past the swap, in the direction of travel, the deck thins out a second slower than it closed in.
+
+  const dt = Math.abs(trip.t - HANDOVER), past = (trip.t - HANDOVER) * trip.dir > 0 ? 1 : 0;
+  const k = 1 - smooth(dt, .45, 1.45 + past), w = cloudBuilt ? 1 - smooth(dt, 1.6 + past, 2.45 + past) : 0;
   if (w <= 0 && cloudBuilt) return;
   cloudBuilt = true;
   _n.set(0, -1, 0).applyQuaternion(_cq.copy(cam.quaternion).invert());
@@ -750,10 +755,22 @@ function cloud(cam) {
   const u = cloudMat.uniforms;
   u.uC.value.set(_n.x / z / f, _n.y / z / f).clampLength(0, 3);
   u.uK.value = k; u.uW.value = w; u.uZ.value = trip.t - HANDOVER; u.uAspect.value = innerWidth / innerHeight;
-  const auto = renderer.autoClear;
+  const auto = renderer.autoClear, shadows = renderer.shadowMap.autoUpdate;
   renderer.autoClear = false;
   renderer.setRenderTarget(null);
+  u.uMul.value = 1;
   renderer.render(cloudScene, fadeCam);
+  const tether = scn === scene ? CENTRE_API.tether?.meshes : trip.leg.tether;
+  if (tether && k > .02) {
+    for (const t of tether) t.traverse(o => o.layers.enable(TETHER_LAYER));
+    const bg = scn.background, layers = cam.layers.mask;
+    scn.background = null; cam.layers.set(TETHER_LAYER); renderer.shadowMap.autoUpdate = false;
+    renderer.clearDepth();
+    renderer.render(scn, cam);
+    scn.background = bg; cam.layers.mask = layers; renderer.shadowMap.autoUpdate = shadows;
+    u.uMul.value = VEIL;
+    renderer.render(cloudScene, fadeCam);
+  }
   renderer.autoClear = auto;
 }
 
@@ -932,10 +949,13 @@ function depart(final) {
   if (!leg) return;
   trip.route = { legs, i: 0, origin, final, saved: ex.save() };
   const t = dir > 0 ? 0 : leg.END;
+
+  // A glide from the visitor's view may span less than the leg's full glide (glideEnd), so the ride starts there.
+
   if (dir < 0 && leg.glide) {
     leg.glideTo(ex.cam.position, ex.cam.quaternion);
     ex.exit();
-    startLeg(leg, dir, t);
+    startLeg(leg, dir, leg.glideEnd?.() ?? t);
   } else dissolve(() => { ex.exit(); startLeg(leg, dir, t); });
   started(origin, final, trip.route.saved);
 }
@@ -1131,7 +1151,7 @@ function frame(dt, now) {
   glow(bloom);
   if (!RV.dry) composer.render(dt);
   laySnapshot(1 - trip.fade / FADE);
-  cloud(leg.cam);
+  cloud(leg.cam, leg.scene);
   caption(dt); hud(h);
   if (trip.phase === 'space') wake(leg, h, dt);
 
@@ -1365,7 +1385,7 @@ function after() {
     trip.phase = 'space';
   }
   laySnapshot(1 - trip.fade / FADE);
-  cloud(camera);
+  cloud(camera, scene);
 }
 
 // ---------- review scrubbing ----------

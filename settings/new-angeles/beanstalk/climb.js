@@ -383,5 +383,5 @@ export function climb(mw, far, dock, fov) {
     return lerp(lerp(1.1, 1.45, smooth(h, 2e4, 2e5)), .95, view.sun);
   }
 
-  return { scene, cam, pod, shell, heightAt, pose, glideTo, outside, update, glare: () => glare, HD };
+  return { scene, cam, pod, shell, heightAt, pose, glideTo, outside, update, glare: () => glare, HD, tether: [rib.group] };
 }

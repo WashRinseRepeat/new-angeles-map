@@ -132,10 +132,14 @@ export function kits(H) {
   };
 
   // Lasers from a roof fanning up and out toward the sea. Each one sweeps slowly on its own beat.
+  // A position hash drops about a third of them (LASER_SHARE keeps the rest). Every beam still draws its numbers, so the rest of the kit keeps its layout.
 
+  const LASER_SHARE = .68;
   const lasers = (x, y, z, s, n, st, r) => {
     for (let k = 0; k < n; k++) {
       const a = Math.atan2(s.u, s.v) + (r() - .5) * 1.6, L = 140 + r() * 140, e = .25 + r() * .5;
+      const h = Math.sin(x * 12.9898 + z * 78.233 + k * 37.719) * 43758.5453;
+      if (h - Math.floor(h) > LASER_SHARE) { pick(r, pal(st)); for (let i = 0; i < 4; i++) r(); continue; }
       H.laser([x, y, z], [x + Math.sin(a) * L * Math.cos(e), y + L * Math.sin(e), z + Math.cos(a) * L * Math.cos(e)], .1, pick(r, pal(st)),
         { sweep: [.3 + r() * .35, .1 + r() * .15, .25 + r() * .5, r() * 6.3] });
     }

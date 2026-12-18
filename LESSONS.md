@@ -241,7 +241,8 @@ Landmark details break the rule most often. Check each of these when you build o
 - **Model what the card says, and point the card's camera at the front.** Set `face` on landmarks whose logo or entrance isn't on the street side. [design/FEEDBACK-BRIEF.md]
 - **Let landmarks stand free of blocks** when they are parks, open sites or showpieces off the grid. Seat them in their home district first. [0cc2dc8, 981235c]
 - **Fill empty cells and bare edges on purpose.**
-  - Fray the city's outer edge with a noisy mask so it doesn't end on a traced line.
+  - Fray the city's outer edge with a noisy mask so it doesn't end on a traced line. A fray narrower than the outline's straight runs still reads as a straight line from above, so broad bays (look.bays) bend those runs. Keep the bays shallow in dense districts, or they cut towers.
+  - Every placer checks the mask (edgeAt), outskirt plots and grove bands too, or it draws the old outline back.
   - Fade districts into the jungle with groves.
   - Place bespoke buildings in leftover cells, square to the local streets.
   [8d1e81d, 1ebaf9b, 02d7728]

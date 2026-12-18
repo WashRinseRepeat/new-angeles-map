@@ -179,19 +179,21 @@ export function board(up) {
   const eyeAt = o => [o[0] + IN.x, o[1] + eyeY, o[2] + IN.z];
   const seat = eyeAt([0, R.YC, 0]), atDoor = [-R.PR - 4.5, seat[1], R.PZ], inDoor = [-R.PR + .6, seat[1], R.PZ], near = [atDoor[0] - 9, atDoor[1] + 1, atDoor[2]];
 
-  // The way in: down the tunnel looking ahead, out of its end at the hall's wall, and straight across the hall to
-  // the door, slowing over the last 90 m.
+  // The way in mirrors the way out: down onto the open track past the hood, in under the hood over the trains, down
+  // the tunnel looking ahead, out of its end at the hall's wall, and straight across the hall to the door, slowing
+  // over the last 90 m.
 
   function upKeys(from) {
-    const k1 = tr(700, 30), k2 = tr(626, 3.2), k2b = tr(592, 2.6), k3 = tr(546, 3.4), look = [0, seat[1] - 2, R.PZ];
+    const k0 = tr(sM + 70, 16), k1 = tr(sM + 6, 5), k2 = tr((600 + sM) / 2, 4.6), k2b = tr(592, 4.6), k3 = tr(546, 4.6), look = [0, seat[1] - 2, R.PZ];
     const k4 = k3.map((v, i) => lerp(v, near[i], 150 / Math.hypot(...near.map((w, j) => w - k3[j]))));
     const dir = [k2[0] - k1[0], k2[1] - k1[1], k2[2] - k1[2]], L = Math.hypot(...dir), dist = Math.hypot(...k1.map((v, i) => v - from.p[i]));
     const v1 = Math.min(55, 2.5 * dist / 1.6) / L;
     return unwrap([
       key(0, from.p, from.a),
-      key(1.6, k1, aim(k1, track(600)), [...dir.map(v => v * v1), 0, 0]),
-      key(2.3, k2, aim(k2, tr(570, 2))),
-      key(2.75, k2b, aim(k2b, tr(546, 2.6))),
+      key(1.2, k0, aim(k0, k1)),
+      key(1.6, k1, aim(k1, tr(600, 4.6)), [...dir.map(v => v * v1), 0, 0]),
+      key(2.3, k2, aim(k2, tr(570, 4.6))),
+      key(2.75, k2b, aim(k2b, tr(546, 4.6))),
       key(U.HALL, k3, aim(k3, look)),
       key(U.HALL + 2, k4, aim(k4, look)),
       key(U.NEAR, near, [-Math.PI / 2, aim(near, atDoor)[1]]),

@@ -1378,11 +1378,12 @@ export function* building(blend, near = null) {
   for (const f of FRAMES) if (far(f.cx, f.cz)) { lots(f); yield; }
   if (!FILL) FILL = yield* bakedOrComputed();
 
-  // Infill sites build as lots, cut to the style's lotMax or lotCut like real lots. Sites within 30 m of the district edge
-  // grow the style's edge kit, by default a grove. A style's plotKit builds each of its sites whole.
+  // Infill sites build as lots, cut to the style's lotMax or lotCut like real lots, and thin out toward the frayed
+  // edge the same way. Sites within 30 m of the district edge grow the style's edge kit, by default a grove. A style's plotKit builds each of its sites whole.
 
   for (const f of INFILL) {
     if (inSite(f.cx, f.cz, 2)) continue;
+    if (edgeAt(f.cx, f.cz) < .08 + .3 * rng(hash(Math.round(f.cx), Math.round(f.cz) + 41))()) continue;
     const n0 = SHAPES.box.count, st = styleAt(f.cx, f.cz, blend);
     if (f.edge < 30) {
       const r = rng(hash(Math.round(f.cx * 10), Math.round(f.cz * 10) + 3));
@@ -1401,7 +1402,11 @@ export function* building(blend, near = null) {
     own(n0);
     yield;
   }
+  // A band cell stays only where the city still reaches within 80 m. Where a bay cuts the city back, it goes too.
+
+  const RING = Array.from({ length: 8 }, (_, i) => [80 * Math.cos(i * Math.PI / 4), 80 * Math.sin(i * Math.PI / 4)]);
   for (const c of BAND) {
+    if (!RING.some(([dx, dz]) => edgeAt(c.x + dx, c.z + dz) >= 0)) continue;
     const st = styleAt(c.x, c.z, blend);
     S.FRAME = { cx: 0, cz: 0, tx: c.x, tz: c.z, a: 0, c: 1, s: 0, w: 10, d: 10 };
     const n0 = SHAPES.box.count;

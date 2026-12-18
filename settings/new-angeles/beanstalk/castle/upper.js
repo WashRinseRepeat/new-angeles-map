@@ -444,7 +444,9 @@ export function upper(mw, body, far, fov) {
     p.streak.material.color.setRGB(...k.tint).multiplyScalar(.6);
     p.streak.scale.x = 1.6 * BP.r * k.s;
   }
-  const rails = new THREE.Group(), railMat = new THREE.MeshStandardMaterial({ color: 0x8a939e, roughness: .45, metalness: .5, emissive: 0x1a232c });
+  // The rails glow enough that a shaded face reads as dark steel, not as a black line beside the other rail.
+
+  const rails = new THREE.Group(), railMat = new THREE.MeshStandardMaterial({ color: 0x8a939e, roughness: .45, metalness: .5, emissive: 0x4a5560 });
   for (const z of RAIL.z) { const m = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), railMat); m.position.set(RAIL.x, 0, z); m.scale.set(.7, 1, .7); rails.add(m); }
   scene.add(rails);
 
@@ -496,11 +498,12 @@ export function upper(mw, body, far, fov) {
   const path = new THREE.CatmullRomCurve3([], false, 'centripetal'), aims = new THREE.CatmullRomCurve3([], false, 'centripetal');
   const _p = new THREE.Vector3(), _a = new THREE.Vector3(), _f = new THREE.Vector3(), _v = new THREE.Vector3(), _m = new THREE.Matrix4(), _q = new THREE.Quaternion();
   const UP = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
-  let goal = null, goalNew = false, built = 0, roll = 0, timing = null;
+  let goal = null, goalNew = false, built = 0, roll = 0, timing = null, span = END - GLIDE;
   function glideTo(pos = null, quat = null) {
     goal = pos && { pos: pos.clone(), quat: quat.clone() };
     goalNew = !!pos;
     built = 0;
+    if (goal) build();
   }
 
   // A point is clear when it stands well off the rock and outside the terminal's hanging bulk (INVENTED bounds:
@@ -564,16 +567,24 @@ export function upper(mw, body, far, fov) {
     path.points = pts; aims.points = tgt;
 
     // Timing: the first three stretches by hand, the rest by the log of their lengths, and a cubic between with
-    // the camera at rest at both ends.
+    // the camera at rest at both ends. From a visitor's view the far stretch takes 1.5 s close by and at most 4 s
+    // from deep space, so the glide spans less than GLIDE to END and the ride down starts later (start()).
 
-    const n = pts.length, per = 60;
+    const n = pts.length, per = 60, full = END - GLIDE, near = .38 * full;
+    let far = .62 * full;
+    if (goal) {
+      let farLen = 0;
+      for (let i = 4; i < n; i++) farLen += pts[i].distanceTo(pts[i - 1]);
+      far = clamp(1.25 * Math.log2(1 + farLen / 1500), 1.5, 4);
+    }
+    span = near + far;
     path.arcLengthDivisions = per * (n - 1);
     path.updateArcLengths();
-    const ls = path.getLengths(), sig = pts.map((_, i) => ls[i * per] / ls[ls.length - 1]), tau = [0, .1, .2, .38];
+    const ls = path.getLengths(), sig = pts.map((_, i) => ls[i * per] / ls[ls.length - 1]), tau = [0, .1, .2, .38].map(v => v * full / span);
     const w = [];
     for (let i = 4; i < n; i++) w.push(Math.log2(1 + pts[i].distanceTo(pts[i - 1]) / 12));
     const wSum = w.reduce((a, b) => a + b, 0);
-    for (let i = 4, acc = 0; i < n; i++) { acc += w[i - 4]; tau.push(.38 + .62 * acc / wSum); }
+    for (let i = 4, acc = 0; i < n; i++) { acc += w[i - 4]; tau.push((near + far * acc / wSum) / span); }
     timing = monotone(tau, sig, [0, 0]);
   }
 
@@ -582,7 +593,7 @@ export function upper(mw, body, far, fov) {
 
   function glide(t) {
     if (!built || (!goal && built !== cam.aspect)) build();
-    const tau = clamp((t - GLIDE) / (END - GLIDE), 0, 1), u = path.getUtoTmapping(clamp(timing(tau), 0, 1));
+    const tau = clamp((t - GLIDE) / span, 0, 1), u = path.getUtoTmapping(clamp(timing(tau), 0, 1));
     path.getPoint(u, _p); aims.getPoint(u, _a);
     cam.position.copy(_p).setY(_p.y - body.dockY);
     cam.quaternion.setFromRotationMatrix(_m.lookAt(_p, _a, UP));
@@ -747,7 +758,7 @@ export function upper(mw, body, far, fov) {
 
   return {
     name: 'upper', bottom: 'midway', top: 'castle', scene, cam, END, TOP: GLIDE, BEATS, DOWN, glide: true,
-    heightAt, pose, glideTo, update, hold,
+    heightAt, pose, glideTo, glideEnd: () => GLIDE + span, update, hold,
 
     // The explorer takes the camera, the pod and the terminal's hold.
 
