@@ -607,7 +607,7 @@ function* lanePlots(o, open, at, edgeOf) {
       const c = Math.cos(ba), s = Math.sin(ba), bx = x0 + bu * c0 + bv * s0, bz = z0 - bu * s0 + bv * c0;
       const at2 = (p, q) => [bx + p * c + q * s, bz - p * s + q * c], posh = poshAt(bx, bz), urban = urbanAt(bx, bz);
       let flats = null;
-      if (len > 26 * g && r() < (o.tallShare ?? .1) + .3 * posh + .55 * urban) {
+      if (len > 26 * g && r() < (o.tallShare ?? .1) + .3 * posh + (o.fade ? .9 : .55) * urban) {
         const L = (18 + r() * 8) * g, p0 = -len / 2 + r() * (len - L);
         flats = [p0, p0 + L];
         place(...at2(p0 + L / 2, 0), L, 2 * deep, ba, -1, posh, o.fade && r() < urban ? 'ec_flats' : tall, urban);
@@ -646,6 +646,12 @@ const hushAt = (x, z) => HUSH.reduce((m, h) => m * lerp(.35, 1, smooth(h.r * .3,
 const FRINGES = (CITY.outskirts ?? []).filter(o => o.urban?.inner || o.fade)
   .map(o => ({ poly: o.poly, id: o.fade ? null : o.urban.id, inner: o.fade ?? o.urban.inner }));
 const fringeAt = (x, z, id) => FRINGES.reduce((m, o) => o.id && o.id !== id ? m : m * lerp(.45, 1, smooth(0, o.inner, -sdPoly(x, z, o.poly, o.inner))), 1);
+
+// Near an outskirt with fade the district's lots also thin out: half of them stay at its edge, all of them at fade.
+// A lot that drops grows a field instead (the agriplex plot kit), so the fields reach into the city.
+
+const FADES = FRINGES.filter(o => !o.id);
+const thinAt = (x, z) => FADES.reduce((m, o) => Math.min(m, lerp(.5, 1, smooth(0, o.inner, -sdPoly(x, z, o.poly, o.inner)))), 1);
 
 const BOOST = SETTING.centre.boost;
 function buildLot(f, g, blend, k = 1, bare = false, slab = 0) {
@@ -1368,6 +1374,12 @@ export function* building(blend, near = null) {
     // Lots thin out toward the frayed edge, so the city ends in scattered buildings.
 
     if (edgeAt(f.cx, f.cz) < .08 + .3 * rng(hash(Math.round(f.cx), Math.round(f.cz) + 41))()) return;
+    if (FADES.length && rng(hash(Math.round(f.cx), Math.round(f.cz) + 57))() > thinAt(f.cx, f.cz)) {
+      S.FRAME = f;
+      KITS[STYLES['ec-agriplex']?.plotKit ?? 'grove'](f.cx, f.cz, Math.min(f.w, f.d), styleAt(f.cx, f.cz, blend), 1, rng(hash(Math.round(f.cx * 10), Math.round(f.cz * 10) + 7)));
+      S.FRAME = null;
+      return;
+    }
     for (const p of lotPieces(f, STYLES[styleAt(f.cx, f.cz, blend).id])) {
       const n0 = SHAPES.box.count;
       clearOf(p, (g, k, bare, slab) => buildLot(p, g, blend, k, bare, slab), styleAt(p.cx, p.cz, blend));

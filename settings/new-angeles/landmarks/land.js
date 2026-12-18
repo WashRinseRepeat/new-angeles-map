@@ -32,7 +32,27 @@ const smooth01 = t => (t = Math.min(1, Math.max(0, t))) * t * (3 - 2 * t);
 
 const TREELINE = [3000, 3700], CLIMB = 2500;
 
-// Height field: real elevation, flat over the districts and along the highways.
+// INVENTED: rolling hills south of the city, so the flat land there reads as a natural border. They rise from
+// about 600 m past the city's southern edge (HILLS.z0) to full height by HILLS.z1, up to HILLS.max real metres
+// (about 270 world metres once boosted). Along parts of the front facing the city they start with a short cliff.
+// They fade out toward the sea.
+
+const HILLS = { z0: -3300, z1: -4200, max: 1200 };
+const h2 = (i, j) => { const t = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return t - Math.floor(t); };
+const vn = (x, z) => {
+  const i = Math.floor(x), j = Math.floor(z), u = smooth01(x - i), v = smooth01(z - j);
+  return (h2(i, j) * (1 - u) + h2(i + 1, j) * u) * (1 - v) + (h2(i, j + 1) * (1 - u) + h2(i + 1, j + 1) * u) * v;
+};
+export function hills(x, z) {
+  const front = HILLS.z0 - 180 * Math.sin(x / 650 + 1.3) - 110 * Math.sin(x / 270 + .4), d = front - z;
+  if (d <= 0) return 0;
+  const roll = .5 * vn(x / 900, z / 900) + .3 * vn(x / 380 + 7, z / 380 + 3) + .2 * vn(x / 140 + 2, z / 140 + 9);
+  const hill = smooth01(d / (front - HILLS.z1)) * smooth01((roll - .2) / .6);
+  const cliff = smooth01(d / 60) * smooth01((vn(x / 500 + 4, 1.7) - .5) / .2) * (.15 + .25 * roll);
+  return HILLS.max * Math.max(hill, cliff);
+}
+
+// Height field: real elevation, plus the hills, flat over the districts and along the highways.
 
 export function landField({ n, e }, CITY, relief) {
   const polys = [...CITY.districts, ...(CITY.outskirts ?? [])].map(d => {
@@ -45,7 +65,8 @@ export function landField({ n, e }, CITY, relief) {
     const u = Math.min(n - 1.001, Math.max(0, (x - CX + EXT) / (2 * EXT) * n - .5));
     const v = Math.min(n - 1.001, Math.max(0, (z - CZ + EXT) / (2 * EXT) * n - .5));
     const i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j, k = j * n + i;
-    return (e[k] * (1 - fu) + e[k + 1] * fu) * (1 - fv) + (e[k + n] * (1 - fu) + e[k + n + 1] * fu) * fv;
+    const r = (e[k] * (1 - fu) + e[k + 1] * fu) * (1 - fv) + (e[k + n] * (1 - fu) + e[k + n + 1] * fu) * fv;
+    return r > 0 ? r + hills(x, z) * smooth01(r / 80) : r;
   };
 
   // The distance to the city: 0 inside a district, else the nearest edge of a district whose box lies within reach,
@@ -178,6 +199,14 @@ export function* forestCrowns(land) {
     const near = inside(tx, tz, FOREST) ? 1 : Math.exp(-outside(tx, tz) / 900);
     if (roll > line * near) continue;
     at.push([tx, tz, line, land.cityDist(tx, tz, 5) <= 4 ? 1 : 0]);
+  }
+
+  // The invented hills south of the city carry a looser canopy, one crown per jittered 10 m cell.
+
+  for (let z = HILLS.z1 - 1000; z < HILLS.z0 + 300; z += 10, yield) for (let x = -3400; x < 1400; x += 10) {
+    const tx = x + (r() - .5) * 8, tz = z + (r() - .5) * 8, roll = r(), h = hills(tx, tz);
+    if (h < 20 || roll > .75 * smooth01(h / 150) || land.real(tx, tz) < 2) continue;
+    at.push([tx, tz, 1, 0]);
   }
   const out = new Float64Array(at.length * 11);
   for (const [i, [x, z, line, city]] of at.entries()) {
