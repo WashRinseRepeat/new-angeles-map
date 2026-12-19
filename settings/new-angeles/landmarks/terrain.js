@@ -98,6 +98,11 @@ const elevUniforms = (H, hm) => ({
   uBox: { value: new H.THREE.Vector4(CX - EXT, CZ - EXT, 2 * EXT, 2 * EXT) },
 });
 
+// Snow on the peaks: x its brightness, y how it dims with height above the snowline. A positive y dims the high
+// massifs and keeps the lone peaks near the snowline bright; a negative y does the reverse.
+
+const SNOW = { bright: 1, tilt: .6 };
+
 function* terrainMesh(H, { W, D, pos, elev }) {
   const { THREE } = H;
   const idx = new Uint32Array((W - 1) * (D - 1) * 6);
@@ -115,7 +120,7 @@ function* terrainMesh(H, { W, D, pos, elev }) {
   yield;
 
   const mat = new THREE.ShaderMaterial({
-    uniforms: { ...H.U, uMoon: { value: new THREE.Vector3(300, 800, 200).normalize() }, uCentre: { value: new THREE.Vector2(CX, CZ) } },
+    uniforms: { ...H.U, uMoon: { value: new THREE.Vector3(300, 800, 200).normalize() }, uCentre: { value: new THREE.Vector2(CX, CZ) }, uSnow: { value: new THREE.Vector2(SNOW.bright, SNOW.tilt) } },
     polygonOffset: true, polygonOffsetFactor: 4, polygonOffsetUnits: 4,
     vertexShader: `
       attribute float aElev; varying vec3 vW, vN; varying float vE;
@@ -125,7 +130,7 @@ function* terrainMesh(H, { W, D, pos, elev }) {
         gl_Position = projectionMatrix * viewMatrix * w;
       }`,
     fragmentShader: `
-      uniform vec3 uMoon; uniform vec2 uCentre; varying vec3 vW, vN; varying float vE;
+      uniform vec3 uMoon; uniform vec2 uCentre, uSnow; varying vec3 vW, vN; varying float vE;
       ${H.FOG_GLSL}
       void main(){
         if (vW.y > uClipTop) discard;
@@ -138,17 +143,20 @@ function* terrainMesh(H, { W, D, pos, elev }) {
         col = mix(col, vec3(.019, .02, .016), smoothstep(2700., 3900., vE));
         col = mix(col, vec3(.022, .021, .021), smoothstep(.3, .65, slope) + smoothstep(4300., 4700., vE) * .7);
         float snow = smoothstep(4650., 4950., vE + n.y * 120.) * (1. - smoothstep(.6, .85, slope));
-        // High massifs carry broad snowfields, so their snow dims with height above the snowline. Lone peaks
-        // near it keep their full shine.
-        float glare = 1. - smoothstep(5000., 5700., vE);
-        col = mix(col, vec3(.2, .24, .31) * (.5 + .5 * glare), snow);
+        // Snow brightness (uSnow.x) changes with height above the snowline by uSnow.y: positive dims the high
+        // massifs, negative dims the low peaks.
+        float high = smoothstep(4950., 5700., vE);
+        float glare = uSnow.x * (uSnow.y >= 0. ? 1. - uSnow.y * high : 1. + uSnow.y * (1. - high));
+        // Dim snow hands over to the bare rock under it, so it never turns dark.
+        snow *= smoothstep(0., .35, glare);
+        col = mix(col, vec3(.2, .24, .31) * max(glare, .35), snow);
         col = mix(col, vec3(.018, .025, .013), smoothstep(-.5, -.2, -abs(vW.y + .5)));
 
         // A pale band of sand and mud where the land meets the sea.
         col = mix(col, vec3(.08, .07, .052), smoothstep(-3., 0., vE) * (1. - smoothstep(2., 9., vE)));
 
         float moon = max(dot(n, uMoon), 0.);
-        vec3 lit = col * (.55 + .5 * n.y) + col * moon * (1.1 + snow * (.4 + 1.1 * glare));
+        vec3 lit = col * (.55 + .5 * n.y) + col * moon * (1.1 + snow * 1.5 * glare);
 
         // Engine fog near the city. High ground keeps more of its silhouette. The rim fades into the sky.
         vec3 f = fogged(lit, vW);
@@ -161,6 +169,13 @@ function* terrainMesh(H, { W, D, pos, elev }) {
   });
   const mesh = new THREE.Mesh(geo, mat);
   mesh.userData.tris = idx.length / 3;
+  // The tuning panel loads after the land, so it is imported here without waiting for it.
+
+  const snow = mat.uniforms.uSnow.value;
+  import('../../../engine/ui.js').then(({ tuneGroup }) => tuneGroup('Mountains', [
+    ['snowBright', 'Snow brightness', 0, 2, .05, SNOW.bright, 'How bright the snow on the peaks is in the moonlight. Bloom turns bright snow into a glow. 0 leaves bare rock.', v => { snow.x = v; }],
+    ['snowTilt', 'Snow dims with height', -1, 1, .05, SNOW.tilt, 'How the snow\'s brightness changes with height above the snowline. Positive dims the big high massifs and keeps the small peaks bright. Negative does the reverse. 0 keeps every peak the same.', v => { snow.y = v; }],
+  ]));
   return mesh;
 }
 
