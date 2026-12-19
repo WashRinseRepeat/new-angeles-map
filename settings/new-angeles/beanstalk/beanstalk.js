@@ -307,6 +307,31 @@ function cloudTune() {
   ]);
 }
 
+// The tuning panel's Midway tab: the station's own lights against the sun on its hull, and the bloom while you
+// look round. Windows are the lit maps on the hull, keel and bands; lamps are the bright unlit parts: strips,
+// signs, beacons and lift cars. Each slider scales the values the materials were built with.
+
+function midwayTune(mw, ex) {
+  const wins = [], lamps = [], sky = [];
+  mw.group.traverse(o => {
+    for (const m of [o.material].flat()) {
+      if (!m || m.userData.tune) continue;
+      m.userData.tune = true;
+      if (m.emissiveMap) wins.push([m, 'emissiveIntensity', m.emissiveIntensity]);
+      else if (m.isMeshBasicMaterial && m.map && !m.vertexColors) wins.push([m, 'color', m.color.clone()]);
+      else if (m.isMeshBasicMaterial && Math.max(m.color.r, m.color.g, m.color.b) > 1) lamps.push([m, 'color', m.color.clone()]);
+    }
+  });
+  ex.scene.traverse(o => { if (o.isDirectionalLight || o.isHemisphereLight) sky.push([o, 'intensity', o.intensity]); });
+  const scale = list => v => { for (const [o, k, b] of list) if (k === 'color') o.color.copy(b).multiplyScalar(v); else o[k] = b * v; };
+  tuneGroup('Midway', [
+    ['midwayWindows', 'Window glow', 0, 2, .05, 1, 'Brightness of Midway\'s lit windows and ribbon bands. Lower lets the hull plating and its shapes show between them.', scale(wins)],
+    ['midwayLamps', 'Lamps and strips', 0, 2, .05, 1, 'Brightness of Midway\'s lamps, light strips, signs, beacons and lift cars.', scale(lamps)],
+    ['midwaySun', 'Sunlight on the hull', 0, 3, .05, 1, 'How strongly the sun and the sky light Midway\'s hull. Higher shows the architecture against its own lights.', scale(sky)],
+    ['midwayBloom', 'Bloom at Midway', 0, 1.5, .05, BLOOM.midway.strength, 'Glow round bright things while you look round Midway. Lower keeps the lights crisp, so the details between them show.', v => { BLOOM.midway.strength = v; }],
+  ]);
+}
+
 async function build() {
   mark('open');
   let shown;
@@ -340,6 +365,7 @@ async function build() {
   let a = DEPART, b = HANDOVER;
   for (let i = 0; i < 40; i++) { const m = (a + b) / 2; if (up.heightAt(m) + IN.y < landing().C.y - G()) a = m; else b = m; }
   S = { far, mw, up, composer, near, bloom, landT: (a + b) / 2, ex: { midway: ex }, legs: { lower: lowerLeg(up, mw) }, castle: null, castleEpoch: 0, now: 0, board: board(up) };
+  midwayTune(mw, ex);
   await lend(mw.places, 'midway');
   atlas('midway', mw, ex);
 
@@ -669,7 +695,7 @@ function settle() {
 // the deck draws over it once more at VEIL of its cover for each distance in VEIL_AT it lies past, so it fades into
 // the cloud with distance and is gone within a few hundred meters.
 
-const WISP = { stretch: 5, fiber: .8, opacity: .6 }, VEIL = .45, VEIL_AT = [12, 40, 90, 180, 350, 700], TETHER_LAYER = 8;
+const WISP = { stretch: 4, fiber: .2, opacity: .6 }, VEIL = .45, VEIL_AT = [12, 40, 90, 180, 350, 700], TETHER_LAYER = 8;
 const cloudMat = new THREE.ShaderMaterial({
   uniforms: {
     uK: { value: 0 }, uW: { value: 0 }, uZ: { value: 0 }, uAspect: { value: 1 }, uC: { value: new THREE.Vector2() },

@@ -44,6 +44,11 @@ export function build(H, group) {
     yield;
     const trees = [...yield* jungle(H, land), ...yield* forest(H, done?.forest ?? (yield* forestCrowns(land)))];
     parts = [ground, water, ...lights, ...trees, ...ships.meshes, ...hidden.meshes];
+
+    // The land shares the landmarks' group with the hall (hall.js), which hides parts marked outside while the eye
+    // is in it, so the land never cuts through the hall.
+
+    for (const m of parts) m.userData.outside = true;
     yield;
     clouds = [];
     for (const o of DECKS) { clouds.push(naLayer(H, hm, land, o)); yield; }
@@ -101,7 +106,7 @@ const elevUniforms = (H, hm) => ({
 // Snow on the peaks: x its brightness, y how it dims with height above the snowline. A positive y dims the high
 // massifs and keeps the lone peaks near the snowline bright; a negative y does the reverse.
 
-const SNOW = { bright: 1, tilt: .6 };
+const SNOW = { bright: .85, tilt: -.05 };
 
 function* terrainMesh(H, { W, D, pos, elev }) {
   const { THREE } = H;

@@ -167,7 +167,7 @@ export function board(up) {
   // pod's door at NEAR and in the seat at KICK, and the pod kicks off up the horn. The door shuts from DOOR. The
   // climb takes over at J.
 
-  const U = { HALL: 3.35, NEAR: 7.35, DOOR: 8.2, KICK: 8.7 };
+  const U = { HALL: 4.95, NEAR: 8.95, DOOR: 9.8, KICK: 10.3 };
   U.J = U.KICK + T;
 
   // The pod u seconds into the horn: on the clamp before, at the join after T.
@@ -179,21 +179,30 @@ export function board(up) {
   const eyeAt = o => [o[0] + IN.x, o[1] + eyeY, o[2] + IN.z];
   const seat = eyeAt([0, R.YC, 0]), atDoor = [-R.PR - 4.5, seat[1], R.PZ], inDoor = [-R.PR + .6, seat[1], R.PZ], near = [atDoor[0] - 9, atDoor[1] + 1, atDoor[2]];
 
-  // The way in mirrors the way out: down onto the open track past the hood, in under the hood over the trains, down
-  // the tunnel looking ahead, out of its end at the hall's wall, and straight across the hall to the door, slowing
-  // over the last 90 m.
+  // The way in: down to street level over the Center Loop's open track, 180 m before its hood, along the track the
+  // trains take in, in under the hood over the trains, down the tunnel looking ahead, out of its end at the hall's
+  // wall, and straight across the hall to the door, slowing over the last 90 m.
 
   function upKeys(from) {
-    const k0 = tr(sM + 70, 16), k1 = tr(sM + 6, 5), k2 = tr((600 + sM) / 2, 4.6), k2b = tr(592, 4.6), k3 = tr(546, 4.6), look = [0, seat[1] - 2, R.PZ];
-    const k4 = k3.map((v, i) => lerp(v, near[i], 150 / Math.hypot(...near.map((w, j) => w - k3[j]))));
-    const dir = [k2[0] - k1[0], k2[1] - k1[1], k2[2] - k1[2]], L = Math.hypot(...dir), dist = Math.hypot(...k1.map((v, i) => v - from.p[i]));
-    const v1 = Math.min(55, 2.5 * dist / 1.6) / L;
+    const kA = tr(sM + 180, 9), kB = tr(sM + 80, 5), k1 = tr(sM + 6, 4.8), k3 = tr(546, 4.6);
+    const look = [0, seat[1] - 2, R.PZ], k4 = k3.map((v, i) => lerp(v, near[i], 150 / Math.hypot(...near.map((w, j) => w - k3[j]))));
+
+    // Level along the track at the low keys, so the curve cannot dip below the street after the drop.
+
+    const along = (a, b, dt) => [(b[0] - a[0]) / dt, 0, (b[2] - a[2]) / dt, 0, 0];
+    const aA = aim(kA, tr(sM + 90, 5)), aB = aim(kB, tr(sM, 4.8));
     return unwrap([
       key(0, from.p, from.a),
-      key(1.2, k0, aim(k0, k1)),
-      key(1.6, k1, aim(k1, tr(600, 4.6)), [...dir.map(v => v * v1), 0, 0]),
-      key(2.3, k2, aim(k2, tr(570, 4.6))),
-      key(2.75, k2b, aim(k2b, tr(546, 4.6))),
+      key(1.5, kA, aA, along(kA, kB, 1)),
+      key(2.5, kB, aB, along(kB, k1, .7)),
+      key(3.2, k1, aim(k1, tr(sM - 24, 4.6))),
+
+      // Keys every 12 m down the tunnel keep the eye on the track through its bends, clear of the walls.
+
+      ...Array.from({ length: Math.max(0, Math.ceil((sM + 6 - 546) / 12) - 1) }, (_, i) => {
+        const s = sM + 6 - 12 * (i + 1), p = tr(s, 4.6);
+        return key(lerp(3.2, U.HALL, (sM + 6 - s) / (sM + 6 - 546)), p, aim(p, s - 24 > 546 ? tr(s - 24, 4.6) : look));
+      }),
       key(U.HALL, k3, aim(k3, look)),
       key(U.HALL + 2, k4, aim(k4, look)),
       key(U.NEAR, near, [-Math.PI / 2, aim(near, atDoor)[1]]),
@@ -278,10 +287,13 @@ export function board(up) {
   // The view steps, in order for each way. A step waits for its zone, by the eye's height e over the throat's
   // mouth or by when(), and for its parts to be out of view; past the zone, or the run's time by, it goes anyway.
 
+  // Going in, the hall takes over at once when the eye is 3 m under the Root's ground, so the city's ground never cuts
+  // across the tunnel.
+
   const UP_STEPS = [
     { mode: 'open', when: () => true, by: 0, pts: null },
-    { mode: 'tunnel', when: () => true, by: 2, pts: portal },
-    { mode: 'hall', when: (run, cam) => cam.position.distanceTo(mE) < 60 && _q.copy(cam.position).sub(mE).dot(mN) > 2, by: 2.6, pts: tube },
+    { mode: 'tunnel', when: () => true, by: 3.4, pts: portal },
+    { mode: 'hall', when: (run, cam) => run.s > 2.5 && cam.position.y < G - 3, by: U.HALL - .75, pts: null },
     { mode: 'both', from: -110, to: -40, pts: opening },
     { mode: 'city', from: 2, to: 26, pts: hornSet },
     { mode: null, from: 4, to: 70, pts: core },

@@ -613,9 +613,9 @@ export function hall(H, look) {
   // ---------- visibility ----------
   // Below ground or inside a hood the hall and tunnels draw and the throats hide. Deeper than 4 m, the Root and
   // every top-level scene object without userData.under stop drawing for the frame while the camera is inside the
-  // hall's wall, or in a tunnel and looking within 70° of the hall. So the city stays out of the hall, and a rider
-  // who looks out of a tunnel sees the city through the mouth. The scene hook runs inside the render, after the
-  // ride has placed the camera.
+  // hall's wall, or in a tunnel and looking within 70° of the hall, and so do the landmarks' parts marked outside
+  // (the land, terrain.js). So the city stays out of the hall, and a rider who looks out of a tunnel sees the city
+  // through the mouth. The scene hook runs inside the render, after the ride has placed the camera.
   // A ride through the hall and up the horn sets force (view(mode)), since the horn rises far above the ground:
   //   'open'     the city draws, and neither hall nor tunnels
   //   'tunnel'   the city and the tunnels draw, and not the hall
@@ -650,7 +650,9 @@ export function hall(H, look) {
     before.call(this, renderer, s, cam, ...rest);
     if (cam !== camera) return;
     show(cam);
-    if (near) for (const o of scene.children) if (o.visible && !o.isLight && !o.userData.under && o !== group.parent) { o.visible = false; hidden.push(o); }
+    if (!near) return;
+    for (const o of scene.children) if (o.visible && !o.isLight && !o.userData.under && o !== group.parent) { o.visible = false; hidden.push(o); }
+    for (const o of group.parent?.children ?? []) if (o.visible && o.userData.outside) { o.visible = false; hidden.push(o); }
   };
   scene.onAfterRender = function (...a) {
     for (const o of hidden) o.visible = true;
