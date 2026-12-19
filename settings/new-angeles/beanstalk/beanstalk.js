@@ -693,18 +693,20 @@ function settle() {
 // its width, fiber how strongly fine strands comb it, and opacity its cover where it is thickest.
 // The tether runs a few meters from the eye, so the deck lies mostly behind it. It draws again over the deck, and
 // the deck draws over it once more at VEIL of its cover for each distance in VEIL_AT it lies past, so it fades into
-// the cloud with distance and is gone within a few hundred meters.
+// the cloud with distance and is gone within a few hundred meters. The tether marks its pixels in the stencil
+// buffer, and the veils shade only those, so they cost a sliver of the screen. Elsewhere the deck's own draw
+// adds the cover of all the veils at once (uN of them).
 
 const WISP = { stretch: 4, fiber: .2, opacity: .6 }, VEIL = .45, VEIL_AT = [12, 40, 90, 180, 350, 700], TETHER_LAYER = 8;
 const cloudMat = new THREE.ShaderMaterial({
   uniforms: {
     uK: { value: 0 }, uW: { value: 0 }, uZ: { value: 0 }, uAspect: { value: 1 }, uC: { value: new THREE.Vector2() },
     uStretch: { value: WISP.stretch }, uFiber: { value: WISP.fiber }, uOpacity: { value: WISP.opacity }, uMul: { value: 1 },
-    uDepth: { value: 0 },
+    uDepth: { value: 0 }, uVeil: { value: VEIL }, uN: { value: 0 },
   },
   vertexShader: 'uniform float uDepth; varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, uDepth, 1.); }',
   fragmentShader: `
-    uniform float uK, uW, uZ, uAspect, uStretch, uFiber, uOpacity, uMul;
+    uniform float uK, uW, uZ, uAspect, uStretch, uFiber, uOpacity, uMul, uVeil, uN;
     uniform vec2 uC;
     varying vec2 vUv;
     float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -759,7 +761,7 @@ const cloudMat = new THREE.ShaderMaterial({
       puff = clamp(puff, 0., 1.) * uOpacity * uW;
       float A = puff + alpha * (1. - puff);
       vec3 C = (vec3(.46, .37, .5) * puff + col * alpha * (1. - puff)) / max(A, 1e-4);
-      gl_FragColor = vec4(C, A * uMul);
+      gl_FragColor = vec4(C, 1. - (1. - A * uMul) * pow(1. - uVeil * A, uN));
     }`,
   transparent: true, depthTest: false, depthWrite: false,
 });
@@ -786,23 +788,28 @@ function cloud(cam, scn) {
   const auto = renderer.autoClear, shadows = renderer.shadowMap.autoUpdate;
   renderer.autoClear = false;
   renderer.setRenderTarget(null);
-  u.uMul.value = 1;
+  const tether = scn === scene ? CENTRE_API.tether?.meshes : trip.leg.tether, veils = tether && k > .02;
+  u.uMul.value = 1; u.uN.value = veils ? VEIL_AT.length : 0;
   renderer.render(cloudScene, fadeCam);
-  const tether = scn === scene ? CENTRE_API.tether?.meshes : trip.leg.tether;
-  if (tether && k > .02) {
-    for (const t of tether) t.traverse(o => o.layers.enable(TETHER_LAYER));
+  u.uN.value = 0;
+  if (veils) {
+    const mats = new Set();
+    for (const t of tether) t.traverse(o => { o.layers.enable(TETHER_LAYER); for (const m of [o.material].flat()) if (m) mats.add(m); });
+    for (const m of mats) Object.assign(m, { stencilWrite: true, stencilRef: 1, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp });
     const bg = scn.background, layers = cam.layers.mask;
     scn.background = null; cam.layers.set(TETHER_LAYER); renderer.shadowMap.autoUpdate = false;
-    renderer.clearDepth();
+    renderer.clear(false, true, true);
     renderer.render(scn, cam);
     scn.background = bg; cam.layers.mask = layers; renderer.shadowMap.autoUpdate = shadows;
+    for (const m of mats) m.stencilWrite = false;
 
     // Each veil is a screen quad at its distance's depth, so it covers only the tether behind that distance.
 
     const P = cam.projectionMatrix.elements;
-    cloudMat.depthTest = true; u.uMul.value = VEIL;
+    Object.assign(cloudMat, { depthTest: true, stencilWrite: true, stencilRef: 1, stencilFunc: THREE.EqualStencilFunc, stencilZPass: THREE.KeepStencilOp });
+    u.uMul.value = VEIL;
     for (const d of VEIL_AT) { u.uDepth.value = (P[14] - P[10] * d) / d; renderer.render(cloudScene, fadeCam); }
-    cloudMat.depthTest = false; u.uDepth.value = 0;
+    Object.assign(cloudMat, { depthTest: false, stencilWrite: false }); u.uDepth.value = 0;
   }
   renderer.autoClear = auto;
 }
