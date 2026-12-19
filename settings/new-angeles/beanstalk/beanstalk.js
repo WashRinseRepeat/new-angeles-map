@@ -325,7 +325,7 @@ function midwayTune(mw, ex) {
   ex.scene.traverse(o => { if (o.isDirectionalLight || o.isHemisphereLight) sky.push([o, 'intensity', o.intensity]); });
   const scale = list => v => { for (const [o, k, b] of list) if (k === 'color') o.color.copy(b).multiplyScalar(v); else o[k] = b * v; };
   tuneGroup('Midway', [
-    ['midwayWindows', 'Window glow', 0, 2, .05, 1, 'Brightness of Midway\'s lit windows and ribbon bands. Lower lets the hull plating and its shapes show between them.', scale(wins)],
+    ['midwayWindows', 'Window glow', 0, 2, .05, .25, 'Brightness of Midway\'s lit windows and ribbon bands. Lower lets the hull plating and its shapes show between them.', scale(wins)],
     ['midwayLamps', 'Lamps and strips', 0, 2, .05, 1, 'Brightness of Midway\'s lamps, light strips, signs, beacons and lift cars.', scale(lamps)],
     ['midwaySun', 'Sunlight on the hull', 0, 3, .05, 1, 'How strongly the sun and the sky light Midway\'s hull. Higher shows the architecture against its own lights.', scale(sky)],
     ['midwayBloom', 'Bloom at Midway', 0, 1.5, .05, BLOOM.midway.strength, 'Glow round bright things while you look round Midway. Lower keeps the lights crisp, so the details between them show.', v => { BLOOM.midway.strength = v; }],

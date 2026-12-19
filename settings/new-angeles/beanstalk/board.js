@@ -197,11 +197,12 @@ export function board(up) {
       key(2.5, kB, aB, along(kB, k1, .7)),
       key(3.2, k1, aim(k1, tr(sM - 24, 4.6))),
 
-      // Keys every 12 m down the tunnel keep the eye on the track through its bends, clear of the walls.
+      // Keys every 12 m down the tunnel keep the eye on the track through its bends, clear of the walls. Over the
+      // last 100 m the view turns slowly from the track ahead to the pod, and tips up to it only near the wall.
 
       ...Array.from({ length: Math.max(0, Math.ceil((sM + 6 - 546) / 12) - 1) }, (_, i) => {
-        const s = sM + 6 - 12 * (i + 1), p = tr(s, 4.6);
-        return key(lerp(3.2, U.HALL, (sM + 6 - s) / (sM + 6 - 546)), p, aim(p, s - 24 > 546 ? tr(s - 24, 4.6) : look));
+        const s = sM + 6 - 12 * (i + 1), p = tr(s, 4.6), ahead = tr(Math.max(s - 24, 546), 4.6), w = 1 - smooth(s, 546, 646);
+        return key(lerp(3.2, U.HALL, (sM + 6 - s) / (sM + 6 - 546)), p, aim(p, ahead.map((v, j) => lerp(v, look[j], j === 1 ? w ** 3 : w))));
       }),
       key(U.HALL, k3, aim(k3, look)),
       key(U.HALL + 2, k4, aim(k4, look)),
