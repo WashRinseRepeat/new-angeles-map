@@ -69,7 +69,7 @@ function kit(H, st, r) {
     const ry = Math.atan2(nx, nz), at = k => [x + nx * k, z + nz * k];
     block(...at(dep / 2), wd, dep, h * .55, 0, SST, ry);
     block(...at(dep * .3), wd * .85, dep * .6, h * .45, h * .55, SST, ry);
-    if (pin) { const [px, pz] = at(dep * .3); pinnacle(px, pz, h - .2, pin, wd * .55); }
+    if (pin) { const [px, pz] = at(dep * .3 - .04); pinnacle(px, pz, h - .2, pin, wd * .55); }
   };
 
   // Steps falling away from a doorway at (x, z) along (nx, nz).
@@ -82,7 +82,7 @@ function kit(H, st, r) {
 
   const portal = (x, z, nx, nz, wd, h) => {
     const ry = Math.atan2(nx, nz), at = k => [x + nx * k, z + nz * k];
-    block(...at(.6), wd + 1.6, 1.2, h, 0, DRESS, ry);
+    block(...at(.6), wd + 1.6, 1.26, h, 0, DRESS, ry);
     roof(...at(.6), 1.2, wd + 1.8, wd * .7, h, DRESS, Math.atan2(-nz, nx));
     const [dx, dz] = at(1.22), [lx, lz] = at(1.5);
     prop('box', dx, h * .33, dz, wd, h * .66, .1, DARK, ry);
@@ -93,12 +93,13 @@ function kit(H, st, r) {
   // A polygonal apse: half an octagon whose side flats run on at the choir walls (z = ±half), under a hipped
   // tile roof. The roof is a tiled pyramid as wide as the choir, whose west half hides inside the choir's gable and
   // whose east half reads as the hipped end. It is 3 % smaller than the gable, so its sides sit just under the
-  // gable's slopes instead of in them, where the two would fight for the same pixels.
+  // gable's slopes instead of in them, where the two would fight for the same pixels. For the same reason the apse's
+  // walls stand 5 cm out from the choir's and end 3 cm above them, and its plinth is 5 cm lower than the choir's.
 
   const apse = (x, z, half, h, rh, base = TILE) => {
     const s = half * 2 / COS8;
-    oct(x, z, s + .6, 1.3, 0, PLINTH);
-    oct(x, z, s, h);
+    oct(x, z, s + .6, 1.25, 0, PLINTH);
+    oct(x, z, s + .1 / COS8, h + .03);
     bld(x, z, (half * 2 + .8) * .97, (half * 2 + .8) * .97, rh * .97, S, r, o(h, jit(base), { shape: 'pyr' }));
   };
 
@@ -168,7 +169,7 @@ function kit(H, st, r) {
   const graves = (x0, x1, z0, z1, n) => {
     for (let k = 0; k < n; k++) {
       const gx = x0 + r() * (x1 - x0), gz = z0 + r() * (z1 - z0);
-      prop('box', gx, .08, gz, .9, .16, 1.9, jit(WEATHER));
+      prop('box', gx, .08 + k % 4 * .015, gz, .9, .16 + k % 4 * .03, 1.9, jit(WEATHER));
       if (r() < .6) prop('box', gx, .5, gz - .9, .7, 1, .16, jit(WEATHER));
     }
   };
@@ -182,15 +183,16 @@ export function landmarks(H) {
   const { each, slug } = helpers(H, out);
 
   // A basilica nave: a tall middle vessel with a clerestory over lower aisles under lean-to roofs. The aisle
-  // roofs are gables centred on the clerestory walls, so their inner halves hide inside the middle vessel.
+  // roofs are gables centred on the clerestory walls, so their inner halves hide inside the middle vessel. At the ends
+  // the plinth stands 10 cm out and those roofs end 5 cm short, so neither shares the vessel's end wall.
 
   const basilica = (K, x0, x1, n, { mid, aisle, mh, ah, rh, roofBase = TILE, cw, aw, skip = [] }) => {
     const L = x1 - x0, cx = (x0 + x1) / 2, wall = mid / 2 + aisle;
-    K.block(cx, 0, L, wall * 2 + .8, 1.2, 0, PLINTH);
+    K.block(cx, 0, L + .2, wall * 2 + .8, 1.2, 0, PLINTH);
     K.block(cx, 0, L, mid, mh);
     for (const v of [-1, 1]) {
       K.block(cx, v * (mid / 2 + aisle / 2), L, aisle, ah);
-      K.roof(cx, v * mid / 2, L, aisle * 2 + .8, ah * .45, ah);
+      K.roof(cx, v * mid / 2, L - .1, aisle * 2 + .8, ah * .45, ah);
       K.block(cx, v * (wall + .12), L, .25, .4, ah - .6, DRESS);
     }
     K.roof(cx, 0, L, mid + .8, rh, mh, roofBase);
@@ -239,7 +241,7 @@ export function landmarks(H) {
       // tall three-light windows, under a glazed roof whose ridge rises far above the nave's.
 
       const c0 = 6, c1 = 33, half = 15, ch = 25;
-      K.block((c0 + c1) / 2, 0, c1 - c0, half * 2 + .8, 1.3, 0, PLINTH);
+      K.block((c0 + c1) / 2, 0, c1 - c0 + .2, half * 2 + .8, 1.3, 0, PLINTH);
       K.block((c0 + c1) / 2, 0, c1 - c0, half * 2, ch);
       K.apse(c1, 0, half, ch, 22, GLAZED);
       K.roof((c0 + c1) / 2, 0, c1 - c0, half * 2 + .8, 22, ch, GLAZED);
@@ -306,7 +308,7 @@ export function landmarks(H) {
       K.roof(-52.8, 0, 1.6, 8.4, 6, 12.5, DRESS);
       prop('box', -53.65, 3.4, 0, .1, 6.8, 3.8, DARK);
       prop('box', -53.65, 8.3, 0, .1, 2.6, 2.8, K.jit(DRESS, .2));
-      for (const v of [-1, 1]) K.pinnacle(-53.1, v * 4.6, 0, 19, 1);
+      for (const v of [-1, 1]) K.pinnacle(-53.2, v * 4.6, 0, 19, 1);
       flickerGlow(-54, 7.4, 0, .3, .5, .3, [2, .9, .3], r, .7);
       K.steps(-53.6, 0, -1, 0, 10, 3);
 
@@ -324,7 +326,7 @@ export function landmarks(H) {
       // gallery band, and a very steep roof with rows of dormers.
 
       const c0 = 8, c1 = 38.5, half = 16, ch = 27, rh = 27, span = half * 2 + .8, cx = (c0 + c1) / 2;
-      K.block(cx, 0, c1 - c0, span, 1.3, 0, PLINTH);
+      K.block(cx, 0, c1 - c0 + .2, span, 1.3, 0, PLINTH);
       K.block(cx, 0, c1 - c0, half * 2, ch);
       K.apse(c1, 0, half, ch, rh);
       K.roof(cx, 0, c1 - c0, span, rh, ch);
@@ -380,7 +382,7 @@ export function landmarks(H) {
 
       // The west gable: dressed stone in seven steps, a pinnacle at every step, blind tracery and a window.
 
-      K.block(-8, 0, 1.2, 23.4, 15, 0, DRESS);
+      K.block(-8, 0, 1.3, 23.3, 15, 0, DRESS);
       const nk = 7, th = 17 / nk;
       for (let k = 0; k < nk; k++) {
         const hw = 11.7 * (1 - k / nk) - .2, y = 15 + k * th;

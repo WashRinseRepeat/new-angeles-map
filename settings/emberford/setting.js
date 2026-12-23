@@ -48,7 +48,7 @@ export default {
     edit: { position: [0, 600, 1], target: [0, 0, 0] },
   },
   scale: {
-    detail: { ultra: 800, high: 800, medium: 600, low: 400 }, tile: 400, layerTop: 200,
+    detail: { ultra: 800, high: 800, medium: 600, low: 400 }, propFade: .6, tile: 400, layerTop: 200,
     labels: { place: 900, landmark: 900, quarter: 900, districtY: 45, quarterY: 30, landmarkY: 30, pinLift: 8 },
     fogZoom: { from: 300, near: .9, far: 1.8 },
     traffic: { ground: 600, sky: 600, highwayNear: 300 },
@@ -64,7 +64,7 @@ export default {
     fog: 0xb8c4d0, fogStart: [400, 2400], fogBase: { near: 600, far: 2400 }, mist: 0, sky: [0x9cc4f4, 0xd0dce6, 0x7a8068],
     hemi: [0xc8dcff, 0x6a5a40, 2.2], moon: [0xfff0d8, 2.2, [-500, 700, 300]], bloom: [.1, .25, 1.4],
     buildingLight: { dir: [-.5, .7, .3], colour: [4, 3.7, 3.3], base: .35, up: .2, sun: .8 },
-    shadows: { size: 2048, reach: 700, strength: .55, live: true, soft: .06, blur: 4 }, ao: { radius: 4, strength: .75, reach: 500 },
+    depth: 'float', shadows: { size: 2048, reach: 700, strength: .55, live: true, soft: .06, blur: 4 }, ao: { radius: 4, strength: .75, reach: 500 },
     flicker: { beat: .8, on: .15, dim: .06, stutter: -1.2 }, searchlight: [1, .85, .6], cardColor: [1.8, 1.1, .5],
     ground: { outer: 0x55603a, streets: [.2, .18, .14], plaza: [.24, .21, .17], blocks: [0x857a62, 0x111111],
       parks: [0x4a6a34, 0x111a0c], slab: 0x3a3428, sea: 0x4a5a38 },

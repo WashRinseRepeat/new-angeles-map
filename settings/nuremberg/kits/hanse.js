@@ -46,8 +46,9 @@ export function kits(H) {
     const band = o.glazed ? tone(pick(r, BRICKS), 1.2) : GLAZE, pinC = r() < .5 ? GLAZE : brickC, door = pick(r, DOORS);
 
     // A pointed arch flat on the street face: a panel under a flattened cone. It draws blind arches, doors and windows.
+    // A blind arch stands 3 cm in front of the glazed bands it crosses.
 
-    const arch = (u, y0, h, bw, rgb = WHITE, v = vf + .03) => {
+    const arch = (u, y0, h, bw, rgb = WHITE, v = vf + .06) => {
       const ah = Math.min(bw * .9, h * .4);
       fbox(u, v, y0 + (h - ah) / 2, bw, h - ah, .06, rgb);
       cone(u, v, y0 + h - ah / 2, bw, ah, .06, rgb);
@@ -68,25 +69,27 @@ export function kits(H) {
         const u = (j + .5 - c / 2) * span / c, bw = span / c - .45;
         arch(u, gf + .35, n * fh - .7, bw);
         for (let i = 0; i < n; i++) {
-          fbox(u, vf + .07, gf + i * fh + 1.6, bw * .55, 1.4, .06, DARK);
-          if (r() < .35) pane(u, vf + .11, gf + i * fh + 1.6, bw * .45, 1.2);
+          fbox(u, vf + .1, gf + i * fh + 1.6, bw * .55, 1.4, .06, DARK);
+          if (r() < .35) pane(u, vf + .15, gf + i * fh + 1.6, bw * .45, 1.2);
         }
       }
     }
 
     // A gable to the street: the roof, a plain brick gable at its back, and in front a brick screen that hides the
     // roof's end. The profiles are stepped, stepped with pinnacles, stepped with merlons, piers that rise above the
-    // slope under pinnacles, and plain. Blind arches fill the screen, and a hoist serves loading doors up its middle.
+    // slope under pinnacles, and plain. The brick gable at the back ends 10 cm under the ridge and a sloped screen 10 cm
+    // over it, so their slopes do not meet the roof's there. Of two gables side by side, one screen stands 3 cm further
+    // out, because they overlap. Blind arches fill the screen, and a hoist serves loading doors up its middle.
 
     const gable = (u0, gw, kind) => {
-      const rh = Math.min(gw * (o.pitch ?? 1.15 + r() * .35), 14), tri = u => rh * (1 - 2 * Math.abs(u) / gw), sv = vf - .3;
+      const rh = Math.min(gw * (o.pitch ?? 1.15 + r() * .35), 14), tri = u => rh * (1 - 2 * Math.abs(u) / gw), sv = vf - (u0 > 0 ? .27 : .3);
       const sl = { lit: lit * .3 };
       block(u0, -.25, top, d - .5, gw + .3, rh, roofM, { shape: 'gable', ry: ry + HALF_PI, lit: 0 });
-      block(u0, .25 - vf, top, .6, gw, rh, B, { shape: 'gable', ry: ry + HALF_PI, ...sl }, wallR());
+      block(u0, .25 - vf, top, .6, gw, rh - .1, B, { shape: 'gable', ry: ry + HALF_PI, ...sl }, wallR());
       fbox(u0, -.25, top + rh - .05, .3, .2, d - .5, ridge);
       let cols = 3 + 2 * (gw > 7.5), span = gw * .8, y0 = .6;
       if (kind === 'piers' || kind === 'plain') {
-        block(u0, sv, top, .6, gw, rh, B, { shape: 'gable', ry: ry + HALF_PI, ...sl }, wallR());
+        block(u0, sv, top, .6, gw, rh + .1, B, { shape: 'gable', ry: ry + HALF_PI, ...sl }, wallR());
         if (kind === 'plain') cols = 0;
         else {
           const m = gw > 7.5 ? 7 : 5;
@@ -142,7 +145,7 @@ export function kits(H) {
         block(0, vf - 1.6, top - .1, 2.6, zw + .2, zh * .8, roofM, { shape: 'gable', ry: ry + HALF_PI, lit: 0 });
         for (let i = 0; i < 3; i++) block(0, vf - .3, top + i * hs, zw * (3 - i) / 3 + .1, .6, hs, B, { lit: lit * .3 }, wallR());
         fbox(0, vf + .06, top + .9, .9, 1.3, .08, door);
-        if (r() < .5) arch(0, top + .3, zh - .9, zw * .6);
+        if (r() < .5) arch(0, top + .3, zh - .9, zw * .6, WHITE, vf + .03);
       }
     } else if (twin) {
       rh = Math.max(gable(-w / 4, w / 2, pick(r, o.gables)), gable(w / 4, w / 2, pick(r, o.gables)));

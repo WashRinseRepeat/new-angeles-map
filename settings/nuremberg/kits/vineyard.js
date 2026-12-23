@@ -23,7 +23,7 @@ const vn = (x, z) => {
 const inPoly = (x, z, P) => {
   let a = false;
   for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
-    const [xi, zi] = P[i], [xj, zj] = P[j];
+    const xi = P[i][0], zi = P[i][1], xj = P[j][0], zj = P[j][1];
     if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) a = !a;
   }
   return a;
@@ -32,7 +32,7 @@ const segDist = (x, z, ax, az, bx, bz) => {
   const ex = bx - ax, ez = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1)));
   return Math.hypot(x - ax - ex * t, z - az - ez * t);
 };
-const edgeDist = (x, z, P) => { let d = Infinity; for (let i = 0, j = P.length - 1; i < P.length; j = i++) d = Math.min(d, segDist(x, z, ...P[j], ...P[i])); return d; };
+const edgeDist = (x, z, P) => { let d = Infinity; for (let i = 0, j = P.length - 1; i < P.length; j = i++) d = Math.min(d, segDist(x, z, P[j][0], P[j][1], P[i][0], P[i][1])); return d; };
 const smooth = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 // The woods and orchards share one instanced tree of unit height. The crown stays white so the instance colour tints it.
@@ -193,14 +193,15 @@ export function landmarks(H) {
             if (end) { const [px, pz] = pos(rr, b1); prop('box', px, yT + .8 - groundAt(px, pz), pz, .16, 1.6, .16, POST); }
           }
 
-          // Stairs climb from the terrace below up through the wall, as stacked solid steps.
+          // Stairs climb from the terrace below up through the wall, as stacked solid steps. Each is 3 cm narrower than
+          // the one below, so their sides share no plane.
 
           if (ro + W <= rB) for (const sb of stairB) {
             if (!open(sb)) continue;
             const n = Math.max(2, Math.ceil(H_ / .65)), rise = H_ / n, tread = Math.min(.42, (W - 1.2) / n);
             for (let k = 0; k < n; k++) {
               const depth = (n - k) * tread;
-              slab(ro + depth / 2 - .05, sb - .7 / ro, sb + .7 / ro, depth, yB - .3, yB + (k + 1) * rise, [.36, .3, .22].map(c => c * (.9 + .2 * r())));
+              slab(ro + depth / 2 - .05, sb - (.7 - .015 * k) / ro, sb + (.7 - .015 * k) / ro, depth, yB - .3, yB + (k + 1) * rise, [.36, .3, .22].map(c => c * (.9 + .2 * r())));
             }
           }
         }

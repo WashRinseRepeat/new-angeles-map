@@ -6,6 +6,7 @@
 //   node spikes/map/gen/regress.mjs compare <a> <b>  compare two captures
 //
 // Options: --page=<file in the map folder> (default index.html), --views=default,ride, --out=<dir>, --tolerance=<pixels>,
+// --apart (one tree after the other, for a machine that cannot hold two pages; see capture),
 // MAP_GL picks the renderer as in harness.mjs: the machine's GPU by default, swiftshader for a machine without one.
 //
 // Each tree is served by a small static server. three.js comes from gen/node_modules (npm install in gen/), so the
@@ -182,7 +183,8 @@ if (pos[0] === 'capture') {
   rmSync(OUT, { recursive: true, force: true });
   execFileSync('git', ['-C', ROOT, 'worktree', 'add', '--detach', '--quiet', tree, ref]);
   try {
-    const [a, b] = await capture([{ root: tree, dir: join(OUT, 'ref') }, { root: ROOT, dir: join(OUT, 'work') }]);
+    const trees = [{ root: tree, dir: join(OUT, 'ref') }, { root: ROOT, dir: join(OUT, 'work') }];
+    const [a, b] = 'apart' in opt ? [...await capture(trees.slice(0, 1)), ...await capture(trees.slice(1))] : await capture(trees);
     console.log(`Captured ${ref}\n${a}\nCaptured the working tree\n${b}`);
   } finally {
     execFileSync('git', ['-C', ROOT, 'worktree', 'remove', '--force', tree]);

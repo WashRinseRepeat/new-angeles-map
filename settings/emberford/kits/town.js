@@ -89,10 +89,14 @@ export function parts(H) {
       },
       wood: (u, v) => { box(-hw + .9, v, .55, 1, 1.1, Math.min(2.6, depth - 1), [.3, .2, .11]); cyl(u, v, .3, .5, .6, [.25, .17, .1]); },
       hay: (u, v) => { cyl(u, v, .8, 2.2, 1.6, [.42, .36, .16]); cyl(u, v, 2.1, 2.3, 1.1, [.4, .34, .15], 'cone'); },
+
+      // A yard may draw two plots whose rows run into each other, so the later plot is 4 cm higher.
+
       beds: (u, v) => {
+        const up = .04 * plots++;
         for (let k = 0; k < 3 && v + k * 1.4 < -hd + depth - .6; k++) {
-          box(0, v + k * 1.4, .12, 2 * hw - 1.6, .25, .9, [.12, .08, .05]);
-          box(0, v + k * 1.4, .32, 2 * hw - 1.9, .18, .5, [.12 + r() * .05, .2 + r() * .06, .07]);
+          box(0, v + k * 1.4, .12 + up / 2, 2 * hw - 1.6, .25 + up, .9, [.12, .08, .05]);
+          box(0, v + k * 1.4, .32 + up, 2 * hw - 1.9, .18, .5, [.12 + r() * .05, .2 + r() * .06, .07]);
         }
       },
       cart: (u, v) => {
@@ -102,6 +106,7 @@ export function parts(H) {
       },
     };
     const n = depth > 7 ? 3 : depth > 4 ? 2 : 1;
+    let plots = 0;
     for (let k = 0; k < n; k++) {
       const kind = pick(r, STUFF[ward]), v = -hd + depth * (k + .5) / n, u = (r() - .5) * Math.max(0, 2 * hw - 4);
       put[kind](u, v);
@@ -378,17 +383,20 @@ export function landmarks(H) {
     build(x, z, w, d, st, r) {
       const W = CITY.wall ?? [], G = CITY.gates ?? [], S = { ...st, base: STONE, lit: 0 };
       const nearGate = (px, pz) => G.some(([gx, gz]) => Math.hypot(px - gx, pz - gz) < 9);
+      let piece = 0;
       W.forEach((p, i) => {
         const q = W[(i + 1) % W.length], mx = (p[0] + q[0]) / 2, mz = (p[1] + q[1]) / 2, len = Math.hypot(q[0] - p[0], q[1] - p[1]);
         if (nearGate(mx, mz)) return;
         const ry = Math.atan2(-(q[1] - p[1]), q[0] - p[0]), n = Math.ceil(len / 6);
 
-        // The curtain goes up in pieces of at most 6 m, each sunk 4 m, so on a slope it steps with the ground.
+        // The curtain goes up in pieces of at most 6 m, each sunk 4 m, so on a slope it steps with the ground. The
+        // pieces overlap, so every second one is 5 cm lower and slimmer on each side: no two faces share a plane.
 
         for (let k = 0; k < n; k++) {
           const f = (k + .5) / n, px = p[0] + (q[0] - p[0]) * f, pz = p[1] + (q[1] - p[1]) * f;
-          bld(px, pz, len / n + .4, 2.6, 12, S, r, { y0: -4, skin: SKINS.stone, roof: false, kibble: false, ry, lit: 0 });
-          crenel(px, pz, 8, len / n, ry, r);
+          const e = .05 * (piece++ % 2);
+          bld(px, pz, len / n + .4, 2.6 - 2 * e, 12 - e, S, r, { y0: -4, skin: SKINS.stone, roof: false, kibble: false, ry, lit: 0 });
+          crenel(px, pz, 8 - e, len / n, ry, r);
         }
         if (i % 6 === 0 && !nearGate(p[0], p[1])) tower(p[0], p[1], 7, 12, [.3, .14, .08]);
       });

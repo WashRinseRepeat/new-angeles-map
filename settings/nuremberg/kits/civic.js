@@ -101,13 +101,13 @@ export function landmarks(H) {
     return pointed ? span * .866 : span / 2;
   };
 
-  // Stepped blocks that fill the corners between a round arch opening and its square head.
+  // Stepped blocks that fill the corners between a round arch opening and its square head, 5 cm behind the arch's faces.
 
   const spandrel = (F, ur, vc, y, span, depth, c, lf = (u, v, yy) => yy) => {
     const R = span / 2, n = 6, sh = R / n;
     for (let i = 1; i < n; i++) {
       const hm = (i + .5) * sh, wid = R - Math.sqrt(R * R - hm * hm);
-      for (const s of [-1, 1]) F.P('box', ur, lf(ur, vc, y + (i + .5) * sh), vc + s * (R - wid / 2), depth, sh + .02, wid, c);
+      for (const s of [-1, 1]) F.P('box', ur, lf(ur, vc, y + (i + .5) * sh), vc + s * (R - wid / 2), depth - .1, sh + .02, wid, c);
     }
   };
 
@@ -190,7 +190,7 @@ export function landmarks(H) {
       const hx = Math.cos(ry) * 2.2, hz = -Math.sin(ry) * 2.2;
       F.P('box', u + hx, .65, v + hz, 2.2, .08, .1, wood, ry);
       const g = pk(r, GOODS);
-      for (let i = 0; i < 6; i++) F.P('box', u + (i % 3 - 1) * .8, 1.35 + (i > 2 ? .3 : 0), v + (i > 2 ? .3 : -.3), .75, .4, .65, i % 2 ? g : pk(r, GOODS), ry);
+      for (let i = 0; i < 6; i++) F.P('box', u + (i % 3 - 1) * .8, 1.35 + (i > 2 ? .3 : 0) + i % 3 * .03, v + (i > 2 ? .3 : -.3), .75, .4, .65, i % 2 ? g : pk(r, GOODS), ry);
       if (r() < .5) { F.P('box', u - 1.8, .5, v + .2, .55, 1, .55, [.55, .4, .2]); F.P('box', u - 1.8, 1.1, v + .2, .6, .3, .6, [.7, .62, .3]); }
     } else if (kind === 3) {
       F.P('box', u, .6, v, 2.4, .1, 1.1, wood);
@@ -325,13 +325,14 @@ export function landmarks(H) {
       const F = frame(), S = STONE(st, .1, YEL), S2 = STONE(st, .1, RUST), sk = SKINS.stone, tile = SKINS.tile;
       const hu = -6, hv = 3, hw = 50, hd = 15, hh = 13, rise = 13, eaveV = hd / 2 + .6, front = hv + hd / 2, back = hv - hd / 2;
 
-      // great hall, west cross wing with its Gothic gable to the south, west annex and east block
+      // great hall, west cross wing with its Gothic gable to the south, west annex and east block. The wing stands 10 cm
+      // out from the hall's west and north walls.
 
       F.B(hu, hv, hw, hd, hh, S, r, { skin: sk });
       F.B(hu, hv, hw + .8, hd + 1.2, rise, st, r, { y0: hh, shape: 'gable', skin: tile, base: TILE, lit: 0 });
-      F.B(-24.5, 4.25, 13, 17.5, hh, S, r, { skin: sk });
+      F.B(-24.5, 4.2, 13.2, 17.6, hh, S, r, { skin: sk });
       F.B(-24.5, 4.25, 18.3, 14, 11, st, r, { y0: hh, shape: 'gable', skin: tile, base: TILE2, lit: 0, ry: HALF_PI });
-      F.B(-24.5, 13.3, .5, 13.6, 11, S, r, { y0: hh, shape: 'gable', skin: sk, lit: .05, ry: HALF_PI });
+      F.B(-24.5, 13.3, .5, 13.6, 11.12, S, r, { y0: hh, shape: 'gable', skin: sk, lit: .05, ry: HALF_PI });
       F.B(-36, 0, 9, 12, 9, S2, r, { skin: sk });
       F.B(-36, 0, 12.4, 9.8, 7, st, r, { y0: 9, shape: 'gable', skin: tile, base: TILE, lit: 0, ry: HALF_PI });
       F.B(28.5, 0, 19, 16, 11, S, r, { skin: sk });
@@ -345,11 +346,11 @@ export function landmarks(H) {
         win(F, u, 1.9, front, 's', 1, 1.5, r, { sill: true, bars: true });
       }
       for (const u of [-13.4, -8.2, -3, 2.2, 7.4, 12.6, 17.8]) {
-        F.P('box', u, 6.4, front + .4, .8, 12.8, 1, S.base); F.P('box', u, 12.9, front + .3, .8, .6, 1.2, LIGHT);
+        F.P('box', u, 6.4, front + .4, .8, 12.8, 1, S.base); F.P('box', u, 12.9, front + .36, .9, .6, 1.2, LIGHT);
         F.P('box', u, 6.4, back - .4, .8, 12.8, 1, S.base);
       }
-      F.P('box', hu, 5.2, front + .1, hw, .35, .5, LIGHT);
-      F.P('box', hu, 13.1, front + .15, hw + .2, .3, .55, LIGHT);
+      F.P('box', hu, 5.2, front + .1, hw + .1, .35, .4, LIGHT);
+      F.P('box', hu, 13.1, front + .15, hw + .1, .3, .55, LIGHT);
       for (const u of [-16, -10.8, -5.6, -.4, 4.8, 10, 15.2]) {
         gothic(F, u, 6, back, 'n', 1.7, 5.8, r);
         win(F, u, 1.9, back, 'n', 1, 1.5, r, { bars: true });
@@ -469,7 +470,7 @@ export function landmarks(H) {
 
       const tu = 24, tl = 12, tv = 2, T = { ...st, lit: .3 };
       Fd.B(tu, tv, tl, 13, 4, S, r, { y0: K, skin: sk });
-      Fd.B(tu, tv, tl + .8, 14, 4.2, T, r, { y0: K + 4, skin: SKINS.timber, base: CREAM });
+      Fd.B(tu, tv, tl + .8, 14.1, 4.2, T, r, { y0: K + 4, skin: SKINS.timber, base: CREAM });
       Fd.B(tu, tv, tl + 1.6, 15, 4.2, T, r, { y0: K + 8.2, skin: SKINS.timber, base: [.46, .4, .3] });
       Fd.B(tu, tv, tl + 3, 16.6, 7, st, r, { y0: K + 12.4, shape: 'gable', skin: SKINS.tile, base: TILE2, lit: 0, ry: HALF_PI });
       Fd.B(tu, tv + 8.1, .5, tl + 2.2, 7, T, r, { y0: K + 12.4, shape: 'gable', skin: SKINS.timber, base: CREAM, ry: HALF_PI });
@@ -482,7 +483,7 @@ export function landmarks(H) {
 
       // tower with a spire at the west end
 
-      const gu = -27, gv = -6;
+      const gu = -27, gv = -6.08;
       Fd.B(gu, gv, 5, 5, 20, S, r, { y0: K, skin: sk });
       Fd.B(gu, gv, 4.2, 4.2, 5, S, r, { y0: K + 20, shape: 'oct', skin: sk });
       facets(Fd, gu, gv, 1.95, K + 22.5, 2, .9, [0, HALF_PI, Math.PI, 3 * HALF_PI], r);
@@ -556,11 +557,11 @@ export function landmarks(H) {
       // the Henkersteg: a roofed timber gallery on the street's line, standing on the bridge deck
 
       const hu = v => 41 - .125 * (v - 26), hr = -Math.atan2(1, -.125);
-      for (let v = 25.5; v < 52; v += 3) {
-        const u = hu(v);
+      for (let v = 25.5, k = 0; v < 52; v += 3, k++) {
+        const u = hu(v), e = k % 2 * .05;
         for (const s of [-1, 1]) { F.P('box', u + s * 2.1, 1.6, v, .24, 3.2, .24, TIMB); F.P('box', u + s * 2.1, .9, v + 1.5, .06, .1, 3, TIMB); F.P('box', u + s * 2.1, 2.1, v + 1.5, .06, .1, 3, TIMB); }
         F.P('box', u, 3.25, v, 4.6, .18, .22, TIMB);
-        F.B(u, v + 1.5, 3.3, 5.6, 2.4, st, r, { y0: 3.25, shape: 'gable', skin: SKINS.tile, base: TILE2, lit: 0, ry: hr });
+        F.B(u, v + 1.5, 3.3, 5.6 - 2 * e, 2.4 - e, st, r, { y0: 3.25, shape: 'gable', skin: SKINS.tile, base: TILE2, lit: 0, ry: hr });
       }
       for (const v of [30, 39, 48]) F.L(hu(v), 2.8, v, .25, .35, .25, LAMP, r, .7);
       return { focus: [0, 0], span: 80 };
@@ -671,7 +672,7 @@ export function landmarks(H) {
       F.B(0, 0, w, d - .2, 3, T, r, { y0: 6.8, skin: SKINS.timber, base: [.46, .4, .3] });
       F.B(0, 0, w, d - .2, 3, T, r, { y0: 9.8, skin: SKINS.timber, base: [.44, .37, .27] });
       F.B(0, 0, d + .4, w + .6, 11, st, r, { y0: 12.8, shape: 'gable', skin: SKINS.tile, base: TILE, lit: 0, ry: HALF_PI });
-      for (const e of [-1, 1]) F.B(0, e * (d / 2 + .45), .5, w + .5, 11, T, r, { y0: 12.8, shape: 'gable', skin: SKINS.timber, base: CREAM, ry: HALF_PI });
+      for (const e of [-1, 1]) F.B(0, e * (d / 2 + .45), .5, w + .5, 11.12, T, r, { y0: 12.8, shape: 'gable', skin: SKINS.timber, base: CREAM, ry: HALF_PI });
 
       // front facade
 
@@ -837,7 +838,7 @@ export function landmarks(H) {
       const wl = post ? 8.5 : 8.8, wy = post ? 3.6 : 3.2;
       for (const e of post ? [-1, 1] : [-1]) {
         const wu = e * (fw / 2 - 2.4), wv = fv - fd / 2 - wl / 2 + .2, ux = wu - e * 2.6, gx = ux - e * .7, f = e > 0 ? 'w' : 'e';
-        F.B(wu, wv, 4.8, wl, wy, S, r, { skin: SKINS.plaster });
+        F.B(wu, wv, 4.9, wl, wy, S, r, { skin: SKINS.plaster });
         F.B(wu, wv, 5.2, wl + .2, 3, SW, r, { y0: wy, skin: SKINS.timber, base: wall });
         F.B(wu, wv, wl + .8, 6.4, 5, st, r, { y0: wy + 3, shape: 'gable', skin: SKINS.tile, base: roof, lit: 0, ry: HALF_PI });
         for (let v = wv - wl / 2 + 1.6; v < wv + wl / 2 - 1; v += 2.8) {
@@ -894,11 +895,12 @@ export function landmarks(H) {
     at: [0, 0], free: [40, 40],
     build(x, z, w, d, st, r) {
       const S = STONE(st, 0, RUST), COPE = [.42, .34, .24];
+      let piece = 0;
       for (const { poly: P } of H.CITY.water) for (let i = 0; i < P.length; i++) {
         const a = P[i], b = P[(i + 1) % P.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
         if (L < .5) continue;
         const tx = (b[0] - a[0]) / L, tz = (b[1] - a[1]) / L, ry = Math.atan2(-tz, tx), m = Math.ceil(L / 5);
-        for (let k = 0; k < m; k++) {
+        for (let k = 0; k < m; k++, piece++) {
           const f = (k + .5) / m, px = a[0] + (b[0] - a[0]) * f, pz = a[1] + (b[1] - a[1]) * f;
           if (!inWall(px, pz)) continue;
           let nx = -tz, nz = tx;
@@ -906,8 +908,12 @@ export function landmarks(H) {
           const top = Math.max(groundAt(px + nx * 6, pz + nz * 6), groundAt(px + nx * 8, pz + nz * 8));
           if (top < .5) continue;
           const cx = px + nx * 1.2, cz = pz + nz * 1.2, g0 = groundAt(cx, cz);
-          bld(cx, cz, L / m + .3, 2.4, top + 1.7, S, r, opt({ y0: -1.2 - g0, skin: SKINS.blindAshlar, ry, lit: 0 }));
-          prop('box', cx, top + .62 - g0, cz, L / m + .3, .25, 2.7, COPE, ry);
+
+          // The pieces overlap, so every second one is 5 cm slimmer on each side and its coping 5 cm lower.
+
+          const e = piece % 2 * .05;
+          bld(cx, cz, L / m + .3, 2.4 - 2 * e, top + 1.7 - e, S, r, opt({ y0: -1.2 - g0, skin: SKINS.blindAshlar, ry, lit: 0 }));
+          prop('box', cx, top + .62 - e - g0, cz, L / m + .3, .25, 2.7 - 2 * e, COPE, ry);
         }
       }
     },

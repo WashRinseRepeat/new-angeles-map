@@ -33,87 +33,39 @@ import { WATER_MAT, camera, scene, surface } from './render.js';
 import { RELIEF, moatWater, terrainAt, walls } from './relief.js';
 import { POOL_SINK, pools } from './instances.js';
 import { COUNTRY, COUNTRY_GLSL, COUNTRY_U } from './country.js';
+import { paintPlan } from './groundplan.js';
 
 const G = SETTING.look.groundMap && {
   px: .75, paved: { main: 7, major: 5 }, pavedSites: [], track: 3.5, cell: .38, mesh: 1.25, lod: [[700, 2], [1600, 4]], lodError: .5, wall: [.3, .28, .25], edge: 0, gardens: [],
   cobble: [.24, .22, .2], earth: [.2, .16, .11], yard: [.17, .14, .1], grass: [.1, .15, .06], ...SETTING.look.groundMap,
 };
 
-// Four masks, one per channel: R paved, G lots, B the trodden track, A the town at full and the country at 0.6:
-// the gate roads, the lots past the wall (suburb wards, named suburb-…, and village wards) and, on a relief with a moat, a band round
-// the wall. The country is grass but for its roads. Each is drawn white on
-// black in its own canvas and blurred a little, so edges blend over a texel or two.
+// The plan and the kinds map (groundplan.js) paint in a worker while the landmarks build, and on the main thread where
+// a worker or its canvas fails. groundReady settles once both have their textures; the first frame waits for it.
 
-function plan(px = G.px) {
-  const [ox, oz] = CITY.origin, [dx, dz] = CITY.dims, W = Math.ceil(dx / px), H = Math.ceil(dz / px);
-  const mask = (draw, blur = 1) => {
-    const c = document.createElement('canvas');
-    c.width = W; c.height = H;
-    const g = c.getContext('2d');
-    g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
-    g.setTransform(1 / px, 0, 0, 1 / px, -ox / px, -oz / px);
-    g.fillStyle = g.strokeStyle = '#fff'; g.lineCap = g.lineJoin = 'round';
-    draw(g);
-    const out = document.createElement('canvas');
-    out.width = W; out.height = H;
-    const o = out.getContext('2d');
-    o.filter = `blur(${blur}px)`;
-    o.drawImage(c, 0, 0);
-    return o.getImageData(0, 0, W, H).data;
-  };
-  const poly = (g, P) => { g.beginPath(); P.forEach(([x, z], i) => (i ? g.lineTo(x, z) : g.moveTo(x, z))); g.closePath(); g.fill(); };
-  const line = (g, L, w) => { g.lineWidth = w; g.beginPath(); L.forEach(([x, z], i) => (i ? g.lineTo(x, z) : g.moveTo(x, z))); g.stroke(); };
-  const streets = Object.entries(CITY.streets);
-
-  // The kinds map, at half the plan's detail: R main streets, G minor streets, B garden wards with a soft rim.
-  // Other streets are major.
-
-  if (px !== G.px) {
-    const width = kind => (G.paved[kind] ?? G.track) + 1;
-    const masks = ['main', 'minor'].map(kind => mask(g => { for (const L of CITY.streets[kind] ?? []) line(g, L, width(kind)); }));
-    const gardens = mask(g => { for (const d of CITY.districts) if (G.gardens.includes(d.id)) poly(g, d.poly); }, Math.max(1, G.edge / px / 3));
-    const data = new Uint8Array(W * H * 4);
-    for (let i = 0; i < W * H; i++) { data[i * 4] = masks[0][i * 4]; data[i * 4 + 1] = masks[1][i * 4]; data[i * 4 + 2] = gardens[i * 4]; }
-    const t = new THREE.DataTexture(data, W, H);
-    t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true;
-    return t;
-  }
-  const masks = [
-    mask(g => {
-      for (const [kind, lines] of streets) if (G.paved[kind]) for (const L of lines) line(g, L, G.paved[kind]);
-      if (CENTRE_R) { g.beginPath(); g.arc(CENTRE.x, CENTRE.y, CENTRE_R, 0, Math.PI * 2); g.fill(); }
-      for (const s of CITY.sites ?? []) if (G.pavedSites.includes(s.kind)) {
-        const c = Math.cos(s.rot ?? 0), n = Math.sin(s.rot ?? 0), hw = s.w / 2 + 2, hd = s.d / 2 + 2;
-        poly(g, [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]].map(([u, v]) => [s.at[0] + u * c - v * n, s.at[1] + u * n + v * c]));
-      }
-    }),
-    mask(g => { for (const P of CITY.blocks) poly(g, P); }),
-    mask(g => { for (const [, lines] of streets) for (const L of lines) line(g, L, G.track); }),
-    mask(g => {
-      g.strokeStyle = '#999';
-      if (CITY.relief?.moat && CITY.wall?.length) { const m = CITY.relief.moat; line(g, [...CITY.wall, CITY.wall[0]], 2 * ((m.offset ?? 9) + (m.width ?? 12) / 2 + 20)); }
-      for (const [kind, lines] of streets) for (const L of lines) line(g, L, (G.paved[kind] ?? G.track) + 2);
-      g.fillStyle = '#fff';
-      for (const d of CITY.districts) if (!d.id.startsWith('suburb-') && d.kind !== 'village') poly(g, d.poly);
-      if (G.edge) return;
-      g.fillStyle = '#999';
-      for (const P of CITY.blocks) poly(g, P);
-    }, Math.max(1, G.edge / px / 3)),
-  ];
-
-  // A soft edge blurs only the town's extent. The lots stay sharp and keep at least their 0.6, so the blur never
-  // spreads their lower value over the open ground between them.
-
-  if (G.edge) {
-    const lots = mask(g => { g.fillStyle = '#999'; for (const P of CITY.blocks) poly(g, P); });
-    for (let i = 0; i < W * H; i++) masks[3][i * 4] = Math.max(masks[3][i * 4], lots[i * 4]);
-  }
-  const data = new Uint8Array(W * H * 4);
-  for (let i = 0; i < W * H; i++) for (let c = 0; c < 4; c++) data[i * 4 + c] = masks[c][i * 4];
+const texture = ({ data, W, H }, mips) => {
   const t = new THREE.DataTexture(data, W, H);
-  t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.needsUpdate = true;
+  t.minFilter = mips ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter; t.magFilter = THREE.LinearFilter;
+  t.generateMipmaps = mips; t.needsUpdate = true;
   return t;
-}
+};
+const PLANS = G && (() => {
+  const { origin, dims, streets, districts, blocks, wall, sites } = CITY, px = [G.px, G.px * 2];
+  const from = { G, CITY: { origin, dims, streets, blocks, wall, relief: CITY.relief && { moat: CITY.relief.moat },
+    districts: districts.map(({ id, kind, poly }) => ({ id, kind, poly })), sites: sites?.map(({ kind, at, w, d, rot }) => ({ kind, at, w, d, rot })) },
+    CENTRE: { x: CENTRE.x, y: CENTRE.y }, CENTRE_R };
+  const here = () => px.map(p => paintPlan(from, p));
+  return new Promise(ok => {
+    let w;
+    const fail = e => { e?.preventDefault?.(); w?.terminate(); ok(here()); };
+    try {
+      w = new Worker(new URL('./groundplan.worker.js', import.meta.url), { type: 'module' });
+      w.onmessage = e => { w.terminate(); ok(e.data); };
+      w.onerror = w.onmessageerror = fail;
+      w.postMessage({ from, px });
+    } catch { fail(); }
+  });
+})();
 
 // Mud spots: the gates and the centre's well, as [x, z, radius]. A pack adds its own in look.groundMap.mud.
 
@@ -292,15 +244,19 @@ function draped() {
 
   // Lattice vertices, shared across tiles. Cells split along the same diagonal as a PlaneGeometry.
 
-  const ids = new Map(), xyz = [];
+  // ids holds each lattice point's vertex plus one, 0 for none yet, over the box of the kept tiles.
+
+  const tiles = [...keep].map(k => { const [i, j] = k.split(',').map(Number); return { i, j }; });
+  let i0 = Infinity, i1 = -Infinity, j0 = Infinity, j1 = -Infinity;
+  for (const { i, j } of tiles) { i0 = Math.min(i0, i); i1 = Math.max(i1, i); j0 = Math.min(j0, j); j1 = Math.max(j1, j); }
+  const I0 = i0 * n, J0 = j0 * n, JW = (j1 - j0 + 1) * n + 1, ids = new Int32Array(((i1 - i0 + 1) * n + 1) * JW), xyz = [];
   const vid = (I, J) => {
-    const k = I * 65536 + J;
-    let v = ids.get(k);
-    if (v === undefined) {
-      ids.set(k, v = xyz.length / 3);
+    const k = (I - I0) * JW + J - J0;
+    if (!ids[k]) {
       xyz.push(I * step, terrainAt(I * step, J * step) + .03, J * step);
+      ids[k] = xyz.length / 3;
     }
-    return v;
+    return ids[k] - 1;
   };
   const H = (I, J) => xyz[vid(I, J) * 3 + 1];
   const cells = (out, i, j, s) => {
@@ -309,7 +265,6 @@ function draped() {
       out.push(a, b, d, b, c, d);
     }
   };
-  const tiles = [...keep].map(k => { const [i, j] = k.split(',').map(Number); return { i, j }; });
   const fine = [];
   for (const t of tiles) cells(fine, t.i, t.j, 1);
   const geo = new THREE.BufferGeometry();
@@ -421,6 +376,7 @@ function lod(mesh, { geo, chunks, levels }) {
   };
 }
 
+export let groundReady = null;
 export const ground = G && (() => {
   const [ox, oz] = CITY.origin, [dx, dz] = CITY.dims;
   const mat = new THREE.MeshStandardMaterial({ roughness: .95, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2 });
@@ -430,7 +386,7 @@ export const ground = G && (() => {
   if (RELIEF) scene.add(walls(new THREE.MeshStandardMaterial({ color: new THREE.Color(...G.wall), roughness: .9 })));
   const moat = moatWater();
   if (moat) scene.add(new THREE.Mesh(moat, WATER_MAT));
-  const U = { uGroundMap: { value: plan() }, uKinds: { value: plan(G.px * 2) }, uGroundBox: { value: new THREE.Vector4(ox, oz, 1 / dx, 1 / dz) },
+  const U = { uGroundMap: { value: null }, uKinds: { value: null }, uGroundBox: { value: new THREE.Vector4(ox, oz, 1 / dx, 1 / dz) },
     uCobble: { value: new THREE.Vector3(...G.cobble) }, uEarth: { value: new THREE.Vector3(...G.earth) },
     uYard: { value: new THREE.Vector3(...G.yard) }, uGrass: { value: new THREE.Vector3(...G.grass) }, uCountry: { value: new THREE.Vector3(...G.country) },
     uMud: { value: (MUD.length ? MUD : [[1e6, 1e6, 1]]).map(v => new THREE.Vector3(...v)) }, uCell: { value: G.cell }, uEdge: { value: G.edge ? 1 : 0 },
@@ -454,6 +410,7 @@ export const ground = G && (() => {
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n        roughnessFactor = gRough;');
   };
   mat.customProgramCacheKey = () => 'groundmap';
+  groundReady = PLANS.then(([plan, kinds]) => { U.uGroundMap.value = texture(plan, true); U.uKinds.value = texture(kinds, false); });
   POOL_SINK.take = src => {
     U.uPoolMap.value.dispose();
     U.uPoolMap.value = poolMap(src);
@@ -482,9 +439,13 @@ function poolMap(src) {
       }
   }
   const data = new Uint16Array(W * H * 4);
-  for (let i = 0; i < W * H; i++) {
-    for (let c = 0; c < 3; c++) data[i * 4 + c] = THREE.DataUtils.toHalfFloat(sum[i * 3 + c]);
-    data[i * 4 + 3] = THREE.DataUtils.toHalfFloat(1);
+  const one = THREE.DataUtils.toHalfFloat(1);
+
+  // Most of the map lies outside every pool and stays 0.
+
+  for (let i = 0, k = 0; i < W * H; i++, k += 3) {
+    data[i * 4 + 3] = one;
+    if (sum[k] || sum[k + 1] || sum[k + 2]) for (let c = 0; c < 3; c++) data[i * 4 + c] = THREE.DataUtils.toHalfFloat(sum[k + c]);
   }
   const t = new THREE.DataTexture(data, W, H, THREE.RGBAFormat, THREE.HalfFloatType);
   t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true;

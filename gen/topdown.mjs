@@ -38,8 +38,12 @@ for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
 
   // The frame loop runs with the camera 3000 m straight above the tile, so it draws the sun's shadows round it.
 
-  await p.evaluate(([x, z]) => {
-    const s = window.spike;
+  // An endless prop range, or a pack that picks its props by size leaves the small ones out from this height.
+
+  await p.evaluate(async ([x, z]) => {
+    const s = window.spike, R = await import('/engine/render.js');
+    for (const l of Object.values(R.QUALITY_LEVELS)) l.detail = 1e6;
+    R.applyQuality(R.QUALITY.level);
     s.controls.target.set(x, 0, z); s.camera.position.set(x, 3000, z + 1); s.controls.update();
   }, [cx, cz]);
   await p.evaluate(() => window.__pump(8));

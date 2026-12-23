@@ -16,6 +16,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { vnoise } from './core.js';
 import { channel, ditchAt, moatSink, reliefAt, softAt } from './relief.js';
 import { COUNTRY, buildCountry } from './country.js';
+import { chunkGrid, chunkInstances } from './chunks.js';
+import { GROUND_LAST } from './render.js';
 import { FALLS, nearRiver, shapeLand } from './rivers.js';
 
 export function build(H, group) {
@@ -94,7 +96,8 @@ export function build(H, group) {
   geo.computeVertexNormals();
   const ground = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, polygonOffset: true,
     polygonOffsetFactor: 4, polygonOffsetUnits: 4 }));
-  group.add(ground);
+  ground.renderOrder = GROUND_LAST;
+  for (const m of chunkGrid(ground, N)) group.add(m);
 
   // look.country paints fields over the land and adds hedges, trees and farms (engine/country.js). They stand on
   // the ground as drawn, read from the grid's triangles.
@@ -177,7 +180,7 @@ export function build(H, group) {
       o.position.set(x, y + .7, z); o.rotation.set(0, ry, 0); o.scale.set(1, .8 + hr() * .5, len); o.updateMatrix();
       hedge.setMatrixAt(i, o.matrix);
     });
-    group.add(hedge);
+    for (const m of chunkInstances(hedge, L.size / 8)) group.add(m);
   }
   const onRoad = (x, z) => near.get(key(x, z))?.some(([px, pz]) => (px - x) ** 2 + (pz - z) ** 2 < 49);
 
@@ -202,7 +205,6 @@ export function build(H, group) {
     woods.setColorAt(n++, c.setRGB(...L.tree.map(v => v * (.7 + .6 * r()))));
   }
   woods.count = n;
-  woods.frustumCulled = false;
-  group.add(woods);
+  for (const m of chunkInstances(woods, L.size / 8)) group.add(m);
   return {};
 }

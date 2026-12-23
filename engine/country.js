@@ -416,7 +416,11 @@ export function buildCountry(H, group, mat, height, slope = () => 0) {
     for (const P of O.outlines) {
       const xs = P.map(p => p[0]), zs = P.map(p => p[1]);
       stamp(Math.min(...xs) - 300, Math.min(...zs) - 300, Math.max(...xs) + 300, Math.max(...zs) + 300, i + 1, (x, z) => {
-        const inside = sdPoly(x, z, P) + 520 * (vnoise(x / 420 + 2, z / 420 + 6) - .5) + 200 * (vnoise(x / 130 + 7, z / 130) - .5)
+        // The noise below adds at most 385 m, so a point further out than that is outside whatever it says.
+
+        const edge = sdPoly(x, z, P);
+        if (edge <= -385) return -127;
+        const inside = edge + 520 * (vnoise(x / 420 + 2, z / 420 + 6) - .5) + 200 * (vnoise(x / 130 + 7, z / 130) - .5)
           + 50 * (vnoise(x / 35, z / 35 + 3) - .5);
         if (inside <= 0) return -127;
         stream(i + 1, x, z);
@@ -605,12 +609,13 @@ export function buildCountry(H, group, mat, height, slope = () => 0) {
 
   // ---------- builders, in one merged mesh ----------
 
-  // The mesh is cut into three tiles across the land's width, so the view and the shadow map skip the tiles they
-  // do not see. at(x, z) picks the tile for what follows.
+  // The mesh is cut into tiles of about 2 km, so the view and the shadow map skip the tiles they do not see.
+  // at(x, z) picks the tile for what follows.
 
-  const TILES = Array.from({ length: 3 }, () => ({ pos: [], rgb: [] })), rnd = H.rng(S + 5);
+  const TX = Math.max(1, Math.round(RW / 2000)), TZ = Math.max(1, Math.round(RD / 2000)), share = (v, n) => Math.min(n - 1, Math.max(0, Math.floor(v * n)));
+  const TILES = Array.from({ length: TX * TZ }, () => ({ pos: [], rgb: [] })), rnd = H.rng(S + 5);
   let pos, rgb;
-  const at = x => ({ pos, rgb } = TILES[Math.min(2, Math.max(0, Math.floor((x - X0) / RW * 3)))]);
+  const at = (x, z) => ({ pos, rgb } = TILES[share((z - Z0) / RD, TZ) * TX + share((x - X0) / RW, TX)]);
   const tri = (a, b, c, k) => {
     pos.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
     rgb.push(k[0], k[1], k[2], k[0], k[1], k[2], k[0], k[1], k[2]);
@@ -816,7 +821,7 @@ export function buildCountry(H, group, mat, height, slope = () => 0) {
         const key = Math.round((a.gx - X0) / G) * 1e5 + Math.round((a.gz - Z0) / G) + kind * 1e10;
         if (DONE.has(key)) continue;
         DONE.add(key);
-        at(a.x);
+        at(a.x, a.z);
         const k = canopyTone(O, a.x, a.z).map(v => v * (.75 + .5 * vnoise(a.x / 9, a.z / 9)));
         const P = q => [q.x, q.y, q.z];
         tri(P(a), P(d), P(b), k); tri(P(b), P(d), P(c), k.map(v => v * .92));
@@ -851,7 +856,7 @@ export function buildCountry(H, group, mat, height, slope = () => 0) {
   // A dead tree: a bare trunk 15 to 22 m tall and three crooked limbs.
 
   const snag = (x, z, y, t, colour) => {
-    at(x);
+    at(x, z);
     const h = 17 + t * 300 % 7, k = tint(colour, .3);
     limb(x, y - .3, z, x + 1, y + h, z, .9, .2, k);
     for (let b = 0; b < 3; b++) {

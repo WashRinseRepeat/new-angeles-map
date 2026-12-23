@@ -25,7 +25,7 @@ Read `MODULES.md` (files and tools) and `SETTINGS.md` (every pack field) alongsi
 
 **Write a performance or design pass up as a document.** Include a before/after table, which commit gained what, the visual checks, the ideas you rejected and why, and the next options. Rejected ideas save the next agent from retrying them. [7f89645, design/performance-2026-11-01.md, design/infill-2026-11-02.md]
 
-**Look at the result yourself, from several distances and times of day.** Most of the fixes below were found by rendering, not by reading code: from the start view, a street view, close to the ground, and at night. Renders here run in SwiftShader, so they say nothing about frame rate on a phone. Say so when you report.
+**Look at the result yourself, from several distances and times of day.** Most of the fixes below were found by rendering, not by reading code: from the start view, a street view, close to the ground, and at night. Renders here run in SwiftShader, so they say nothing about frame rate on a phone. Say so when you report. On Linux headless Chromium falls back to SwiftShader without a word unless it gets `--use-gl=angle --use-angle=gl-egl`; `gen/harness.mjs` passes them, so a Linux box with a GPU renders on it. Print the renderer's name before you trust a timing. [performance-2026-12-23]
 
 - A render that comes back as plain sky or fog usually means the test camera is inside a hill. Raise it before suspecting the code.
 - Wait for the city to settle before capturing. Props merge after the first frames.
@@ -78,7 +78,19 @@ The budget is a phone at 30 fps or more. Geometry is rarely the bottleneck: buil
 - **Compute procedural detail only where it shows and is bigger than a pixel:** cobbles only on paving, grass blades only up close. [a589a05]
 - **Lay fine ground grids only near content.** [44885f8]
 
+- **Look up a shadow only where direct light falls.** A face turned from the sun has none to lose. [performance-2026-12-23]
+- **Size a soft shadow's search to its caster.** No penumbra is wider than the highest caster near by allows. Two small maps of the least and greatest shadow depth round each point tell that height, and settle most points without a tap. The old search always looked 4 m round, so it missed lamp posts and people and speckled their shadows. [performance-2026-12-23]
+- **No constant arrays in a hot shader.** A table of 48 tap places cost 10 ms of a 50 ms frame on an Intel GPU, which reads it from slow memory. Stepping round by the golden angle costs almost nothing. [performance-2026-12-23]
+- **Keep what stands still in a shadow map of its own.** `live` shadows drew every caster every frame so that carts could cast. Now the still map redraws when the view leaves its margin, and each frame copies it and adds the movers: 5.6 ms became .6. Anything that moves needs `userData.moves`; a mesh that moves without it is found within half a second. Fade the shadows round the view's target, not the map's center. [performance-2026-12-23]
+- **Draw the ground last of the opaque scene.** three sorts by material, and the ground's comes first, so its shader ran under every house. `GROUND_LAST` saves 3 to 13%. Set it on meshes only: on a group it moves all the group holds. [performance-2026-12-23]
+- **Time each pass before you optimize one.** Wrap `renderer.render` in timer queries. Three guesses about where the shadows cost time were wrong; the table of passes was right at once. [performance-2026-12-23]
+- **Cut large static meshes into chunks.** The land, woods and country props were single meshes with culling off or bounds as wide as the map, so every street view and every shadow map drew all of them. `engine/chunks.js` cuts them and the picture stays the same. [performance-2026-12-23]
+
 ### CPU and uploads
+- **Compile shaders for the target they will draw into.** three keys a program on the output color space and tone mapping of the current render target. `compileAsync` with no target set builds the canvas variant, and the first frame through the composer compiles every material again. Set the composer's target first. [performance-2026-12-23]
+- **Start compiling as soon as the first lit materials exist**, not after the build. The driver then works while the main thread builds. Compile what the first frame does not need, such as fade twins, after first paint. [performance-2026-12-23]
+- **A canvas that is read back needs `willReadFrequently`, or belongs in a worker.** The ground plan paints in `engine/groundplan.worker.js` with several masks merged into the color channels of one canvas, so it reads back once. [performance-2026-12-23]
+- **Look for an all-pairs distance before blaming the renderer.** In Nuremberg `wallDist` measured every ground vertex against every wall segment for 7 s. A 32 m grid of nearby segments gives the same numbers. [performance-2026-12-23]
 - **Never sample the terrain per agent per frame.** `groundAt` costs about 36 µs. With 2,700 walkers calling it every frame, `movePeople` took most of the frame. Sample both ends of each 4 m step and blend. Follow exact ground only where it leaves that line by more than 30 cm, such as onto a bridge. [f38d8ea, ad280a2]
 - **Update far or decorative things less often.** Highway cars past the fog move one frame in eight. Broken-neon flicker updates half its lights per frame. [d1d3938, 98e98cb]
 - **Upload only the buffer ranges in use.** In WebGL2 a zero-length update range uploads the whole buffer, so an empty traffic mesh sent 367 KB a frame. [d97f04f, 02b37c3]
@@ -113,6 +125,8 @@ The budget is a phone at 30 fps or more. Geometry is rarely the bottleneck: buil
 | Flat roofs and courts flicker in white wedges while the camera moves, only from far up | A fixed near plane of 1–3 m. At 2.5 km a 24-bit depth buffer then steps about 13 cm, so a roof deck 20 cm above its wall top fights it. Looks like shadow stepping, but turning shadows off changes nothing | Move the near plane out each frame to most of the gap to the nearest scene or cloud bounding box, scaled by the frustum's corner angle (engine/render.js, NEAR). A ride lowers NEAR.floor instead of setting camera.near [Gareth] |
 | A small round ring in a Beanstalk kit comes out as an 11-sided polygon, and flat ribs cover its lamps | parts.js arc() picks its segment count from the outer radius (one per 12 m of arc), so a 19 m ring gets 11 | Build small rings from several arcs, or pass a shorter arc per call [Midway core shaft, 2026-12-12] |
 | A black box spreading from one spot | A NaN or Inf pixel blurred by bloom | Clamp NaN and Inf in the bright pass. Clean generated polygons of repeated vertices, which also make NaN heights [8deabb5, fcf384a] |
+| Water, lawns or courts blink or vanish behind their rims in one view and not in another | Something stands close to the camera, so the near plane cannot move out and the 24-bit depth steps stay coarse. The slope part of `polygonOffset` also lifts a flat layer by about a pixel's height a step, which at a low angle is metres | `look.depth: 'float'` draws the scene with a reversed float depth and lays flat layers in order (engine/depth.js) [performance-2026-12-23] |
+| Trees and other props pop in and out, a whole tile at a time, while the camera moves back and forth | One prop range for everything: a 12 m tree went at the same 700 m as a crate, when it still stood 15 pixels tall | `scale.propFade` gives each prop a range by its size and shrinks it to nothing before it goes (render.js, shrinkProps) [performance-2026-12-23] |
 | Clouds drawn over nearby buildings during rides | A depth-reading pass decoded depth with the start-up near plane, but rides pull it to 0.4 m | Take near and far from the live camera every frame [00cf112] |
 | Shadow edges crawl while panning | The shadow camera moves smoothly | Snap the ortho shadow camera to whole texels, and resize its square in 50 m steps [09f9ae1] |
 | Speckled self-shadowing (acne) | Depth compared on the surface itself | Offset the lookup about 1.5 texels along the normal [09f9ae1] |
@@ -150,7 +164,8 @@ Every kit and landmark follows it. It is the most common graphic error in this e
 - Stack flat layers at least 10 cm apart: ground (+0.03), lawn or pad, patches, paving, paths, water.
 - Pull each overlay forward with `H.layer(material, n)`, n = 1, 2, 3… from the bottom layer up. Builds merge per material, offset included. Instanced props share one material and cannot take a layer, so space them by height instead.
 - A part that must cover another, such as a path across a square, sits one layer and at least 10 cm higher.
-- Keep `camera.near` as high as the closest zoom allows (`minDistance` 12 m allows 3 m). Precision grows with the near plane.
+- Keep `camera.near` as high as the closest zoom allows (`minDistance` 12 m allows 3 m). Precision grows with the near plane. With `look.depth: 'float'` the near plane no longer matters.
+- A float depth does not excuse two faces on one plane. They tie at any precision, and the winner changes with the camera. Rough stone, plinths, wall joints and instanced boxes that meet end to end are the usual ones.
 - Check from 1–2 km away, at a low angle, with the camera moving. Flicker hides in still close-ups.
 
 Landmark details break the rule most often. Check each of these when you build one:

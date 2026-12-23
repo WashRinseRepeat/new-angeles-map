@@ -9,7 +9,7 @@
 // so reload the page afterwards. Browsers without timer queries (Safari, Firefox) say so.
 
 import { FOG_BASE, QUALITY, U, applyQuality, bloom, camera, composer, controls, labelRoot, labels, renderer, scene } from './render.js';
-import { GLOWS, PROPS, SHAPES, TILES, glows, pools, signs } from './instances.js';
+import { GLOWS, PROPS, SHAPES, TILES, glows, pools, showTiles, signs } from './instances.js';
 import { decor } from './grammar.js';
 import { LANDMARKS } from './api.js';
 
@@ -22,7 +22,13 @@ composer.render = (...a) => { render(...a); renders++; cpu += performance.now() 
 // Tiles redraw their visibility every frame, so a part is switched off by zeroing its instance counts.
 
 const tilesOf = mats => TILES.filter(t => mats.has(t.mesh.material));
-const zero = tiles => { const saved = tiles.map(t => [t.mesh, t.mesh.count]); for (const t of tiles) t.mesh.count = 0; return () => { for (const [m, n] of saved) m.count = n; }; };
+// A tile that picks its props by size gets an empty list of sizes too, or the next frame would set its count again.
+
+const zero = tiles => {
+  const saved = tiles.map(t => [t, t.mesh.count, t.sizes]);
+  for (const t of tiles) { t.mesh.count = 0; if (t.sizes) t.sizes = new Float32Array(0); }
+  return () => { for (const [t, n, sizes] of saved) { t.mesh.count = n; t.sizes = sizes; } };
+};
 const mats = list => new Set(list.map(m => m.material));
 
 const dpr = renderer.getPixelRatio();
@@ -120,7 +126,7 @@ export async function runGpuBench() {
     const away = Math.max(0, camera.position.distanceTo(controls.target) - 800);
     U.uFogNear.value = scene.fog.near = (FOG_BASE.near + away * .9) * QUALITY.fog;
     U.uFogFar.value = scene.fog.far = (FOG_BASE.far + away * 1.8) * QUALITY.fog;
-    for (const tl of TILES) { const d = Math.hypot(camera.position.x - tl.x, camera.position.y, camera.position.z - tl.z); tl.mesh.visible = d < scene.fog.far + tl.half * 1.5 && (!tl.detail || d < QUALITY.detail + tl.half * 1.4); }
+    showTiles();
     renderer.info.autoReset = false; renderer.info.reset(); composer.render();
     const calls = renderer.info.render.calls;
     renderer.info.autoReset = true;

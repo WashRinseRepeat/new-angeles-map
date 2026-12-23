@@ -6,8 +6,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { S, H } from './state.js';
 import { CENTRE, CENTRE_PLACE, CENTRE_R, CITY, CORES, DENSITY, PLACES, SITE, STANDALONE, STYLES, centroidOf, density, lerp, styleAt } from './core.js';
 import { SETTING, inPack } from './setting.js';
-import { EXTRAS, FOG, FOG_BASE, LOCK, OPT, PICK, QUALITY, QUALITY_LEVELS, SHADOWS, SURFACE, U, STEADY, aoPass, applyQuality, bloom, camera, composer, controls, fadeTwin, flatGeo, hemi, label, labelRoot, labels, lockCamera, moon, renderer, scene } from './render.js';
-import { GLOW_U, SHAPES, TILE, TILES, glows, pools, put, signs, untile, yawAt } from './instances.js';
+import { EXTRAS, FOG, FOG_BASE, LOCK, OPT, PICK, QUALITY, QUALITY_LEVELS, SHADOWS, SURFACE, U, STEADY, aoPass, applyQuality, bloom, camera, compileScene, composer, controls, fadeTwin, flatGeo, hemi, label, labelRoot, labels, lockCamera, moon, recheckWarm, redrawShadows, renderer, scene, startCompile } from './render.js';
+import { GLOW_U, SHAPES, TILE, TILES, glows, pools, put, showTiles, signs, untile, yawAt } from './instances.js';
 import { ARCHETYPES, ARCH_BASE, ARCH_WEIGHTS, MERGED_MAT, TALLY, decor, insidePoly, merged } from './grammar.js';
 import { rideFocus, rideTick, riding } from './ride.js';
 import { OFFWORLD } from './offworld.js';
@@ -21,7 +21,7 @@ import { initNav, layerCards } from './nav.js';
 import { DAY, FOG_HOLD, tick } from './daylight.js';
 import { movePeople } from './people.js';
 import { moveBoats } from './boats.js';
-import './groundmap.js';
+import { groundReady } from './groundmap.js';
 import { RELIEF, softAt } from './relief.js';
 
 // ---------- layers: a horizontal slice through the city ----------
@@ -60,6 +60,7 @@ export function setLayer(name) {
   if (shownPlace && (shownPlace.layer ?? 'all') !== name && (shownPlace.layer || L?.underground)) hideCard();
   layer = name;
   for (const m of SURFACE) m.visible = !L;
+  redrawShadows();
 
   // Several layers may share one module, each with its own clip, such as the levels of a dungeon.
 
@@ -652,7 +653,7 @@ for (const [m, os] of users) {
 }
 
 // While a card thins the view, opaque built-in meshes off the ground draw with their fadeTwin. The list is taken
-// fresh each time, so tiles from a city rebuild join. Twins compile at start, so the first card does not stall.
+// fresh each time, so tiles from a city rebuild join. Twins compile after the first frame, so the first card does not stall.
 
 let swapped = null;
 function thin(on) {
@@ -667,11 +668,37 @@ function thin(on) {
   });
   for (const [o, m] of swapped) o.material = fadeTwin(m);
 }
+await groundReady;
 performance.mark('na:compile0');
-thin(true);
-renderer.compileAsync(scene, camera).catch(() => {});
-thin(false);
+recheckWarm();
+compileScene();
 performance.mark('na:compile1');
+
+// Twins would double the shaders the first frame waits for, so they compile once the map shows, a few at each idle
+// moment. One mesh stands for all that share a material and a kind of instancing. A card opened sooner compiles the
+// twins it needs itself.
+
+function warmTwins() {
+  const todo = new Map();
+  scene.traverse(o => {
+    const m = o.material;
+    if (o.isMesh && m && !Array.isArray(m) && m.visible && !m.transparent && !m.isShaderMaterial && !SURFACE.includes(o))
+      todo.set(`${m.uuid}|${!!o.isInstancedMesh}|${!!o.instanceColor}`, o);
+  });
+  const list = [...todo.values()], idle = window.requestIdleCallback ?? (f => setTimeout(() => f({ timeRemaining: () => 8 }), 50));
+  const step = d => {
+    if (!swapped) do {
+      const o = list.pop(), m = o?.material;
+      if (!o) return;
+      if (Array.isArray(m) || !o.parent) continue;
+      o.material = fadeTwin(m);
+      startCompile(o);
+      o.material = m;
+    } while (list.length && d.timeRemaining() > 6);
+    if (list.length) idle(step);
+  };
+  idle(step);
+}
 
 // Frames are capped at 60 per second. On faster screens the loop skips a refresh until a 60 Hz slot has passed;
 // carrying the remainder keeps 120 and 144 Hz screens near 60 instead of dropping to 48.
@@ -848,19 +875,13 @@ renderer.setAnimationLoop(now => {
     at.needsUpdate = true;
   }
   flickered.clear();
-  // Detail tiles show within the prop range. Every tile past the fog's end stops drawing.
-
-  for (const tl of TILES) {
-    const d = Math.hypot(camera.position.x - tl.x, camera.position.y, camera.position.z - tl.z);
-    tl.mesh.visible = d < scene.fog.far + tl.half * 1.5 && (!tl.detail || d < QUALITY.detail + tl.half * 1.4);
-  }
-
+  showTiles();
   tick(dt);
   if (!S.drawn) performance.mark('na:frame0');
   composer.render();
   OFFWORLD.after?.();
   shoot();
-  if (!S.drawn) { S.drawn = true; performance.mark('na:frame1'); requestAnimationFrame(() => performance.mark('na:painted')); }
+  if (!S.drawn) { S.drawn = true; performance.mark('na:frame1'); requestAnimationFrame(() => { performance.mark('na:painted'); setTimeout(warmTwins, 1500); }); }
 
   // Labels rewrite every element's style, so they redraw only when the camera moved, and every sixth frame
   // for labels that appear or hide.

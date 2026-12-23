@@ -30133,6 +30133,17 @@ class WebGLRenderer {
 
 		}
 
+		// LOCAL PATCH, see setProgram.
+
+		const _reversed = new Matrix4();
+		function _reverseProjection( m ) {
+
+			const e = _reversed.copy( m ).elements;
+			for ( let c = 0; c < 16; c += 4 ) e[ c + 2 ] = ( e[ c + 3 ] - e[ c + 2 ] ) / 2;
+			return _reversed;
+
+		}
+
 		function setProgram( camera, scene, geometry, material, object ) {
 
 			if ( scene.isScene !== true ) scene = _emptyScene; // scene could be a Mesh, Line, Points, ...
@@ -30318,7 +30329,9 @@ class WebGLRenderer {
 
 				// common camera uniforms
 
-				p_uniforms.setValue( _gl, 'projectionMatrix', camera.projectionMatrix );
+				// LOCAL PATCH: a reversed depth pass (engine/depth.js) takes clip z from w at the near plane to 0 at the far one.
+
+				p_uniforms.setValue( _gl, 'projectionMatrix', _this.reversedDepth === true ? _reverseProjection( camera.projectionMatrix ) : camera.projectionMatrix );
 				p_uniforms.setValue( _gl, 'viewMatrix', camera.matrixWorldInverse );
 
 				const uCamPos = p_uniforms.map.cameraPosition;

@@ -1,6 +1,6 @@
 // Cloud layers, drawn by the engine's cloud pass (render.js) into CLOUD_SCENE.
 
-import { CLOUD_SCENE, CLOUD_U, QUALITY } from './render.js';
+import { CLOUD_SCENE, CLOUD_U, DEPTH, QUALITY } from './render.js';
 import { CLOCK } from './setting.js';
 
 // Cloud layers. Each pixel marches its view ray through a horizontal slab. A coarse weather map places
@@ -160,7 +160,7 @@ export function cloudLayer(H, { y0, y1, cell, tile, cover, glow = [0, 0, 0], dom
 
         vec3 fwd = -vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]);
         float zd = texture2D(uDepth, gl_FragCoord.xy / uLowRes).r;
-        if (zd < 1.) t1 = min(t1, -perspectiveDepthToViewZ(zd, uNear, uFar) / dot(rd, fwd));
+        if (!(${DEPTH.far('zd')})) t1 = min(t1, ${DEPTH.dist('zd', 'uNear', 'uFar')} / dot(rd, fwd));
         if (t1 <= t0) discard;
         const float STEP = ${f(Math.min(35, cell * .4))};
         float L = t1 - t0, n = clamp(ceil(L / STEP), 4., uSteps), dt = L / n, j = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);

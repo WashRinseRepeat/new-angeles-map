@@ -79,8 +79,9 @@ export function kits(H) {
         block(0, 0, top + .3, Wr - D, D, rh, roofM, { shape: 'gable', lit: 0 });
 
         // The hip ends sit 3 % lower than the gable between them, so their front and back faces stay under its slopes.
+        // They are 4 cm smaller all round than the gable too, and one of them 10 cm, because they overlap on a short ridge.
 
-        for (const e of [-1, 1]) block(e * (Wr - D) / 2, 0, top + .3, D, D, rh * .97, roofM, { shape: 'pyr', lit: 0 });
+        for (const e of [-1, 1]) { const k = e > 0 ? .1 : .04; block(e * (Wr - D) / 2, 0, top + .3, D - 2 * k, D - 2 * k, rh * .97 - k, roofM, { shape: 'pyr', lit: 0 }); }
       }
     }
     if (r() < (o.merlons ?? 0)) for (let m = Math.floor(w / 1.2), i = 0; i < m; i++) fbox((i + .5 - m / 2) * w / m, vf + .05, top + .8, .5, .9, .3, ISTRIA);
@@ -115,7 +116,7 @@ export function kits(H) {
       }
       if (balc) {
         fbox(u0, vf + .45, y - .08, gw + .7, .16, .9, ISTRIA);
-        fbox(u0, vf + .86, y + .45, gw + .7, .9, .08, tone(ISTRIA, .92));
+        fbox(u0, vf + .84, y + .45, gw + .7, .9, .08, tone(ISTRIA, .92));
       }
       return gw;
     };
@@ -253,7 +254,7 @@ export function kits(H) {
       block(0, vb, gh, w, hd, uh, [SKINS.plaster, pal.stucco], { lit: st.lit * .8 }, wR());
       const bays = Math.max(2, Math.round(w / 2.8)), cv = vb + hd / 2 - .3;
       for (let i = 0; i <= bays; i++) cyl(-w / 2 + .3 + i * (w - .6) / bays, cv, (gh - .3) / 2, .4, gh - .3, ISTRIA);
-      fbox(0, cv + .1, gh - .1, w, .4, .4, ISTRIA);
+      fbox(0, cv + .15, gh - .1, w, .4, .4, ISTRIA);
       fbox(0, vb, gh + uh + .15, w + .4, .3, hd + .4, ISTRIA);
       block(0, vb, gh + uh + .3, w + .5, hd + .6, Math.min(w, hd) * .25, roofM, { shape: 'gable', lit: 0 });
       if (r() < .4) tree(...h.at((r() < .5 ? -1 : 1) * Math.max(0, w / 2 - 1.8), vc + (r() - .5) * court * .4), r, 'fruit');

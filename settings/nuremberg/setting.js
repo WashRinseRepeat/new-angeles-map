@@ -43,7 +43,7 @@ export default {
     edit: { position: [0, 1400, 1], target: [0, 0, 0] },
   },
   scale: {
-    detail: { ultra: 800, high: 800, medium: 600, low: 400 }, tile: 400, layerTop: 200,
+    detail: { ultra: 800, high: 800, medium: 600, low: 400 }, propFade: .6, tile: 400, layerTop: 200,
     labels: { place: 1600, landmark: 1600, quarter: 1600, districtY: 60, quarterY: 30, landmarkY: 30, pinLift: 8 },
     fogZoom: { from: 300, near: .9, far: 1.8 },
     traffic: { ground: 700, sky: 600, highwayNear: 300 },

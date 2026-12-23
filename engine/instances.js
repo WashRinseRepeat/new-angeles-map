@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { S, H } from './state.js';
 import { AXIS_HI, AXIS_LO, lerp } from './core.js';
 import { SETTING } from './setting.js';
-import { FOCUS_GLSL, FOG_GLSL, SHADOWS, SHADOW_GLSL, U, scene, shadowUniforms } from './render.js';
+import { FOCUS_GLSL, FOG_GLSL, PROP_FADE, PROP_MAX, PROP_U, QUALITY, SHADOWS, SHADOW_GLSL, U, camera, scene, shadowUniforms, shrinkProps } from './render.js';
 import { RELIEF, surfaceAt } from './relief.js';
 
 // ---------- buildings: five shapes, procedural windows and wall materials in the shader ----------
@@ -91,7 +91,7 @@ export const B_FS = `
     vec3 n = normalize(vWN);
     float sun = max(dot(n, normalize(uLightDir)), 0.);
     #ifdef SHADOWS
-      sun *= shadowAt(vW, n);
+      if (sun * uLightK.z > 0.) sun *= shadowAt(vW, n);
     #endif
     vec3 diff = uLightCol * (uLightK.x + uLightK.y * max(n.y, 0.) + uLightK.z * sun);
     vec3 col = vBase * diff * (.6 + .4 * clamp(vW.y / 50., 0., 1.));
@@ -273,6 +273,7 @@ export const SHAPES = {
 // ---------- props, signs, glows ----------
 
 export const propMat = new THREE.MeshStandardMaterial({ roughness: .75, metalness: .35 });
+if (PROP_FADE) propMat.onBeforeCompile = shrinkProps;
 export const PROPS = {
   box: new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), propMat, CAP.props.box ?? 300000),
   cyl: new THREE.InstancedMesh(new THREE.CylinderGeometry(.5, .5, 1, 8), propMat, CAP.props.cyl ?? 100000),
@@ -296,7 +297,20 @@ export const helipads = new THREE.InstancedMesh(new THREE.CircleGeometry(.5, 32)
   new THREE.MeshBasicMaterial({ map: helipadTexture(), color: new THREE.Color(.35, .35, .35), transparent: true }), 800);
 
 export const signs = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), 100000);
-export const glows = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), roundGlow(new THREE.MeshBasicMaterial()), 300000);
+
+// A light's box holds only three of its six sides, since a camera outside a box never sees more. The vertex shader turns
+// them to the camera: it mirrors the box along each axis that points away, and along one axis within each side when
+// the mirrors would turn the side inside out. The pixels are the full box's, from half the triangles. aThree marks
+// this geometry, as other meshes share the material.
+
+function threeSides() {
+  const box = new THREE.BoxGeometry(1, 1, 1), g = new THREE.BufferGeometry(), sides = [0, 2, 4];
+  for (const k of ['position', 'normal']) g.setAttribute(k, new THREE.BufferAttribute(Float32Array.from(sides.flatMap(f => [...box.attributes[k].array.subarray(f * 12, f * 12 + 12)])), 3));
+  g.setAttribute('aThree', new THREE.BufferAttribute(new Uint8Array(12).fill(1), 1));
+  g.setIndex(sides.flatMap((f, i) => [...box.index.array.subarray(f * 6, f * 6 + 6)].map(v => v - f * 4 + i * 4)));
+  return g;
+}
+export const glows = new THREE.InstancedMesh(threeSides(), roundGlow(new THREE.MeshBasicMaterial()), 300000);
 
 // A small box glow under 2 m whose sides differ by less than 3x draws as the ellipsoid inside its box, so lamps
 // bloom round. Each pixel casts a ray in the box's unit frame and drops out if it misses the sphere. Strips, panels
@@ -313,8 +327,19 @@ function roundGlow(m) {
   m.onBeforeCompile = s => {
     shadowUniforms(s);
     Object.assign(s.uniforms, GLOW_U);
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uWide, uPx;\nout float vWideDim;')
-      .replace('#include <begin_vertex>', `#include <begin_vertex>
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aThree;\nuniform float uWide, uPx;\nout float vWideDim;')
+      .replace('#include <begin_vertex>', `
+        vec3 boxP = position;
+        #ifdef USE_INSTANCING
+          if (aThree > .5) {
+            mat4 boxM = modelMatrix * instanceMatrix;
+            vec3 boxV = cameraPosition - boxM[3].xyz;
+            vec3 side = vec3(dot(boxV, boxM[0].xyz) < 0. ? -1. : 1., dot(boxV, boxM[1].xyz) < 0. ? -1. : 1., dot(boxV, boxM[2].xyz) < 0. ? -1. : 1.);
+            boxP *= side;
+            if (side.x * side.y * side.z < 0.) boxP *= 1. - 2. * normal.zxy;
+          }
+        #endif
+        vec3 transformed = boxP;
         vWideDim = 1.;
         #ifdef USE_INSTANCING
           if (uWide > .5) {
@@ -338,7 +363,7 @@ function roundGlow(m) {
       .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= vWideDim;');
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nflat out float vRound;\nout vec3 vRoundP, vRoundC;')
       .replace('#include <project_vertex>', `#include <project_vertex>
-        vRound = 0.; vRoundP = position; vRoundC = vec3(0.);
+        vRound = 0.; vRoundP = boxP; vRoundC = vec3(0.);
         #ifdef USE_INSTANCING
           mat4 roundM = modelMatrix * instanceMatrix;
           vec3 roundS = vec3(length(roundM[0].xyz), length(roundM[1].xyz), length(roundM[2].xyz));
@@ -392,6 +417,23 @@ export const GLOWS = {
   sphere: new THREE.InstancedMesh(new THREE.SphereGeometry(.5, 10, 7), shapedGlow, 8000),
   ring: new THREE.InstancedMesh(new THREE.TorusGeometry(.5, .018, 3, 28).rotateX(Math.PI / 2), shapedGlow, 5000),
 };
+
+// Far off, both draw from fewer of their vertices: the ring half its 28 steps, the sphere five sides in three rows.
+// COARSE gives each that index and the angle, in radians, below which the largest light of a tile may take it. The
+// outline then moves by less than half a pixel (showTiles).
+
+const lattice = (row, rows, cols, flip) => {
+  const index = [];
+  for (let i = 0; i + 1 < rows.length; i++) for (let j = 0; j + 1 < cols.length; j++) {
+    const a = rows[i] * row + cols[j], b = rows[i] * row + cols[j + 1], c = rows[i + 1] * row + cols[j], d = rows[i + 1] * row + cols[j + 1];
+    index.push(...flip ? [a, b, c, c, b, d] : [a, c, b, c, d, b]);
+  }
+  return new THREE.BufferAttribute(new Uint16Array(index), 1);
+};
+const COARSE = new Map([
+  [GLOWS.sphere, { index: lattice(11, [0, 2, 5, 7], [0, 2, 4, 6, 8, 10]), angle: .003 }],
+  [GLOWS.ring, { index: lattice(29, [0, 1, 2, 3], Array.from({ length: 15 }, (_, i) => i * 2), true), angle: .02 }],
+]);
 // Light pools on the ground under street lights. They show the ground the city stands on.
 
 export function poolTexture() {
@@ -633,6 +675,53 @@ export function untile() {
     m.userData.cap = 0;
   }
 }
+// With scale.propFade, a detail tile of engine props keeps its instances sorted from the largest, and their sizes in
+// t.sizes, as the shader measures them (render.js, shrinkProps). showProps draws those still in their range from the
+// tile's nearest point, where the shader has shrunk the rest to nothing.
+
+const extent = (a, o) => {
+  const x = Math.hypot(a[o], a[o + 1], a[o + 2]), y = Math.hypot(a[o + 4], a[o + 5], a[o + 6]), z = Math.hypot(a[o + 8], a[o + 9], a[o + 10]);
+  const hi = Math.max(x, y, z);
+  return Math.sqrt(hi * (x + y + z - hi - Math.min(x, y, z)));
+};
+const PROP_SET = new Set(Object.values(PROPS));
+if (PROP_FADE) for (const m of PROP_SET) m.geometry.setAttribute('aProp', new THREE.BufferAttribute(new Uint8Array(m.geometry.attributes.position.count).fill(1), 1));
+const sizesOf = (src, m, kind) => {
+  if (!PROP_FADE || kind !== 'd' || !PROP_SET.has(src)) return null;
+  m.userData.full = m.count;
+  return Float32Array.from({ length: m.count }, (_, i) => extent(m.instanceMatrix.array, i * 16));
+};
+function showProps(t, eye) {
+  const s = t.mesh.boundingSphere, least = (Math.max(0, eye.distanceTo(s.center) - s.radius) / QUALITY.detail) ** (1 / PROP_FADE), A = t.sizes;
+  let lo = 0, hi = A.length;
+  while (lo < hi) { const k = (lo + hi) >> 1; if (A[k] > least) lo = k + 1; else hi = k; }
+  t.mesh.count = lo;
+  return lo > 0;
+}
+
+// showTiles picks what draws this frame. Detail tiles show within the prop range, or each of their props by its own
+// size under scale.propFade. Every tile past the fog's end stops drawing.
+
+const largest = m => {
+  const a = m.instanceMatrix.array;
+  let hi = 0;
+  for (let o = 0; o < m.count * 16; o += 4) if (o % 16 < 12) hi = Math.max(hi, Math.hypot(a[o], a[o + 1], a[o + 2]));
+  return hi;
+};
+export function showTiles() {
+  const eye = camera.position, end = scene.fog.far;
+  PROP_U.uPropRange.value = QUALITY.detail;
+  for (const t of TILES) {
+    const d = Math.hypot(eye.x - t.x, eye.y, eye.z - t.z);
+    t.mesh.visible = d < end + t.half * 1.5 && (t.sizes ? showProps(t, eye) : !t.detail || d < QUALITY.detail + t.half * 1.4);
+    const far = COARSE.get(t.src);
+    if (!far || !t.mesh.visible) continue;
+    const s = t.mesh.boundingSphere;
+    t.largest ??= largest(t.mesh);
+    t.mesh.geometry.index = t.largest < far.angle * (eye.distanceTo(s.center) - s.radius) ? far.index : t.src.geometry.index;
+  }
+}
+
 // tiling(free) builds the new tiles in steps while the old ones still draw. Then it swaps them in about SWAP bytes
 // at a time, each new tile for the old tiles of its source and cell, and yields FRAME between swaps, so the GPU
 // takes the new buffers over several frames. free releases the pool buffers.
@@ -669,7 +758,7 @@ export function* tiling(free = true) {
     for (let i = 0; i < n; i++) {
       if (!(i & 0xffff)) yield;
       const o = i * 16, size = Math.max(Math.hypot(a[o], a[o + 1], a[o + 2]), Math.hypot(a[o + 4], a[o + 5], a[o + 6]), Math.hypot(a[o + 8], a[o + 9], a[o + 10]));
-      const d = (detail.has(src) && size < 20) || (smallOK && size < 1.2), T = d ? TILE / 2 : TILE;
+      const d = (detail.has(src) && size < PROP_MAX) || (smallOK && size < 1.2), T = d ? TILE / 2 : TILE;
 
       // Buckets go by a number; each keeps its tile key, written once.
 
@@ -679,6 +768,10 @@ export function* tiling(free = true) {
       b.idx.push(i);
     }
     for (const { key, idx } of buckets.values()) {
+      if (PROP_FADE && key[0] === 'd' && PROP_SET.has(src)) {
+        const by = new Map(idx.map(i => [i, extent(a, i * 16)]));
+        idx.sort((i, j) => by.get(j) - by.get(i));
+      }
       const g = new THREE.BufferGeometry();
       g.index = src.geometry.index;
       for (const [name, at] of Object.entries(src.geometry.attributes)) {
@@ -700,7 +793,7 @@ export function* tiling(free = true) {
       m.matrixAutoUpdate = false;
       m.computeBoundingSphere();
       const [kind, kx, kz] = key.split(','), T = kind === 'd' ? TILE / 2 : TILE;
-      next.push({ mesh: m, src, key, idx: Uint32Array.from(idx), detail: kind === 'd', x: (+kx + .5) * T, z: (+kz + .5) * T, half: T / 2 });
+      next.push({ mesh: m, src, key, idx: Uint32Array.from(idx), sizes: sizesOf(src, m, kind), detail: kind === 'd', x: (+kx + .5) * T, z: (+kz + .5) * T, half: T / 2 });
       if (idx.length > 4096) yield;
     }
     for (const f of lights ?? []) if (f[1] < n) { f.tm = next[spot[f[1] * 2]].mesh; f.j = spot[f[1] * 2 + 1]; }
@@ -781,7 +874,7 @@ export function* restoreTiles({ sources, tiles, flicker, texts, full }) {
     m.matrixAutoUpdate = false;
     m.boundingSphere = new THREE.Sphere(new THREE.Vector3(t.sphere[0], t.sphere[1], t.sphere[2]), t.sphere[3]);
     const [kind, kx, kz] = t.key.split(','), T = kind === 'd' ? TILE / 2 : TILE;
-    return { mesh: m, src, key: t.key, idx: t.idx, detail: kind === 'd', x: (+kx + .5) * T, z: (+kz + .5) * T, half: T / 2 };
+    return { mesh: m, src, key: t.key, idx: t.idx, sizes: sizesOf(src, m, kind), detail: kind === 'd', x: (+kx + .5) * T, z: (+kz + .5) * T, half: T / 2 };
   });
   for (const [i, s] of sources.entries()) {
     const m = INSTANCED[i];

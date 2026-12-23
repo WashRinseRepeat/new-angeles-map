@@ -30,10 +30,12 @@ The engine (`engine/`) is generic. Everything that belongs to New Angeles lives 
 | `ui.css` | the interface stylesheet, its colours and font as CSS variables. A pack's `settings/<id>/theme.css` overrides them |
 | `engine/clouds.js` | cloud decks for the cloud pass: `cloudLayer`, and the pack's `look.clouds` |
 | `engine/hills.js` | a terrain module of rolling hills and woods, for packs without their own |
+| `engine/chunks.js` | cuts large static meshes and instanced meshes into chunks (`chunkGrid`, `chunkInstances`), so the view and the shadow map skip what they do not see |
 | `engine/country.js` | country on the hills from the pack's `look.country.types`: layouts (fields, blobs, outlines), painters into one ground texture, and builders (edges, plots, clusters, canopies, scatter, pack modules) in one merged mesh |
 | `engine/daylight.js` | the day clock: blends the pack's `look.clock` keyframes by the hour, moves the sun and moon, and draws the sky dome with its haze and stars |
 | `engine/relief.js` | the lie of the land: the city file's hills, lot and site platforms, `groundAt`, and the retaining walls |
 | `engine/groundmap.js` | the ground map: the town plan painted into a texture and drawn as cobbles, earth lanes, verges and yards, from the pack's `look.groundMap` |
+| `engine/groundplan.js`, `engine/groundplan.worker.js` | paint the town plan that `groundmap.js` draws from, in a worker; on the main thread where a worker cannot start |
 | `engine/boats.js` | boats on the city file's rivers, from the pack's `boats`; on a river with a direction, on its reaches |
 | `engine/rivers.js` | rivers with a direction, from the pack's `rivers`: lines with heights and widths, falls, the land round them (`shapeLand`) and the geometry `render.js` draws |
 | `engine/people.js` | people on foot: walkers on the streets and crowds round points, from the pack's `people` |
@@ -41,6 +43,7 @@ The engine (`engine/`) is generic. Everything that belongs to New Angeles lives 
 | `engine/state.js` | `H` and the shared mutable state `S` (`FRAME`, `DECOR`, `flicker`, `BASE`, `trafficT`) |
 | `engine/core.js` | city data, layout maths, district styles (`STYLES`, `styleAt`), named places |
 | `engine/render.js` | renderer, scene, camera, bloom, fog, labels, ground surfaces, quality levels. `EXTRAS` lists costly touches, such as the Castle rock's bump shadows, that auto quality sheds before it steps a level down |
+| `engine/depth.js` | the scene's depth buffer: 24-bit, or the reversed float depth of `look.depth`, with the order flat layers draw in |
 | `engine/instances.js` | instanced meshes, building shader, placement helpers, tiles, beam / puff / textSign |
 | `engine/grammar.js` | lot prisms, tower grammar, archetypes, core kits, named-location helpers |
 | `engine/transport.js` | maglev, highways, street and sky traffic, default Beanstalk, ride routes and station sites |

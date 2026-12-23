@@ -15,6 +15,7 @@ import { CLOCK, SETTING } from './setting.js';
 import { LOTS, RELIEF, groundAt as groundY, lakeLevel, lotFaces } from './relief.js';
 import { TessellateModifier } from 'three/addons/modifiers/TessellateModifier.js';
 import { EDGE_GLSL, EDGE_U } from './edge.js';
+import { depthTexture, floatDepth, reversed } from './depth.js';
 import { CLAIMED, fallsGeometry, mistGeometry, riverGeometry, rockGeometry } from './rivers.js';
 
 // ---------- renderer ----------
@@ -250,12 +251,21 @@ el.addEventListener('gesturechange', e => {
 el.addEventListener('gestureend', e => { e.preventDefault(); gesture = null; });
 
 export const composer = new EffectComposer(renderer);
-composer.addPass(new RenderPass(scene, camera));
+const scenePass = new RenderPass(scene, camera);
+composer.addPass(scenePass);
+
+// A pack's look.depth: 'float' draws the scene with a reversed float depth (engine/depth.js). The passes that read the
+// depth take its GLSL from DEPTH, whichever kind it is.
+
+export const DEPTH = floatDepth(renderer, LOOK.depth === 'float');
+if (DEPTH.on) {
+  const render = scenePass.render.bind(scenePass);
+  scenePass.render = (...a) => { DEPTH.stack(scene, holed, twinOf); DEPTH.begin(); try { render(...a); } finally { DEPTH.end(); } };
+}
 
 // Cloud layers live in their own small scene, so the main pass skips them and the cloud pass walks only
 // them. They march at half resolution or less into their own target and stop where the scene's depth says a building
-// or a mountain is in the way. Both composer targets carry depth, because the buffers swap. Packed 24-bit
-// depth with stencil stores faster than 32-bit.
+// or a mountain is in the way. Both composer targets carry depth, because the buffers swap.
 
 // A switch in the settings panel trades pixels for frame rate, apart from the quality levels.
 // budget caps the frame at BUDGET pixels, the size of a 4K screen. Levels that render above the screen's own
@@ -277,10 +287,7 @@ export const CLOUD_SCENE = new THREE.Scene();
 CLOUD_SCENE.matrixWorldAutoUpdate = false;
 CLOUD_SCENE.visible = !CLEAR;
 export const CLOUD_U = { uDepth: { value: null }, uLowRes: { value: new THREE.Vector2(1, 1) }, uNear: { value: camera.near }, uFar: { value: camera.far } };
-for (const t of [composer.renderTarget1, composer.renderTarget2]) {
-  t.depthTexture = new THREE.DepthTexture(t.width, t.height, THREE.UnsignedInt248Type);
-  t.depthTexture.format = THREE.DepthStencilFormat;
-}
+for (const t of [composer.renderTarget1, composer.renderTarget2]) t.depthTexture = depthTexture(t.width, t.height, DEPTH.on);
 
 class CloudPass extends Pass {
   constructor() {
@@ -324,7 +331,7 @@ const AO_U = { tAO: { value: null }, uAOLow: { value: new THREE.Vector2(1, 1) },
 const QUAD_VS = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }';
 const VIEW_GLSL = `
   uniform sampler2D tDepth; uniform mat4 uInv;
-  vec3 viewAt(vec2 uv) { vec4 v = uInv * vec4(vec3(uv, texture2D(tDepth, uv).r) * 2. - 1., 1.); return v.xyz / v.w; }`;
+  vec3 viewAt(vec2 uv) { vec4 v = uInv * vec4(${DEPTH.on ? 'uv * 2. - 1., texture2D(tDepth, uv).r' : 'vec3(uv, texture2D(tDepth, uv).r) * 2. - 1.'}, 1.); return v.xyz / v.w; }`;
 
 class AOPass extends Pass {
   constructor() {
@@ -356,7 +363,7 @@ class AOPass extends Pass {
       uniform mat4 uProj; uniform vec3 uK[16], uAO; uniform vec2 uTexel; varying vec2 vUv;
       void main() {
         vec2 uv = (floor(vUv / uTexel) + .5) * uTexel;
-        if (texture2D(tDepth, uv).r >= 1.) { gl_FragColor = vec4(1.); return; }
+        if (${DEPTH.far('texture2D(tDepth, uv).r')}) { gl_FragColor = vec4(1.); return; }
         vec3 p = viewAt(uv);
         if (-p.z >= uAO.z) { gl_FragColor = vec4(1.); return; }
         vec3 l = viewAt(uv - vec2(uTexel.x, 0.)), r = viewAt(uv + vec2(uTexel.x, 0.));
@@ -413,7 +420,7 @@ class AOPass extends Pass {
     const U = this.u;
     U.tDepth.value = readBuffer.depthTexture;
     U.uProj.value.copy(camera.projectionMatrix);
-    U.uInv.value.copy(camera.projectionMatrixInverse);
+    if (DEPTH.on) reversed(camera.projectionMatrix, U.uInv.value).invert(); else U.uInv.value.copy(camera.projectionMatrixInverse);
     r.setRenderTarget(this.raw); this.ao.render(r);
     U.tAO.value = this.raw.texture;
     r.setRenderTarget(this.soft); this.blur.render(r);
@@ -480,7 +487,7 @@ Object.assign(output.uniforms, AO_U, { tBloom: { value: bloom.renderTargetsHoriz
 output.material.fragmentShader = output.material.fragmentShader
   .replace('uniform sampler2D tDiffuse;', 'uniform sampler2D tDiffuse, tBloom, tCloud, tDepth, tAO; uniform vec2 uLow, uAOLow, uAOTexel; uniform float uBloom, uNear, uFar, uAOk, uAORatio, uAOReach;')
   .replace('varying vec2 vUv;', `varying vec2 vUv;
-    float dist(vec2 uv) { return uNear * uFar / (uFar - (uFar - uNear) * texture2D(tDepth, uv).r); }
+    float dist(vec2 uv) { return ${DEPTH.dist('texture2D(tDepth, uv).r', 'uNear', 'uFar')}; }
     vec4 clouds() {
       vec4 c = texture2D(tCloud, vUv);
       if (c.a < .002) return c;
@@ -593,6 +600,31 @@ export const U = {
 if (CLOCK) Object.assign(U, { uCloudLit: { value: new THREE.Vector3(.28, .31, .4) }, uCloudGlow: { value: 1 },
   uCloudSun: { value: 0 }, uGlint: { value: new THREE.Vector3(.16, .19, .24) } });
 
+// ---------- small props at a distance ----------
+
+// A pack whose scale.propFade is set drops each small prop (under 20 m) at a distance that suits its size, instead of
+// dropping all of them at the prop range. A prop 1 m in size goes at the prop range, and others at the range times
+// their size to the power propFade: at .6, a crate of 30 cm at half the range and a tree of 8 m at three and a half
+// times. A prop's size is the mean of its two longest sides. Over the last stretch it shrinks to nothing, so it
+// never blinks out. instances.js sorts each tile's props by size and draws only as many as show (showProps); this is
+// the part in the vertex shader. Only the engine's prop shapes carry aProp, so the shadow pass, which draws every caster
+// with one material, shrinks nothing else. uEye is the camera in every pass, since there cameraPosition is the sun's.
+
+export const PROP_FADE = SETTING.scale.propFade ?? 0, PROP_MAX = 20;
+export const PROP_U = { uEye: { value: camera.position }, uPropRange: { value: 1 } };
+export function shrinkProps(s) {
+  shadowUniforms(s);
+  Object.assign(s.uniforms, PROP_U);
+  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aProp; uniform vec3 uEye; uniform float uPropRange;')
+    .replace('#include <begin_vertex>', `#include <begin_vertex>
+      #ifdef USE_INSTANCING
+        vec3 propS = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
+        float propHi = max(propS.x, max(propS.y, propS.z)), propLo = min(propS.x, min(propS.y, propS.z));
+        if (aProp > .5 && propHi < ${PROP_MAX.toFixed(1)}) transformed *= smoothstep(1., 1.3, uPropRange
+          * pow(sqrt(propHi * (propS.x + propS.y + propS.z - propHi - propLo)), ${PROP_FADE.toFixed(3)}) / distance(uEye, (modelMatrix * instanceMatrix[3]).xyz));
+      #endif`);
+}
+
 // ---------- sun shadows ----------
 
 // A pack whose look.shadows is set gets shadows from the building light's direction. Buildings, kit props, trees
@@ -604,42 +636,67 @@ if (CLOCK) Object.assign(U, { uCloudLit: { value: new THREE.Vector3(.28, .31, .4
 
 export const SHADOWS = LOOK.shadows && { size: 2048, reach: 700, strength: .55, live: false, soft: 0, blur: 4, ...LOOK.shadows };
 export const SHADOW_LAYER = 7;
-const DEPTH = 4000;
+
+// redrawShadows() has the next frame draw the whole shadow map again, after a change that no camera move goes with.
+
+export let redrawShadows = () => {};
+const SUN_DEPTH = 4000;
 
 // shadowAt gives 1 in light and 0 in full shadow. It offsets the point along its normal by about a texel against
 // acne and fades to light at the map's edge. Pixels past the edge skip the taps. Hard shadows take nine hardware-filtered taps.
-// Soft shadows harden where they touch their caster (PCSS). Sixteen taps in a disc of blur metres find the
-// casters above the point and their mean depth. The gap between them and the point, times soft, sizes the
-// penumbra, and 32 taps in a disc that size count the light. Each pixel turns its discs by its own angle, so the
-// taps' pattern breaks into fine grain instead of rings.
+// Soft shadows harden where they touch their caster (PCSS): the gap between the casters and the point, times soft,
+// sizes the penumbra. Up to 16 taps find the casters and their mean depth, and 9 to 32 taps in a disc the size of the
+// penumbra count the light, more for a wider disc. An edge no wider than three map pixels takes its 9 taps at once.
+// Each pixel turns its discs by its own angle, so the taps' pattern breaks into fine grain instead of rings. The taps
+// step round by the golden angle as they move out. A table of their places costs more than the steps on some GPUs.
 
-const disc = n => Array.from({ length: n }, (_, i) => {
-  const r = Math.sqrt((i + .5) / n), a = i * 2.39996;
-  return `vec2(${(r * Math.cos(a)).toFixed(4)}, ${(r * Math.sin(a)).toFixed(4)})`;
-}).join(', ');
+// Most points lie well inside light or shadow, and two small maps settle those. The zone map holds the least and the
+// greatest depth within blur metres of a point. If all of that lies on one side of the point, so would every tap. If
+// not, its least depth is the highest caster near by, and no penumbra here is wider than that one's. So the search
+// stays within it, and the near map answers the same question for the few map pixels that are left.
+
+const ZONE_CELL = 4;
 const SHADOW_HEAD = `
   #define SHADOWS
-  uniform mat4 uShadowMat; uniform vec4 uShadowK, uShadowS;
+  uniform mat4 uShadowMat; uniform vec4 uShadowK, uShadowS; uniform vec3 uShadowC;
   vec4 shadowPos(vec3 w, vec3 n) { vec4 p = uShadowMat * vec4(w + n * uShadowK.y, 1.); p.xyz = p.xyz * .5 + .5; return p; }
-  float shadowEdge(vec4 p) { return smoothstep(.42, .5, max(abs(p.x - .5), abs(p.y - .5))); }`;
+  float shadowEdge(vec4 p) { return smoothstep(.42, .5, max(abs(p.x - uShadowC.x), abs(p.y - uShadowC.y)) * uShadowC.z); }`;
 export const SHADOW_GLSL = !SHADOWS ? '' : SHADOWS.soft ? `${SHADOW_HEAD}
-  uniform highp sampler2D uShadowMap;
-  const vec2 FIND[16] = vec2[16](${disc(16)});
-  const vec2 TAPS[32] = vec2[32](${disc(32)});
+  uniform highp sampler2D uShadowMap, uShadowZone, uShadowNear;
+  const mat2 GOLDEN = mat2(-.73737, .67549, -.67549, -.73737);
   float shadowAt(vec3 w, vec3 n) {
     vec4 p = shadowPos(w, n);
     if (p.z >= 1. || shadowEdge(p) >= 1.) return 1.;
-    float z = p.z - uShadowK.w, a = fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(.0671, .00584)))) * 6.283;
-    mat2 turn = mat2(cos(a), sin(a), -sin(a), cos(a));
-    float reach = uShadowS.w * uShadowS.y, sum = 0., found = 0.;
-    for (int i = 0; i < 16; i++) {
-      float d = texture(uShadowMap, p.xy + turn * FIND[i] * reach).r;
-      if (d < z) { sum += d; found++; }
+    float z = p.z - uShadowK.w, texel = uShadowK.z, wide = uShadowS.x * uShadowS.z * uShadowS.y;
+    vec2 zone = texture(uShadowZone, p.xy).rg;
+    if (zone.x >= z) return 1.;
+    if (zone.y < z) return shadowEdge(p);
+    float least = 1.5 * texel, most = clamp((z - zone.x) * wide, least, uShadowS.w * uShadowS.y);
+    if (most <= ${ZONE_CELL.toFixed(1)} * texel) {
+      zone = texture(uShadowNear, p.xy).rg;
+      if (zone.x >= z) return 1.;
+      if (zone.y < z) return shadowEdge(p);
+      most = clamp((z - zone.x) * wide, least, most);
     }
-    if (found < .5) return 1.;
-    float pen = clamp((z - sum / found) * uShadowS.x * uShadowS.z * uShadowS.y, 1.5 * uShadowK.z, reach), lit = 0.;
-    for (int i = 0; i < 32; i++) lit += step(z, texture(uShadowMap, p.xy + turn * TAPS[i] * pen).r);
-    return mix(lit / 32., 1., shadowEdge(p));
+    float a = fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(.0671, .00584)))) * 6.283, sum = 0., found = 0., lit = 0.;
+    vec2 to = vec2(cos(a), sin(a));
+    if (most < 3. * texel) {
+      for (float i = .5; i < 9.; i++) { to = GOLDEN * to; lit += step(z, texture(uShadowMap, p.xy + to * sqrt(i / 9.) * most).r); }
+      return mix(lit / 9., 1., shadowEdge(p));
+    }
+    float count = min(ceil(2. * most / texel), 16.);
+    for (float i = .5; i < count; i++) {
+      to = GOLDEN * to;
+      float d = texture(uShadowMap, p.xy + to * sqrt(i / count) * most).r, on = step(d, z);
+      sum += d * on; found += on;
+    }
+    float pen = found < .5 ? least : clamp((z - sum / found) * wide, least, most);
+    count = clamp(ceil(4. * pen / texel), 9., 32.);
+    for (float i = .5; i < count; i++) {
+      to = GOLDEN * to;
+      lit += step(z, texture(uShadowMap, p.xy + to * sqrt(i / count) * pen).r);
+    }
+    return mix(lit / count, 1., shadowEdge(p));
   }` : `${SHADOW_HEAD}
   uniform highp sampler2DShadow uShadowMap;
   float shadowAt(vec3 w, vec3 n) {
@@ -658,7 +715,7 @@ if (SHADOWS) {
   if (!SHADOWS.soft) map.compareFunction = THREE.LessEqualCompare;
   map.minFilter = map.magFilter = SHADOWS.soft ? THREE.NearestFilter : THREE.LinearFilter;
   const target = new THREE.WebGLRenderTarget(N, N, { depthTexture: map });
-  const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, DEPTH), dir = new THREE.Vector3(), turn = new THREE.Quaternion();
+  const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, SUN_DEPTH), dir = new THREE.Vector3(), turn = new THREE.Quaternion();
   const back = new THREE.Quaternion(), at = new THREE.Vector3();
   cam.layers.set(SHADOW_LAYER);
 
@@ -673,9 +730,46 @@ if (SHADOWS) {
     turn.copy(cam.quaternion); back.copy(turn).invert();
   };
   const caster = new THREE.MeshBasicMaterial({ colorWrite: false });
+  if (PROP_FADE) caster.onBeforeCompile = shrinkProps;
+
+  // The near map has a cell for every ZONE_CELL map pixels, with the least and greatest depth in it and the cells round
+  // it. The zone map is ZONE_CELL times coarser and reaches blur metres round each cell. Both are made anew whenever
+  // the shadow map changes. A GPU that cannot draw into float textures gets a constant that settles nothing, and
+  // every point takes its taps.
+
+  const zoneOK = SHADOWS.soft && renderer.getContext().getExtension('EXT_color_buffer_float'), NEARS = N / ZONE_CELL, ZONES = NEARS / ZONE_CELL;
+  const zoneMap = n => new THREE.WebGLRenderTarget(zoneOK ? n : 1, zoneOK ? n : 1, { format: THREE.RGFormat, type: THREE.FloatType,
+    minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false, generateMipmaps: false });
+  const cells = zoneMap(NEARS), nears = zoneMap(NEARS), zones = [zoneMap(ZONES), zoneMap(ZONES)];
+  const none = new THREE.DataTexture(new Float32Array([-1, 2]), 1, 1, THREE.RGFormat, THREE.FloatType);
+  none.needsUpdate = true;
+  const zonePass = (body, uniforms = {}) => new FullScreenQuad(new THREE.ShaderMaterial({ depthTest: false, depthWrite: false,
+    uniforms: { tMap: { value: null }, ...uniforms }, vertexShader: 'void main() { gl_Position = vec4(position.xy, 0., 1.); }',
+    fragmentShader: `uniform highp sampler2D tMap; uniform ivec2 uStep; uniform int uReach;
+      vec2 z = vec2(9., -9.);
+      void take(vec2 d) { z = vec2(min(z.x, d.x), max(z.y, d.y)); }
+      void main() { ivec2 at = ivec2(gl_FragCoord.xy), top = textureSize(tMap, 0) - 1; ${body} gl_FragColor = vec4(z, 0., 1.); }` }));
+  const block = read => `for (int j = 0; j < ${ZONE_CELL}; j++) for (int i = 0; i < ${ZONE_CELL}; i++) take(texelFetch(tMap, at * ${ZONE_CELL} + ivec2(i, j), 0).${read});`;
+  const gather = zonePass(block('rr')), coarsen = zonePass(block('rg'));
+  const round = zonePass('for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) take(texelFetch(tMap, clamp(at + ivec2(i, j), ivec2(0), top), 0).rg);');
+  const spread = zonePass('for (int i = -uReach; i <= uReach; i++) take(texelFetch(tMap, clamp(at + uStep * i, ivec2(0), top), 0).rg);',
+    { uStep: { value: new THREE.Vector2() }, uReach: { value: 1 } });
+  const pass = (quad, from, to) => { quad.material.uniforms.tMap.value = from; renderer.setRenderTarget(to); quad.render(renderer); };
+  const zone = () => {
+    if (!zoneOK) return;
+    const u = spread.material.uniforms;
+    u.uReach.value = Math.ceil(SHADOWS.blur * U.uShadowS.value.y * ZONES);
+    pass(gather, map, cells);
+    pass(round, cells.texture, nears);
+    pass(coarsen, cells.texture, zones[0]);
+    u.uStep.value.set(1, 0); pass(spread, zones[0].texture, zones[1]);
+    u.uStep.value.set(0, 1); pass(spread, zones[1].texture, zones[0]);
+    renderer.setRenderTarget(null);
+  };
   Object.assign(U, { uShadowMap: { value: map }, uShadowMat: { value: new THREE.Matrix4() },
     uShadowK: { value: new THREE.Vector4(SHADOWS.strength, 0, 1 / N, 0) },
-    uShadowS: { value: new THREE.Vector4(DEPTH, 0, SHADOWS.soft, SHADOWS.blur) } });
+    uShadowS: { value: new THREE.Vector4(SUN_DEPTH, 0, SHADOWS.soft, SHADOWS.blur) },
+    uShadowZone: { value: zoneOK ? zones[0].texture : none }, uShadowNear: { value: zoneOK ? nears.texture : none }, uShadowC: { value: new THREE.Vector3(.5, .5, 1) } });
 
   // Opaque lit meshes cast, except the flat ground. Unlit materials are lights and glows. What moves (userData.moves)
   // casts only on a live map, as a still one redraws seldom. A building material says so in userData.casts, as
@@ -688,49 +782,121 @@ if (SHADOWS) {
     return !m.isMeshBasicMaterial && (!m.isShaderMaterial || m.userData.casts);
   };
 
-  // The map covers a square round the view's target, from 150 m up to reach as the camera pulls back. The square
-  // moves in whole texels and its size in 50 m steps, so edges do not crawl as the view pans. A still map redraws
-  // when the square moves and every 60 frames for what the city adds; a live one every frame. Casters are picked
-  // every frame while the city settles after loading, then every 30 frames.
+  // Shadows cover a square round the view's target, from 150 m up to reach as the camera pulls back. The map covers a
+  // tenth more on each side and stays put until the target has moved most of that margin, so a pan redraws it once
+  // in many frames, while shadowEdge fades the shadows out round the target itself. The map moves in whole texels
+  // and its size in 50 m steps, so edges do not crawl. It also redraws for what the city adds: every 60 frames after
+  // the camera moved or while the city settles, else every 120, and at once after redrawShadows().
 
-  let key = '', age = 0, picked = 0, frames = 0, cleared = false;
-  const _aimed = new THREE.Vector3();
+  // On a live map what stands still goes into a map of its own, drawn that seldom. Each frame starts from a copy of it
+  // and draws only what moves on top. What moves says so in userData.moves, and a mesh found somewhere else than at
+  // the last look counts as moving from then on. Casters are picked every frame while the city settles after
+  // loading, then every 30 frames.
+
+  const MARGIN = 1.1, KEEP = .08, MOVES_LAYER = 8;
+  const still = SHADOWS.live && new THREE.WebGLRenderTarget(N, N, { depthTexture: new THREE.DepthTexture(N, N) });
+  let key = '', age = 0, frames = 0, cleared = false;
+  const _aimed = new THREE.Vector3(), held = new THREE.Vector3(), seen = new THREE.Vector3(), places = new WeakMap();
+  redrawShadows = () => { key = ''; };
+  addEventListener('map-quality', redrawShadows);
+
+  const pick = () => scene.traverse(o => {
+    if (!o.isMesh || o.layers.isEnabled(MOVES_LAYER) || !casts(o)) return;
+    let moves = o.userData.moves;
+    if (SHADOWS.live && !moves) {
+      const was = places.get(o);
+      if (!was) places.set(o, o.matrixWorld.clone());
+      else if (!was.equals(o.matrixWorld)) { was.copy(o.matrixWorld); moves = frames > 600; }
+    }
+    if (moves) { o.layers.disable(SHADOW_LAYER); o.layers.enable(MOVES_LAYER); key = ''; } else o.layers.enable(SHADOW_LAYER);
+  });
+  const cast = (into, layer) => {
+    const bg = scene.background;
+    scene.background = null; scene.overrideMaterial = caster; cam.layers.set(layer);
+    renderer.setRenderTarget(into);
+    renderer.render(scene, cam);
+    scene.background = bg; scene.overrideMaterial = null;
+  };
+  const gl = renderer.getContext();
+  const copy = (from, to) => {
+    for (const t of [from, to]) if (!renderer.properties.get(t).__webglFramebuffer) renderer.setRenderTarget(t);
+    renderer.setRenderTarget(to);
+    renderer.state.bindFramebuffer(gl.READ_FRAMEBUFFER, renderer.properties.get(from).__webglFramebuffer);
+    gl.blitFramebuffer(0, 0, N, N, 0, 0, N, N, gl.DEPTH_BUFFER_BIT, gl.NEAREST);
+    renderer.state.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+  };
 
   // With shadows off the map holds far depth, so every point reads as lit, and it is not drawn again.
 
   const draw = () => {
     if (!QUALITY.shadows) {
-      if (!cleared) { renderer.setRenderTarget(target); renderer.clear(); renderer.setRenderTarget(null); cleared = true; key = ''; }
+      if (!cleared) { renderer.setRenderTarget(target); renderer.clear(); renderer.setRenderTarget(null); zone(); cleared = true; key = ''; }
       return;
     }
     cleared = false;
+    if (frames < 600 || frames % 30 === 0) pick();
+    frames++;
     if (!dir.equals(_aimed.copy(U.uLightDir.value).normalize())) aim();
     const r = Math.ceil(Math.min(Math.max(camera.position.distanceTo(controls.target) * 1.1, 150), SHADOWS.reach) / 50) * 50;
-    const texel = 2 * r / N;
+    const R = r * MARGIN, texel = 2 * R / N, k = `${r},${dir.x},${dir.y},${dir.z}`;
     at.copy(controls.target).applyQuaternion(back);
-    at.x = Math.round(at.x / texel) * texel; at.y = Math.round(at.y / texel) * texel;
-    const k = `${at.x},${at.y},${r},${dir.x},${dir.y},${dir.z}`;
-    if (!SHADOWS.live && k === key && ++age < 60) return;
-    key = k; age = 0;
-    at.applyQuaternion(turn);
-    cam.position.copy(at).addScaledVector(dir, DEPTH / 2);
-    Object.assign(cam, { left: -r, right: r, top: r, bottom: -r });
-    cam.updateProjectionMatrix();
-    cam.updateMatrixWorld();
-    U.uShadowMat.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
-    U.uShadowK.value.y = texel * 1.5;
-    U.uShadowK.value.w = .3 / DEPTH;
-    U.uShadowS.value.y = 1 / (2 * r);
-    if (picked-- <= 0) { picked = ++frames < 120 ? 0 : 30; scene.traverse(o => { if (casts(o)) o.layers.enable(SHADOW_LAYER); }); }
-    const bg = scene.background;
-    scene.background = null; scene.overrideMaterial = caster;
-    renderer.setRenderTarget(target);
-    renderer.render(scene, cam);
+    const fits = k === key && Math.max(Math.abs(at.x - held.x), Math.abs(at.y - held.y)) < r * KEEP && Math.abs(at.z - held.z) < 200;
+    const due = !fits || ++age >= (frames > 600 && seen.equals(camera.position) ? 120 : 60);
+    if (!fits) held.set(Math.round(at.x / texel) * texel, Math.round(at.y / texel) * texel, at.z);
+    U.uShadowC.value.set(.5 + (at.x - held.x) / (2 * R), .5 + (at.y - held.y) / (2 * R), MARGIN);
+    if (due) {
+      key = k; age = 0; seen.copy(camera.position);
+      at.copy(held).applyQuaternion(turn);
+      cam.position.copy(at).addScaledVector(dir, SUN_DEPTH / 2);
+      Object.assign(cam, { left: -R, right: R, top: R, bottom: -R });
+      cam.updateProjectionMatrix();
+      cam.updateMatrixWorld();
+      U.uShadowMat.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+      U.uShadowK.value.y = texel * 1.5;
+      U.uShadowK.value.w = .3 / SUN_DEPTH;
+      U.uShadowS.value.y = 1 / (2 * R);
+      cast(still || target, SHADOW_LAYER);
+    }
+    if (still) {
+      copy(still, target);
+      const clears = renderer.autoClear;
+      renderer.autoClear = false;
+      cast(target, MOVES_LAYER);
+      renderer.autoClear = clears;
+    }
     renderer.setRenderTarget(null);
-    scene.background = bg; scene.overrideMaterial = null;
+    if (due || still) zone();
   };
   const render = composer.render.bind(composer);
   composer.render = (...a) => { draw(); render(...a); };
+}
+
+// ---------- shader programs ----------
+
+// A program is built for the target it draws into: the canvas takes tone mapping and sRGB, the composer's target
+// neither. So a compile ahead of time runs with the composer's target set, or it builds programs that no frame uses.
+
+const aimed = f => {
+  const was = renderer.getRenderTarget();
+  renderer.setRenderTarget(composer.readBuffer);
+  try { return f(); } finally { renderer.setRenderTarget(was); }
+};
+export const compileScene = (object = scene, into = scene) => aimed(() => renderer.compileAsync(object, camera, into === object ? null : into).catch(() => {}));
+
+// startCompile only starts the driver and returns at once, for a program that nothing waits for.
+
+export const startCompile = object => aimed(() => { renderer.compile(object, camera, scene); });
+
+// warmScene starts the driver on what the scene holds so far, while the city is still being built. Those materials
+// check their program again at the last compile, since a build may still change them.
+
+const early = new Set();
+export function warmScene() {
+  aimed(() => { for (const m of renderer.compile(scene, camera)) early.add(m); });
+}
+export function recheckWarm() {
+  for (const m of early) m.needsUpdate = true;
+  early.clear();
 }
 
 // ---------- near plane ----------
@@ -742,7 +908,8 @@ if (SHADOWS) {
 // that far times the cosine of the frustum's widest corner angle along the view, so nothing in view is clipped.
 // NEAR.floor is the least near plane; a ride lowers it. A mesh flagged userData.sky follows the camera and is skipped.
 // Boxes are cached per mesh. An instanced mesh recomputes its box when its count changes, and when only its
-// matrices change, as traffic's do every frame, on one frame in eight. Traffic moves a few metres in that time,
+// matrices change, as traffic's do every frame, on one frame in eight. A tile that draws only some of its instances
+// gives them all in userData.full, so its box stays. Traffic moves a few metres in that time,
 // on roads whose own boxes lie as near, and the plane keeps a fifth of the gap spare.
 // NEAR.hold leaves the camera's projection alone, for a tool that sets its own, such as gen/topdown.mjs.
 // NEAR.prime(o) fills the box cache for o's visible meshes ahead of the frame that needs them, such as the first
@@ -757,13 +924,16 @@ export const NEAR = { floor: camera.near, hold: false };
     let b = boxes.get(o);
     if (o.isInstancedMesh) {
       if (!o.count) return null;
-      const v = o.instanceMatrix.version;
-      if (b?.count !== o.count || b.v !== v && (frame + o.id) % 8 === 0) { o.computeBoundingBox(); boxes.set(o, b = { count: o.count, v, box: o.boundingBox.clone() }); }
+      const v = o.instanceMatrix.version, shown = o.count, count = o.userData.full ?? shown;
+      if (b?.count !== count || b.v !== v && (frame + o.id) % 8 === 0) {
+        o.count = count; o.computeBoundingBox(); o.count = shown;
+        boxes.set(o, b = { count, v, box: o.boundingBox.clone() });
+      }
       return b.box;
     }
     const pos = o.geometry.attributes.position;
     if (!pos) return null;
-    if (b?.key !== pos.version || b.geo !== o.geometry) { if (pos.array) o.geometry.computeBoundingBox(); boxes.set(o, b = { key: pos.version, geo: o.geometry }); }
+    if (b?.key !== pos.version || b.geo !== o.geometry) { if (pos.array && (b || !o.geometry.boundingBox)) o.geometry.computeBoundingBox(); boxes.set(o, b = { key: pos.version, geo: o.geometry }); }
     return o.geometry.boundingBox;
   };
   const near = o => {
@@ -772,11 +942,18 @@ export const NEAR = { floor: camera.near, hold: false };
     const d = _b.copy(b).applyMatrix4(o.matrixWorld).distanceToPoint(camera.position);
     if (d < clear) clear = d;
   };
-  NEAR.prime = o => o.traverseVisible(boxOf);
+  NEAR.prime = o => { if (!DEPTH.on) o.traverseVisible(boxOf); };
   const corner = new THREE.Vector3();
   const render = composer.render.bind(composer);
   composer.render = (...a) => {
     if (NEAR.hold) return render(...a);
+
+    // A float depth stays fine at any distance, so the near plane rests at its floor.
+
+    if (DEPTH.on) {
+      if (camera.near !== NEAR.floor) { camera.near = NEAR.floor; camera.updateProjectionMatrix(); }
+      return render(...a);
+    }
     clear = Infinity; frame++;
     scene.traverseVisible(near);
     CLOUD_SCENE.traverseVisible(near);
@@ -791,13 +968,14 @@ export const NEAR = { floor: camera.near, hold: false };
   };
 }
 
-// Every lit built-in material (standard, lambert, phong) loses its direct light in shadow and keeps its sky light.
+// Every lit built-in material (standard, lambert, phong) loses its direct light in shadow and keeps its sky light. A
+// face turned away from the light, or one under a sun or moon that is down, has no direct light and skips the lookup.
 // The shadow code goes into three's own light chunks, and the base material's compile hook hands it the shadow
 // uniforms, so kit props, trees, grass, stalls and the hills receive shadows, and shade themselves, with no change
 // to their materials. A material with its own compile hook calls shadowUniforms itself.
 
 export function shadowUniforms(s) {
-  if (SHADOWS) Object.assign(s.uniforms, { uShadowMap: U.uShadowMap, uShadowMat: U.uShadowMat, uShadowK: U.uShadowK, uShadowS: U.uShadowS });
+  if (SHADOWS) Object.assign(s.uniforms, { uShadowMap: U.uShadowMap, uShadowMat: U.uShadowMat, uShadowK: U.uShadowK, uShadowS: U.uShadowS, uShadowZone: U.uShadowZone, uShadowNear: U.uShadowNear, uShadowC: U.uShadowC });
 }
 if (SHADOWS) {
   const C = THREE.ShaderChunk;
@@ -810,9 +988,11 @@ if (SHADOWS) {
     vShW = (modelMatrix * shW).xyz;`;
   C.lights_pars_begin += `\nvarying vec3 vShW;\n${SHADOW_GLSL}`;
   C.lights_fragment_end += `
-    float shLit = shadowAt(vShW, inverseTransformDirection(normal, viewMatrix));
-    reflectedLight.directDiffuse *= shLit;
-    reflectedLight.directSpecular *= shLit;`;
+    if (dot(reflectedLight.directDiffuse + reflectedLight.directSpecular, vec3(1.)) > 0.) {
+      float shLit = shadowAt(vShW, inverseTransformDirection(normal, viewMatrix));
+      reflectedLight.directDiffuse *= shLit;
+      reflectedLight.directSpecular *= shLit;
+    }`;
   THREE.Material.prototype.onBeforeCompile = shadowUniforms;
 }
 
@@ -848,7 +1028,8 @@ export const FOCUS_GLSL = `
 // no cut, and an open card swaps their meshes to twins that carry it. A twin shares its original's colours and
 // runs the original's own onBeforeCompile first.
 
-const BASE_KEY = THREE.Material.prototype.customProgramCacheKey, TWINS = new WeakMap();
+const BASE_KEY = THREE.Material.prototype.customProgramCacheKey, TWINS = new WeakMap(), ORIGINALS = new WeakMap();
+export const twinOf = m => ORIGINALS.get(m) ?? m;
 export function fadeTwin(m) {
   if (TWINS.has(m)) return TWINS.get(m);
   const t = m.clone(), prev = m.onBeforeCompile, key = m.customProgramCacheKey === BASE_KEY ? () => prev.toString() : m.customProgramCacheKey.bind(m);
@@ -867,7 +1048,7 @@ export function fadeTwin(m) {
       .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (focusCut(vFocusW)) discard;');
   };
   t.customProgramCacheKey = () => `${key()}|fade`;
-  TWINS.set(m, t);
+  TWINS.set(m, t); ORIGINALS.set(t, m);
   return t;
 }
 export const FOG_GLSL = `
@@ -959,8 +1140,18 @@ function frayed(mat) {
   };
 }
 
+// The ground draws after the rest of the opaque scene and before the flat layers (depth.js), so what stands on it covers
+// it first and its shader runs only where it shows. three draws by material otherwise, and the ground's comes first.
+// A group keeps its order, as three would move all it holds, and so does a clear surface such as the sea.
+
+export const GROUND_LAST = .005;
 export const SURFACE = [];
-export const surface = m => { if (m.material) holed(m.material); SURFACE.push(m); scene.add(m); return m; };
+export const surface = m => {
+  if (m.material) holed(m.material);
+  if (m.isMesh && !m.material.transparent && !(m.material.polygonOffsetFactor < 0)) m.renderOrder ||= GROUND_LAST;
+  SURFACE.push(m); scene.add(m);
+  return m;
+};
 
 // A static mesh that nothing reads back drops its buffers from memory once the GPU holds them. Its bounds are kept
 // first, for culling and the near plane.
@@ -1208,7 +1399,7 @@ if (riverGeo) surface(new THREE.Mesh(riverGeo, new THREE.ShaderMaterial({
   uniforms: U, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8, side: THREE.DoubleSide,
   vertexShader: `attribute vec4 aFlow; attribute float aRank; varying vec3 vW; varying vec4 vFlow;
     void main(){ vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; vFlow = aFlow; gl_Position = projectionMatrix * viewMatrix * w;
-      gl_Position.z -= aRank * 1e-6 * gl_Position.w; }`,
+      ${DEPTH.on ? 'gl_Position.z *= 1. + aRank * 5e-5;' : 'gl_Position.z -= aRank * 1e-6 * gl_Position.w;'} }`,
   fragmentShader: `
     uniform float uTime; varying vec3 vW; varying vec4 vFlow;
     ${FOG_GLSL}

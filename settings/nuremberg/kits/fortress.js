@@ -33,7 +33,9 @@ function outSign(P) {
 }
 
 // A ring cut into pieces of at most step metres. Each piece has its centre, length, heading ry, distance run round
-// the ring, direction (ux, uz) and outward normal (nx, nz).
+// the ring, direction (ux, uz) and outward normal (nx, nz). Neighbours overlap a little, so every second piece has an
+// inset e of 5 cm, and the last piece of an odd ring 10 cm, because it meets the first. Builds take it off the sides and
+// the top, so no two neighbours share a plane.
 
 function pieces(P, step) {
   const sgn = outSign(P), A = [];
@@ -44,9 +46,10 @@ function pieces(P, step) {
     const n = Math.ceil(len / step), ux = dx / len, uz = dz / len;
     for (let k = 0; k < n; k++) {
       const f = (k + .5) / n;
-      A.push({ x: p[0] + dx * f, z: p[1] + dz * f, len: len / n, ry: Math.atan2(-dz, dx), run: run += len / n, ux, uz, nx: sgn * uz, nz: -sgn * ux, sgn });
+      A.push({ x: p[0] + dx * f, z: p[1] + dz * f, len: len / n, ry: Math.atan2(-dz, dx), run: run += len / n, ux, uz, nx: sgn * uz, nz: -sgn * ux, sgn, e: A.length % 2 * .05 });
     }
   });
+  if (A.length % 2) A[A.length - 1].e = .1;
   return A;
 }
 
@@ -111,8 +114,8 @@ export function landmarks(H) {
         const [u, v] = local(p.x, p.z);
         if (inFoot(u, v) || GATES.some(([gu, gv]) => Math.hypot(u - gu, v - gv) < 6)) continue;
         const S = hash(Math.floor(p.run / 60)) < .6 ? SR : SY;
-        bld(p.x, p.z, p.len + .3, 2.4, 18, S, r, opt({ y0: -6, skin: PLAIN, lit: 0, ry: p.ry }));
-        for (const f of [-.25, .25]) prop('box', p.x + p.ux * p.len * f + p.nx * .85, 12.7, p.z + p.uz * p.len * f + p.nz * .85, 1.6, 1.4, .7, shade(S.base, .9), p.ry);
+        bld(p.x, p.z, p.len + .3, 2.4 - 2 * p.e, 18 - p.e, S, r, opt({ y0: -6, skin: PLAIN, lit: 0, ry: p.ry }));
+        for (const f of [-.25, .25]) prop('box', p.x + p.ux * p.len * f + p.nx * .89, 12.7 - p.e, p.z + p.uz * p.len * f + p.nz * .89, 1.6, 1.4, .7, shade(S.base, .9), p.ry);
       }
 
       // Round flanking turrets at three corners of the ring.
@@ -127,8 +130,8 @@ export function landmarks(H) {
       for (const p of pieces([at(-112, 12), at(-26, 12), at(-26, -28), at(-60, -28), at(-112, -28)], 8)) {
         const [u, v] = local(p.x, p.z);
         if (v < -27 || u < -111 || Math.hypot(u + 60, v - 12) < 4.5) continue;
-        bld(p.x, p.z, p.len + .3, 1.8, 9, SY, r, opt({ y0: -1, skin: PLAIN, lit: 0, ry: p.ry }));
-        prop('box', p.x, 8.5, p.z, p.len * .45, 1, 1.9, shade(SY.base, .85), p.ry);
+        bld(p.x, p.z, p.len + .3, 1.8 - 2 * p.e, 9 - p.e, SY, r, opt({ y0: -1, skin: PLAIN, lit: 0, ry: p.ry }));
+        prop('box', p.x, 8.5 - p.e, p.z, p.len * .45, 1, 1.9, shade(SY.base, .85), p.ry);
       }
       B(-60, 12, 7, 6, 12, { y0: -1, S: SR });
       pyr(-60, 12, 7.6, 6.6, 11, 6);
@@ -137,7 +140,7 @@ export function landmarks(H) {
 
       for (const [gu, gv] of GATES) {
         for (const sd of [-1, 1]) B(gu + sd * 3.8, gv, 2.6, 9, 10, { y0: -2, skin: PLAIN, S: SR });
-        B(gu, gv, 10, 9, 10, { y0: 7, S: SR });
+        B(gu, gv, 10, 9.1, 10, { y0: 7, S: SR });
         pyr(gu, gv, 10.6, 9.6, 17, 8);
         slit(gu, gv + 4.6, 12);
         for (const sd of [-1, 1]) {
@@ -225,7 +228,7 @@ export function landmarks(H) {
 
       // The courts' paving, the castle garden's trees and a few in the outer courts.
 
-      for (const [u, v, pw, pd] of [[-72, -20, 46, 14], [5, 0, 56, 26], [75, -10, 70, 30]]) P('box', u, .06, v, pw, .12, pd, PAVE);
+      for (const [u, v, pw, pd] of [[-72, -20, 46, 14], [5, 0, 56, 26.1], [75, -10, 70, 30]]) P('box', u, .06, v, pw, .12, pd, PAVE);
       for (const [u, v] of [[-116, -30], [-116, -16], [-108, -36], [-110, 28], [-98, 34], [-86, 26], [-72, 36], [-58, 30], [-44, 38], [-46, 24], [14, 38], [26, 36], [100, 20], [110, 32]]) {
         const k = 4 + 2 * r();
         P('cyl', u, 1.6, v, .5, 3.2, .5, WOOD);
@@ -311,12 +314,12 @@ export function landmarks(H) {
 
       const walk = (p, top, S) => {
         const { x: px, z: pz, nx, nz, ry, len } = p;
-        bld(px + nx, pz + nz, len + .4, .6, 1.6, S, r, opt({ y0: top, skin: PLAIN, ry, lit: 0 }));
-        prop('box', px + nx * 1.31, top + .9, pz + nz * 1.31, .25, .7, .06, DARK, ry);
-        prop('box', px - nx * 1.7, top - .15, pz - nz * 1.7, len + .3, .3, 1.2, WOOD, ry);
+        bld(px + nx * 1.07, pz + nz * 1.07, len + .4, .6 - 2 * p.e, 1.6, S, r, opt({ y0: top, skin: PLAIN, ry, lit: 0 }));
+        prop('box', px + nx * (1.38 - p.e), top + .9, pz + nz * (1.38 - p.e), .25, .7, .06, DARK, ry);
+        prop('box', px - nx * 1.7, top - .08, pz - nz * 1.7, len + .3, .3, 1.2, WOOD, ry);
         prop('box', px - nx * 2.2, top + 1.1, pz - nz * 2.2, .26, 2.2, .26, WOOD, ry);
         prop('box', px - nx * 1.75, top - 1, pz - nz * 1.75, .2, 1.6, .2, WOOD, ry, p.sgn * .65);
-        bld(px - nx * .45, pz - nz * .45, len + .4, 4.6, 1.9, S, r, opt({ y0: top + 2.2, shape: 'gable', skin: SKINS.tile, base: RED, ry, lit: 0 }));
+        bld(px - nx * .45, pz - nz * .45, len + .4, 4.6 - 2 * p.e, 1.9, S, r, opt({ y0: top + 2.2, shape: 'gable', skin: SKINS.tile, base: RED, ry, lit: 0 }));
       };
 
       // A wall tower of one of four types, standing out from the curtain on the field side.
@@ -372,11 +375,11 @@ export function landmarks(H) {
       IN.forEach((p, i) => {
         if (inBurg(p.x, p.z, 3) || gateNear(p.x, p.z, 7)) return;
         const S = tint(p.run), g = groundAt(p.x, p.z);
-        let top = 10;
+        let top = 10 - p.e;
         if (p.wet) {
-          top = dryG + 10 - g;
+          top = dryG + 10 - g - p.e;
           const arch = .12 - g + 4;
-          bld(p.x, p.z, p.len + .4, 2.6, top - arch, S, r, opt({ y0: arch, skin: PLAIN, ry: p.ry, lit: 0 }));
+          bld(p.x, p.z, p.len + .4, 2.6 - 2 * p.e, top - arch, S, r, opt({ y0: arch, skin: PLAIN, ry: p.ry, lit: 0 }));
           const [qx, qz] = at(p, -p.len / 2, 0);
           bld(qx, qz, 2, 3.2, arch + 1.5, S, r, opt({ y0: -1.5, skin: PLAIN, ry: p.ry, lit: 0 }));
           for (const f of [-.3, -.1, .1, .3]) {
@@ -385,7 +388,7 @@ export function landmarks(H) {
           }
         } else {
           dryG = g;
-          bld(p.x, p.z, p.len + .4, 2.6, 14, S, r, opt({ y0: -4, skin: PLAIN, ry: p.ry, lit: 0 }));
+          bld(p.x, p.z, p.len + .4, 2.6 - 2 * p.e, top + 4, S, r, opt({ y0: -4, skin: PLAIN, ry: p.ry, lit: 0 }));
         }
         walk(p, top, S);
 
@@ -407,7 +410,7 @@ export function landmarks(H) {
       G.forEach(([gx, gz, deg], gi) => {
         const t = deg * Math.PI / 180, ox = Math.cos(t), oz = Math.sin(t), tx = -oz, tz = ox, ry = -t, S = tint(gi * 130, .1);
         const pt = (al, pp) => [gx + ox * al + tx * pp, gz + oz * al + tz * pp];
-        for (const s of [-1, 1]) bld(...pt(0, s * 4.6), 12, 3, 9, S, r, opt({ y0: -1, skin: PLAIN, ry, lit: 0 }));
+        for (const s of [-1, 1]) bld(...pt(0, s * 4.6), 11.9, 3, 9, S, r, opt({ y0: -1, skin: PLAIN, ry, lit: 0 }));
         const timber = gi % 2;
         bld(gx, gz, 12, 12, timber ? 14 : 18, S, r, opt({ y0: 8, skin: SKINS.stone, ry, lit: .1 }));
         let y0 = timber ? 22 : 26;
@@ -474,11 +477,11 @@ export function landmarks(H) {
       OUT.forEach((p, i) => {
         if (inBurg(p.x, p.z, 14) || road(p.x, p.z, 5.5, 8, 30) || inGT(p.x, p.z, 9.5)) return;
         const S = tint(p.run + 7), g = groundAt(p.x, p.z);
-        let top = 8;
+        let top = 8 - p.e;
         if (p.wet) {
-          top = dryO + 8 - g;
+          top = dryO + 8 - g - p.e;
           const arch = .12 - g + 3;
-          bld(p.x, p.z, p.len + .4, 1.8, top - arch, S, r, opt({ y0: arch, skin: PLAIN, ry: p.ry, lit: 0 }));
+          bld(p.x, p.z, p.len + .4, 1.8 - 2 * p.e, top - arch, S, r, opt({ y0: arch, skin: PLAIN, ry: p.ry, lit: 0 }));
           const [qx, qz] = at(p, -p.len / 2, 0);
           bld(qx, qz, 1.8, 2.4, arch + 1.5, S, r, opt({ y0: -1.5, skin: PLAIN, ry: p.ry, lit: 0 }));
           for (const f of [-.25, 0, .25]) {
@@ -487,10 +490,10 @@ export function landmarks(H) {
           }
         } else {
           dryO = g;
-          bld(p.x, p.z, p.len + .4, 1.7, 12, S, r, opt({ y0: -4, skin: PLAIN, ry: p.ry, lit: 0 }));
+          bld(p.x, p.z, p.len + .4, 1.7 - 2 * p.e, top + 4, S, r, opt({ y0: -4, skin: PLAIN, ry: p.ry, lit: 0 }));
         }
         for (const f of [-.25, .25]) {
-          const [mx, mz] = at(p, p.len * f, .45);
+          const [mx, mz] = at(p, p.len * f, .48);
           prop('box', mx, top + .65, mz, 1.5, 1.3, .8, shade(S.base, .8 + .3 * r()), p.ry);
         }
         const n = OUT.length, nearWet = [-2, -1, 1, 2].some(k => OUT[(i + k + n) % n].wet);
@@ -521,7 +524,7 @@ export function landmarks(H) {
           const gB = groundAt(bx, bz), gF = groundAt(fx, fz);
           if (gB - gF < 2) continue;
           const y0 = gF - gC - .6;
-          bld(p.x, p.z, p.len + .3, th, gB - gC + .15 - y0, shade3(tint(p.run + 11)), r, opt({ y0, skin: PLAIN, ry: p.ry, lit: 0 }));
+          bld(p.x, p.z, p.len + .3, th - 2 * p.e, gB - gC + .15 - p.e - y0, shade3(tint(p.run + 11)), r, opt({ y0, skin: PLAIN, ry: p.ry, lit: 0 }));
         }
       }
 
@@ -529,7 +532,7 @@ export function landmarks(H) {
 
       for (const p of pieces(offset(W, 9.5), 12)) {
         if (inBurg(p.x, p.z, 14) || road(p.x, p.z, 8, -5, 30) || inGT(p.x, p.z, 11) || wet(p.x, p.z) || wet(...at(p, 8, 0)) || wet(...at(p, -8, 0))) continue;
-        prop('box', p.x, -.45, p.z, p.len + .5, 1.2, 8, shade(GRASS, .8 + .4 * r()), p.ry);
+        prop('box', p.x, -.45 - p.e, p.z, p.len + .5, 1.2, 8 - 2 * p.e, shade(GRASS, .8 + .4 * r()), p.ry);
         const q = r(), [ax, az] = at(p, (r() - .5) * 6, (r() - .5) * 2.5);
         if (q < .4) {
           const k = 3.5 + 2 * r();

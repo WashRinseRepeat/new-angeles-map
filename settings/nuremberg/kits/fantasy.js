@@ -316,12 +316,12 @@ function cathedral(K) {
   const vessel = (x0, x1, wallTo = x1) => {
     const L = x1 - x0, cx = (x0 + x1) / 2, ax = (x0 + wallTo) / 2, AL = wallTo - x0;
     block(cx, 0, L, 14, MH);
-    block(ax, 0, AL, 26.8, 1.2, 0, PLINTH);
+    block(ax, 0, AL + .2, 26.8, 1.2, 0, PLINTH);
     for (const v of [-1, 1]) {
       block(ax, v * 10, AL, 6, AH);
-      gable(ax, v * 7, AL, 12.8, AH * .45, AH);
-      block(ax, v * 13.1, AL, .5, 1, AH - .2, DRESS);
-      block(cx, v * 7.1, L, .5, 1.2, MH - .2, DRESS);
+      gable(ax, v * 7, AL - .1, 12.8, AH * .45, AH);
+      block(ax, v * 13.1, AL + .1, .5, 1, AH - .2, DRESS);
+      block(cx, v * 7.1, L + .1, .5, 1.2, MH - .2, DRESS);
     }
   };
   const n0 = -40.5, n1 = 8;
@@ -372,7 +372,7 @@ function cathedral(K) {
 
   // ---------- the crossing tower: a lantern on a gallery for the lindworm, under an openwork crown ----------
 
-  block(15, 0, 15, 15, 19, 33);
+  block(15, 0, 15, 15, 18.95, 33);
   block(15, 0, 15.8, 15.8, .8, 51.2, DRESS);
   for (const [nx, nz] of SIDES) {
     const { ry, P } = K.wall(15 + nx * 7.5, nz * 7.5, nx, nz);
@@ -403,10 +403,13 @@ function cathedral(K) {
   gable(30, 0, 15, 14.8, RH, MH);
   chevrons(22.6, 37.4, 0, 14.8, RH, MH);
   cresting(23, 0, 37, 0, MH + RH);
-  oct(ax, 0, 14 / COS8, MH);
+
+  // The apse and its ambulatory stand 5 cm out from the vessel's walls and end 3 cm above them, so they share no plane.
+
+  oct(ax, 0, 14.1 / COS8, MH + .03);
   pyr(ax, 0, 14.8 * .97, RH * .97, MH);
-  oct(ax, 0, amb * 2 / COS8 + .8, 1.2, 0, PLINTH);
-  oct(ax, 0, amb * 2 / COS8, AH);
+  oct(ax, 0, amb * 2 / COS8 + .8, 1.15, 0, PLINTH);
+  oct(ax, 0, (amb * 2 + .1) / COS8, AH + .03);
   prop('cone', ax, AH + 3.2, 0, amb * 2 / COS8 * 1.04, 6.4, amb * 2 / COS8 * 1.04, jit(SLATE), OCT);
   for (const v of [-1, 1]) {
     for (const bx of bays(22, ax, 2)) lancet(bx, v * 7, 0, v, 22.5, 10.5, 3.2, 3, 2);

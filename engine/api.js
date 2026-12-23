@@ -5,7 +5,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { S, H } from './state.js';
 import { AXIS_HI, AXIS_LO, BLOCK, CENTRE, CENTRE_PLACE, CENTRE_R, CITY, PLACES, STANDALONE, STYLES, hash, lerp, loadMsg, mapToWorld, mixStyle, rng, sdPoly, smooth, styleAt } from './core.js';
 import { SETTING, atRoot, inPack } from './setting.js';
-import { FOG_GLSL, SURFACE, U, WATER_GLSL, WATER_MAT, camera, controls, renderer, scene, addHole, holed, label, outerGround, relevelSlabs, slab, surface, water } from './render.js';
+import { FOG_GLSL, SURFACE, U, WATER_GLSL, WATER_MAT, camera, compileScene, controls, renderer, scene, addHole, holed, label, outerGround, relevelSlabs, slab, surface, warmScene, water } from './render.js';
 import { clearWalls, groundAt, levelUnder, terrainAt } from './relief.js';
 import { FACES, GLOWS, INSTANCED, PROPS, SHAPES, SKINS, beacon, beam, bld, laser, glow, glows, grey, helipad, holo, kibble, neon, pool, prop, puff, put, soften, roof, sign, textSign } from './instances.js';
 import { KITS, crownOf, decor, insidePoly, grammarTowerBody, neonTexture, panel, plate, stringLights } from './grammar.js';
@@ -46,7 +46,7 @@ Object.defineProperties(H, Object.getOwnPropertyDescriptors({
   // compile(objects) compiles their shaders off the main thread where the GPU allows. Add them to the scene once it
   // resolves, so their first frame does not stall.
 
-  compile: objects => { const g = new THREE.Group(); g.add(...objects); return renderer.compileAsync(g, camera, scene).catch(() => {}).then(() => g.clear()); },
+  compile: objects => { const g = new THREE.Group(); g.add(...objects); return compileScene(g).then(() => g.clear()); },
 
   // build() counts city builds. A kit that keeps choices across its blocks clears them when the count moves.
 
@@ -244,6 +244,7 @@ if (SETTING.terrain) {
 }
 
 performance.mark('na:terrain');
+warmScene();
 
 // A pack's look.clouds lists cloud decks over its centre (clouds.js).
 
@@ -578,6 +579,7 @@ for (const c of traffic) if (!c.hover && c.st.block[Math.floor(c.u)]) c.rank = 2
 
 relevelSlabs();
 performance.mark('na:landmarks');
+warmScene();
 buildPylons();
 buildStations();
 performance.mark('na:stations');

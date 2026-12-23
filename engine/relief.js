@@ -105,22 +105,41 @@ export const lotAt = (x, z) => GRID.get(Math.floor(x / CELL) * 65536 + Math.floo
 const WALL = CITY.wall ?? [], M = R?.moat && WALL.length ? { offset: 9, width: 12, depth: 4, water: 2, ...R.moat } : null;
 const WC = WALL.reduce((c, p) => [c[0] + p[0] / WALL.length, c[1] + p[1] / WALL.length], [0, 0]);
 const WR = WALL.map(p => Math.hypot(p[0] - WC[0], p[1] - WC[1])), WMIN = Math.min(...WR, 0), WMAX = Math.max(...WR, 0);
+
+// The wall's pieces that lie within the moat's widest reach of each 32 m cell, or none for a cell out of reach. The
+// ground map asks for hundreds of thousands of points, and most lie far from the wall.
+
+const WCELL = 32, WNEAR = new Map();
+if (M) {
+  const reach = M.offset + M.width + 20 + 1, c = v => Math.floor(v / WCELL);
+  WALL.forEach((a, i) => {
+    const b = WALL[(i + 1) % WALL.length];
+    for (let gi = c(Math.min(a[0], b[0]) - reach); gi <= c(Math.max(a[0], b[0]) + reach); gi++)
+      for (let gj = c(Math.min(a[1], b[1]) - reach); gj <= c(Math.max(a[1], b[1]) + reach); gj++) {
+        const k = gi * 65536 + gj;
+        if (!WNEAR.has(k)) WNEAR.set(k, []);
+        WNEAR.get(k).push([a, b]);
+      }
+  });
+}
+const wallNear = (x, z) => WNEAR.get(Math.floor(x / WCELL) * 65536 + Math.floor(z / WCELL));
 function wallDist(x, z) {
   let d = Infinity;
-  for (let i = 0; i < WALL.length; i++) {
-    const [ax, az] = WALL[i], [bx, bz] = WALL[(i + 1) % WALL.length], ex = bx - ax, ez = bz - az;
+  for (const [[ax, az], [bx, bz]] of wallNear(x, z)) {
+    const ex = bx - ax, ez = bz - az;
     const t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez)));
     d = Math.min(d, Math.hypot(x - ax - ex * t, z - az - ez * t));
   }
   return d;
 }
 
-// How far past the wall a point lies, or -1 inside it or out of the moat's reach.
+// How far past the wall a point lies, or -1 inside it or out of the moat's reach. Past the reach the callers' answer is 0
+// whatever the distance, so a distance that misses a piece further off changes nothing.
 
 function pastWall(x, z, reach) {
   if (!M) return -1;
   const r = Math.hypot(x - WC[0], z - WC[1]);
-  if (r < WMIN - 1 || r > WMAX + reach || inPoly(WALL, x, z)) return -1;
+  if (r < WMIN - 1 || r > WMAX + reach || !wallNear(x, z) || inPoly(WALL, x, z)) return -1;
   return wallDist(x, z);
 }
 export function ditchAt(x, z) {

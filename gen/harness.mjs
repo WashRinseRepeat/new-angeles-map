@@ -100,12 +100,13 @@ export async function routeThree(page) {
 }
 
 // MAP_GL picks the renderer: gpu (the machine's GPU, headless, the default and about 10x faster), headed
-// (a visible window on the GPU) or swiftshader (CPU, for a machine without a GPU).
+// (a visible window on the GPU) or swiftshader (CPU, for a machine without a GPU). On Linux headless Chromium falls
+// back to swiftshader without a word unless its backend is named, so gpu names it.
 
 const GL = process.env.MAP_GL ?? 'gpu';
 export const LAUNCH = GL === 'swiftshader'
   ? { args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }
-  : { headless: GL !== 'headed', args: ['--ignore-gpu-blocklist', '--enable-gpu'] };
+  : { headless: GL !== 'headed', args: ['--ignore-gpu-blocklist', '--enable-gpu', ...process.platform === 'linux' ? ['--use-gl=angle', '--use-angle=gl-egl'] : []] };
 
 // MAP_PAGES caps the maps open at once in one run, 3 by default and at least 2. A loaded map holds 1.5 GB or more,
 // so a check that starts its loads early waits here for a slot. slot() resolves to a function that frees it.

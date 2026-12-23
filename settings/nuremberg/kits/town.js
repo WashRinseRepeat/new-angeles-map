@@ -84,8 +84,9 @@ export function houses(H) {
         block(0, v0, top, W - D, D, rh, roofM, { shape: 'gable', lit: 0 });
 
         // The hip ends sit 3 % lower than the gable between them, so their front and back faces stay under its slopes.
+        // They are 4 cm smaller all round than the gable too, and one of them 10 cm, because they overlap on a short ridge.
 
-        for (const sg of [-1, 1]) block(sg * (W - D) / 2, v0, top, D, D, rh * .97, roofM, { shape: 'pyr', lit: 0 });
+        for (const sg of [-1, 1]) { const e = sg > 0 ? .1 : .04; block(sg * (W - D) / 2, v0, top, D - 2 * e, D - 2 * e, rh * .97 - e, roofM, { shape: 'pyr', lit: 0 }); }
         fbox(0, v0, top + rh - .05, W - D, .2, .3, ridge);
       } else {
         block(0, v0, top, W, D, rh, roofM, { shape: 'gable', lit: 0 });
@@ -139,12 +140,14 @@ export function houses(H) {
       }
     }
 
-    // Chimneys rise just behind the ridge, or beside it on a roof that turns its gable to the street.
+    // Chimneys rise just behind the ridge, or beside it on a roof that turns its gable to the street. Two may stand in
+    // one stack, so one of a pair is 5 cm larger all round.
 
     for (let c = (r() < .75) + (r() < .3); c > 0; c--) {
       const ch = rh * .4 + 1.3, rgb = pick(r, CHIMNEYS);
       const [u, v] = kind === 'eaves' || kind === 'hip' ? [(r() - .5) * w * .6, v0 - .6] : [(r() < .5 ? -.6 : .6), v0 + (r() - .5) * dr * .6];
-      fbox(u, v, top + rh * .6 + ch / 2, .7, ch, .7, rgb);
+      const e = .05 * (c - 1);
+      fbox(u, v, top + rh * .6 + (ch + e) / 2, .7 + 2 * e, ch + e, .7 + 2 * e, rgb);
     }
 
     // A Chörlein on the first floor: a box or a polygon of stone or painted timber, on a corbel, under a little spire.

@@ -9,7 +9,7 @@ import { readdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { playwright, routeThree, serve } from './harness.mjs';
+import { LAUNCH, playwright, routeThree, serve } from './harness.mjs';
 
 const SRC = resolve(dirname(fileURLToPath(import.meta.url)), '..'), MAP = process.argv[2] && resolve(process.argv[2]);
 if (!MAP || MAP === SRC) { console.error('bake-fill: pass a built map folder (public/map or the export), not spikes/map'); process.exit(1); }
@@ -19,7 +19,7 @@ rmSync(build, { force: true });
 rmSync(net, { force: true });
 const { chromium } = await playwright();
 const { server, url } = await serve(MAP);
-const browser = await chromium.launch({ args: ['--ignore-gpu-blocklist', '--enable-gpu'] });
+const browser = await chromium.launch(LAUNCH);
 try {
   const p = await browser.newPage({ viewport: { width: 640, height: 400 } });
   const errors = [];

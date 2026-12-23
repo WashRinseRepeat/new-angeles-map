@@ -82,16 +82,17 @@ function castle(H, s, at, a, st, r) {
   };
 
   // A wing: a body under a steep roof whose ridge runs along it, with stepped gables, rows of dormers and lit window
-  // rows on the faces it names. open leaves out the footing, for a hall over a passage.
+  // rows on the faces it names. open leaves out the footing, for a hall over a passage. The footing stands 6 cm out from
+  // the walls it overlaps, and every second gable step is 5 cm slimmer on each side.
 
   const wing = (u, v, len, dep, Y, h, roofH, o = {}) => {
     const dry = o.dry ?? 0, roofSkin = o.tile ? SKINS.tiles : SKINS.slate, roofRgb = o.tile ? RED : BLUE;
-    if (!o.open) F(u, v, len, dep, Y + .8, { dry });
+    if (!o.open) F(u, v, len + .12, dep + .12, Y + .8, { dry });
     B(u, v, len, dep, Y, h, { S: o.S ?? S1, skin: o.skin ?? SKINS.ashlar, dry });
     B(u, v, len + .6, dep + 1, Y + h, roofH, { shape: 'gable', skin: roofSkin, base: roofRgb, dry });
     if (o.steps) for (const e of [-1, 1]) {
       const [gu, gv] = off(u, v, e * (len / 2 + .15), 0, dry);
-      for (let k = 0; k < 5; k++) B(gu, gv, .9, (dep + 1.2) * (1 - k / 5), Y + h + k * roofH / 5, roofH / 5 + .6, { skin: PLAIN, dry });
+      for (let k = 0; k < 5; k++) B(gu, gv, .9 - .1 * (k % 2), (dep + 1.2) * (1 - k / 5), Y + h + k * roofH / 5, roofH / 5 + .6, { skin: PLAIN, dry });
       P('box', gu, Y + h + roofH + 1.4, gv, .5, 1.6, .5, LIME_D, dry);
     }
     for (const [side, fs] of o.dorm ?? []) fs.forEach((f, k) => {
@@ -108,18 +109,19 @@ function castle(H, s, at, a, st, r) {
   };
 
   // A curtain along a path, cut into pieces of at most 6 m. Each piece's top is level, stepping by 1.5 m with the
-  // ground (or running from top0 to top1), and its footing goes below the falling ground. skip leaves gaps.
+  // ground (or running from top0 to top1), and its footing goes below the falling ground. skip leaves gaps. The pieces
+  // overlap, so every second one is 5 cm lower and slimmer on each side.
 
   const curtain = (path, { rise = 8, top0, top1, th = 2.4, skip = () => false } = {}) => {
-    let run = 0;
+    let run = 0, piece = 0;
     const total = path.slice(1).reduce((t, p, i) => t + Math.hypot(p[0] - path[i][0], p[1] - path[i][1]), 0);
     path.slice(1).forEach((q, i) => {
       const p = path[i], du = q[0] - p[0], dv = q[1] - p[1], len = Math.hypot(du, dv), n = Math.ceil(len / 6), dry = Math.atan2(-dv, du);
-      for (let k = 0; k < n; k++) {
-        const f = (k + .5) / n, u = p[0] + du * f, v = p[1] + dv * f, pl = len / n;
+      for (let k = 0; k < n; k++, piece++) {
+        const e2 = piece % 2 * .05, f = (k + .5) / n, u = p[0] + du * f, v = p[1] + dv * f, pl = len / n;
         if (skip(u, v)) continue;
-        const top = q15(top0 != null ? top0 + (top1 - top0) * (run + pl * (k + .5)) / total : G(u, v) + rise);
-        F(u, v, pl + .3, th, top, { dry });
+        const top = q15(top0 != null ? top0 + (top1 - top0) * (run + pl * (k + .5)) / total : G(u, v) + rise) - e2;
+        F(u, v, pl + .3, th - 2 * e2, top, { dry });
         for (const e of [-.25, .25]) { const [mu, mv] = off(u, v, e * pl, 0, dry); P('box', mu, top + .7, mv, 1.5, 1.4, th, LIME_D, dry); }
       }
       run += len;
