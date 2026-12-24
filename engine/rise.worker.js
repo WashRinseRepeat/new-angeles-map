@@ -346,7 +346,7 @@ onmessage = ({ data: m }) => {
   if (m.times) T = m.times;
   if (m.readyAt) readyAt = m.readyAt;
   if (m.ready) readyAt = clock();
-  if (m.canvas) { since = performance.now(); start(m).catch(e => postMessage({ failed: String(e) })); }
+  if (m.canvas) { playing = false; start(m).catch(e => postMessage({ failed: String(e) })); }
   if (m.from) { from = timeline(T, readyAt)[m.from]; since = performance.now(); playing = true; }
   if (m.seek !== undefined) { from = m.seek; playing = false; }
   if (m.play !== undefined) { from = clock(); since = performance.now(); playing = m.play; }
@@ -393,7 +393,19 @@ async function start({ canvas, data, root, eye, target, fov, dpr, replay }) {
   const mix = (a, b, k) => a.map((q, i) => q + (b[i] - q) * k);
   const out = [eye[0] - root[0], eye[2] - root[1]], turn = -.5, near = 1500 / Math.hypot(...out);
   const eye0 = [root[0] + (out[0] * Math.cos(turn) - out[1] * Math.sin(turn)) * near, 420, root[1] + (out[0] * Math.sin(turn) + out[1] * Math.cos(turn)) * near], at0 = [root[0], 400, root[1]];
+
+  // The first seconds need the Root's and the stalk's shaders. A phone can take seconds to compile them, so the clock
+  // starts once they are ready. A page that waits for the first picture gets the black one.
+
+  const OPENING = ['back', 'spire', 'sprout', 'stalk'];
+  let opened = false;
   const frame = () => {
+    if (!opened) {
+      if (OPENING.filter(name => !usable(name)).length) { requestAnimationFrame(frame); return; }
+      opened = true;
+      since = performance.now();
+      if (!replay) playing = true;
+    }
     if (!playing && !stale) { requestAnimationFrame(frame); return; }
     stale = !blocks;
     if (size) { [canvas.width, canvas.height] = size; size = null; }

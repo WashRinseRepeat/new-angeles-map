@@ -10,6 +10,7 @@ import { edgeAt } from './edge.js';
 import { RELIEF, groundAt, reliefAt } from './relief.js';
 import { QUALITY, U, addHole, camera, gpuOnly, scene, shadowUniforms } from './render.js';
 import { _c, beam, glow, glows, prop, put, yawAt } from './instances.js';
+import { PART, split } from './chunks.js';
 
 // ---------- elevated highways: they clear a canyon and carry streams of light ----------
 
@@ -1802,7 +1803,7 @@ for (const h of HIGHWAYS) {
 }
 S.ABS = false;
 for (const [map, under] of [[SWEEPS, false], [LAP_SWEEPS, true]]) for (const [mat, list] of map) {
-  const m = new THREE.Mesh(gpuOnly(mergeGeometries(list)), mat);
+  const m = split(new THREE.Mesh(gpuOnly(mergeGeometries(list)), mat), PART);
   if (under) m.userData.under = true;
   scene.add(m);
   for (const g of list) g.dispose();
@@ -1888,10 +1889,23 @@ S.trafficT = 0;
 // and a car on a street wholly out of range skips its position, so a frame reads little beyond the near cars.
 
 let clockT = 0, tick = 0, nearGround = [], nearSky = [];
+
+// The ground under a car runs straight between two samples of its street, so it is looked up only when the car
+// reaches the next sample, where its lane passes it. A stretch whose middle leaves the straight line by 30 cm, as over a
+// platform's edge, is looked up in every frame.
+
+function groundUnder(c, k, f, a, b, ox, oz, off) {
+  const h = c.hover ? reliefAt : groundAt;
+  if (c.gk !== k || c.goff !== off) {
+    c.g0 = h(a.x + ox, a.z + oz); c.g1 = h(b.x + ox, b.z + oz); c.gk = k; c.goff = off;
+    c.rough = Math.abs(h((a.x + b.x) / 2 + ox, (a.z + b.z) / 2 + oz) - (c.g0 + c.g1) / 2) > .3;
+  }
+  return c.rough ? h(lerp(a.x, b.x, f) + ox, lerp(a.z, b.z, f) + oz) : lerp(c.g0, c.g1, f);
+}
 // CAR_CELLS buckets each car list by the 500 m cells its street's box covers. The scan for cars coming into range
 // reads only the cells within reach of the camera.
 
-const CAR_CELLS = new Map();
+const CAR_CELLS = new Map(), AROUND = new Map();
 for (const list of [ground, sky]) {
   const grid = new Map();
   for (const c of list) {
@@ -1930,11 +1944,15 @@ export function moveCars(dt) {
     const k = Math.floor(c.u), f = c.u - k, a = P[k], b = P[k + 1], sd = c.st.side[k], off = c.lane * c.dir;
     const px = lerp(a.x, b.x, f) + sd.x * off, pz = lerp(a.z, b.z, f) + sd.z * off;
     if ((px - cx) ** 2 + (c.y - cy) ** 2 + (pz - cz) ** 2 > far * far) return false;
-    yawAt(mesh, mesh.count++, px, c.y + (RELIEF ? (c.hover ? reliefAt(px, pz) : groundAt(px, pz)) : 0), pz, (b.x - a.x) * c.dir, (b.z - a.z) * c.dir, c.hover ? 1.4 : 1);
+    yawAt(mesh, mesh.count++, px, c.y + (RELIEF ? groundUnder(c, k, f, a, b, sd.x * off, sd.z * off, off) : 0), pz, (b.x - a.x) * c.dir, (b.z - a.z) * c.dir, c.hover ? 1.4 : 1);
     return true;
   };
+
+  // The list of cars in reach is made once per round of eight frames, and each frame steps an eighth of it.
+
   const move = (all, near, mesh, show, far) => {
-    const kept = near.filter(c => c.rank < show && step(c, mesh, far)), list = carsNear(all, cx, cz, far);
+    if (!(tick % 8) || !AROUND.has(all)) AROUND.set(all, carsNear(all, cx, cz, far));
+    const kept = near.filter(c => c.rank < show && step(c, mesh, far)), list = AROUND.get(all);
     const q = Math.ceil(list.length / 8), from = (tick % 8) * q, to = Math.min(from + q, list.length);
     for (let i = from; i < to; i++) {
       const c = list[i];

@@ -506,7 +506,7 @@ const trainState = (R, k) => {
 // it ends, and a tour's train drops out when its tour ends. The cab takes the place of the ridden lead car, and
 // the ridden train's other cars draw half see-through.
 
-let onTour = null;
+let onTour = null, trainTick = 0;
 const _g = new THREE.Matrix4(), hideCar = m => { m.position.set(0, -1e4, 0); m.lookAt(_b.set(0, -1e4, 1)); };
 function moveTrains(dt) {
   const tour = ride?.R.tour ? ride.R : null;
@@ -514,10 +514,16 @@ function moveTrains(dt) {
     for (const R of onTour ? [onTour] : RUNS) for (const cars of R.trains) cars.forEach(hideCar);
     onTour = tour;
   }
-  clearGhosts();
+  clearGhosts(); trainTick++;
   for (const R of tour ? [tour] : RUNS) {
     R.t += dt * TRAFFIC.speed / .3 * (ride?.R === R ? (ride.boarding || ride.paused ? 0 : ride.mul) : 1) * (cyc(R) ? R.sign ?? 1 : 1);
     R.trains.forEach((cars, k) => {
+
+      // A train far from the camera takes its new place every second frame, and beyond 3,500 m every fourth. A step
+      // stays under a pixel that way.
+
+      const far = cars[0].position.distanceToSquared(camera.position);
+      if (ride?.R !== R && (trainTick + k) % (far > 3500 ** 2 ? 4 : far > 1500 ** 2 ? 2 : 1)) return;
       const { c, dir } = trainState(R, k), e = dir * carEnd(R, R.t + k * R.P / R.trains.length);
       cars.forEach((m, j) => {
         const s = c + e * (TL / 2 - CAR / 2 - j * CAR);

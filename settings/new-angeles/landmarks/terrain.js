@@ -3,6 +3,7 @@
 // The Pacific lies west of the traced coast. Cayambe rises east of the Root, the Andes run down the east side.
 
 import { CLOUD_SCENE, gpuOnly } from '../../../engine/render.js';
+import { PART, split } from '../../../engine/chunks.js';
 import { cloudLayer } from '../../../engine/clouds.js';
 import { edgeAt } from '../../../engine/edge.js';
 import { FOREST } from '../outskirts.js';
@@ -174,6 +175,7 @@ function* terrainMesh(H, { W, D, pos, elev }) {
   });
   const mesh = new THREE.Mesh(geo, mat);
   mesh.userData.tris = idx.length / 3;
+  split(mesh, 4 * PART);
   // The tuning panel loads after the land, so it is imported here without waiting for it.
 
   const snow = mat.uniforms.uSnow.value;

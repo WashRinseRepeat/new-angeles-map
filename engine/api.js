@@ -360,6 +360,7 @@ function mergeBuilds() {
     if (m.userData.soft) soften(mat);
     const mesh = new THREE.Mesh(merged, mat);
     mesh.layers.mask = src[0].layers.mask;
+    mesh.matrixAutoUpdate = false;
     decor.add(mesh);
   }
 }

@@ -7,6 +7,7 @@ import { S } from './state.js';
 import { CITY } from './core.js';
 import { SURFACE, surface } from './render.js';
 import { RELIEF, terrainAt } from './relief.js';
+import { PART, SPLITS, split } from './chunks.js';
 
 // PX is metres per texel and BLUR the feather in metres. The canvas holds colour divided by TOP, so the
 // dark soil tones keep their precision in 8 bits.
@@ -34,7 +35,8 @@ let shown = true;
 export function buildSoil() {
   if (mesh) {
     shown = mesh.visible;
-    mesh.material.map.dispose(); mesh.geometry.dispose(); mesh.removeFromParent();
+    mesh.material.map.dispose(); for (const o of [mesh, ...mesh.children]) o.geometry.dispose(); mesh.removeFromParent();
+    SPLITS.delete(mesh);
     SURFACE.splice(SURFACE.indexOf(mesh), 1);
     mesh = null;
   }
@@ -81,7 +83,7 @@ export function buildSoil() {
     transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
   const geo = RELIEF ? onGround(ox, oz, dx, dz) : new THREE.PlaneGeometry(dx, dz).rotateX(-Math.PI / 2).translate(ox + dx / 2, Y, oz + dz / 2);
   mesh = new THREE.Mesh(geo, mat);
-  surface(mesh).visible = shown;
+  split(surface(mesh), PART).visible = shown;
 
   // The rim: alpha passes a noisy threshold, so a patch edge wanders like a field margin instead of a ruler line.
 

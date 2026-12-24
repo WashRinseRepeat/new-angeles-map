@@ -30,7 +30,7 @@ The engine (`engine/`) is generic. Everything that belongs to New Angeles lives 
 | `ui.css` | the interface stylesheet, its colours and font as CSS variables. A pack's `settings/<id>/theme.css` overrides them |
 | `engine/clouds.js` | cloud decks for the cloud pass: `cloudLayer`, and the pack's `look.clouds` |
 | `engine/hills.js` | a terrain module of rolling hills and woods, for packs without their own |
-| `engine/chunks.js` | cuts large static meshes and instanced meshes into chunks (`chunkGrid`, `chunkInstances`), so the view and the shadow map skip what they do not see |
+| `engine/chunks.js` | cuts large static meshes and instanced meshes into chunks (`chunkGrid`, `split`, `chunkInstances`), so the view and the shadow map skip what they do not see |
 | `engine/country.js` | country on the hills from the pack's `look.country.types`: layouts (fields, blobs, outlines), painters into one ground texture, and builders (edges, plots, clusters, canopies, scatter, pack modules) in one merged mesh |
 | `engine/daylight.js` | the day clock: blends the pack's `look.clock` keyframes by the hour, moves the sun and moon, and draws the sky dome with its haze and stars |
 | `engine/relief.js` | the lie of the land: the city file's hills, lot and site platforms, `groundAt`, and the retaining walls |

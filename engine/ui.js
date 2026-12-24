@@ -684,7 +684,7 @@ function warmTwins() {
   const todo = new Map();
   scene.traverse(o => {
     const m = o.material;
-    if (o.isMesh && m && !Array.isArray(m) && m.visible && !m.transparent && !m.isShaderMaterial && !SURFACE.includes(o))
+    if (o.isMesh && m && !Array.isArray(m) && m.visible && !m.transparent && !m.isShaderMaterial && !SURFACE.includes(o.userData.whole ?? o))
       todo.set(`${m.uuid}|${!!o.isInstancedMesh}|${!!o.instanceColor}`, o);
   });
   const list = [...todo.values()], idle = window.requestIdleCallback ?? (f => setTimeout(() => f({ timeRemaining: () => 8 }), 50));
@@ -702,12 +702,27 @@ function warmTwins() {
   idle(step);
 }
 
+// followLabels moves the readable labels the way CSS2DRenderer does, and hides the ones that leave its depth range.
+// A label stays in the list for half a second after it fades, so it moves while it fades out.
+
+const readable = [], _screen = new THREE.Matrix4(), _spot = new THREE.Vector3();
+function followLabels() {
+  const { width, height } = labels.getSize();
+  _screen.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+  for (const o of readable) {
+    _spot.setFromMatrixPosition(o.matrixWorld).applyMatrix4(_screen);
+    const inside = Math.abs(_spot.z) <= 1;
+    o.element.style.display = inside ? '' : 'none';
+    if (inside) o.element.style.transform = `translate(${-100 * o.center.x}%,${-100 * o.center.y}%)translate(${((_spot.x + 1) * width / 2).toFixed(2)}px,${((1 - _spot.y) * height / 2).toFixed(2)}px)`;
+  }
+}
+
 // Frames are capped at 60 per second. On faster screens the loop skips refreshes until a 60 Hz slot has passed.
 // Time past the slot carries over, which keeps a 144 Hz screen near 60 instead of dropping to 48. A frame may come
 // EARLY ms ahead of its slot, because refresh times jitter, and it then carries nothing over.
 
 const SLOT = 1000 / 60, EARLY = 2, flickered = new Map(), flickerOf = {}, FLICKER = SETTING.look.flicker, FOG_ZOOM = SETTING.scale.fogZoom;
-let lastFrame = 0, lift = 0, coverTiles = null, settled = false, landY = null, landLayer = null;
+let hwClock = 0, lastFrame = 0, lift = 0, coverTiles = null, settled = false, landY = null, landLayer = null;
 renderer.setAnimationLoop(now => {
 
   // The opaque train map covers the 3D map, so the 3D map rests while it is open. The clock keeps ticking, so the
@@ -801,19 +816,22 @@ renderer.setAnimationLoop(now => {
   movePeople(dt);
   moveBoats(dt);
 
-  // Highway cars sort by rank, so the shown ones come first. Every car moves on, but one past the pack's near range
-  // takes its new spot every second frame, about a metre at a time, and one past the fog only one frame in eight.
+  // Highway cars sort by rank, so the shown ones come first. A car past the pack's near range moves every second
+  // frame, about a metre at a time, and one past the fog only one frame in eight. c.skip holds which from its last move.
 
   const hwShow = TRAFFIC.highway * QUALITY.cars, far2 = (scene.fog.far + 300) ** 2, mid2 = SETTING.scale.traffic.highwayNear ** 2, cx = camera.position.x, cz = camera.position.z, turn = declutterTick & 7;
   hwCars.count = 0;
+  hwClock += dt * TRAFFIC.speed;
   for (let i = 0; i < hwTraffic.length; i++) {
     const c = hwTraffic[i];
     if (c.rank >= hwShow) break;
     hwCars.count = i + 1;
-    c.u = (c.u + c.v * dt * TRAFFIC.speed + 1) % 1;
+    if (c.skip && (i + turn & c.skip)) continue;
+    c.u = ((c.u + c.v * (hwClock - (c.t ?? hwClock))) % 1 + 1) % 1;
+    c.t = hwClock;
     const P = c.h.path, n = P.length - 1, f = c.u * n, k = Math.floor(f), a = P[k];
     const d2 = (a.x - cx) ** 2 + (a.z - cz) ** 2;
-    if (!(d2 <= mid2 || (d2 <= far2 ? ((i + turn) & 1) === 0 : (i & 7) === turn))) continue;
+    c.skip = d2 <= mid2 ? 0 : d2 <= far2 ? 1 : 7;
     const b = P[Math.min(k + 1, n)], sd = c.h.side[k];
     yawAt(hwCars, i, lerp(a.x, b.x, f - k) + sd.x * c.lane * 3.2, a.y + .4, lerp(a.z, b.z, f - k) + sd.z * c.lane * 3.2, b.x - a.x, b.z - a.z);
   }
@@ -895,10 +913,19 @@ renderer.setAnimationLoop(now => {
   shoot();
   if (!S.drawn) { S.drawn = true; performance.mark('na:frame1'); requestAnimationFrame(() => { performance.mark('na:painted'); setTimeout(warmTwins, 1500); }); }
 
-  // Labels rewrite every element's style, so they redraw only when the camera moved, and every sixth frame
-  // for labels that appear or hide.
+  // A label's place is a style of its element, which costs the browser more than the arithmetic. All labels are laid
+  // out every sixth frame. Between those, only the readable ones follow the camera, and only when it moved.
 
-  if (declutterTick % 6 === 0 || !labelCam.equals(camera.matrixWorld)) { labels.render(labelRoot, camera); labelCam.copy(camera.matrixWorld); }
+  if (declutterTick % 6 === 0) {
+    labels.render(labelRoot, camera); labelCam.copy(camera.matrixWorld);
+    readable.length = 0;
+    labelRoot.traverseVisible(o => {
+      const el = o.element;
+      if (!o.isCSS2DObject || el.style.display === 'none' || el.classList.contains('off')) return;
+      if (!el.classList.contains('faded')) el.__lit = now;
+      if (now - el.__lit < 500) readable.push(o);
+    });
+  } else if (!labelCam.equals(camera.matrixWorld)) { followLabels(); labelCam.copy(camera.matrixWorld); }
 });
 initNav();
 performance.mark('na:shown');

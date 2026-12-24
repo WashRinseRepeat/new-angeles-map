@@ -6,6 +6,7 @@ import { AXIS_HI, AXIS_LO, lerp } from './core.js';
 import { SETTING } from './setting.js';
 import { FOCUS_GLSL, FOG_GLSL, PROP_FADE, PROP_MAX, PROP_U, QUALITY, SHADOWS, SHADOW_GLSL, U, camera, scene, shadowUniforms, shrinkProps } from './render.js';
 import { RELIEF, surfaceAt } from './relief.js';
+import { NEARBY, SPLITS } from './chunks.js';
 
 // ---------- buildings: five shapes, procedural windows and wall materials in the shader ----------
 
@@ -411,28 +412,78 @@ export const billboards = new THREE.InstancedMesh(bbGeo, new THREE.ShaderMateria
 
 // Shaped glows share the box glows' colour, so one brightness setting drives both.
 
+// A ball draws only the cap the camera sees, as a dome of ten sides in two rows. The vertex shader works in the ball's
+// unit frame: it turns the dome's top to the camera and lays its rim on the outline, so a stretched ball fits too.
+// aDome is 1 on this geometry, as other meshes share the material.
+
+function dome() {
+  const pos = [0, 0, .5], idx = [], N = 10;
+  for (const t of [.55, 1]) for (let k = 0; k < N; k++) { const a = k / N * 2 * Math.PI, b = t * Math.PI / 2; pos.push(.5 * Math.sin(b) * Math.cos(a), .5 * Math.sin(b) * Math.sin(a), .5 * Math.cos(b)); }
+  for (let k = 0; k < N; k++) { const a = 1 + k, b = 1 + (k + 1) % N; idx.push(0, a, b, a, a + N, b, b, a + N, b + N); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('aDome', new THREE.BufferAttribute(new Uint8Array(pos.length / 3).fill(1), 1));
+  g.setIndex(idx);
+  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), .5);
+  g.boundingBox = new THREE.Box3(new THREE.Vector3(-.5, -.5, -.5), new THREE.Vector3(.5, .5, .5));
+  return g;
+}
+// A ring is a tube of three sides, too thin to show them. It draws as a flat band along the tube's middle, whose two
+// edges the vertex shader lays on the tube's outline and at its front. aDome is 2 on one edge and 3 on the other.
+
+const TUBE = .018, STEPS = 28;
+function band() {
+  const pos = [], edge = [], idx = [];
+  for (let k = 0; k <= STEPS; k++) for (const e of [2, 3]) { const a = k / STEPS * 2 * Math.PI; pos.push(.5 * Math.cos(a), 0, .5 * Math.sin(a)); edge.push(e); }
+  for (let k = 0; k < STEPS; k++) { const a = k * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+  const g = new THREE.BufferGeometry(), R = .5 + TUBE;
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('aDome', new THREE.BufferAttribute(new Uint8Array(edge), 1));
+  g.setIndex(idx);
+  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), R);
+  g.boundingBox = new THREE.Box3(new THREE.Vector3(-R, -TUBE, -R), new THREE.Vector3(R, TUBE, R));
+  return g;
+}
 const shapedGlow = new THREE.MeshBasicMaterial();
 shapedGlow.color = glows.material.color;
+shapedGlow.onBeforeCompile = s => {
+  shadowUniforms(s);
+  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aDome;').replace('#include <begin_vertex>', `
+    vec3 transformed = position;
+    #ifdef USE_INSTANCING
+      mat4 ballM = modelMatrix * instanceMatrix;
+      if (aDome > 1.5) {
+        vec3 size2 = max(vec3(dot(ballM[0].xyz, ballM[0].xyz), dot(ballM[1].xyz, ballM[1].xyz), dot(ballM[2].xyz, ballM[2].xyz)), 1e-9);
+        vec3 mid = (ballM * vec4(position, 1.)).xyz, view = normalize(cameraPosition - mid), run = mat3(ballM) * vec3(-position.z, 0., position.x);
+        vec3 wide = cross(run, view); wide /= max(length(wide), 1e-9);
+        vec3 out0 = mat3(ballM) * position * ${(TUBE * 2).toFixed(4)}, up0 = ballM[1].xyz * ${(TUBE * .8660254).toFixed(6)};
+        vec3 a = vec3(dot(out0, wide), dot(up0, wide), 0.), b = vec3(dot(out0, view), dot(up0, view), 0.);
+        float reach = aDome < 2.5 ? min(a.x, -.5 * a.x - abs(a.y)) : max(a.x, -.5 * a.x + abs(a.y));
+        vec3 at = mid + wide * reach + view * max(b.x, -.5 * b.x + abs(b.y)) - ballM[3].xyz;
+        transformed = vec3(dot(at, ballM[0].xyz), dot(at, ballM[1].xyz), dot(at, ballM[2].xyz)) / size2;
+      } else if (aDome > .5) {
+        vec3 ballV = cameraPosition - ballM[3].xyz;
+        vec3 eye = vec3(dot(ballV, ballM[0].xyz) / max(dot(ballM[0].xyz, ballM[0].xyz), 1e-9), dot(ballV, ballM[1].xyz) / max(dot(ballM[1].xyz, ballM[1].xyz), 1e-9), dot(ballV, ballM[2].xyz) / max(dot(ballM[2].xyz, ballM[2].xyz), 1e-9));
+        float far = max(length(eye), .51), turn = acos(clamp(position.z * 2., 0., 1.)) / 1.5708 * acos(.5 / far);
+        vec3 top = eye / max(length(eye), 1e-6), side = normalize(cross(abs(top.y) < .9 ? vec3(0., 1., 0.) : vec3(1., 0., 0.), top)), up = cross(top, side);
+        vec2 rim = length(position.xy) > 1e-5 ? normalize(position.xy) : vec2(0.);
+        transformed = .5 * (cos(turn) * top + sin(turn) * (rim.x * side + rim.y * up));
+      }
+    #endif`);
+};
 export const GLOWS = {
-  sphere: new THREE.InstancedMesh(new THREE.SphereGeometry(.5, 10, 7), shapedGlow, 8000),
-  ring: new THREE.InstancedMesh(new THREE.TorusGeometry(.5, .018, 3, 28).rotateX(Math.PI / 2), shapedGlow, 5000),
+  sphere: new THREE.InstancedMesh(dome(), shapedGlow, 8000),
+  ring: new THREE.InstancedMesh(band(), shapedGlow, 5000),
 };
 
-// Far off, both draw from fewer of their vertices: the ring half its 28 steps, the sphere five sides in three rows.
+// Far off, both draw from fewer of their vertices: the ring half its 28 steps, the ball five sides in one row.
 // COARSE gives each that index and the angle, in radians, below which the largest light of a tile may take it. The
 // outline then moves by less than half a pixel (showTiles).
 
-const lattice = (row, rows, cols, flip) => {
-  const index = [];
-  for (let i = 0; i + 1 < rows.length; i++) for (let j = 0; j + 1 < cols.length; j++) {
-    const a = rows[i] * row + cols[j], b = rows[i] * row + cols[j + 1], c = rows[i + 1] * row + cols[j], d = rows[i + 1] * row + cols[j + 1];
-    index.push(...flip ? [a, b, c, c, b, d] : [a, c, b, c, d, b]);
-  }
-  return new THREE.BufferAttribute(new Uint16Array(index), 1);
-};
+const part = index => new THREE.BufferAttribute(new Uint16Array(index), 1);
 const COARSE = new Map([
-  [GLOWS.sphere, { index: lattice(11, [0, 2, 5, 7], [0, 2, 4, 6, 8, 10]), angle: .003 }],
-  [GLOWS.ring, { index: lattice(29, [0, 1, 2, 3], Array.from({ length: 15 }, (_, i) => i * 2), true), angle: .02 }],
+  [GLOWS.sphere, { index: part([0, 2, 4, 6, 8].flatMap(k => [0, 11 + k, 11 + (k + 2) % 10])), angle: .003 }],
+  [GLOWS.ring, { index: part(Array.from({ length: STEPS / 2 }, (_, k) => k * 4).flatMap(a => [a, a + 1, a + 4, a + 1, a + 5, a + 4])), angle: .02 }],
 ]);
 // Light pools on the ground under street lights. They show the ground the city stands on.
 
@@ -708,12 +759,43 @@ const largest = m => {
   for (let o = 0; o < m.count * 16; o += 4) if (o % 16 < 12) hi = Math.max(hi, Math.hypot(a[o], a[o + 1], a[o + 2]));
   return hi;
 };
+// A tile is wide and flat, so the sphere three tests reaches far past it. Without a shadow map, which looks from
+// elsewhere, a tile whose box (NEAR in render.js measures it) lies past a side of the view does not draw either.
+
+const _frustum = new THREE.Frustum(), _view = new THREE.Matrix4(), _corner = new THREE.Vector3();
+const outside = b => {
+  for (let i = 0; i < 4; i++) {
+    const p = _frustum.planes[i], n = p.normal;
+    if (p.distanceToPoint(_corner.set(n.x > 0 ? b.max.x : b.min.x, n.y > 0 ? b.max.y : b.min.y, n.z > 0 ? b.max.z : b.min.z)) < 0) return true;
+  }
+  return false;
+};
+
+// Each part of a split mesh costs a draw call, which takes a phone about as long as CALL triangles. So a mesh draws whole
+// when that saves more calls than it adds triangles, as from high over the city.
+
+const CALL = 8000;
+function wholeOrParts({ mesh, all, parts }, eye, end) {
+  if (!mesh.visible) return;
+  let calls = -1, spare = 0;
+  if (!SHADOWS) for (const p of parts) {
+    const box = p.geometry.boundingBox;
+    if (outside(box) || box.distanceToPoint(eye) > end) spare += p.geometry.drawRange.count / 3; else calls++;
+  }
+  all.visible = calls * CALL > spare;
+  for (const p of parts) p.visible = !all.visible;
+}
 export function showTiles() {
   const eye = camera.position, end = scene.fog.far;
+  camera.updateMatrixWorld();
+  _frustum.setFromProjectionMatrix(_view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+  for (const s of SPLITS.values()) wholeOrParts(s, eye, end);
+  for (const p of NEARBY) p.mesh.visible = Math.hypot(eye.x - p.x, eye.y - p.y, eye.z - p.z) < QUALITY.detail + p.radius;
   PROP_U.uPropRange.value = QUALITY.detail;
   for (const t of TILES) {
     const d = Math.hypot(eye.x - t.x, eye.y, eye.z - t.z);
     t.mesh.visible = d < end + t.half * 1.5 && (t.sizes ? showProps(t, eye) : !t.detail || d < QUALITY.detail + t.half * 1.4);
+    if (!SHADOWS && t.mesh.visible && t.mesh.boundingBox && outside(t.mesh.boundingBox)) t.mesh.visible = false;
     const far = COARSE.get(t.src);
     if (!far || !t.mesh.visible) continue;
     const s = t.mesh.boundingSphere;

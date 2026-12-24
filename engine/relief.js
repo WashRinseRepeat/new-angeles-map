@@ -17,6 +17,7 @@ import * as THREE from '../vendor/three/build/three.module.js';
 import { CENTRE, CENTRE_R, CITY } from './core.js';
 import { channelOf, reliefOf, wetOf } from './reliefcore.js';
 import { WORKER } from './setting.js';
+import { NEARBY, PART, chunkInstances } from './chunks.js';
 
 const R = CITY.relief;
 export const RELIEF = !!R;
@@ -392,8 +393,9 @@ export function lotFaces() {
 // wallPlan({ faces: false }) lays only the stairs and bridges and leaves the faces to lotFaces. It gives the matrices of
 // the wall pieces and of the steps, which walls(material, plan) draws.
 
+const TREAD = .32;
 export function wallPlan({ faces = true } = {}) {
-  const wall = [], steps = [], RISE = .2, TREAD = .32, WIDE = 1.6;
+  const wall = [], steps = [], RISE = .2, WIDE = 1.6;
   for (const l of LOTS) {
     const pieces = [];
     let stair = null;
@@ -455,15 +457,22 @@ export function wallPlan({ faces = true } = {}) {
 }
 export function walls(material, plan) {
   if (!R) return null;
-  const group = new THREE.Group(), [walled, stepped] = [[batter(), plan.walled], [new THREE.BoxGeometry(1, 1, 1), plan.stepped]].map(([geo, m]) => {
+
+  // A stair's steps are the pieces one tread deep. The rest of stepped are bridges, which show from afar.
+
+  const step = [], bridge = [], S = plan.stepped, box = new THREE.BoxGeometry(1, 1, 1);
+  for (let i = 0; i < S.length; i += 16) (Math.abs(Math.hypot(S[i], S[i + 1], S[i + 2]) - TREAD - .02) < 1e-4 ? step : bridge).push(...S.subarray(i, i + 16));
+  const group = new THREE.Group(), [walled, bridges, steps] = [[batter(), plan.walled], [box, Float32Array.from(bridge)], [box, Float32Array.from(step)]].map(([geo, m]) => {
     const mesh = new THREE.InstancedMesh(geo, material, 0);
     mesh.instanceMatrix = new THREE.InstancedBufferAttribute(m, 16);
     mesh.count = m.length / 16;
     return mesh;
   });
-  group.add(walled, stepped);
-  BUILT.push(walled, stepped);
-  for (const test of CLEARS) clear([walled, stepped], test);
+  const near = steps.count ? chunkInstances(steps, PART / 2) : [], parts = [...[walled, bridges].flatMap(m => m.count ? chunkInstances(m, PART) : []), ...near];
+  for (const mesh of near) { const { center: c, radius } = mesh.boundingSphere; NEARBY.push({ mesh, x: c.x, y: c.y, z: c.z, radius }); }
+  if (parts.length) group.add(...parts);
+  BUILT.push(...parts);
+  for (const test of CLEARS) clear(parts, test);
   return group;
 }
 

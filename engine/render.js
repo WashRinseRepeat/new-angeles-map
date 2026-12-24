@@ -16,6 +16,7 @@ import { LOTS, RELIEF, groundAt as groundY, lakeLevel, lotFaces } from './relief
 import { TessellateModifier } from 'three/addons/modifiers/TessellateModifier.js';
 import { EDGE_GLSL, EDGE_U } from './edge.js';
 import { depthTexture, floatDepth, reversed } from './depth.js';
+import { PART, split } from './chunks.js';
 import { CLAIMED, fallsGeometry, mistGeometry, riverGeometry, rockGeometry } from './rivers.js';
 
 // ---------- renderer ----------
@@ -792,7 +793,7 @@ if (SHADOWS) {
 
   const casts = o => {
     const m = o.material;
-    if (!o.isMesh || Array.isArray(m) || !m.visible || m.transparent || SURFACE.includes(o)) return false;
+    if (!o.isMesh || Array.isArray(m) || !m.visible || m.transparent || SURFACE.includes(o.userData.whole ?? o)) return false;
     if (o.userData.moves) return SHADOWS.live;
     return !m.isMeshBasicMaterial && (!m.isShaderMaterial || m.userData.casts);
   };
@@ -923,7 +924,7 @@ export function recheckWarm() {
 // that far times the cosine of the frustum's widest corner angle along the view, so nothing in view is clipped.
 // NEAR.floor is the least near plane; a ride lowers it. A mesh flagged userData.sky follows the camera and is skipped.
 // Boxes are cached per mesh. An instanced mesh recomputes its box when its count changes, and when only its
-// matrices change, as traffic's do every frame, on one frame in eight. A tile that draws only some of its instances
+// matrices change, as traffic's do every frame, about every twentieth frame. A tile that draws only some of its instances
 // gives them all in userData.full, so its box stays. Traffic moves a few metres in that time,
 // on roads whose own boxes lie as near, and the plane keeps a fifth of the gap spare.
 // NEAR.hold leaves the camera's projection alone, for a tool that sets its own, such as gen/topdown.mjs.
@@ -932,7 +933,7 @@ export function recheckWarm() {
 
 export const NEAR = { floor: camera.near, hold: false };
 {
-  const boxes = new WeakMap(), _b = new THREE.Box3();
+  const boxes = new WeakMap(), _b = new THREE.Box3(), hazed = [], seen = new THREE.Vector3(Infinity, 0, 0);
   let clear = Infinity, frame = 0;
   const boxOf = o => {
     if (!(o.isMesh || o.isLine || o.isPoints) || o.userData.sky) return null;
@@ -940,9 +941,9 @@ export const NEAR = { floor: camera.near, hold: false };
     if (o.isInstancedMesh) {
       if (!o.count) return null;
       const v = o.instanceMatrix.version, shown = o.count, count = o.userData.full ?? shown;
-      if (b?.count !== count || b.v !== v && (frame + o.id) % 8 === 0) {
+      if (b?.count !== count || b.v !== v && frame - b.at > 15 + o.id % 8) {
         o.count = count; o.computeBoundingBox(); o.count = shown;
-        boxes.set(o, b = { count, v, box: o.boundingBox.clone() });
+        boxes.set(o, b = { count, v, at: frame, box: o.boundingBox.clone() });
       }
       return b.box;
     }
@@ -951,11 +952,23 @@ export const NEAR = { floor: camera.near, hold: false };
     if (b?.key !== pos.version || b.geo !== o.geometry) { if (pos.array && (b || !o.geometry.boundingBox)) o.geometry.computeBoundingBox(); boxes.set(o, b = { key: pos.version, geo: o.geometry }); }
     return o.geometry.boundingBox;
   };
+
+  // An object that lies past the haze's end shows as plain haze, so it sits out the frame, as the city's tiles do. The
+  // haze goes by depth into the picture. A material with its own hook or shader may mix it another way, so it counts only
+  // with userData.hook, a hook that leaves the haze alone, or userData.hazes, a shader that ends in plain haze.
+
+  const ahead = new THREE.Vector3(), PLAIN = THREE.Material.prototype.onBeforeCompile;
+  const depthOf = ({ min, max }) => {
+    const e = camera.position, x = ahead.x > 0 ? min.x : max.x, y = ahead.y > 0 ? min.y : max.y, z = ahead.z > 0 ? min.z : max.z;
+    return (x - e.x) * ahead.x + (y - e.y) * ahead.y + (z - e.z) * ahead.z;
+  };
+  const hazes = m => m.isShaderMaterial ? m.userData.hazes : m.fog && (m.onBeforeCompile === PLAIN || m.onBeforeCompile === m.userData.hook);
   const near = o => {
     const b = boxOf(o);
     if (!b) return;
-    const d = _b.copy(b).applyMatrix4(o.matrixWorld).distanceToPoint(camera.position);
+    const w = _b.copy(b).applyMatrix4(o.matrixWorld), d = w.distanceToPoint(camera.position), m = o.material;
     if (d < clear) clear = d;
+    if (d > scene.fog.far && hazes(m) && !o.children.length && depthOf(w) > scene.fog.far) hazed.push(o);
   };
   NEAR.prime = o => { if (!DEPTH.on) o.traverseVisible(boxOf); };
   const corner = new THREE.Vector3();
@@ -969,17 +982,31 @@ export const NEAR = { floor: camera.near, hold: false };
       if (camera.near !== NEAR.floor) { camera.near = NEAR.floor; camera.updateProjectionMatrix(); }
       return render(...a);
     }
-    clear = Infinity; frame++;
-    scene.traverseVisible(near);
-    CLOUD_SCENE.traverseVisible(near);
+
+    // The scan runs every fourth frame, or at once when the camera has come a third of the way to the nearest thing.
+    // Between scans the gap shrinks by the way the camera went. Turning keeps every distance but not every depth, so
+    // the hazed objects wait for the next scan.
+
+    frame++;
+    const gone = seen.distanceTo(camera.position);
+    if (frame % 4 === 0 || !(gone < clear * .35)) {
+      hazed.length = 0;
+      clear = Infinity; camera.getWorldDirection(ahead); seen.copy(camera.position);
+      scene.traverseVisible(near);
+      CLOUD_SCENE.traverseVisible(near);
+    }
+    const gap = clear - seen.distanceTo(camera.position);
     let cos = 1;
     for (const [x, y] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
       corner.set(x, y, -1).applyMatrix4(camera.projectionMatrixInverse);
       cos = Math.min(cos, -corner.z / corner.length());
     }
-    const n = Math.min(Math.max(NEAR.floor, clear * cos * .8), camera.far / 4);
+    const n = Math.min(Math.max(NEAR.floor, gap * cos * .8), camera.far / 4);
     if (n < camera.near || n > camera.near * 1.01) { camera.near = n; camera.updateProjectionMatrix(); }
+    const out = hazed.filter(o => o.visible);
+    for (const o of out) o.visible = false;
     render(...a);
+    for (const o of out) o.visible = true;
   };
 }
 
@@ -1140,6 +1167,7 @@ export function holed(mat) {
     sh.vertexShader = sh.vertexShader.replace(MAIN, m => `varying vec2 vHole;\n${m} vHole = (modelMatrix * vec4(position, 1.)).xz;`);
     sh.fragmentShader = sh.fragmentShader.replace(MAIN, m => `${HOLE_GLSL}\n${m} if (inHole(vHole)) discard;`);
   };
+  mat.userData.hook = mat.onBeforeCompile;
   return mat;
 }
 
@@ -1153,6 +1181,7 @@ function frayed(mat) {
     Object.assign(sh.uniforms, EDGE_U);
     sh.fragmentShader = sh.fragmentShader.replace(MAIN, m => `${EDGE_GLSL}\n${m} if (frayed(vHole)) discard;`);
   };
+  mat.userData.hook = mat.onBeforeCompile;
 }
 
 // The ground draws after the rest of the opaque scene and before the flat layers (depth.js), so what stands on it covers
@@ -1291,8 +1320,8 @@ const DIRT_GLSL = `
   }`;
 // A ground plate: plain streets, dirt, or crop rows along angle a.
 
-const plate = (polys, dirt, a = null, holes = null) => surface(new THREE.Mesh(gpuOnly(RELIEF ? gridGeo(polys, .03, 6, holes) : flatGeo(polys, .03)), new THREE.ShaderMaterial({
-  uniforms: U, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2,
+const plate = (polys, dirt, a = null, holes = null) => split(surface(new THREE.Mesh(gpuOnly(RELIEF ? gridGeo(polys, .03, 6, holes) : flatGeo(polys, .03)), new THREE.ShaderMaterial({
+  userData: { hazes: true }, uniforms: U, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2,
   vertexShader: `varying vec3 vW; void main(){ vec4 w = modelMatrix*vec4(position,1.); vW = w.xyz; gl_Position = projectionMatrix*viewMatrix*w; }`,
   fragmentShader: `
     uniform float uTime, uCentreR; uniform vec2 uCentre; varying vec3 vW;
@@ -1317,7 +1346,7 @@ const plate = (polys, dirt, a = null, holes = null) => surface(new THREE.Mesh(gp
       ${CLOCK ? 'col *= uGroundLight;' : ''}
       gl_FragColor = vec4(fogged(col, vW), 1.);
     }`,
-})));
+}))), PART);
 if (!LOOK.groundMap) {
   plate(CITY.districts.map(d => d.poly), false, null, CITY.blocks);
   const [farms, rest] = [true, false].map(f => (CITY.outskirts ?? []).filter(o => (o.ground === 'crops') === f));
@@ -1349,6 +1378,7 @@ if (SLABS) frayed(SLABS.material);
 export function relevelSlabs() {
   if (!SLABS || !RELIEF) return;
   SLABS.geometry = gpuOnly(slabGeo());
+  split(SLABS, PART);
   // Lot faces open with the ground over a sunken landmark or a tunnel hood.
 
   const mat = holed(new THREE.MeshStandardMaterial({ color: new THREE.Color(GROUND_RGB.blocks[0]).multiplyScalar(.8), roughness: .95, side: THREE.DoubleSide }));

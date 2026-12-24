@@ -61,7 +61,7 @@ Read `MODULES.md` (files and tools) and `SETTINGS.md` (every pack field) alongsi
 
 ## 3. Performance
 
-The budget is a phone at 30 fps or more. Geometry is rarely the bottleneck: buildings are 12-triangle boxes, so building LOD was pointless. Draw calls, full-screen passes, per-frame JavaScript and buffer uploads are. [7f89645]
+The budget is a phone at 30 fps or more. A desktop is held back by pixels, draw calls and per-frame JavaScript. A phone is held back by triangles: on a Pixel 10 Pro the frame took as long with almost no pixels. About 3 M triangles a frame fit 60 fps there, and one draw call costs about as much as 8,000 triangles. Count both after the city grows. [performance-2026-12-24]
 
 ### Draw calls
 - **Instance everything repeated and merge everything static.** Static meshes merge in world space per material signature and 800 m chunk, with colours baked into vertex colours. Animated, nested, custom-shader, mirrored, transparent or `userData`-tagged meshes stay separate. Wide view went from 690 to 477 calls and 13.1 to 6.9 ms. [d232466, d1d3938, 27de8f9]
@@ -87,6 +87,9 @@ The budget is a phone at 30 fps or more. Geometry is rarely the bottleneck: buil
 - **Draw the ground last of the opaque scene.** three sorts by material, and the ground's comes first, so its shader ran under every house. `GROUND_LAST` saves 3 to 13%. Set it on meshes only: on a group it moves all the group holds. [performance-2026-12-23]
 - **Time each pass before you optimize one.** Wrap `renderer.render` in timer queries. Three guesses about where the shadows cost time were wrong; the table of passes was right at once. [performance-2026-12-23]
 - **Cut large static meshes into chunks.** The land, woods and country props were single meshes with culling off or bounds as wide as the map, so every street view and every shadow map drew all of them. `engine/chunks.js` cuts them and the picture stays the same. [performance-2026-12-23]
+- **Draw a chunked mesh whole when most of it is in view.** From high over the city the chunks only add draw calls. `showTiles` weighs both for each mesh in `SPLITS`. Check a change like this on the ride up the Beanstalk, not only at street level. [performance-2026-12-24]
+- **Skip what the haze hides.** Measure by depth into the picture, as the haze does, not by distance. A material with its own shader joins only with `userData.hazes` or `userData.hook`. [performance-2026-12-24]
+- **Draw a small light as the side the camera sees.** Light balls and rings were 140 to 168 triangles each. A dome and a flat band turned to the camera look the same with 30 and 56. [performance-2026-12-24]
 
 ### CPU and uploads
 - **Compile shaders for the target they will draw into.** three keys a program on the output color space and tone mapping of the current render target. `compileAsync` with no target set builds the canvas variant, and the first frame through the composer compiles every material again. Set the composer's target first. [performance-2026-12-23]
@@ -116,6 +119,8 @@ The budget is a phone at 30 fps or more. Geometry is rarely the bottleneck: buil
 - **Bloom at quarter resolution:** thin neon lines shimmer in motion.
 - **Lower DPR while the camera moves:** it reallocates about 15 render targets per switch, which shows as a hitch.
 - **Freezing static matrices:** saves about 0.2 ms, but any missed mover freezes.
+- Splitting dense tiles into quarters: fewer triangles, but the added draw calls cost a phone more, most of all from high up. [performance-2026-12-24]
+- Hiding unlit decor under half a pixel: nearly every group holds one part big enough to see. [performance-2026-12-24]
 
 ### Give users the switch
 - Put a toggle next to each expensive effect: "Smooth edges" (1.5× supersampling plus SMAA) and "Corner shade" (AO). Remember the choice. [25a3961, 59484b7]
