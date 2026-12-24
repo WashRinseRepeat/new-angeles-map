@@ -645,10 +645,13 @@ const SUN_DEPTH = 4000;
 // shadowAt gives 1 in light and 0 in full shadow. It offsets the point along its normal by about a texel against
 // acne and fades to light at the map's edge. Pixels past the edge skip the taps. Hard shadows take nine hardware-filtered taps.
 // Soft shadows harden where they touch their caster (PCSS): the gap between the casters and the point, times soft,
-// sizes the penumbra. Up to 16 taps find the casters and their mean depth, and 9 to 32 taps in a disc the size of the
+// sizes the penumbra. 8 to 16 taps find the casters and their mean depth, and 10 to 32 taps in a disc the size of the
 // penumbra count the light, more for a wider disc. An edge no wider than three map pixels takes its 9 taps at once.
 // Each pixel turns its discs by its own angle, so the taps' pattern breaks into fine grain instead of rings. The taps
 // step round by the golden angle as they move out. A table of their places costs more than the steps on some GPUs.
+
+// Every loop has a fixed count and a whole-number counter, so the compiler can unroll it, and a wider disc takes the
+// next longer loop. With a count worked out per pixel, or a float counter, a street view took twice as long on an M3.
 
 // Most points lie well inside light or shadow, and two small maps settle those. The zone map holds the least and the
 // greatest depth within blur metres of a point. If all of that lies on one side of the point, so would every tap. If
@@ -656,6 +659,14 @@ const SUN_DEPTH = 4000;
 // stays within it, and the near map answers the same question for the few map pixels that are left.
 
 const ZONE_CELL = 4;
+const taps = (n, radius, body) => `for (int i = 0; i < ${n}; i++) {
+        to = GOLDEN * to;
+        float d = texture(uShadowMap, p.xy + to * sqrt((float(i) + .5) / ${n}.) * ${radius}).r;
+        ${body}
+      }`;
+const findTaps = n => taps(n, 'most', 'float on = step(d, z); sum += d * on; found += on;');
+const litTaps = (n, radius) => `${taps(n, radius, 'lit += step(z, d);')}
+      lit /= ${n}.;`;
 const SHADOW_HEAD = `
   #define SHADOWS
   uniform mat4 uShadowMat; uniform vec4 uShadowK, uShadowS; uniform vec3 uShadowC;
@@ -681,22 +692,25 @@ export const SHADOW_GLSL = !SHADOWS ? '' : SHADOWS.soft ? `${SHADOW_HEAD}
     float a = fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(.0671, .00584)))) * 6.283, sum = 0., found = 0., lit = 0.;
     vec2 to = vec2(cos(a), sin(a));
     if (most < 3. * texel) {
-      for (float i = .5; i < 9.; i++) { to = GOLDEN * to; lit += step(z, texture(uShadowMap, p.xy + to * sqrt(i / 9.) * most).r); }
-      return mix(lit / 9., 1., shadowEdge(p));
+      ${litTaps(9, 'most')}
+      return mix(lit, 1., shadowEdge(p));
     }
-    float count = min(ceil(2. * most / texel), 16.);
-    for (float i = .5; i < count; i++) {
-      to = GOLDEN * to;
-      float d = texture(uShadowMap, p.xy + to * sqrt(i / count) * most).r, on = step(d, z);
-      sum += d * on; found += on;
+    if (most < 4. * texel) {
+      ${findTaps(8)}
+    } else if (most < 6. * texel) {
+      ${findTaps(12)}
+    } else {
+      ${findTaps(16)}
     }
     float pen = found < .5 ? least : clamp((z - sum / found) * wide, least, most);
-    count = clamp(ceil(4. * pen / texel), 9., 32.);
-    for (float i = .5; i < count; i++) {
-      to = GOLDEN * to;
-      lit += step(z, texture(uShadowMap, p.xy + to * sqrt(i / count) * pen).r);
+    if (pen < 2.5 * texel) {
+      ${litTaps(10, 'pen')}
+    } else if (pen < 5. * texel) {
+      ${litTaps(20, 'pen')}
+    } else {
+      ${litTaps(32, 'pen')}
     }
-    return mix(lit / count, 1., shadowEdge(p));
+    return mix(lit, 1., shadowEdge(p));
   }` : `${SHADOW_HEAD}
   uniform highp sampler2DShadow uShadowMap;
   float shadowAt(vec3 w, vec3 n) {

@@ -68,6 +68,11 @@ let head = `${'state'.padEnd(16)} fps   cpu ms`;
 const show = note => { box.textContent = `PERF PROBE  ${innerWidth}x${innerHeight} @${dpr}x\n${head}\n${rows.join('\n')}${note ? `\n${note}` : ''}`; };
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
+// The map shows its first picture before the city is whole. A measurement that starts then times fewer buildings on the
+// version that loads slower, so both measuring runs wait for the end of the build.
+
+const whole = async () => { show('waiting for the whole city…'); while (!performance.getEntriesByName('na:built').length) await wait(250); show('settling…'); };
+
 async function measure(name) {
   show(`measuring ${name.trim()}…`);
   await wait(1200);
@@ -81,7 +86,7 @@ async function measure(name) {
 
 export async function runProbe() {
   QUALITY.mode = 'probe';
-  show('settling…');
+  await whole();
   await wait(4000);
   for (const [name, off] of STATES) { const undo = off(); await measure(name); undo(); }
   rows.push('— cumulative —');
@@ -104,6 +109,7 @@ const VIEWS = {
 export async function runGpuBench() {
   const gl = renderer.getContext(), ext = gl.getExtension('EXT_disjoint_timer_query_webgl2');
   if (!ext) return show('this browser has no GPU timer queries');
+  await whole();
   renderer.setAnimationLoop(null);
   QUALITY.mode = 'probe'; applyQuality('high');
   head = `${'view'.padEnd(17)} gpu ms  draws`;
