@@ -23,6 +23,9 @@
 <link rel="stylesheet" href="ui.css">
 <link rel="stylesheet" href="settings/new-angeles/theme.css">
 <link rel="stylesheet" href="settings/new-angeles/beanstalk/beanstalk.css">
+<!-- The growing city (engine/rise.js) is the loading screen of a plain visit. Links with parameters open elsewhere, and
+     test browsers need the map at once, so they keep the plain one. ?rise turns it on anywhere. -->
+<script>if (!location.search && !navigator.webdriver || new URLSearchParams(location.search).has('rise')) document.documentElement.classList.add('rise');</script>
 <script type="importmap">
 { "imports": {
   "three": "./vendor/three/build/three.module.js",
@@ -61,6 +64,7 @@
     });
   })();
 </script>
+<script type="module" src="engine/rise.js"></script>
 <details id="hud" open>
   <summary><h1>New Angeles</h1></summary>
   <label>Border blend width <small class="def">(230)</small>: <span id="bv">230</span>

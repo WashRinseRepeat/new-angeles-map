@@ -384,3 +384,15 @@ Parallel agents built most of Gareth's landmarks. These rules came from what wen
 ## 14. Keep the gate and the deep link apart
 
 - **A gate parameter must not also choose the deep-link stop.** Deep links broke when the gate was removed. `offworld.gate` now only hides the tab, and `offworld.link` carries the deep-link value.
+
+## 15. The growing city on the loading screen
+
+`engine/rise.js` starts it and `engine/rise.worker.js` draws it. Only New Angeles has it so far.
+
+- **Draw it in a worker, on its own canvas.** The page's thread is busy for seconds at a time while the map loads. The worker holds 120 fps through that.
+- **Let the canvas reach the screen before the heavy work starts.** `core.js` waits for the worker's first frame, at most 0.7 s. Without that wait the page showed nothing for almost 3 s.
+- **Hold the map still while the animation covers it** (`RISE.still`). When both drew, Firefox finished frames in bursts about 100 ms late.
+- **Start the reveal when nothing is left to do.** Buildings, land and spare shaders come first. A reveal that waited halfway for the far districts looked broken.
+- **Take no input until the end.** A click during the animation closed the welcome box unseen.
+- **Bake the shapes again after the city changes** with `node gen/bake-rise.mjs`. `deploy.sh` and the export do it for their own copy.
+- **Test browsers skip it,** because `index.html` checks `navigator.webdriver`. Add `?rise` to see it there, or `?rise=test` for replay buttons.

@@ -487,3 +487,33 @@ body.focus #clock, body.editing #clock, body.focus #depth, body.editing #depth {
   #trainmap .title { left: 16px; top: 60px; }
   #trainmap .title .hint { max-width: 14em; }
 }
+
+/* The growing city (engine/rise.js) lies over the 3D map. The panels and labels fade in when it is gone. The
+   logo and the loading text stand in the upper left corner. */
+#rise { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 2; touch-action: none; }
+.rise #loading { background: none; place-items: start; }
+.rise #loading::before { content: ''; position: absolute; z-index: -1; left: 0; top: 0; width: min(980px, 130vw); height: 420px; background: radial-gradient(ellipse at 0 0, rgba(3, 10, 14, .95) 30%, transparent 70%); }
+.rise #loading .box { grid-template-columns: auto auto; justify-items: start; align-items: center; text-align: left; gap: 8px 30px; padding: 34px 38px; }
+.rise #loading .logo { grid-row: 1 / 4; width: 150px; height: 150px; margin: 0; }
+.rise #loading .face { font-size: 33px; }
+.rise #loading h1 { font-size: 38px; align-self: end; }
+.rise #loading h1 sup { font-size: 17px; }
+.rise #loading h1 span { font-size: 19px; margin-top: 6px; }
+.rise #loading .lines { height: 28px; width: min(640px, 60vw); }
+.rise #loading .lines span { font-size: 19px; line-height: 28px; color: var(--text); }
+.rise #loading small { font-size: 15px; align-self: start; color: var(--text-soft); }
+@media (max-width: 700px) {
+  .rise #loading .box { gap: 4px 16px; padding: 20px 16px; }
+  .rise #loading .logo { width: 84px; height: 84px; }
+  .rise #loading .coin { inset: 13px; }
+  .rise #loading .face { font-size: 18px; }
+  .rise #loading h1 { font-size: 23px; }
+  .rise #loading h1 span { font-size: 14px; margin-top: 2px; }
+  .rise #loading .lines { height: 40px; width: calc(100vw - 132px); }
+  .rise #loading .lines span { font-size: 14px; line-height: 20px; white-space: normal; }
+  .rise #loading small { font-size: 12px; letter-spacing: 0; }
+}
+body > :is(.panel, .labels, #hud, #compass, #help, #gfx, #music, #clock, #depth) { transition: opacity .8s; }
+.rise body > :is(.panel, .labels, #hud, #compass, #help, #gfx, #music, #clock, #depth) { opacity: 0; pointer-events: none; }
+#riseBar { position: fixed; z-index: 30; left: 50%; bottom: 12px; transform: translateX(-50%); display: flex; gap: 8px; }
+#riseBar button { white-space: nowrap; padding: 6px 12px; border: 1px solid var(--line-on); border-radius: 8px; background: var(--panel); color: var(--text); font: 13px var(--font); cursor: pointer; }

@@ -31,6 +31,7 @@ document.body.appendChild(renderer.domElement);
 
 export const labels = new CSS2DRenderer();
 labels.setSize(innerWidth, innerHeight);
+labels.domElement.className = 'labels';
 Object.assign(labels.domElement.style, { position: 'fixed', top: '0', pointerEvents: 'none' });
 document.body.appendChild(labels.domElement);
 

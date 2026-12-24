@@ -55,6 +55,10 @@ export const CITY = await (async () => {
   return city;
 })();
 performance.mark('na:city-parsed');
+
+// The growing city (rise.js) needs the page's thread for its first frame, so the heavy work waits for that frame.
+
+if (!WORKER) await globalThis.RISE?.first;
 if (!WORKER && innerWidth < 600) document.getElementById('hud').open = false;
 export const [DX, DZ] = CITY.dims;
 

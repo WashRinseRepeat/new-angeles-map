@@ -690,13 +690,13 @@ function warmTwins() {
   const step = d => {
     if (!swapped) do {
       const o = list.pop(), m = o?.material;
-      if (!o) return;
+      if (!o) return performance.mark('na:twins');
       if (Array.isArray(m) || !o.parent) continue;
       o.material = fadeTwin(m);
       startCompile(o);
       o.material = m;
     } while (list.length && d.timeRemaining() > 6);
-    if (list.length) idle(step);
+    if (list.length) idle(step); else performance.mark('na:twins');
   };
   idle(step);
 }
@@ -706,7 +706,7 @@ function warmTwins() {
 // EARLY ms ahead of its slot, because refresh times jitter, and it then carries nothing over.
 
 const SLOT = 1000 / 60, EARLY = 2, flickered = new Map(), flickerOf = {}, FLICKER = SETTING.look.flicker, FOG_ZOOM = SETTING.scale.fogZoom;
-let lastFrame = 0, lift = 0, settled = false, landY = null, landLayer = null;
+let lastFrame = 0, lift = 0, coverTiles = null, settled = false, landY = null, landLayer = null;
 renderer.setAnimationLoop(now => {
 
   // The opaque train map covers the 3D map, so the 3D map rests while it is open. The clock keeps ticking, so the
@@ -715,6 +715,15 @@ renderer.setAnimationLoop(now => {
   if (document.getElementById('trainmap')?.hidden === false) { clock.getDelta(); return; }
   const since = now - lastFrame;
   if (since < SLOT - EARLY) return;
+
+  // While the growing city (rise.js) lies over the map, the map stands still and a frame draws only to take in new
+  // tiles, so the build and the animation have the machine. These frames do not count as slow ones.
+
+  if (globalThis.RISE?.still) {
+    fpsN = fpsT = 0;
+    if (S.drawn && coverTiles === TILES) { clock.getDelta(); return; }
+  }
+  coverTiles = TILES;
   lastFrame = now - Math.max(0, (since + EARLY) % SLOT - EARLY);
   const dt = Math.min(clock.getDelta(), .1), t = clock.elapsedTime;
 
@@ -892,8 +901,10 @@ renderer.setAnimationLoop(now => {
 });
 initNav();
 performance.mark('na:shown');
-document.getElementById('loading').classList.add('done');
-setTimeout(() => document.getElementById('loading').remove(), 700);
+(globalThis.RISE?.shows ?? Promise.resolve()).then(() => {
+  document.getElementById('loading').classList.add('done');
+  setTimeout(() => document.getElementById('loading').remove(), 700);
+});
 // The tuning panel, with the dev readouts, stays hidden until "?" is pressed; "?" again hides it. On a touch
 // screen, four quick taps on the "?" button do the same.
 

@@ -93,5 +93,6 @@ export async function saveCity(key, state) {
     times.sort((a, b) => b[1] - a[1]);
     for (const [k] of times.slice(KEEP)) await ask(db, 'readwrite', s => s.delete(k));
     db.close();
+    performance.mark('na:stored');
   } catch (e) { console.warn(`city cache: not stored (${e?.name ?? e})`); }
 }
