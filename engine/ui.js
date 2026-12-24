@@ -6,7 +6,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { S, H } from './state.js';
 import { CENTRE, CENTRE_PLACE, CENTRE_R, CITY, CORES, DENSITY, PLACES, SITE, STANDALONE, STYLES, centroidOf, density, lerp, styleAt } from './core.js';
 import { SETTING, inPack } from './setting.js';
-import { EXTRAS, FOG, FOG_BASE, LOCK, OPT, PICK, QUALITY, QUALITY_LEVELS, SHADOWS, SURFACE, U, STEADY, aoPass, applyQuality, bloom, camera, compileScene, composer, controls, fadeTwin, flatGeo, hemi, label, labelRoot, labels, lockCamera, moon, recheckWarm, redrawShadows, renderer, scene, startCompile } from './render.js';
+import { EXTRAS, FOG, FOG_BASE, LOCK, OPT, PICK, QUALITY, QUALITY_LEVELS, SHADOWS, SURFACE, U, STEADY, aoPass, applyQuality, bloom, camera, compileScene, composer, controls, fadeTwin, flatGeo, hemi, label, labelRoot, labels, lockCamera, moon, recheckWarm, redrawShadows, renderer, scene, startCompile, inTurn, oneByOne, warm } from './render.js';
 import { GLOW_U, SHAPES, TILE, TILES, glows, pools, put, showTiles, signs, untile, yawAt } from './instances.js';
 import { ARCHETYPES, ARCH_BASE, ARCH_WEIGHTS, MERGED_MAT, TALLY, decor, insidePoly, merged } from './grammar.js';
 import { rideFocus, rideTick, riding } from './ride.js';
@@ -673,15 +673,17 @@ function thin(on) {
 await Promise.all(READY);
 performance.mark('na:compile0');
 recheckWarm();
-compileScene();
+if (oneByOne()) warm(scene).then(() => { performance.mark('na:warm'); return warm(scene, { as: fadeTwin, takes: hasTwin }); }).then(() => performance.mark('na:twins'));
+else compileScene();
 performance.mark('na:compile1');
 
 // Twins would double the shaders the first frame waits for, so they compile once the map shows, a few at each idle
 // moment. One mesh stands for all that share a material and a kind of instancing. A card opened sooner compiles the
-// twins it needs itself.
+// twins it needs itself. With oneByOne() they follow the scene's own programs in the queue.
 
-let twins = 0;
+let twins = oneByOne() ? 1 : 0;
 const twinsSoon = () => { twins ||= setTimeout(warmTwins, 1500); };
+function hasTwin(o, m) { return o.isMesh && !Array.isArray(o.material) && m.visible && !m.transparent && !m.isShaderMaterial && !SURFACE.includes(o.userData.whole ?? o); }
 function warmTwins() {
   const todo = new Map();
   scene.traverse(o => {
@@ -719,50 +721,181 @@ function followLabels() {
   }
 }
 
-// send() gives the graphics card what the next picture needs, a little a frame, and draws nothing. A browser does all its
-// graphics work on one thread, so a long call here would hold up the growing city. A frame sends about LOT bytes of
-// geometry, or one texture once the geometry in the queue is through. left says that more may follow. The canvas keeps
-// its last picture.
+// While the growing city (rise.js) covers the map, send() hands the graphics card what the next picture needs. A browser
+// does the graphics work of a whole page on one thread, so a long call here would stop the growing city. Each call sends
+// one piece: about LOT bytes of geometry, or one strip of a large texture, or a few small textures. gather() lists what
+// is missing. left says that more may follow.
 
-const LOT = 16e6, counted = new WeakSet(), sent = new WeakMap();
-let left = !!globalThis.RISE, queue = null, through = null;
-function send() {
-  const draw = renderer.renderBufferDirect, all = scene.children, part = [];
-  queue ??= all.slice();
-  left = false; composer.renderToScreen = false;
-  try {
-    if (queue.length) {
-      let bytes = 0;
-      const count = a => { a = a?.data ?? a; if (a && !counted.has(a)) { counted.add(a); bytes += a.array?.byteLength ?? 0; } };
-      while (queue.length && bytes < LOT) {
-        const o = queue.shift();
-        part.push(o);
-        o.traverseVisible(({ geometry: g, instanceMatrix, instanceColor }) => { if (g) for (const a of [...Object.values(g.attributes), g.index, instanceMatrix, instanceColor]) count(a); });
-      }
-      left = true;
-      renderer.renderBufferDirect = () => {};
-      scene.children = part;
-      renderer.setRenderTarget(composer.readBuffer);
-      renderer.render(scene, camera);
-    } else {
+const LOT = 4e6, STRIP = 2e6, sentShapes = new WeakSet(), sentMaps = new WeakMap(), _view = new THREE.Frustum(), NONE = [], NO_DRAW = { start: 0, count: 0 };
+let left = !!globalThis.RISE, shapes = [], maps = [], strips = null, through = null, sending = false;
+const buffers = ({ geometry: g, instanceMatrix, instanceColor }) => [...Object.values(g.attributes), g.index, instanceMatrix, instanceColor].map(a => a?.data ?? a).filter(a => a && !sentShapes.has(a));
+const unsent = t => t?.isTexture && !t.isRenderTargetTexture && t.version > 0 && sentMaps.get(t) !== t.version && renderer.properties.get(t).__version !== t.version;
+const weight = t => { const i = Array.isArray(t.image) ? t.image[0] : t.image; return (i?.width ?? 1) * (i?.height ?? 1) * (i?.depth ?? 1) * 4 * (t.isCubeTexture ? 6 : 1); };
 
-      // three uploads geometry before it draws an object and textures as it draws, so the first unsent texture goes here.
+// blind runs draw() while three draws nothing. three still uploads the attributes in view, and see gets each material.
+// An index goes up only when its geometry draws, so husk draws nothing with it.
 
-      renderer.renderBufferDirect = (c, s, g, m) => {
-        if (left) return;
-        const own = renderer.properties.get(m).uniforms ?? m.uniforms ?? {};
-        const t = [...Object.values(m), ...Object.values(own).map(u => u?.value)].find(v => v?.isTexture && !v.isRenderTargetTexture && v.version > 0 && sent.get(v) !== v.version && renderer.properties.get(v).__version !== v.version);
-        if (t) { sent.set(t, t.version); renderer.initTexture(t); left = true; }
-      };
-      composer.render();
+const husk = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.ShaderMaterial({ depthTest: false, depthWrite: false })), indexed = new WeakSet();
+function blind(draw, see = () => {}) {
+  const real = renderer.renderBufferDirect;
+  renderer.renderBufferDirect = (c, s, g, m) => {
+    see(m);
+    if (!g.index || indexed.has(g.index)) return;
+    indexed.add(g.index);
+    husk.geometry.index = g.index;
+    real(c, s, husk.geometry, husk.material, husk, NO_DRAW);
+  };
+  composer.renderToScreen = false;
+  try { draw(); } finally { renderer.renderBufferDirect = real; composer.renderToScreen = true; renderer.setRenderTarget(null); }
+}
+
+// A map is kept as the place that holds it, so one that a build replaces meanwhile is never sent.
+
+function gather() {
+  scene.updateMatrixWorld();
+  _view.setFromProjectionMatrix(_screen.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+  scene.traverseVisible(o => { if (o.geometry && o.layers.test(camera.layers) && (o.isSprite || !o.frustumCulled || _view.intersectsObject(o)) && buffers(o).length) shapes.push(o); });
+  if (shapes.length) return true;
+  const seen = new Set();
+  blind(() => composer.render(), m => {
+    if (seen.has(m)) return;
+    seen.add(m);
+    const own = renderer.properties.get(m).uniforms ?? m.uniforms ?? {};
+    for (const [at, k] of [...Object.keys(m).map(k => [m, k]), ...Object.values(own).map(u => [u, 'value'])]) {
+      const t = at?.[k];
+      if (unsent(t) && !seen.has(t)) { seen.add(t); maps.push([at, k]); }
     }
-  } finally { renderer.renderBufferDirect = draw; scene.children = all; composer.renderToScreen = true; renderer.setRenderTarget(null); }
-  if (!left) through?.();
+  });
+  return maps.length > 0;
+}
+function send() {
+  if (strips) { sendStrip(); return; }
+  let bytes = 0;
+  if (shapes.length) {
+    const part = [];
+    while (shapes.length && bytes < LOT) {
+      const o = shapes.shift();
+      part.push(o);
+      for (const a of buffers(o)) { sentShapes.add(a); bytes += a.array?.byteLength ?? 0; }
+    }
+
+    // The lot stands in for the whole scene. Children wait for their own lot.
+
+    const all = scene.children, kids = part.map(o => o.children);
+    scene.children = part;
+    for (const o of part) o.children = NONE;
+    try { blind(() => { renderer.setRenderTarget(composer.readBuffer); renderer.render(scene, camera); }); } finally { scene.children = all; part.forEach((o, i) => { o.children = kids[i]; }); }
+    return;
+  }
+  while (maps.length && !strips) {
+    const [at, k] = maps[0], t = at[k], size = unsent(t) ? weight(t) : 0;
+    if (bytes && bytes + size > STRIP) return;
+    maps.shift();
+    if (size) { sentMaps.set(t, t.version); startStrips(t); bytes += size; }
+  }
+}
+const resend = () => { shapes = []; maps = []; left = S.owed = true; };
+
+// The pieces go out in tasks of their own, each once the graphics side is through with the last one.
+
+function sendAll() {
+  if (sending) return;
+  sending = true;
+  const more = () => shapes.length || maps.length || strips, step = () => {
+    for (const t = performance.now(); more() && performance.now() - t < 6 && inTurn(send););
+    if (more()) setTimeout(step, 2); else sending = false;
+  };
+  step();
+}
+
+// stopSending() leaves the rest to three, for a picture that has to show at once.
+
+function stopSending() {
+  if (strips) strips.t.needsUpdate = true;
+  strips = null; shapes = []; maps = []; sending = false;
+}
+
+// A texture over STRIP bytes goes in strips. three makes the texture and sets it up, and startStrips() keeps
+// the upload that three asks for. sendStrip() copies one strip into a small canvas and uploads that, because Firefox
+// copies the whole canvas in each upload. Bitmaps must be opaque, because the small canvas rounds see-through colors.
+
+function startStrips(t) {
+  const gl = renderer.getContext(), { texSubImage2D, generateMipmap } = gl;
+  let mips = false;
+  gl.texSubImage2D = (...a) => {
+    const from = a.at(-1), w = from.width ?? a[4], h = from.height ?? a[5], bytes = from.byteLength ?? w * h * 4;
+    if (a[0] !== gl.TEXTURE_2D || t.mipmaps.length || bytes <= STRIP) return texSubImage2D.apply(gl, a);
+    const rows = Math.min(h, Math.ceil(STRIP / (bytes / h)));
+    strips = { t, from, w, h, rows, y: 0, version: t.version, format: a.at(-3), type: a.at(-2), small: null };
+    if (from.byteLength) return;
+    const c = document.createElement('canvas');
+    c.width = w; c.height = rows;
+    strips.small = c.getContext('2d');
+    strips.small.globalCompositeOperation = 'copy';
+  };
+  gl.generateMipmap = kind => { if (strips) mips = true; else generateMipmap.call(gl, kind); };
+  try { renderer.initTexture(t); } finally { Object.assign(gl, { texSubImage2D, generateMipmap }); }
+  if (strips) Object.assign(strips, { mips, tex: renderer.properties.get(t).__webglTexture });
+}
+function sendStrip() {
+  const gl = renderer.getContext(), { t, tex, from, w, h, rows, small, format, type } = strips, { state } = renderer;
+
+  // A texture that has changed or gone since its first strip stops here. send() finds a changed one again.
+
+  if (t.version !== strips.version || renderer.properties.get(t).__webglTexture !== tex) { strips = null; return; }
+
+  // Firefox fills a new texture with zeros on the processor before its first strip, unless the graphics card cleared it.
+
+  if (!strips.y) {
+    const f = gl.createFramebuffer();
+    state.bindFramebuffer(gl.FRAMEBUFFER, f);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0]);
+    state.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.deleteFramebuffer(f);
+  }
+  state.activeTexture(gl.TEXTURE0);
+  state.bindTexture(gl.TEXTURE_2D, tex);
+  if (strips.y >= h) {
+    if (strips.mips) gl.generateMipmap(gl.TEXTURE_2D);
+    strips = null;
+  } else {
+
+    // The last strip overlaps the one before, so each strip fills the small canvas. WebGL never flips a bitmap.
+
+    const y = Math.min(strips.y, h - rows), flip = t.flipY && !(from instanceof ImageBitmap), row = from.length / h;
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, flip);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, t.premultiplyAlpha);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, t.unpackAlignment);
+    gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+    small?.drawImage(from, 0, y, w, rows, 0, 0, w, rows);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, flip ? h - y - rows : y, w, rows, format, type, small ? small.canvas : from.subarray(y * row, (y + rows) * row));
+    strips.y += rows;
+  }
+  state.unbindTexture();
+}
+
+// firsts() draws with the materials that have not drawn yet, up to the first one that needs a new program, and returns
+// whether one did. So the programs only a picture asks for, such as the bloom's, also go out one at a time.
+
+const drew = new WeakMap();
+function firsts() {
+  const real = renderer.renderBufferDirect, { programs } = renderer.info, n = programs.length, end = performance.now() + 12;
+  let more = false;
+  renderer.renderBufferDirect = (...a) => {
+    const kind = (a[4].isInstancedMesh ? 1 : 0) + (a[4].instanceColor ? 2 : 0), done = drew.get(a[3]) ?? [];
+    if (more || done.includes(kind)) return;
+    drew.set(a[3], [...done, kind]);
+    real(...a);
+    more = programs.length !== n || performance.now() > end;
+  };
+  try { composer.render(); } finally { renderer.renderBufferDirect = real; }
+  return more;
 }
 
 // The growing city asks for all that is still missing before it lets the map through.
 
-if (globalThis.RISE) RISE.send = () => new Promise(ok => { queue = null; left = S.owed = true; through = ok; });
+if (globalThis.RISE) RISE.send = () => new Promise(ok => { resend(); through = ok; });
 
 // Frames are capped at 60 per second. On faster screens the loop skips refreshes until a 60 Hz slot has passed.
 // Time past the slot carries over, which keeps a 144 Hz screen near 60 instead of dropping to 48. A frame may come
@@ -783,12 +916,12 @@ renderer.setAnimationLoop(now => {
   // send new data to the graphics card, and do not count as slow ones. Once the front runs (RISE.front), the map shows
   // through, so it draws at once if a picture is missing, or owed after new tiles or a new window size (S.owed).
 
+  if (sending && (!RISE.still || RISE.front)) stopSending();
   if (globalThis.RISE?.still) {
     fpsN = fpsT = 0;
-    if (coverTiles !== TILES) { coverTiles = TILES; left = S.owed = true; }
+    if (coverTiles !== TILES) { coverTiles = TILES; resend(); }
     if (RISE.front) left = false;
-    if (left) { showTiles(); send(); }
-    if (left || S.drawn && !(S.owed && RISE.front)) { clock.getDelta(); return; }
+    if (sending || !left && S.drawn && !(S.owed && RISE.front)) { clock.getDelta(); return; }
   }
   coverTiles = TILES;
   lastFrame = now - Math.max(0, (since + EARLY) % SLOT - EARLY);
@@ -958,6 +1091,12 @@ renderer.setAnimationLoop(now => {
   flickered.clear();
   showTiles();
   tick(dt);
+  if (left && globalThis.RISE?.still) {
+    if (gather()) { sendAll(); return; }
+    if (!inTurn(() => { left = firsts(); }) || left) return;
+    through?.();
+    if (S.drawn) return;
+  }
   if (!S.drawn) performance.mark('na:frame0');
   composer.render();
   S.owed = false;
@@ -983,6 +1122,7 @@ renderer.setAnimationLoop(now => {
 initNav();
 performance.mark('na:shown');
 if (globalThis.RISE?.still) twinsSoon();
+
 (globalThis.RISE?.shows ?? Promise.resolve()).then(() => {
   document.getElementById('loading').classList.add('done');
   setTimeout(() => document.getElementById('loading').remove(), 700);

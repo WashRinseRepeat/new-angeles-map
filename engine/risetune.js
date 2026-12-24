@@ -54,7 +54,7 @@ async function open(point = 'black') {
   // The map shows through at the reveal, so it takes the opening view, draws it and then stands still.
 
   camera.position.set(...VIEW.eye); controls.target.set(...VIEW.target); controls.update();
-  RISE.still = false;
+  RISE.still = false; RISE.front = true;
   await frames(6);
   if (!player) return;
   set = stage(m => {

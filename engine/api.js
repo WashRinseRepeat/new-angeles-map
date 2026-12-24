@@ -5,7 +5,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { S, H } from './state.js';
 import { AXIS_HI, AXIS_LO, BLOCK, CENTRE, CENTRE_PLACE, CENTRE_R, CITY, PLACES, STANDALONE, STYLES, hash, lerp, loadMsg, mapToWorld, mixStyle, rng, sdPoly, smooth, styleAt } from './core.js';
 import { SETTING, atRoot, inPack } from './setting.js';
-import { FOG_GLSL, SURFACE, U, WATER_GLSL, WATER_MAT, camera, compileScene, controls, renderer, scene, addHole, holed, label, outerGround, relevelSlabs, slab, surface, warmScene, water } from './render.js';
+import { FOG_GLSL, SURFACE, U, WATER_GLSL, WATER_MAT, camera, compileScene, oneByOne, warm, controls, renderer, scene, addHole, holed, label, outerGround, relevelSlabs, slab, surface, warmScene, water } from './render.js';
 import { clearWalls, groundAt, levelUnder, terrainAt } from './relief.js';
 import { FACES, GLOWS, INSTANCED, PROPS, SHAPES, SKINS, beacon, beam, bld, laser, glow, glows, grey, helipad, holo, kibble, neon, pool, prop, puff, put, soften, roof, sign, textSign } from './instances.js';
 import { KITS, crownOf, decor, insidePoly, grammarTowerBody, neonTexture, panel, plate, stringLights } from './grammar.js';
@@ -43,10 +43,14 @@ Object.defineProperties(H, Object.getOwnPropertyDescriptors({
 
   slices: it => slices(it),
 
+  // joined() asks for a new picture after objects joined the scene while the map stands still under the loading screen.
+
+  joined: () => { S.owed = true; },
+
   // compile(objects) compiles their shaders off the main thread where the GPU allows. Add them to the scene once it
   // resolves, so their first frame does not stall.
 
-  compile: objects => { const g = new THREE.Group(); g.add(...objects); return compileScene(g).then(() => g.clear()); },
+  compile: objects => { const g = new THREE.Group(); g.add(...objects); return (oneByOne() ? warm(g, { first: true }) : compileScene(g)).then(() => g.clear()); },
 
   // build() counts city builds. A kit that keeps choices across its blocks clears them when the count moves.
 

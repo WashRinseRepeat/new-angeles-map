@@ -38,7 +38,7 @@ export function stage(on, replay = false) {
 // map takes the page's thread. While still is on, the map's loop only sends data to the graphics card (ui.js). The
 // loading text goes at shows.
 
-const HEAD = 700, LATE = 5000, WARM = 3, wait = ms => new Promise(r => setTimeout(r, ms)), gate = () => { let open; const p = new Promise(r => { open = r; }); p.open = open; return p; };
+const HEAD = 700, LATE = 5000, LAND = 12000, WARM = 3, wait = ms => new Promise(r => setTimeout(r, ms)), gate = () => { let open; const p = new Promise(r => { open = r; }); p.open = open; return p; };
 const mark = n => new Promise(ok => { new PerformanceObserver((l, o) => { if (l.getEntriesByName(n).length) { o.disconnect(); ok(); } }).observe({ type: 'mark', buffered: true }); });
 export const CAN = !!HTMLCanvasElement.prototype.transferControlToOffscreen;
 
@@ -62,15 +62,15 @@ if (root.classList.contains('rise') && CAN) try {
     if (m.over) end();
   });
 
-  // The front starts once nothing is left to do: the city and the land stand and the spare shaders are compiled, or
-  // LATE ms after the city if one of these is late. The map then sends the graphics card what it still lacks (RISE.send
-  // in ui.js), draws WARM frames, as a shader's first use takes longer, and stands still until the front is through. A
-  // front that never ends is cut off.
+  // The front starts once nothing is left to do: the city and the land stand and the spare shaders are compiled. It
+  // waits at most LAND ms after the city for the land and LATE ms for the shaders. The map then sends the graphics card
+  // what it still lacks (RISE.send in ui.js), draws WARM frames, as a shader's first use takes longer, and stands still
+  // until the front is through. A front that never ends is cut off.
 
-  mark('na:built').then(() => Promise.race([Promise.all([mark('na:ground'), mark('na:twins')]), wait(LATE)]))
+  mark('na:built').then(() => Promise.all([Promise.race([mark('na:ground'), wait(LAND)]), Promise.race([mark('na:twins'), wait(LATE)])]))
     .then(() => Promise.race([RISE.send?.(), wait(LATE)]))
     .then(() => { RISE.still = false; return Promise.race([new Promise(ok => { let n = WARM; RISE.drew = () => { if (!--n) ok(); }; }), wait(1000)]); })
-    .then(() => { if (over) return; RISE.still = RISE.front = true; RISE.shows.open(); play.send({ ready: true }); return wait(1000 * (times.leave + times.flight + times.fall + times.reveal) + 12000); }).then(end);
+    .then(() => { if (over) return; RISE.still = RISE.front = true; performance.mark('na:front'); RISE.shows.open(); play.send({ ready: true }); return wait(1000 * (times.leave + times.flight + times.fall + times.reveal) + 12000); }).then(end);
 } catch (e) { console.warn('rise:', e); globalThis.RISE = undefined; document.getElementById('rise')?.remove(); root.classList.remove('rise'); } else root.classList.remove('rise');
 
 mark('na:painted').then(() => CAN && import('./risetune.js')).catch(e => console.warn('rise: no tuning tab', e));

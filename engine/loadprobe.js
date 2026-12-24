@@ -12,11 +12,23 @@
   const salt = RUN === 2 ? '' : `\n// ${Date.now()}`, names = new WeakMap();
   Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false });
 
-  // The animation's worker reports when each of its frames ran and how long it took. Times are on the page's clock.
+  // The animation's worker reports when each of its frames ran, how long it took, and when the graphics side had finished
+  // the picture. Only the last one shows what the eye sees: in Firefox the code runs on while a long call by the map
+  // holds up the pictures. Times are on the page's clock.
 
   const wrap = url => URL.createObjectURL(new Blob([`
     const raf = self.requestAnimationFrame.bind(self), zero = ${performance.timeOrigin}; let log = [];
-    self.requestAnimationFrame = f => raf(t => { const a = performance.now(); f(t); log.push([performance.timeOrigin + a - zero, performance.now() - a]); if (log.length > 19) { postMessage({ log }); log = []; } });
+    const time = () => performance.timeOrigin + performance.now() - zero, open = [], port = new MessageChannel(); let gl = null, asked = false;
+    const get = OffscreenCanvas.prototype.getContext; OffscreenCanvas.prototype.getContext = function (...a) { const c = get.apply(this, a); if (a[0] === 'webgl2') gl = c; return c; };
+    const ask = () => { if (!asked) { asked = true; port.port2.postMessage(0); } };
+    port.port1.onmessage = () => {
+      asked = false;
+      while (open.length && gl.getSyncParameter(open[0][2], gl.SYNC_STATUS) === gl.SIGNALED) { const e = open.shift(); gl.deleteSync(e[2]); e[2] = time(); log.push(e); }
+      if (log.length > 19) { postMessage({ log }); log = []; }
+      if (open.length) setTimeout(ask, 1);
+    };
+    const say = self.postMessage.bind(self); self.postMessage = m => { if (m.over && log.length) say({ log }); say(m); };
+    self.requestAnimationFrame = f => raf(t => { const a = time(); f(t); const own = time() - a; if (gl) { open.push([a, own, gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)]); gl.flush(); ask(); } });
     const P = WebGL2RenderingContext.prototype, src = P.shaderSource; P.shaderSource = function (s, t) { src.call(this, s, t + ${JSON.stringify(salt)}); };
     importScripts(${JSON.stringify(url)});`], { type: 'text/javascript' }));
   const Native = Worker;
@@ -34,7 +46,8 @@
 
   const pulse = new Native(URL.createObjectURL(new Blob([`let last = performance.now(); setInterval(() => { const t = performance.now(); if (t - last > 30) postMessage([performance.timeOrigin + last - ${performance.timeOrigin}, t - last]); last = t; }, 8);`])));
   pulse.onmessage = e => ticks.push(e.data);
-  try { new PerformanceObserver(l => { for (const e of l.getEntries()) tasks.push([e.startTime, e.duration]); }).observe({ entryTypes: ['longtask'] }); } catch {}
+  if (PerformanceObserver.supportedEntryTypes.includes('longtask')) new PerformanceObserver(l => { for (const e of l.getEntries()) tasks.push([e.startTime, e.duration]); }).observe({ entryTypes: ['longtask'] });
+  else { let last = now(); setInterval(() => { const t = now(); if (t - last > 50) tasks.push([last, t - last]); last = t; }, 8); }
 
   // In run 1 the map waits, so the animation shows what it costs alone.
 
@@ -82,17 +95,17 @@
 
   const pct = (s, q) => s.length ? s[Math.min(s.length - 1, Math.floor(s.length * q))] : 0, mb = n => +(n / MB).toFixed(1), overlap = (list, a, b) => list.reduce((s, [t, d]) => s + Math.max(0, Math.min(b, t + d) - Math.max(a, t)), 0);
   function gapsOf(from, to) {
-    const f = frames.filter(([t]) => t >= from && t < to), g = f.slice(1).map(([t], i) => [f[i][0], t - f[i][0], f[i][1]]), s = g.map(x => x[1]).sort((a, b) => a - b), late = s.filter(x => x > 34);
-    return { list: g, sum: { frames: f.length, seconds: +((to - from) / 1000).toFixed(1), fps: +(f.length / Math.max(.001, ((f.at(-1)?.[0] ?? from) - (f[0]?.[0] ?? from)) / 1000)).toFixed(1), p50: Math.round(pct(s, .5)), p95: Math.round(pct(s, .95)), worst: Math.round(s.at(-1) ?? 0), over34: late.length, over100: s.filter(x => x > 100).length, lost: Math.round(late.reduce((a, x) => a + x - 16.7, 0)), own: +pct(f.map(x => x[1]).sort((a, b) => a - b), .5).toFixed(1) } };
+    const f = frames.filter(([, , t]) => t >= from && t < to), g = f.slice(1).map((e, i) => [f[i][2], e[2] - f[i][2], f[i][1], e[0] - f[i][0]]), s = g.map(x => x[1]).sort((a, b) => a - b), late = s.filter(x => x > 34);
+    return { list: g, sum: { frames: f.length, seconds: +((to - from) / 1000).toFixed(1), fps: +(f.length / Math.max(.001, ((f.at(-1)?.[2] ?? from) - (f[0]?.[2] ?? from)) / 1000)).toFixed(1), p50: Math.round(pct(s, .5)), p95: Math.round(pct(s, .95)), worst: Math.round(s.at(-1) ?? 0), over34: late.length, over100: s.filter(x => x > 100).length, lost: Math.round(late.reduce((a, x) => a + x - 16.7, 0)), codeWorst: Math.round(Math.max(0, ...g.map(x => x[3]))), latest: Math.round(Math.max(0, ...f.map(e => e[2] - e[0]))), own: +pct(f.map(x => x[1]).sort((a, b) => a - b), .5).toFixed(1) } };
   }
   function report() {
     const marks = Object.fromEntries(performance.getEntriesByType('mark').filter(m => m.name.startsWith('na:')).map(m => [m.name.slice(3), Math.round(m.startTime)])), start = frames[0]?.[0] ?? 0, held = RUN === 1 ? start + ALONE : start;
-    const phases = {}, at = k => marks[k] ?? Infinity, cut = [['alone', start, held], ['to first picture', held, at('painted')], ['to city built', at('painted'), at('built')], ['to land and shaders', at('built'), Math.max(at('ground'), at('twins'))], ['reveal', Math.max(at('ground'), at('twins')), frames.at(-1)?.[0] ?? 0]];
+    const phases = {}, at = k => marks[k] ?? Infinity, last = frames.at(-1)?.[2] ?? 0, cut = [['alone', start, held], ['loading', held, Math.min(at('front'), last)], ['reveal', at('front'), last]];
     for (const [n, a, b] of cut) if (b > a && Number.isFinite(b)) phases[n] = gapsOf(a, b).sum;
-    const worst = gapsOf(start, Infinity).list.sort((a, b) => b[1] - a[1]).slice(0, 16).sort((a, b) => a[0] - b[0]).map(([t, g, own]) => {
-      const by = {};
+    const worst = gapsOf(start, Infinity).list.sort((a, b) => b[1] - a[1]).slice(0, 16).sort((a, b) => a[0] - b[0]).map(([t, g, own, code]) => {
+      const by = {}, after = Object.entries(marks).filter(m => m[1] <= t).sort((a, b) => b[1] - a[1])[0]?.[0] ?? 'start';
       for (const [q, k, d, z] of calls) if (q > t - 50 && q < t + g) { const e = by[k] ??= [0, 0, 0]; e[0]++; e[1] += d; e[2] += z; }
-      return { at: Math.round(t), gap: Math.round(g), own: Math.round(own), page: Math.round(overlap(tasks, t, t + g)), cpu: Math.round(overlap(ticks, t, t + g)), did: Object.entries(by).sort((a, b) => b[1][2] - a[1][2] || b[1][1] - a[1][1]).slice(0, 4).map(([k, [n, d, z]]) => `${k} ×${n} ${Math.round(d)} ms${z > MB / 10 ? ` ${mb(z)} MB` : ''}`) };
+      return { at: Math.round(t), after, gap: Math.round(g), code: Math.round(code), own: Math.round(own), page: Math.round(overlap(tasks, t, t + g)), cpu: Math.round(overlap(ticks, t, t + g)), did: Object.entries(by).sort((a, b) => b[1][2] - a[1][2] || b[1][1] - a[1][1]).slice(0, 4).map(([k, [n, d, z]]) => `${k} ×${n} ${Math.round(d)} ms${z > MB / 10 ? ` ${mb(z)} MB` : ''}`) };
     });
     const total = {}, cost = {};
     for (const [, k, d, z] of calls) { const e = total[k] ??= [0, 0, 0]; e[0]++; e[1] += d; e[2] += z; }
@@ -103,7 +116,7 @@
     const gl = document.createElement('canvas').getContext('webgl2'), x = gl?.getExtension('WEBGL_debug_renderer_info');
     return { ua: navigator.userAgent, gpu: gl && gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER), compilesAside: !!gl?.getExtension('KHR_parallel_shader_compile'), maxTexture: gl?.getParameter(gl.MAX_TEXTURE_SIZE), cores: navigator.hardwareConcurrency, memory: navigator.deviceMemory ?? null, window: [innerWidth, innerHeight], dpr: devicePixelRatio, quality: document.getElementById('fps')?.textContent ?? '' };
   }
-  const text = all => [`${all.device.ua}\n${all.device.gpu} · compiles aside ${all.device.compilesAside} · ${all.device.quality}`, ...all.runs.map(r => `\nRUN ${r.run}\n${Object.entries(r.phases).map(([k, p]) => `${k}: ${p.fps} fps, worst ${p.worst} ms, over 100 ms ${p.over100}, lost ${p.lost} ms`).join('\n')}\n${[...r.worst].sort((a, b) => b.gap - a.gap).slice(0, 6).map(w => `gap ${w.gap} ms at ${w.at}: page busy ${w.page}, no processor ${w.cpu} | ${w.did.join(', ') || 'no graphics calls'}`).join('\n')}${r.cost ? `\n${Object.entries(r.cost).map(([k, [n, d, m]]) => `${k} ×${n}: ${d} ms, longest ${m}`).join('\n')}` : ''}`)].join('\n');
+  const text = all => [`${all.device.ua}\n${all.device.gpu} · compiles aside ${all.device.compilesAside} · ${all.device.quality}`, ...all.runs.map(r => `\nRUN ${r.run}${r.finished ? '' : ' (stopped before the end)'}\n${Object.entries(r.phases).map(([k, p]) => `${k}: ${p.fps} pictures a second, longest wait ${p.worst} ms, over 34 ms ${p.over34}, over 100 ms ${p.over100}`).join('\n')}\n${[...r.worst].sort((a, b) => b.gap - a.gap).slice(0, 6).map(w => `wait ${w.gap} ms at ${w.at} after ${w.after}: page busy ${w.page}, no processor ${w.cpu} | ${w.did.join(', ') || 'no graphics calls'}`).join('\n')}${r.cost ? `\n${Object.entries(r.cost).map(([k, [n, d, m]]) => `${k} ×${n}: ${d} ms, longest ${m}`).join('\n')}` : ''}`)].join('\n');
 
   async function send(all, say) {
     const d = new Date(), pad = n => String(n).padStart(2, '0'), id = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;

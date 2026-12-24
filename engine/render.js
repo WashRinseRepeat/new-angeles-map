@@ -914,8 +914,65 @@ export const startCompile = object => aimed(() => { renderer.compile(object, cam
 
 const early = new Set();
 export function warmScene() {
+  if (oneByOne()) { warm(scene); return; }
   aimed(() => { for (const m of renderer.compile(scene, camera)) early.add(m); });
 }
+
+// inTurn(f) hands over one small piece of work, unless the graphics side still has AHEAD pieces to finish. Then it
+// returns false. So the growing city never waits longer than those few pieces take, on any device.
+
+const AHEAD = 2, fences = [];
+export function inTurn(f) {
+  const gl = renderer.getContext();
+  while (fences.length && gl.getSyncParameter(fences[0], gl.SYNC_STATUS) === gl.SIGNALED) gl.deleteSync(fences.shift());
+  if (fences.length >= AHEAD) return false;
+  f();
+  fences.push(gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0));
+  gl.flush();
+  return true;
+}
+
+// A browser without parallel compiling, such as Firefox, compiles on the thread that also draws the growing city
+// (rise.js), so a batch of programs would stop the picture. While the city grows there, warm() queues what an object
+// holds, and the page hands over one new program at a time. One mesh stands for all that share a material and a kind of
+// instancing. as() may give another material to compile for it, takes() picks materials, and first puts them ahead of
+// the rest. warm() resolves when all it asked for is through.
+
+export const oneByOne = () => !!globalThis.RISE?.still && !renderer.extensions.has('KHR_parallel_shader_compile');
+
+let queue = new Map(), warming = false;
+const turn = new MessageChannel();
+export function warm(object, { as = m => m, takes = () => true, first = false } = {}) {
+  const asked = new Map(), waits = [];
+  object.traverse(o => {
+    for (const m of [o.material ?? []].flat()) if (takes(o, m)) asked.set(`${as.name}|${m.uuid}|${!!o.isInstancedMesh}|${!!o.instanceColor}`, { o, m, as });
+  });
+  for (const [key, e] of asked) { e.after = queue.get(key)?.after ?? []; waits.push(new Promise(done => e.after.push(done))); }
+  queue = new Map(first ? [...asked, ...[...queue].filter(([key]) => !asked.has(key))] : [...queue, ...asked]);
+  if (!warming && queue.size) { warming = true; turn.port2.postMessage(0); }
+  return Promise.all(waits);
+}
+
+// One compile() call takes many materials whose programs exist, up to the first that needs a new one.
+
+function warmSome() {
+  const { programs } = renderer.info, n = programs.length, end = performance.now() + 6;
+  const each = f => {
+    for (const [key, { o, m, as, after }] of queue) {
+      const was = o.material;
+      queue.delete(key);
+      try { o.material = as(m); f(o); } finally { o.material = was; for (const done of after) done(); }
+      if (programs.length !== n || performance.now() > end) return;
+    }
+  };
+  aimed(() => { for (const m of renderer.compile({ traverse: each, traverseVisible: () => {} }, camera, scene)) early.add(m); });
+}
+turn.port1.onmessage = () => {
+  const went = inTurn(warmSome);
+  if (!queue.size) warming = false;
+  else if (went) turn.port2.postMessage(0);
+  else setTimeout(() => turn.port2.postMessage(0), 4);
+};
 export function recheckWarm() {
   for (const m of early) m.needsUpdate = true;
   early.clear();

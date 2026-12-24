@@ -390,9 +390,16 @@ async function start({ canvas, data, root, eye, target, fov, dpr, replay }) {
   gl.bindVertexArray(null); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, corners); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, Uint8Array.from({ length: FACES * 6 }, (_, i) => (i / 6 | 0) * 4 + [0, 1, 2, 0, 2, 3][i % 6]), gl.STATIC_DRAW);
   const away = (box, i) => Math.hypot(box[i * 9] - root[0], box[i * 9 + 1] - root[1]);
   const row = (box, list) => {
-    const d = Float32Array.from(list, i => away(box, i)), order = Uint32Array.from(d, (_, i) => i).sort((a, b) => d[a] - d[b]), out = new Float32Array(order.length * 9);
-    order.forEach((k, i) => out.set(box.subarray(list[k] * 9, list[k] * 9 + 9), i * 9));
-    return { ...feed(out, 9, [[4, 0], [4, 4], [1, 8]], corners), far: d.sort() };
+
+    // A number holds the distance in eighths of a metre and the part's index, so the plain sort of numbers does.
+
+    const N = box.length / 9, keys = Float64Array.from(list, i => Math.round(away(box, i) * 8) * N + i).sort(), out = new Float32Array(keys.length * 9), far = new Float32Array(keys.length);
+    for (let k = 0; k < keys.length; k++) {
+      const i = keys[k] % N;
+      far[k] = (keys[k] - i) / N / 8;
+      for (let q = 0; q < 9; q++) out[k * 9 + q] = box[i * 9 + q];
+    }
+    return { ...feed(out, 9, [[4, 0], [4, 4], [1, 8]], corners), far };
   };
   const started = ({ far, n }, P, t) => {
     const d = 2200 * (Math.exp((t - P.build) * EDGE / T.spread) - 1) + 5;
@@ -418,11 +425,15 @@ async function start({ canvas, data, root, eye, target, fov, dpr, replay }) {
     }
     close = row(city, list);
   };
-  file.then(buf => {
+
+  // Each step is its own task, so frames run in between.
+
+  const pause = () => new Promise(r => setTimeout(r, 20));
+  file.then(async buf => {
     const d = unpack(buf), n = d.box.length / 9, first = k => Uint32Array.from({ length: Math.min(n, k) }, (_, i) => i);
-    city = d.box;
-    blocks = row(city, first(n)); letters = row(city, first(LETTERS)); streets = feed(d.seg, 5, [[4, 0], [1, 4]]);
-    inView();
+    await pause(); streets = feed(d.seg, 5, [[4, 0], [1, 4]]); blocks = row(d.box, first(n));
+    await pause(); letters = row(d.box, first(LETTERS));
+    await pause(); city = d.box; inView();
   }).catch(e => postMessage({ failed: String(e) }));
 
   gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthFunc(gl.LEQUAL);
@@ -481,7 +492,7 @@ async function start({ canvas, data, root, eye, target, fov, dpr, replay }) {
     // One part draws even before the work starts, so the shaders are in use before the page gets busy. Letters run .28 of
     // a building's time ahead of it.
 
-    if (blocks) { const q = t >= P.stands ? close : blocks; pass('block', q.v, FACES * 6, Math.max(1, started(q, P, t)), false, true); }
+    if (blocks) { const q = t >= P.stands && close || blocks; pass('block', q.v, FACES * 6, Math.max(1, started(q, P, t)), false, true); }
     gl.enable(gl.BLEND); gl.depthMask(false); if (letters) pass('letters', letters.v, 24, Math.max(1, started(letters, P, t + .29 * T.build)), false, true); if (t < P.root + 1.7 * T.root) pass('sprout', none, 170 * 6); pass('stalk', none, 32 * 6); gl.depthMask(true);
     if (!shown) { shown = true; postMessage({ shown: true }); }
     requestAnimationFrame(frame);

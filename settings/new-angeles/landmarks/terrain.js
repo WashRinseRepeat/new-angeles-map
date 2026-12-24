@@ -56,7 +56,12 @@ export function build(H, group) {
   })())).then(() => H.compile([...parts, ...clouds])).then(async () => {
     const frame = () => new Promise(r => setTimeout(r, 20));
     for (const m of clouds) { CLOUD_SCENE.add(m); m.updateMatrixWorld(); await frame(); }
-    for (let i = 0; i < parts.length; i += 12) { group.add(...parts.slice(i, i + 12)); await frame(); }
+
+    // Under the growing city (rise.js) no frame draws them yet, so they all join at once.
+
+    const lot = globalThis.RISE?.still ? parts.length : 12;
+    for (let i = 0; i < parts.length; i += lot) { group.add(...parts.slice(i, i + lot)); await frame(); }
+    H.joined();
     performance.mark('na:ground');
   });
 
