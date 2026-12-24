@@ -129,13 +129,19 @@ const pair = () => {
   return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(b.x - a.x, b.y - a.y), a: Math.atan2(b.y - a.y, b.x - a.x), ax: a.x, ay: a.y, bx: b.x, by: b.y };
 };
 
-// A two-finger gesture picks its mode once the fingers have moved a little.
+// A two-finger gesture picks its mode once both fingers have moved. A phone holds back a finger's first 15 px or so and
+// then reports them at once, one finger after the other, so a finger that seems still gets LATE ms to follow. Fingers
+// up to 50° from level that both go up or both go down tilt.
 
-const pickMode = cur => {
-  const da = cur.ay - first.ay, db = cur.by - first.by;
-  if (Math.abs(da) + Math.abs(db) + Math.abs(cur.d - first.d) < 16) return null;
-  const sideBySide = Math.abs(Math.sin(first.a)) < .5;
-  return sideBySide && Math.sign(da) === Math.sign(db) && Math.min(Math.abs(da), Math.abs(db)) > 6 && Math.abs(cur.d - first.d) < 24 ? 'tilt' : 'map';
+const LATE = 150;
+let moved = 0;
+const pickMode = (cur, at) => {
+  const ax = cur.ax - first.ax, ay = cur.ay - first.ay, bx = cur.bx - first.bx, by = cur.by - first.by, a = Math.hypot(ax, ay), b = Math.hypot(bx, by);
+  if (Math.max(a, b) < 6) return null;
+  moved ||= at;
+  if (Math.min(a, b) < 6) return at - moved > LATE ? 'map' : null;
+  const upright = Math.abs(ay) > Math.abs(ax) && Math.abs(by) > Math.abs(bx);
+  return Math.abs(Math.sin(first.a)) < .77 && upright && ay * by > 0 ? 'tilt' : 'map';
 };
 const twoFingers = cur => {
   if (mode === 'tilt') {
@@ -165,7 +171,7 @@ el.addEventListener('pointerdown', e => {
   if (e.pointerType !== 'touch') { grabbing = e.button < 2 && !!groundAt(e.clientX, e.clientY, grab); return; }
   touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
   grabbing = touches.size === 1 && !!groundAt(e.clientX, e.clientY, grab);
-  if (touches.size === 2) { mode = null; first = prev = pair(); }
+  if (touches.size === 2) { mode = null; moved = 0; first = prev = pair(); }
 });
 el.addEventListener('pointermove', e => {
   if (!controls.enabled || LOCK.on) return;
@@ -175,7 +181,7 @@ el.addEventListener('pointermove', e => {
   if (touches.size === 1 && grabbing) return panTo(e.clientX, e.clientY, grab);
   if (touches.size !== 2) return;
   const cur = pair();
-  if (!mode && (mode = pickMode(cur))) prev = cur;
+  if (!mode && (mode = pickMode(cur, e.timeStamp))) prev = cur;
   if (mode) { twoFingers(cur); prev = cur; }
 });
 

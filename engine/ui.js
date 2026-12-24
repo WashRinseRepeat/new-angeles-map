@@ -1118,6 +1118,6 @@ if (reviewBtn) {
 }
 
 // ?probe measures what each part of the scene costs on this device. ?probe=live shows frame times as you move,
-// and ?probe=gpu times the GPU at fixed views.
+// and ?probe=gpu times the GPU at fixed views. ?rise&probe=load tests the loading animation (loadprobe.js).
 
-if (QUERY.has('probe')) import('./probe.js').then(m => ({ gpu: m.runGpuBench, live: m.runLive }[QUERY.get('probe')] ?? m.runProbe)());
+if (QUERY.has('probe') && QUERY.get('probe') !== 'load') import('./probe.js').then(m => ({ gpu: m.runGpuBench, live: m.runLive }[QUERY.get('probe')] ?? m.runProbe)());

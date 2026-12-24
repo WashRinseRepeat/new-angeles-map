@@ -332,6 +332,7 @@ The author called Gareth's first skyline landmarks plain, and the second pass ha
 - **Give touch users a way into hidden tools:** four taps on "?" open the tuning panel. [4bd9176]
 - **Slider defaults come from the pack.** Store only changed values. Make the panel searchable. [524b96e, d75863d]
 - **A style for the interface belongs to the pack.** A neon interface over a medieval town looks wrong. [deb06c0]
+- **Test touch gestures with the first 15 px held back.** A phone reports them at once, one finger after the other. The two-finger tilt read that as one moving finger and never started, while a test with smooth moves passed. [performance-2026-12-24]
 
 ## 11. Checklist for a new pack
 
@@ -402,3 +403,4 @@ Parallel agents built most of Gareth's landmarks. These rules came from what wen
 - **Bake the shapes again after the city changes** with `node gen/bake-rise.mjs`. `deploy.sh` and the export do it for their own copy.
 - **Test browsers skip it,** because `index.html` checks `navigator.webdriver`. Add `?rise` to see it there.
 - **Tune the spacing in the tuning panel's Loading tab** (`?` key, `engine/risetune.js`). It plays the animation over the finished map from any checkpoint. The defaults are `TIMES` in `rise.js`.
+- **Test the loading on a real phone with `?rise&probe=load`** (`engine/loadprobe.js`). It loads the page three times and reports the animation's frame gaps with what the page did in each. Its button sends the report as a feedback note. All graphics calls of a browser share one thread, so a long call by the map holds up the animation in its worker too.
