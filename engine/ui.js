@@ -700,10 +700,11 @@ function warmTwins() {
   idle(step);
 }
 
-// Frames are capped at 60 per second. On faster screens the loop skips a refresh until a 60 Hz slot has passed;
-// carrying the remainder keeps 120 and 144 Hz screens near 60 instead of dropping to 48.
+// Frames are capped at 60 per second. On faster screens the loop skips refreshes until a 60 Hz slot has passed.
+// Time past the slot carries over, which keeps a 144 Hz screen near 60 instead of dropping to 48. A frame may come
+// EARLY ms ahead of its slot, because refresh times jitter, and it then carries nothing over.
 
-const SLOT = 1000 / 60, flickered = new Map(), flickerOf = {}, FLICKER = SETTING.look.flicker, FOG_ZOOM = SETTING.scale.fogZoom;
+const SLOT = 1000 / 60, EARLY = 2, flickered = new Map(), flickerOf = {}, FLICKER = SETTING.look.flicker, FOG_ZOOM = SETTING.scale.fogZoom;
 let lastFrame = 0, lift = 0, settled = false, landY = null, landLayer = null;
 renderer.setAnimationLoop(now => {
 
@@ -712,8 +713,8 @@ renderer.setAnimationLoop(now => {
 
   if (document.getElementById('trainmap')?.hidden === false) { clock.getDelta(); return; }
   const since = now - lastFrame;
-  if (since < SLOT - 2) return;
-  lastFrame = now - since % SLOT;
+  if (since < SLOT - EARLY) return;
+  lastFrame = now - Math.max(0, (since + EARLY) % SLOT - EARLY);
   const dt = Math.min(clock.getDelta(), .1), t = clock.elapsedTime;
 
   // Frames per second, counted over half-second windows.
