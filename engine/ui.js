@@ -591,7 +591,7 @@ document.getElementById('tcopy').onclick = () => {
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight); labels.setSize(innerWidth, innerHeight);
-  labelCam.identity();
+  labelCam.identity(); S.owed = true;
   if (OPT.budget || QUALITY.ss > 1) applyQuality(QUALITY.level);
 });
 
@@ -680,6 +680,8 @@ performance.mark('na:compile1');
 // moment. One mesh stands for all that share a material and a kind of instancing. A card opened sooner compiles the
 // twins it needs itself.
 
+let twins = 0;
+const twinsSoon = () => { twins ||= setTimeout(warmTwins, 1500); };
 function warmTwins() {
   const todo = new Map();
   scene.traverse(o => {
@@ -717,6 +719,51 @@ function followLabels() {
   }
 }
 
+// send() gives the graphics card what the next picture needs, a little a frame, and draws nothing. A browser does all its
+// graphics work on one thread, so a long call here would hold up the growing city. A frame sends about LOT bytes of
+// geometry, or one texture once the geometry in the queue is through. left says that more may follow. The canvas keeps
+// its last picture.
+
+const LOT = 16e6, counted = new WeakSet(), sent = new WeakMap();
+let left = !!globalThis.RISE, queue = null, through = null;
+function send() {
+  const draw = renderer.renderBufferDirect, all = scene.children, part = [];
+  queue ??= all.slice();
+  left = false; composer.renderToScreen = false;
+  try {
+    if (queue.length) {
+      let bytes = 0;
+      const count = a => { a = a?.data ?? a; if (a && !counted.has(a)) { counted.add(a); bytes += a.array?.byteLength ?? 0; } };
+      while (queue.length && bytes < LOT) {
+        const o = queue.shift();
+        part.push(o);
+        o.traverseVisible(({ geometry: g, instanceMatrix, instanceColor }) => { if (g) for (const a of [...Object.values(g.attributes), g.index, instanceMatrix, instanceColor]) count(a); });
+      }
+      left = true;
+      renderer.renderBufferDirect = () => {};
+      scene.children = part;
+      renderer.setRenderTarget(composer.readBuffer);
+      renderer.render(scene, camera);
+    } else {
+
+      // three uploads geometry before it draws an object and textures as it draws, so the first unsent texture goes here.
+
+      renderer.renderBufferDirect = (c, s, g, m) => {
+        if (left) return;
+        const own = renderer.properties.get(m).uniforms ?? m.uniforms ?? {};
+        const t = [...Object.values(m), ...Object.values(own).map(u => u?.value)].find(v => v?.isTexture && !v.isRenderTargetTexture && v.version > 0 && sent.get(v) !== v.version && renderer.properties.get(v).__version !== v.version);
+        if (t) { sent.set(t, t.version); renderer.initTexture(t); left = true; }
+      };
+      composer.render();
+    }
+  } finally { renderer.renderBufferDirect = draw; scene.children = all; composer.renderToScreen = true; renderer.setRenderTarget(null); }
+  if (!left) through?.();
+}
+
+// The growing city asks for all that is still missing before it lets the map through.
+
+if (globalThis.RISE) RISE.send = () => new Promise(ok => { queue = null; left = S.owed = true; through = ok; });
+
 // Frames are capped at 60 per second. On faster screens the loop skips refreshes until a 60 Hz slot has passed.
 // Time past the slot carries over, which keeps a 144 Hz screen near 60 instead of dropping to 48. A frame may come
 // EARLY ms ahead of its slot, because refresh times jitter, and it then carries nothing over.
@@ -732,12 +779,16 @@ renderer.setAnimationLoop(now => {
   const since = now - lastFrame;
   if (since < SLOT - EARLY) return;
 
-  // While the growing city (rise.js) lies over the map, the map stands still and a frame draws only to take in new
-  // tiles, so the build and the animation have the machine. These frames do not count as slow ones.
+  // While the growing city (rise.js) lies over the map, the map draws one picture and then stands still. Its other frames
+  // send new data to the graphics card, and do not count as slow ones. Once the front runs (RISE.front), the map shows
+  // through, so it draws at once if a picture is missing, or owed after new tiles or a new window size (S.owed).
 
   if (globalThis.RISE?.still) {
     fpsN = fpsT = 0;
-    if (S.drawn && coverTiles === TILES) { clock.getDelta(); return; }
+    if (coverTiles !== TILES) { coverTiles = TILES; left = S.owed = true; }
+    if (RISE.front) left = false;
+    if (left) { showTiles(); send(); }
+    if (left || S.drawn && !(S.owed && RISE.front)) { clock.getDelta(); return; }
   }
   coverTiles = TILES;
   lastFrame = now - Math.max(0, (since + EARLY) % SLOT - EARLY);
@@ -909,9 +960,11 @@ renderer.setAnimationLoop(now => {
   tick(dt);
   if (!S.drawn) performance.mark('na:frame0');
   composer.render();
+  S.owed = false;
+  globalThis.RISE?.drew?.();
   OFFWORLD.after?.();
   shoot();
-  if (!S.drawn) { S.drawn = true; performance.mark('na:frame1'); requestAnimationFrame(() => { performance.mark('na:painted'); setTimeout(warmTwins, 1500); }); }
+  if (!S.drawn) { S.drawn = true; performance.mark('na:frame1'); requestAnimationFrame(() => { performance.mark('na:painted'); twinsSoon(); }); }
 
   // A label's place is a style of its element, which costs the browser more than the arithmetic. All labels are laid
   // out every sixth frame. Between those, only the readable ones follow the camera, and only when it moved.
@@ -929,6 +982,7 @@ renderer.setAnimationLoop(now => {
 });
 initNav();
 performance.mark('na:shown');
+if (globalThis.RISE?.still) twinsSoon();
 (globalThis.RISE?.shows ?? Promise.resolve()).then(() => {
   document.getElementById('loading').classList.add('done');
   setTimeout(() => document.getElementById('loading').remove(), 700);

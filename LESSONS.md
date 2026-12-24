@@ -48,6 +48,7 @@ Read `MODULES.md` (files and tools) and `SETTINGS.md` (every pack field) alongsi
 **Other checks.**
 - `gen/check-pages.mjs`: every setting's page is a copy of the page skeleton, and this lists any element the engine reads that a page lacks. [4b6c1d9]
 - A full build after a refactor catches dropped exports. Splitting Emberford's house helpers into `parts()` silently dropped `footing()`. [266a3cc]
+- `gen/network-check.mjs` also after a change to the frame loop or to what gets hidden, not only after track changes. It reads which objects draw. [d0e9a6c: left out, and a check failed unseen]
 - A sweep of many camera poses for NaN pixels after changing a ray-marched shader. [15f637b: 1,200 poses]
 
 ## 2. Architecture
@@ -121,6 +122,8 @@ The budget is a phone at 30 fps or more. A desktop is held back by pixels, draw 
 - **Freezing static matrices:** saves about 0.2 ms, but any missed mover freezes.
 - Splitting dense tiles into quarters: fewer triangles, but the added draw calls cost a phone more, most of all from high up. [performance-2026-12-24]
 - Hiding unlit decor under half a pixel: nearly every group holds one part big enough to see. [performance-2026-12-24]
+- Painting the river mask with `willReadFrequently`: it frees the graphics thread for 40 ms, but the blur comes out a little different and moves pixels in every view of Nuremberg.
+- Storing the built city after the reveal instead of under the animation: Firefox then stops for about 0.2 s right after the reveal.
 
 ### Give users the switch
 - Put a toggle next to each expensive effect: "Smooth edges" (1.5× supersampling plus SMAA) and "Corner shade" (AO). Remember the choice. [25a3961, 59484b7]
@@ -332,7 +335,7 @@ The author called Gareth's first skyline landmarks plain, and the second pass ha
 - **Give touch users a way into hidden tools:** four taps on "?" open the tuning panel. [4bd9176]
 - **Slider defaults come from the pack.** Store only changed values. Make the panel searchable. [524b96e, d75863d]
 - **A style for the interface belongs to the pack.** A neon interface over a medieval town looks wrong. [deb06c0]
-- **Test touch gestures with the first 15 px held back.** A phone reports them at once, one finger after the other. The two-finger tilt read that as one moving finger and never started, while a test with smooth moves passed. [performance-2026-12-24]
+- **Test touch gestures with the first 15 px held back.** A phone reports them at once, one finger after the other. The two-finger tilt read that as one moving finger and never started, while a test with smooth moves passed.
 
 ## 11. Checklist for a new pack
 
@@ -398,6 +401,11 @@ Parallel agents built most of Gareth's landmarks. These rules came from what wen
 - **Draw it in a worker, on its own canvas.** The page's thread is busy for seconds at a time while the map loads. The worker holds 120 fps through that.
 - **Let the canvas reach the screen before the heavy work starts.** `core.js` waits for the worker's first frame, at most 0.7 s. Without that wait the page showed nothing for almost 3 s.
 - **Hold the map still while the animation covers it** (`RISE.still`). When both drew, Firefox finished frames in bursts about 100 ms late.
+- **Send the map's data in small pieces.** `send()` in `ui.js` uploads about 16 MB of geometry or one texture a frame and draws nothing. The first picture alone used to upload 370 MB in one frame.
+- **Upload nothing that gets replaced.** The first soil and the first sign texts stay hidden until the final build. With the sign texts in one color channel, that saves about 130 MB.
+- **Draw only what moves or shows in the animation.** The parts lie in order of their distance from the Beanstalk, so the ones that have not started cost nothing. Once the camera stands still, only parts in view draw.
+- **Move the animation's clock by at most 100 ms a frame,** so a stall does not skip ahead. A hidden tab gets no frames, so `rise.js` tells the worker how long it was away.
+- **Test a hidden tab and a turned phone during the reveal.** The map under the canvas does not draw by itself then. `S.owed` asks for the one missing picture.
 - **Start the reveal when nothing is left to do.** Buildings, land and spare shaders come first. A reveal that waited halfway for the far districts looked broken.
 - **Take no input until the end.** A click during the animation closed the welcome box unseen.
 - **Bake the shapes again after the city changes** with `node gen/bake-rise.mjs`. `deploy.sh` and the export do it for their own copy.

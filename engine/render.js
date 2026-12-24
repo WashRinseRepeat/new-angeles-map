@@ -976,6 +976,7 @@ export const NEAR = { floor: camera.near, hold: false };
     if (d < clear) clear = d;
     if (d > scene.fog.far && hazes(m) && !o.children.length && depthOf(w) > scene.fog.far) hazed.push(o);
   };
+  NEAR.hazed = hazed;
   NEAR.prime = o => { if (!DEPTH.on) o.traverseVisible(boxOf); };
   const corner = new THREE.Vector3();
   const render = composer.render.bind(composer);

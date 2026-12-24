@@ -58,6 +58,9 @@ The engine (`engine/`) is generic. Everything that belongs to New Angeles lives 
 | `engine/netbake.js` | writes and restores the laid maglev network (routes, stations, raised highway samples) as `net.json` |
 | `engine/api.js` | fills `H`, loads kit families and landmarks, seats places, first build |
 | `engine/ui.js` | layers, labels, card, tuning panel, frame loop (entry point). `tuneGroup(name, rows)` adds a tab to the tuning panel for a part that loads later, such as the Castle's rock and halo |
+| `engine/rise.js`, `rise.worker.js` | New Angeles' loading screen, the growing city. The worker draws it, `rise.js` starts it and says when the map may show. `RISE` is what the engine reads of it |
+| `engine/risetune.js` | the tuning panel's Loading tab: replays the growing city from any checkpoint |
+| `engine/loadprobe.js` | the loading test for a real phone, `?rise&probe=load` |
 | `engine/nav.js` | search, atlas, session tours, minimap, category chips (Gareth) |
 | `engine/review.js`, `review.css` | review mode: feedback drawer, path scrubber, replay links (loaded by the tuning panel's Feedback button or `?review=1`) |
 | `gen/feedback-store.mjs`, `feedback-server.mjs` | the notes API, used by `serve.mjs` and by the live notes service on the VPS, which `deploy.sh` updates |

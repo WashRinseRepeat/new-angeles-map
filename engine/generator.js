@@ -8,7 +8,7 @@ import { SETTING, atRoot, inPack } from './setting.js';
 import { decode, encode, snap } from './fillbake.js';
 import { chamferSteps, edgeAt, finish } from './edge.js';
 import { camera, controls, label } from './render.js';
-import { DECOR, INSTANCED, PROPS, SHAPES, SKINS, beacon, bld, glow, glows, holo, neon, pool, pools, prop, puffs, put, restoreTiles, roof, sign, signs, tileState, tiling, untile, FRAME } from './instances.js';
+import { DECOR, INSTANCED, PROPS, SHAPES, SKINS, beacon, bld, glow, glows, holo, neon, pool, pools, prop, puffs, put, restoreTiles, roof, sign, signs, texts, tileState, tiling, untile, FRAME } from './instances.js';
 import { KITS, M, buildTall, flushMerged, merged, pick, prism, resetMerged, scalePoly, yard } from './grammar.js';
 import { saveCity } from './citycache.js';
 import { CORRIDORS, HIGHWAYS, PILLARS, STREETS, corridorIn, traffic } from './transport.js';
@@ -1280,7 +1280,12 @@ function* settling(final) {
     for (const a of ['aBase', 'aWin', 'aP', 'aSkin', 'aSeed', 'aSlot', 'aMouth0', 'aMouth1']) if (m.geometry.attributes[a]) m.geometry.attributes[a].needsUpdate = true;
   }
   flushMerged(final);
-  buildSoil();
+
+  // The final build replaces the first soil and fills the text atlas. Under the growing city nobody sees the first ones.
+
+  const hidden = !final && !!globalThis.RISE?.still;
+  buildSoil(hidden);
+  texts.material.visible = !hidden;
   yield* tiling(final);
   const nb = Object.values(SHAPES).reduce((s, m) => s + m.count, 0);
   const np = Object.values(PROPS).reduce((s, m) => s + m.count, 0);

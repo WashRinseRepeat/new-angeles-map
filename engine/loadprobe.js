@@ -43,7 +43,8 @@
   // getError returns only when the graphics thread has caught up, so the time around a call is what the call held it for.
 
   const GL = WebGL2RenderingContext.prototype, sync = GL.getError, fresh = new WeakSet(), current = new WeakMap(), MB = 1048576;
-  const sizeOf = (k, a) => k[0] === 'b' ? a[1]?.byteLength ?? a[2]?.byteLength ?? (typeof a[1] === 'number' ? a[1] : 0) : a.length > 7 ? a[k.includes('Sub') ? 4 : 3] * a[k.includes('Sub') ? 5 : 4] * 4 : (a.at(-1)?.width ?? 0) * (a.at(-1)?.height ?? 0) * 4;
+  const RED = 0x1903, wide = f => f === RED ? 1 : 4;
+  const sizeOf = (k, a) => k[0] === 'b' ? a[1]?.byteLength ?? a[2]?.byteLength ?? (typeof a[1] === 'number' ? a[1] : 0) : a.length > 7 ? a[k.includes('Sub') ? 4 : 3] * a[k.includes('Sub') ? 5 : 4] * wide(a[6]) : (a.at(-1)?.width ?? 0) * (a.at(-1)?.height ?? 0) * wide(a[k.includes('Sub') ? 4 : 3]);
   const src = GL.shaderSource;
   GL.shaderSource = function (s, t) { names.set(s, t.match(/#define SHADER_NAME (\S+)/)?.[1] ?? t.match(/#define SHADER_TYPE (\S+)/)?.[1] ?? '?'); return src.call(this, s, t + salt); };
   const attach = GL.attachShader;
@@ -61,6 +62,18 @@
       const t = now(), r = f.apply(this, a);
       if (big) { if (k === 'linkProgram') this.getProgramParameter(a[0], this.LINK_STATUS); sync.call(this); costs.push([first ? 'first draw' : k, now() - t, size, names.get(p) ?? '']); }
       calls.push([t, k, now() - t, size]);
+      return r;
+    };
+  }
+
+  // A browser may paint 2D canvases on the graphics thread too. Only large ones count, with four bytes
+  // for each pixel a call touches.
+
+  for (const C of [CanvasRenderingContext2D, globalThis.OffscreenCanvasRenderingContext2D]) for (const k of C ? ['getImageData', 'putImageData', 'drawImage', 'fill', 'fillRect'] : []) {
+    const f = C.prototype[k];
+    C.prototype[k] = function (...a) {
+      const t = now(), r = f.apply(this, a), area = k === 'getImageData' ? a[2] * a[3] : k !== 'drawImage' ? 0 : a.length > 5 ? a[7] * a[8] : a.length > 3 ? a[3] * a[4] : a[0].width * a[0].height;
+      if (this.canvas.width * this.canvas.height > MB) calls.push([t, `2d ${k}`, now() - t, Math.abs(area) * 4]);
       return r;
     };
   }
@@ -90,7 +103,7 @@
     const gl = document.createElement('canvas').getContext('webgl2'), x = gl?.getExtension('WEBGL_debug_renderer_info');
     return { ua: navigator.userAgent, gpu: gl && gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER), compilesAside: !!gl?.getExtension('KHR_parallel_shader_compile'), maxTexture: gl?.getParameter(gl.MAX_TEXTURE_SIZE), cores: navigator.hardwareConcurrency, memory: navigator.deviceMemory ?? null, window: [innerWidth, innerHeight], dpr: devicePixelRatio, quality: document.getElementById('fps')?.textContent ?? '' };
   }
-  const text = all => [`${all.device.ua}\n${all.device.gpu} · compiles aside ${all.device.compilesAside} · ${all.device.quality}`, ...all.runs.map(r => `\nRUN ${r.run}\n${Object.entries(r.phases).map(([k, p]) => `${k}: ${p.fps} fps, worst ${p.worst} ms, over 100 ms ${p.over100}, lost ${p.lost} ms`).join('\n')}${r.cost ? `\n${Object.entries(r.cost).map(([k, [n, d, m]]) => `${k} ×${n}: ${d} ms, longest ${m}`).join('\n')}` : ''}`)].join('\n');
+  const text = all => [`${all.device.ua}\n${all.device.gpu} · compiles aside ${all.device.compilesAside} · ${all.device.quality}`, ...all.runs.map(r => `\nRUN ${r.run}\n${Object.entries(r.phases).map(([k, p]) => `${k}: ${p.fps} fps, worst ${p.worst} ms, over 100 ms ${p.over100}, lost ${p.lost} ms`).join('\n')}\n${[...r.worst].sort((a, b) => b.gap - a.gap).slice(0, 6).map(w => `gap ${w.gap} ms at ${w.at}: page busy ${w.page}, no processor ${w.cpu} | ${w.did.join(', ') || 'no graphics calls'}`).join('\n')}${r.cost ? `\n${Object.entries(r.cost).map(([k, [n, d, m]]) => `${k} ×${n}: ${d} ms, longest ${m}`).join('\n')}` : ''}`)].join('\n');
 
   async function send(all, say) {
     const d = new Date(), pad = n => String(n).padStart(2, '0'), id = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;

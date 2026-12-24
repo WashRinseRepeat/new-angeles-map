@@ -141,7 +141,7 @@ void main() {
 layout(location = 0) in vec4 a; layout(location = 1) in vec4 b; layout(location = 2) in float id;
 out vec3 vW, vL; flat out vec3 vN, vS, vC; flat out vec4 vG; flat out float vP;
 void main() {
-  int f = gl_VertexID / 6, i = gl_VertexID % 6; vec2 c = vec2(i == 1 || i == 2 || i == 4 ? 1. : -1., i == 2 || i == 4 || i == 5 ? 1. : -1.);
+  int f = gl_VertexID / 4, i = gl_VertexID % 4; vec2 c = vec2(i == 1 || i == 2 ? 1. : -1., i > 1 ? 1. : -1.);
   vec3 n = f == 4 ? vec3(0, 1, 0) : vec3(f == 0 ? 1. : f == 1 ? -1. : 0., 0., f == 2 ? 1. : f == 3 ? -1. : 0.);
   vec3 u = f == 4 ? vec3(1, 0, 0) : vec3(-n.z, 0., n.x), v = f == 4 ? vec3(0, 0, -1) : vec3(0, 1, 0), q = n + u * c.x + v * c.y;
   float d = distance(a.xy, uRoot), seed = h1(floor(a.x / 30.) + floor(a.y / 30.) * 57.), g = (uT - born(d) - .4 * uBuildFor * seed) / (uBuildFor * (1. + .48 * seed));
@@ -200,8 +200,8 @@ void main() {
 layout(location = 0) in vec4 a; layout(location = 1) in vec4 b; layout(location = 2) in float id;
 out vec2 vQ; flat out vec4 vD;
 void main() {
-  int i = gl_VertexID % 6; vec2 c = vec2(i == 1 || i == 2 || i == 4 ? 1. : 0., i == 2 || i == 4 || i == 5 ? 1. : 0.);
-  float j = float(gl_VertexID / 6), d = distance(a.xy, uRoot), r = h1(id * 1.7 + j * 31.7), w = h1(id + j * 57.3), t = (uT - born(d)) * 1.25 / uBuildFor + .35 - .55 * r, few = 1.;
+  int i = gl_VertexID % 4; vec2 c = vec2(i == 1 || i == 2 ? 1. : 0., i > 1 ? 1. : 0.);
+  float j = float(gl_VertexID / 4), d = distance(a.xy, uRoot), r = h1(id * 1.7 + j * 31.7), w = h1(id + j * 57.3), t = (uT - born(d)) * 1.25 / uBuildFor + .35 - .55 * r, few = 1.;
   if (t > 1.9) {
     vec3 k = uAge - reach(d); k = mix(vec3(99.), k, step(0., k));
     t = uT > born(d) + 2.6 && w < .09 ? min(k.x, min(k.y, k.z)) - .3 * r : 99.; few = .7;
@@ -334,22 +334,23 @@ function unpack(buf) {
   return { box, seg: new Float32Array(seg) };
 }
 
-// The clock stands at from since the moment since, and runs while playing is on. ready says the map is ready now. In a
-// replay from names the moment of the timeline to play from, seek is a time to stop at, and readyAt is when the map
-// counts as ready.
+// The clock stands at at. While playing is on, each frame moves it on by the time since the last one, at most STEP ms, so
+// after a stall the picture goes on from where it stood. away is the time a hidden tab missed. ready says the map is ready now. In a replay from names the
+// moment of the timeline to play from, seek is a time to stop at, and readyAt is when the map counts as ready.
 
-let size = null, T = null, from = 0, since = 0, playing = true, readyAt = Infinity, stale = true;
-const clock = () => playing ? from + (performance.now() - since) / 1000 : from;
+const STEP = 100;
+let size = null, T = null, at = 0, since = 0, playing = true, readyAt = Infinity, stale = true;
 onmessage = ({ data: m }) => {
   stale = true;
   if (m.size) size = m.size;
   if (m.times) T = m.times;
   if (m.readyAt) readyAt = m.readyAt;
-  if (m.ready) readyAt = clock();
+  if (m.away && playing) at += m.away / 1000;
+  if (m.ready) readyAt = at;
   if (m.canvas) { playing = false; start(m).catch(e => postMessage({ failed: String(e) })); }
-  if (m.from) { from = timeline(T, readyAt)[m.from]; since = performance.now(); playing = true; }
-  if (m.seek !== undefined) { from = m.seek; playing = false; }
-  if (m.play !== undefined) { from = clock(); since = performance.now(); playing = m.play; }
+  if (m.from) { at = timeline(T, readyAt)[m.from]; since = performance.now(); playing = true; }
+  if (m.seek !== undefined) { at = m.seek; playing = false; }
+  if (m.play !== undefined) { since = performance.now(); playing = m.play; }
 };
 
 async function start({ canvas, data, root, eye, target, fov, dpr, replay }) {
@@ -375,15 +376,53 @@ async function start({ canvas, data, root, eye, target, fov, dpr, replay }) {
     g.u = Object.fromEntries(['uVP', 'uIV', 'uEye', 'uRoot', 'uPx', 'uT', 'uFront', 'uAge', 'uDrop', 'uDpr', 'uPxm', 'uRootAt', 'uStalkAt', 'uRingAt', 'uRootFor', 'uStalkFor', 'uBuildFor', 'uRing', 'uSpread', 'uWait'].map(k => [k, gl.getUniformLocation(p, k)]));
     return true;
   };
-  const none = gl.createVertexArray(), feed = (array, stride, parts) => {
+  const none = gl.createVertexArray(), feed = (array, stride, parts, corners) => {
     const v = gl.createVertexArray(); gl.bindVertexArray(v); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, array, gl.STATIC_DRAW);
-    parts.forEach(([n, at], i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, stride * 4, at * 4); gl.vertexAttribDivisor(i, 1); });
+    parts.forEach(([n, from], i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, stride * 4, from * 4); gl.vertexAttribDivisor(i, 1); });
+    if (corners) gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, corners);
     return { v, n: array.length / stride };
   };
-  let blocks = null, streets = null, shown = false;
+
+  // Building parts lie in order of their distance from the Beanstalk, as the work starts near it. started gives how many
+  // of them have begun at a time, so the rest cost nothing. Letters rise at the largest parts only.
+
+  const FACES = 5, LETTERS = 9000, corners = gl.createBuffer();
+  gl.bindVertexArray(null); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, corners); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, Uint8Array.from({ length: FACES * 6 }, (_, i) => (i / 6 | 0) * 4 + [0, 1, 2, 0, 2, 3][i % 6]), gl.STATIC_DRAW);
+  const away = (box, i) => Math.hypot(box[i * 9] - root[0], box[i * 9 + 1] - root[1]);
+  const row = (box, list) => {
+    const d = Float32Array.from(list, i => away(box, i)), order = Uint32Array.from(d, (_, i) => i).sort((a, b) => d[a] - d[b]), out = new Float32Array(order.length * 9);
+    order.forEach((k, i) => out.set(box.subarray(list[k] * 9, list[k] * 9 + 9), i * 9));
+    return { ...feed(out, 9, [[4, 0], [4, 4], [1, 8]], corners), far: d.sort() };
+  };
+  const started = ({ far, n }, P, t) => {
+    const d = 2200 * (Math.exp((t - P.build) * EDGE / T.spread) - 1) + 5;
+    let a = 0, b = n;
+    while (a < b) { const m = a + b >> 1; if (far[m] <= d) a = m + 1; else b = m; }
+    return a;
+  };
+
+  // The camera stands still from stands on. Then only the parts in its view draw, and inView picks them.
+
+  let blocks = null, close = null, letters = null, streets = null, city = null, shown = false;
+  const inView = () => {
+    if (!city) return;
+    const { vp } = view(eye, target, fov, canvas.width / canvas.height), list = [];
+    for (let i = 0; i < city.length / 9; i++) {
+      const [x, z, w, d, foot, H, a] = city.subarray(i * 9, i * 9 + 7), s = Math.sin(a), c = Math.cos(a), out = [0, 0, 0, 0];
+      for (let q = 0; q < 8; q++) {
+        const u = q & 1 ? w : -w, v = q & 2 ? d : -d, X = x + u * c + v * s, Y = q & 4 ? foot + H : foot, Z = z - u * s + v * c;
+        const clip = k => vp[k] * X + vp[4 + k] * Y + vp[8 + k] * Z + vp[12 + k], W = clip(3) * 1.01, px = clip(0), py = clip(1);
+        if (px < -W) out[0]++; if (px > W) out[1]++; if (py < -W) out[2]++; if (py > W) out[3]++;
+      }
+      if (!out.includes(8)) list.push(i);
+    }
+    close = row(city, list);
+  };
   file.then(buf => {
-    const d = unpack(buf);
-    blocks = feed(d.box, 9, [[4, 0], [4, 4], [1, 8]]); streets = feed(d.seg, 5, [[4, 0], [1, 4]]);
+    const d = unpack(buf), n = d.box.length / 9, first = k => Uint32Array.from({ length: Math.min(n, k) }, (_, i) => i);
+    city = d.box;
+    blocks = row(city, first(n)); letters = row(city, first(LETTERS)); streets = feed(d.seg, 5, [[4, 0], [1, 4]]);
+    inView();
   }).catch(e => postMessage({ failed: String(e) }));
 
   gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthFunc(gl.LEQUAL);
@@ -408,8 +447,9 @@ async function start({ canvas, data, root, eye, target, fov, dpr, replay }) {
     }
     if (!playing && !stale) { requestAnimationFrame(frame); return; }
     stale = !blocks;
-    if (size) { [canvas.width, canvas.height] = size; size = null; }
-    const P = timeline(T, readyAt), t = Math.min(clock(), replay ? P.end : Infinity);
+    if (playing) { const now = performance.now(); at += Math.min(now - since, STEP) / 1000; since = now; }
+    if (size) { [canvas.width, canvas.height] = size; size = null; inView(); }
+    const P = timeline(T, readyAt), t = Math.min(at, replay ? P.end : Infinity);
     const k = smoother((t - P.leave) / T.flight), cam = mix(eye0, eye, k), look = mix(at0, target, k), { vp, iv } = view(cam, look, fov, canvas.width / canvas.height);
 
     // The pulses that have started: every gap up to the last one. drop is the height of the one in the air, age that of
@@ -422,9 +462,9 @@ async function start({ canvas, data, root, eye, target, fov, dpr, replay }) {
     const fall = (t - (t >= P.final ? P.final : starts.at(-1) ?? Infinity)) / T.fall, drop = fall >= 0 && fall <= 1 ? 5600 * (1 - fall) ** 1.35 : -1e5;
     const front = t < P.reveal ? -1 : 2200 * (Math.exp((t - P.reveal) * END / T.reveal) - 1);
     if (replay) postMessage({ at: t, line: P, playing: playing && t < P.end });
-    if (t >= P.end) { if (!replay) { postMessage({ over: true }); return; } from = P.end; playing = false; }
+    if (t >= P.end) { if (!replay) { postMessage({ over: true }); return; } at = P.end; playing = false; }
     gl.viewport(0, 0, canvas.width, canvas.height); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    const pass = (name, vao, count, n, must) => {
+    const pass = (name, vao, count, n, must, faces) => {
       if (!usable(name, must)) return;
       const { p, u } = progs[name];
       gl.useProgram(p); gl.bindVertexArray(vao);
@@ -432,13 +472,17 @@ async function start({ canvas, data, root, eye, target, fov, dpr, replay }) {
       gl.uniform1f(u.uT, t); gl.uniform1f(u.uFront, front); gl.uniform1f(u.uDpr, dpr); gl.uniform1f(u.uPxm, 2 * Math.tan(fov * Math.PI / 360) * dpr / canvas.height); gl.uniform3fv(u.uAge, age); gl.uniform1f(u.uDrop, drop);
       gl.uniform1f(u.uRootAt, P.root); gl.uniform1f(u.uStalkAt, P.stalk); gl.uniform1f(u.uRingAt, P.ring); gl.uniform1f(u.uRootFor, T.root); gl.uniform1f(u.uStalkFor, T.stalk); gl.uniform1f(u.uBuildFor, T.build);
       gl.uniform1f(u.uRing, T.ring / EDGE); gl.uniform1f(u.uSpread, T.spread / EDGE); gl.uniform1f(u.uWait, T.wait);
-      if (n) gl.drawArraysInstanced(gl.TRIANGLES, 0, count, n); else gl.drawArrays(gl.TRIANGLES, 0, count);
+      if (faces) gl.drawElementsInstanced(gl.TRIANGLES, count, gl.UNSIGNED_BYTE, 0, n); else if (n) gl.drawArraysInstanced(gl.TRIANGLES, 0, count, n); else gl.drawArrays(gl.TRIANGLES, 0, count);
     };
     gl.disable(gl.DEPTH_TEST); pass('back', none, 3, 0, true);
     if (streets && t > P.ring) pass('street', streets.v, 6, streets.n);
     gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND); pass('spire', none, 128 * 35 * 6);
-    if (blocks) pass('block', blocks.v, 30, blocks.n);
-    gl.enable(gl.BLEND); gl.depthMask(false); if (blocks) pass('letters', blocks.v, 24, Math.min(blocks.n, 9000)); if (t < P.root + 1.7 * T.root) pass('sprout', none, 170 * 6); pass('stalk', none, 32 * 6); gl.depthMask(true);
+
+    // One part draws even before the work starts, so the shaders are in use before the page gets busy. Letters run .28 of
+    // a building's time ahead of it.
+
+    if (blocks) { const q = t >= P.stands ? close : blocks; pass('block', q.v, FACES * 6, Math.max(1, started(q, P, t)), false, true); }
+    gl.enable(gl.BLEND); gl.depthMask(false); if (letters) pass('letters', letters.v, 24, Math.max(1, started(letters, P, t + .29 * T.build)), false, true); if (t < P.root + 1.7 * T.root) pass('sprout', none, 170 * 6); pass('stalk', none, 32 * 6); gl.depthMask(true);
     if (!shown) { shown = true; postMessage({ shown: true }); }
     requestAnimationFrame(frame);
   };

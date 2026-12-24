@@ -32,7 +32,10 @@ let mesh = null;
 // A rebuild keeps the mesh's visibility, so the soil stays hidden while a layer such as the undercity shows.
 
 let shown = true;
-export function buildSoil() {
+
+// Under the growing city (rise.js) an early soil stays hidden, so its picture never goes to the graphics card.
+
+export function buildSoil(hidden = false) {
   if (mesh) {
     shown = mesh.visible;
     mesh.material.map.dispose(); for (const o of [mesh, ...mesh.children]) o.geometry.dispose(); mesh.removeFromParent();
@@ -76,11 +79,13 @@ export function buildSoil() {
   const s = soft.getContext('2d');
   s.filter = `blur(${BLUR / PX}px)`;
   s.drawImage(paint, 0, 0);
+  paint.width = 0;
 
   const map = new THREE.CanvasTexture(soft);
   map.anisotropy = 4;
   const mat = new THREE.MeshStandardMaterial({ map, color: new THREE.Color(TOP, TOP, TOP), roughness: .75, metalness: .35,
     transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+  mat.visible = !hidden;
   const geo = RELIEF ? onGround(ox, oz, dx, dz) : new THREE.PlaneGeometry(dx, dz).rotateX(-Math.PI / 2).translate(ox + dx / 2, Y, oz + dz / 2);
   mesh = new THREE.Mesh(geo, mat);
   split(surface(mesh), PART).visible = shown;

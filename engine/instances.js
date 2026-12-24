@@ -1103,7 +1103,8 @@ export const puff = (x, y, z, rad, rgb = [.12, .12, .14]) => put(puffs, x, y, z,
 export const TEXT = { canvas: document.createElement('canvas'), slots: new Map(), max: 1024 };
 TEXT.canvas.width = TEXT.canvas.height = 4096;
 TEXT.tex = new THREE.CanvasTexture(TEXT.canvas);
-TEXT.tex.colorSpace = THREE.SRGBColorSpace;
+TEXT.tex.format = THREE.RedFormat;
+TEXT.tex.premultiplyAlpha = true;
 TEXT.tex.anisotropy = 8;
 export function textSlot(text) {
   if (TEXT.slots.has(text)) return TEXT.slots.get(text);
@@ -1150,7 +1151,7 @@ export const texts = new THREE.InstancedMesh(textGeo, new THREE.ShaderMaterial({
     ${FOCUS_GLSL}
     void main(){
       if (vW.y > uClipTop || focusCut(vW)) discard;
-      float a = texture2D(uMap, vUv).a;
+      float a = texture2D(uMap, vUv).r;
       if (a < .02) discard;
       gl_FragColor = vec4(fogged(vTint * a, vW), a);
     }`,

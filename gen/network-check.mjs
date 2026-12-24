@@ -1621,15 +1621,15 @@ try {
   await check('hall: exit returns to the city', inPage(async () => {
     const { pump, FAST } = window.__ride;
     const { stopRide } = await import(new URL('engine/ride.js', location.href).href);
-    const { camera } = await import(new URL('engine/render.js', location.href).href);
+    const { NEAR, camera } = await import(new URL('engine/render.js', location.href).href);
     const { groundAt } = await import(new URL('engine/relief.js', location.href).href);
     const h = await window.__ride.hallAt();
     if (!h) return 'never reached the hall';
     const under = camera.position.y < groundAt(camera.position.x, camera.position.z);
 
     // hidden lists the top-level scene objects that are off while the main camera renders one frame. With keep it
-    // lists only those that are back on after the frame, so the ones the hall's hook hid. Tiles stay out, because
-    // the tile loop hides those past the fog from the exit pose.
+    // lists only those that are back on after the frame, so the ones the hall's hook hid. Tiles and
+    // NEAR.hazed stay out, because those past the fog from the exit pose sit out the frame.
 
     const { scene } = window.spike, climbers = () => h.group.parent.children.filter(o => o.isInstancedMesh && o.userData.climbers).map(m => m.visible);
     const hidden = async keep => {
@@ -1638,7 +1638,7 @@ try {
       scene.onAfterRender = function (...a) { if (a[2] === camera) off = scene.children.filter(o => !o.visible); after.apply(this, a); };
       try { await pump(1); } finally { scene.onAfterRender = after; }
       const tiles = new Set(window.spike.TILES().map(t => t.mesh));
-      return (keep ? off.filter(o => o.visible) : off).filter(o => !tiles.has(o));
+      return (keep ? off.filter(o => o.visible) : off).filter(o => !tiles.has(o) && (keep || !NEAR.hazed.includes(o)));
     };
     const city = await hidden(true), down = climbers();
     stopRide();

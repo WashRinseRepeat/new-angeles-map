@@ -18,21 +18,27 @@ export function stage(on, replay = false) {
   const canvas = Object.assign(document.createElement('canvas'), { id: 'rise' }), dpr = Math.min(devicePixelRatio, 2), fit = () => [Math.round(innerWidth * dpr), Math.round(innerHeight * dpr)];
   [canvas.width, canvas.height] = fit();
   const worker = new Worker(new URL('./rise.worker.js', import.meta.url)), sheet = canvas.transferControlToOffscreen(), resize = () => worker.postMessage({ size: fit() });
-  const close = () => { worker.terminate(); canvas.remove(); removeEventListener('resize', resize); };
+  const close = () => { worker.terminate(); canvas.remove(); removeEventListener('resize', resize); document.removeEventListener('visibilitychange', seen); };
   worker.onmessage = ({ data }) => on(data);
   worker.onerror = e => on({ failed: e.message });
   worker.postMessage({ canvas: sheet, data: new URL('../rise.bin', import.meta.url).href, root: ROOT, ...VIEW, dpr, times, replay }, [sheet]);
   canvas.addEventListener('wheel', e => e.preventDefault(), { passive: false });
   addEventListener('resize', resize);
   document.body.append(canvas);
-  return { send: m => worker.postMessage(m), close };
+
+  // A hidden tab gets no frames, so the page tells the worker how long it was away.
+
+  let gone = performance.now();
+  const away = () => { worker.postMessage({ away: performance.now() - gone }); gone = performance.now(); }, seen = () => { if (document.hidden) gone = performance.now(); else away(); };
+  document.addEventListener('visibilitychange', seen);
+  return { send: m => { if (document.hidden) away(); worker.postMessage(m); }, close };
 }
 
 // RISE is what the engine reads. core.js waits for first, at most HEAD ms, so the canvas is on the screen before the
-// map takes the page's thread. While still is on, the map's loop draws only new tiles (ui.js). The loading text goes at
-// shows.
+// map takes the page's thread. While still is on, the map's loop only sends data to the graphics card (ui.js). The
+// loading text goes at shows.
 
-const HEAD = 700, LATE = 5000, wait = ms => new Promise(r => setTimeout(r, ms)), gate = () => { let open; const p = new Promise(r => { open = r; }); p.open = open; return p; };
+const HEAD = 700, LATE = 5000, WARM = 3, wait = ms => new Promise(r => setTimeout(r, ms)), gate = () => { let open; const p = new Promise(r => { open = r; }); p.open = open; return p; };
 const mark = n => new Promise(ok => { new PerformanceObserver((l, o) => { if (l.getEntriesByName(n).length) { o.disconnect(); ok(); } }).observe({ type: 'mark', buffered: true }); });
 export const CAN = !!HTMLCanvasElement.prototype.transferControlToOffscreen;
 
@@ -57,12 +63,14 @@ if (root.classList.contains('rise') && CAN) try {
   });
 
   // The front starts once nothing is left to do: the city and the land stand and the spare shaders are compiled, or
-  // LATE ms after the city if one of these is late. The map then draws a few frames, so the graphics card holds
-  // everything, and stands still until the front is through. A front that never ends, as in a hidden tab, is cut off.
+  // LATE ms after the city if one of these is late. The map then sends the graphics card what it still lacks (RISE.send
+  // in ui.js), draws WARM frames, as a shader's first use takes longer, and stands still until the front is through. A
+  // front that never ends is cut off.
 
   mark('na:built').then(() => Promise.race([Promise.all([mark('na:ground'), mark('na:twins')]), wait(LATE)]))
-    .then(() => { RISE.still = false; return wait(200); })
-    .then(() => { if (over) return; RISE.still = true; RISE.shows.open(); play.send({ ready: true }); return wait(1000 * (times.leave + times.flight + times.fall + times.reveal) + 12000); }).then(end);
+    .then(() => Promise.race([RISE.send?.(), wait(LATE)]))
+    .then(() => { RISE.still = false; return Promise.race([new Promise(ok => { let n = WARM; RISE.drew = () => { if (!--n) ok(); }; }), wait(1000)]); })
+    .then(() => { if (over) return; RISE.still = RISE.front = true; RISE.shows.open(); play.send({ ready: true }); return wait(1000 * (times.leave + times.flight + times.fall + times.reveal) + 12000); }).then(end);
 } catch (e) { console.warn('rise:', e); globalThis.RISE = undefined; document.getElementById('rise')?.remove(); root.classList.remove('rise'); } else root.classList.remove('rise');
 
 mark('na:painted').then(() => CAN && import('./risetune.js')).catch(e => console.warn('rise: no tuning tab', e));
