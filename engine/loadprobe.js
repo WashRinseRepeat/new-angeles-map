@@ -79,14 +79,14 @@
     };
   }
 
-  // A browser may paint 2D canvases on the graphics thread too. Only large ones count, with four bytes
-  // for each pixel a call touches.
+  // A browser may paint 2D canvases on the graphics thread too, as Firefox does on Android. Copies and reads count four
+  // bytes for each pixel a call touches.
 
-  for (const C of [CanvasRenderingContext2D, globalThis.OffscreenCanvasRenderingContext2D]) for (const k of C ? ['getImageData', 'putImageData', 'drawImage', 'fill', 'fillRect'] : []) {
+  for (const C of [CanvasRenderingContext2D, globalThis.OffscreenCanvasRenderingContext2D]) for (const k of C ? ['getImageData', 'putImageData', 'drawImage', 'fill', 'fillRect', 'clearRect', 'fillText', 'strokeText', 'measureText', 'stroke', 'strokeRect'] : []) {
     const f = C.prototype[k];
     C.prototype[k] = function (...a) {
       const t = now(), r = f.apply(this, a), area = k === 'getImageData' ? a[2] * a[3] : k !== 'drawImage' ? 0 : a.length > 5 ? a[7] * a[8] : a.length > 3 ? a[3] * a[4] : a[0].width * a[0].height;
-      if (this.canvas.width * this.canvas.height > MB) calls.push([t, `2d ${k}`, now() - t, Math.abs(area) * 4]);
+      calls.push([t, `2d ${k}`, now() - t, Math.abs(area) * 4]);
       return r;
     };
   }

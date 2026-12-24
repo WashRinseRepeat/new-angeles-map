@@ -40,9 +40,19 @@ export function stage(on, replay = false) {
 
 const HEAD = 700, LATE = 5000, LAND = 12000, WARM = 3, wait = ms => new Promise(r => setTimeout(r, ms)), gate = () => { let open; const p = new Promise(r => { open = r; }); p.open = open; return p; };
 const mark = n => new Promise(ok => { new PerformanceObserver((l, o) => { if (l.getEntriesByName(n).length) { o.disconnect(); ok(); } }).observe({ type: 'mark', buffered: true }); });
+const FIREFOX = navigator.userAgent.includes('Firefox/');
 export const CAN = !!HTMLCanvasElement.prototype.transferControlToOffscreen;
 
 if (root.classList.contains('rise') && CAN) try {
+
+  // Firefox may paint 2D canvases on the thread that also draws the growing city, so the map's sign texts and ground
+  // picture would stop it. A canvas marked as often read is painted on the page's own thread instead.
+
+  if (FIREFOX) for (const C of [HTMLCanvasElement, OffscreenCanvas]) {
+    const get = C.prototype.getContext;
+    C.prototype.getContext = function (kind, o) { return get.call(this, kind, kind === '2d' && globalThis.RISE?.still ? { ...o, willReadFrequently: true } : o); };
+  }
+
   const shown = gate(), RISE = globalThis.RISE = { still: true, first: Promise.race([shown, wait(HEAD)]), shows: gate() };
   let over = false, play = null;
   const end = () => {
@@ -64,11 +74,12 @@ if (root.classList.contains('rise') && CAN) try {
 
   // The front starts once nothing is left to do: the city and the land stand and the spare shaders are compiled. It
   // waits at most LAND ms after the city for the land and LATE ms for the shaders. The map then sends the graphics card
-  // what it still lacks (RISE.send in ui.js), draws WARM frames, as a shader's first use takes longer, and stands still
-  // until the front is through. A front that never ends is cut off.
+  // what it still lacks (RISE.send in ui.js), again for at most LAND ms, because a texture cut off half way goes out
+  // whole. It draws WARM frames, as a shader's first use takes longer, and stands still until the front is through. A
+  // front that never ends is cut off.
 
   mark('na:built').then(() => Promise.all([Promise.race([mark('na:ground'), wait(LAND)]), Promise.race([mark('na:twins'), wait(LATE)])]))
-    .then(() => Promise.race([RISE.send?.(), wait(LATE)]))
+    .then(() => Promise.race([RISE.send?.(), wait(LAND)]))
     .then(() => { RISE.still = false; return Promise.race([new Promise(ok => { let n = WARM; RISE.drew = () => { if (!--n) ok(); }; }), wait(1000)]); })
     .then(() => { if (over) return; RISE.still = RISE.front = true; performance.mark('na:front'); RISE.shows.open(); play.send({ ready: true }); return wait(1000 * (times.leave + times.flight + times.fall + times.reveal) + 12000); }).then(end);
 } catch (e) { console.warn('rise:', e); globalThis.RISE = undefined; document.getElementById('rise')?.remove(); root.classList.remove('rise'); } else root.classList.remove('rise');
