@@ -2,7 +2,11 @@
 // The engine reads every value that belongs to the setting from SETTING and loads the pack's own files from
 // PACK. Data files that tools write (city.json, places.json) stay at the map root, and the pack names them.
 
-const id = document.querySelector('meta[name=setting]')?.content || 'new-angeles';
+// A worker has no page, so land.worker.js gets the pack's name in its URL (landjob.js).
+
+export const WORKER = typeof document === 'undefined';
+const id = (WORKER ? new URLSearchParams(location.search).get('setting') : document.querySelector('meta[name=setting]')?.content) || 'new-angeles';
+export const PACK_ID = id;
 export const PACK = new URL(`../settings/${id}/`, import.meta.url).href;
 export const ROOT = new URL('../', import.meta.url).href;
 export const SETTING = (await import(`${PACK}setting.js`)).default;

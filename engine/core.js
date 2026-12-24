@@ -1,8 +1,11 @@
 // City data, layout maths, district styles and named places.
 
-import * as THREE from 'three';
+// The modules a worker loads name three by its path, because a worker has no import map.
+
+import * as THREE from '../vendor/three/build/three.module.js';
 import { S } from './state.js';
-import { SETTING, atRoot, inPack } from './setting.js';
+import { SETTING, WORKER, atRoot, inPack } from './setting.js';
+import { giveCity } from './landjob.js';
 import { hash, lerp, rng, smooth, smoother } from './maths.js';
 
 // ---------- layout: streets, lots and districts come from city.json (gen/gen.ts) ----------
@@ -10,7 +13,7 @@ import { hash, lerp, rng, smooth, smoother } from './maths.js';
 // The public copy of the map runs without the archive site. Its index.html carries <meta name="standalone">,
 // so it skips the site's images, pages and session index and plays audio from audio/.
 
-export const STANDALONE = !!document.querySelector('meta[name=standalone]');
+export const STANDALONE = !WORKER && !!document.querySelector('meta[name=standalone]');
 
 // A pack whose places have pages on the archive site sets cards.site. Its cards then show the site's images and
 // link to its location pages, and the session tours load from the site's index. The public copy never does.
@@ -25,10 +28,10 @@ export const loadMsg = t => { document.getElementById('loadMsg').textContent = t
 // ?loops, which changes what the network lays.
 
 const NET_OFF = new URLSearchParams(location.search).has('loops') || new URLSearchParams(location.search).get('bake') === '0';
-export const NET_TEXT = SETTING.data.net && !NET_OFF ? fetch(atRoot(SETTING.data.net)).then(r => r.ok ? r.text() : null).catch(() => null) : Promise.resolve(null);
+export const NET_TEXT = SETTING.data.net && !NET_OFF && !WORKER ? fetch(atRoot(SETTING.data.net)).then(r => r.ok ? r.text() : null).catch(() => null) : Promise.resolve(null);
 
 performance.mark('na:core');
-export const CITY = await (async () => {
+const cityBytes = WORKER ? self.cityBytes : (async () => {
   const res = await fetch(atRoot(SETTING.data.city)), reader = res.body.getReader(), parts = [];
   let got = 0;
   for (;;) {
@@ -39,7 +42,12 @@ export const CITY = await (async () => {
   }
   performance.mark('na:city-dl');
   loadMsg('Loading districts');
-  const city = JSON.parse(new TextDecoder().decode(await new Blob(parts).arrayBuffer()));
+  const bytes = await new Blob(parts).arrayBuffer();
+  giveCity(bytes);
+  return bytes;
+})();
+export const CITY = await (async () => {
+  const city = JSON.parse(new TextDecoder().decode(await cityBytes));
 
   // A pack may adjust the loaded city before anything reads it, for example to run a street on into a tunnel.
 
@@ -47,7 +55,7 @@ export const CITY = await (async () => {
   return city;
 })();
 performance.mark('na:city-parsed');
-if (innerWidth < 600) document.getElementById('hud').open = false;
+if (!WORKER && innerWidth < 600) document.getElementById('hud').open = false;
 export const [DX, DZ] = CITY.dims;
 
 // Outskirts (CITY.outskirts) are land past the districts that builds as city: it takes a style, ground and fill,

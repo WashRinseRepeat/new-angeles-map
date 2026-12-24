@@ -13,9 +13,10 @@
 // - The centre square and each site in the city file are platforms that blend into the slope over 14 m.
 // Streets and open ground follow the relief.
 
-import * as THREE from 'three';
+import * as THREE from '../vendor/three/build/three.module.js';
 import { CENTRE, CENTRE_R, CITY } from './core.js';
 import { channelOf, reliefOf, wetOf } from './reliefcore.js';
+import { WORKER } from './setting.js';
 
 const R = CITY.relief;
 export const RELIEF = !!R;
@@ -266,8 +267,7 @@ const WET_DATA = R?.river && CITY.water?.length ? (() => {
   const ps = CITY.water.flatMap(w => w.poly), pad = 8;
   const x0 = Math.min(...ps.map(p => p[0])) - pad, z0 = Math.min(...ps.map(p => p[1])) - pad;
   const W = Math.ceil(Math.max(...ps.map(p => p[0])) + pad - x0), H = Math.ceil(Math.max(...ps.map(p => p[1])) + pad - z0);
-  const c = document.createElement('canvas');
-  c.width = W; c.height = H;
+  const c = WORKER ? new OffscreenCanvas(W, H) : Object.assign(document.createElement('canvas'), { width: W, height: H });
   const g = c.getContext('2d');
   g.filter = 'blur(1.5px)';
   g.translate(-x0, -z0); g.fillStyle = '#fff';
@@ -389,10 +389,10 @@ export function lotFaces() {
   return [...chunks.values()].filter(c => c.idx.length);
 }
 
-// walls(material, { faces: false }) builds only the stairs and bridges and leaves the faces to lotFaces.
+// wallPlan({ faces: false }) lays only the stairs and bridges and leaves the faces to lotFaces. It gives the matrices of
+// the wall pieces and of the steps, which walls(material, plan) draws.
 
-export function walls(material, { faces = true } = {}) {
-  if (!R) return null;
+export function wallPlan({ faces = true } = {}) {
   const wall = [], steps = [], RISE = .2, TREAD = .32, WIDE = 1.6;
   for (const l of LOTS) {
     const pieces = [];
@@ -441,16 +441,25 @@ export function walls(material, { faces = true } = {}) {
       steps.push([x, (top + foot) / 2, z, b.w - .6, top - foot, 1.6, ry]);
     }
   }
-  const o = new THREE.Object3D(), group = new THREE.Group();
-  const walled = new THREE.InstancedMesh(batter(), material, wall.length), stepped = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), material, steps.length);
+  const o = new THREE.Object3D(), walled = new Float32Array(wall.length * 16), stepped = new Float32Array(steps.length * 16);
   wall.forEach(([x, y, z, L, h, ry], i) => {
     o.position.set(x, y, z); o.rotation.set(0, ry, 0); o.scale.set(1, h, L); o.updateMatrix();
-    walled.setMatrixAt(i, o.matrix);
+    o.matrix.toArray(walled, i * 16);
   });
   o.rotation.order = 'YXZ';
   steps.forEach(([x, y, z, sx, h, sz, ry, pitch = 0], i) => {
     o.position.set(x, y, z); o.rotation.set(pitch, ry, 0); o.scale.set(sx, h, sz); o.updateMatrix();
-    stepped.setMatrixAt(i, o.matrix);
+    o.matrix.toArray(stepped, i * 16);
+  });
+  return { walled, stepped };
+}
+export function walls(material, plan) {
+  if (!R) return null;
+  const group = new THREE.Group(), [walled, stepped] = [[batter(), plan.walled], [new THREE.BoxGeometry(1, 1, 1), plan.stepped]].map(([geo, m]) => {
+    const mesh = new THREE.InstancedMesh(geo, material, 0);
+    mesh.instanceMatrix = new THREE.InstancedBufferAttribute(m, 16);
+    mesh.count = m.length / 16;
+    return mesh;
   });
   group.add(walled, stepped);
   BUILT.push(walled, stepped);

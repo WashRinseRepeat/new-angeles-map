@@ -11,10 +11,11 @@
 //
 // A range [a, d] in the schema runs from a to a + d.
 
-import * as THREE from 'three';
-import { CITY, lerp, sdPoly, smooth, vnoise } from './core.js';
+import * as THREE from '../vendor/three/build/three.module.js';
+import { CITY, lerp, rng, sdPoly, smooth, vnoise } from './core.js';
 import { SETTING, inPack } from './setting.js';
-import { KEEPS, chamfer } from './edge.js';
+import { chamfer } from './edge.js';
+import { pack } from './geodata.js';
 import { terrainAt } from './relief.js';
 import { RIVER_OUTLINES } from './rivers.js';
 
@@ -64,7 +65,7 @@ export const COUNTRY_GLSL = `
 
 // The hills' ground material reads the fields in place of its own colour.
 
-function patch(mat) {
+export function patchCountry(mat) {
   const prev = mat.onBeforeCompile;
   mat.onBeforeCompile = (s, r) => {
     prev.call(mat, s, r);
@@ -97,14 +98,15 @@ const pick = (list, t) => {
 const SHAPES = { palm: { lift: 3.4, squash: .3, trunk: true }, bush: { lift: .55, squash: .7, trunk: false }, rock: { lift: .1, squash: .55, trunk: false, tint: .2 } };
 const NONE = [], NO_SHAPE = {};
 
-// buildCountry(H, group, mat, height, slope) paints the country for the hills' material and adds its 3D features to
-// the terrain group. height(x, z) is the height of the hills' ground as drawn, slope(x, z) its rise per metre.
+// buildCountry(keeps, height, slope) works out the country's field texture and its 3D features, as plain arrays that
+// showCountry draws. keeps are the circles its fields keep off, height(x, z) is the height of the hills' ground as
+// drawn, and slope(x, z) its rise per metre.
 //
 // Steep ground, from steep.slope[0] rise per metre to full at [0] + [1], is bare: scree first, then rock in strata.
 // No field, wood, farm, hedge or item stands on it. Its colours are steep.rock and steep.scree, by default the
 // pack's look.rock or look.land.rock, and that a little darker.
 
-export function buildCountry(H, group, mat, height, slope = () => 0) {
+export function buildCountry(keeps, height, slope = () => 0) {
   const t0 = performance.now(), C = COUNTRY, F = C.fields, PX = C.px, S = C.seed * 7919;
   const ST = C.steep, ROCK = ST.rock ?? SETTING.look.rock ?? SETTING.look.land?.rock ?? [.4, .37, .33];
   const SCREE = ST.scree ?? ROCK.map(v => v * .95), steep = (x, z) => smooth(ST.slope[0], ST.slope[0] + ST.slope[1], slope(x, z));
@@ -140,7 +142,7 @@ export function buildCountry(H, group, mat, height, slope = () => 0) {
 
     // A keep circle carries a margin for the frayed edge; fields come closer, to three quarters of it.
 
-    for (const [x, z, r] of KEEPS) { g.beginPath(); g.arc(x, z, r * .75, 0, Math.PI * 2); g.fill(); }
+    for (const [x, z, r] of keeps) { g.beginPath(); g.arc(x, z, r * .75, 0, Math.PI * 2); g.fill(); }
   });
   const water = C.types.some(T => T.where?.water) && raster(g => {
     for (const P of [...(CITY.water ?? []).map(w => w.poly), ...RIVER_OUTLINES]) { path(g, P); g.closePath(); g.fill(); }
@@ -461,7 +463,7 @@ export function buildCountry(H, group, mat, height, slope = () => 0) {
           g.lineWidth = (CITY.widths?.[kind] ?? 6) + 6;
           for (const L of lines) { path(g, L); g.stroke(); }
         }
-        for (const [x, z, r] of KEEPS) { g.beginPath(); g.arc(x, z, r, 0, Math.PI * 2); g.fill(); }
+        for (const [x, z, r] of keeps) { g.beginPath(); g.arc(x, z, r, 0, Math.PI * 2); g.fill(); }
       });
       for (const d of CITY.districts) {
         if (!fr.wards.includes(d.id)) continue;
@@ -598,13 +600,6 @@ export function buildCountry(H, group, mat, height, slope = () => 0) {
     data[o * 4] = Math.sqrt(col[0]) * 255; data[o * 4 + 1] = Math.sqrt(col[1]) * 255; data[o * 4 + 2] = Math.sqrt(col[2]) * 255;
     data[o * 4 + 3] = Math.max(a, b) * 255;
   }
-  const tex = new THREE.DataTexture(data, W, D);
-  tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter; tex.generateMipmaps = true; tex.anisotropy = 8;
-  tex.needsUpdate = true;
-  COUNTRY_U.uFields.value = tex;
-  COUNTRY_U.uFieldBox.value.set(X0, Z0, 1 / (W * PX), 1 / (D * PX));
-  COUNTRY_U.uFieldSize.value.set(W, D);
-  patch(mat);
   const tPaint = performance.now();
 
   // ---------- builders, in one merged mesh ----------
@@ -613,7 +608,7 @@ export function buildCountry(H, group, mat, height, slope = () => 0) {
   // at(x, z) picks the tile for what follows.
 
   const TX = Math.max(1, Math.round(RW / 2000)), TZ = Math.max(1, Math.round(RD / 2000)), share = (v, n) => Math.min(n - 1, Math.max(0, Math.floor(v * n)));
-  const TILES = Array.from({ length: TX * TZ }, () => ({ pos: [], rgb: [] })), rnd = H.rng(S + 5);
+  const TILES = Array.from({ length: TX * TZ }, () => ({ pos: [], rgb: [] })), rnd = rng(S + 5);
   let pos, rgb;
   const at = (x, z) => ({ pos, rgb } = TILES[share((z - Z0) / RD, TZ) * TX + share((x - X0) / RW, TX)]);
   const tri = (a, b, c, k) => {
@@ -894,9 +889,7 @@ export function buildCountry(H, group, mat, height, slope = () => 0) {
     if (O.scatter) for (const b of boxes) scatter(kind, O.scatter, ...b);
   });
 
-  // The props take no ground holes, because none stand where a landmark cuts the ground.
-
-  const prop = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .9, flatShading: true, side: THREE.DoubleSide });
+  const props = [];
   let tris = 0;
   for (const T of TILES) {
     if (!T.pos.length) continue;
@@ -904,7 +897,7 @@ export function buildCountry(H, group, mat, height, slope = () => 0) {
     geo.setAttribute('position', new THREE.Float32BufferAttribute(T.pos, 3));
     geo.setAttribute('color', new THREE.Float32BufferAttribute(T.rgb, 3));
     geo.computeVertexNormals();
-    THREE.Group.prototype.add.call(group, new THREE.Mesh(geo, prop));
+    props.push(pack(geo));
     tris += T.pos.length / 9;
   }
   const kinds = {};
@@ -912,4 +905,17 @@ export function buildCountry(H, group, mat, height, slope = () => 0) {
   console.info(`country: ${list.length} fields (${Object.entries(kinds).map(([k, n]) => `${n} ${k}`).join(', ')}), ${farmN} farms,`
     + ` ${sites.length - farmN} module sites, ${ridgeN} ridge lengths, ${items} items, ${OVER.map((O, i) => `${O.id} ${O.layout === 'blobs' ? BLOBS[i].length : O.outlines.length}`).join(', ')},`
     + ` ${crownN} canopy crowns, ${deadN} dead trees, ${tris} triangles; paint ${Math.round(tPaint - t0)} ms, props ${Math.round(performance.now() - tPaint)} ms`);
+  return { props, fields: { data, W, D, box: [X0, Z0, 1 / (W * PX), 1 / (D * PX)] } };
+}
+
+// showCountry hands the field texture to the shaders and returns the geometries of the 3D features.
+
+export function showCountry({ props, fields: { data, W, D, box } }) {
+  const tex = new THREE.DataTexture(data, W, D);
+  tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter; tex.generateMipmaps = true; tex.anisotropy = 8;
+  tex.needsUpdate = true;
+  COUNTRY_U.uFields.value = tex;
+  COUNTRY_U.uFieldBox.value.set(...box);
+  COUNTRY_U.uFieldSize.value.set(W, D);
+  return props;
 }

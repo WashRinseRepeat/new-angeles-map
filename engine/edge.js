@@ -5,7 +5,7 @@
 // zero. Borders between districts and the coast stay solid. The ground, blocks, lots, streets and the pack's forest
 // all cut at the same line.
 
-import * as THREE from 'three';
+import * as THREE from '../vendor/three/build/three.module.js';
 import { AREAS, CITY, smooth, vnoise } from './core.js';
 import { SETTING } from './setting.js';
 

@@ -1,5 +1,6 @@
 // Paints the ground map's two plans (groundplan.js) off the main thread.
 
+import './wakecanvas.js';
 import { paintPlan } from './groundplan.js';
 
 onmessage = ({ data: job }) => {

@@ -16,7 +16,7 @@
 //
 // A stretch that drops more than it runs, and more than 2 m, is a fall.
 
-import * as THREE from 'three';
+import * as THREE from '../vendor/three/build/three.module.js';
 import { CITY, rng, smooth, vnoise } from './core.js';
 import { SETTING } from './setting.js';
 

@@ -7,7 +7,7 @@ import { cloudLayer } from '../../../engine/clouds.js';
 import { edgeAt } from '../../../engine/edge.js';
 import { FOREST } from '../outskirts.js';
 import { CX, CZ, EXT, HEIGHTMAP, K, LAND_WORKER, V, boost, heightmap } from '../ground.js';
-import { RELIEF, RELIEF_DATA, channel, groundAt, reliefAt, walls } from '../../../engine/relief.js';
+import { RELIEF, RELIEF_DATA, channel, groundAt, reliefAt, wallPlan, walls } from '../../../engine/relief.js';
 import { BLEND, FLAT, FRAME, SEA, forestCrowns, inside, landField, lift, meshHeights, px } from './land.js';
 
 const RELIEF_FNS = { on: RELIEF, reliefAt, channel };
@@ -36,7 +36,7 @@ export function build(H, group) {
 
     // The lot faces come from render.js; walls adds the stairs.
 
-    if (RELIEF) group.add(walls(new H.THREE.MeshStandardMaterial({ color: 0x15161a, roughness: .9 }), { faces: false }));
+    if (RELIEF) group.add(walls(new H.THREE.MeshStandardMaterial({ color: 0x15161a, roughness: .9 }), wallPlan({ faces: false })));
     const ground = yield* terrainMesh(H, done?.mesh ?? (yield* meshHeights(land)));
     const water = seaMesh(H, hm);
     yield;

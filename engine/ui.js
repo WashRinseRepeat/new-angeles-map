@@ -21,7 +21,8 @@ import { initNav, layerCards } from './nav.js';
 import { DAY, FOG_HOLD, tick } from './daylight.js';
 import { movePeople } from './people.js';
 import { moveBoats } from './boats.js';
-import { groundReady } from './groundmap.js';
+import './groundmap.js';
+import { READY } from './landjob.js';
 import { RELIEF, softAt } from './relief.js';
 
 // ---------- layers: a horizontal slice through the city ----------
@@ -668,7 +669,7 @@ function thin(on) {
   });
   for (const [o, m] of swapped) o.material = fadeTwin(m);
 }
-await groundReady;
+await Promise.all(READY);
 performance.mark('na:compile0');
 recheckWarm();
 compileScene();
