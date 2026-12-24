@@ -491,8 +491,9 @@ body.focus #clock, body.editing #clock, body.focus #depth, body.editing #depth {
 /* The growing city (engine/rise.js) lies over the 3D map. The panels and labels fade in when it is gone. The
    logo and the loading text stand in the upper left corner. */
 #rise { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 2; touch-action: none; }
+.rise body { background: #000; }
 .rise #loading { background: none; place-items: start; }
-.rise #loading::before { content: ''; position: absolute; z-index: -1; left: 0; top: 0; width: min(980px, 130vw); height: 420px; background: radial-gradient(ellipse at 0 0, rgba(3, 10, 14, .95) 30%, transparent 70%); }
+.rise #loading::before { content: ''; position: absolute; z-index: -1; left: 0; top: 0; width: min(980px, 130vw); height: 420px; background: radial-gradient(ellipse at 0 0, rgba(0, 0, 0, .85) 30%, transparent 70%); }
 .rise #loading .box { grid-template-columns: auto auto; justify-items: start; align-items: center; text-align: left; gap: 8px 30px; padding: 34px 38px; }
 .rise #loading .logo { grid-row: 1 / 4; width: 150px; height: 150px; margin: 0; }
 .rise #loading .face { font-size: 33px; }
@@ -514,6 +515,20 @@ body.focus #clock, body.editing #clock, body.focus #depth, body.editing #depth {
   .rise #loading small { font-size: 12px; letter-spacing: 0; }
 }
 body > :is(.panel, .labels, #hud, #compass, #help, #gfx, #music, #clock, #depth) { transition: opacity .8s; }
-.rise body > :is(.panel, .labels, #hud, #compass, #help, #gfx, #music, #clock, #depth) { opacity: 0; pointer-events: none; }
-#riseBar { position: fixed; z-index: 30; left: 50%; bottom: 12px; transform: translateX(-50%); display: flex; gap: 8px; }
-#riseBar button { white-space: nowrap; padding: 6px 12px; border: 1px solid var(--line-on); border-radius: 8px; background: var(--panel); color: var(--text); font: 13px var(--font); cursor: pointer; }
+.rise body > :is(.panel, .labels, #hud, #compass, #help, #gfx, #music, #clock, #depth), .replay body > :is(.panel, .labels, #compass, #help, #gfx, #music, #clock, #depth) { opacity: 0; pointer-events: none; }
+
+/* The player of the Loading tab (engine/risetune.js): a time line and a button for each checkpoint. */
+#risePlay { position: fixed; z-index: 30; left: 50%; bottom: max(12px, env(safe-area-inset-bottom)); transform: translateX(-50%); box-sizing: border-box; width: min(860px, calc(100vw - 16px)); padding: 8px 10px; background: var(--panel); border: 1px solid var(--line-on); border-radius: 10px; font: 13px var(--font); }
+#risePlay .line { display: flex; align-items: center; gap: 10px; }
+#risePlay input { flex: 1; min-width: 0; }
+#risePlay output { min-width: 118px; color: var(--accent); font-variant-numeric: tabular-nums; white-space: nowrap; }
+#risePlay button { min-width: 34px; padding: 5px 8px; background: var(--button-2); color: var(--button-2-text); border: 1px solid var(--line-2); border-radius: 6px; font: inherit; cursor: pointer; }
+#risePlay .points { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
+#risePlay .points button { flex: 1 0 auto; font-size: 12px; white-space: nowrap; }
+#risePlay .points button.on { background: var(--tab-on); color: var(--accent); border-color: var(--line-on); }
+#risePlay small { margin-left: 5px; opacity: .7; font-variant-numeric: tabular-nums; }
+@media (min-width: 900px) { #risePlay { left: 12px; transform: none; width: min(860px, calc(100vw - 380px)); } }
+
+/* While it plays, the panel keeps only the times, so more of the picture stays free. */
+.replay :is(#hud > label, #hud > .hint, #tfind, #tune > .tabs, #tune > .hint, #tune .note) { display: none; }
+@media (max-width: 700px) { .replay #tune .group { max-height: 24vh; } }

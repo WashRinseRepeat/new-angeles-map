@@ -1,22 +1,35 @@
 // Draws the city growing while the page loads (rise.js), on a canvas of its own. The page's thread is busy then, so
 // this runs in a worker, and in plain WebGL2 so it starts at once. rise.bin holds the shapes (gen/bake-rise.mjs).
 //
-// One thing comes down and everything else goes up. The Beanstalk stands alone in the dark. A pulse runs down it, hits
-// the ground and spreads as a ring that draws the streets. Behind the ring letters climb out of the ground at each site
+// It starts black. Letters build the Beanstalk's Root from the ground up, and its stalk shoots out of the top. From then
+// on one thing comes down and everything else goes up. A pulse runs down the stalk, hits the ground and spreads as a
+// ring that draws the streets. Behind the ring letters climb out of the ground at each site
 // and put the building together, from the ground up. Pulses keep coming, and each ring lights the streets and the walls
 // it passes. When the map is ready the last pulse comes down and its ring is the front: behind it this canvas is clear
 // and shows the finished map. Each block the front reaches opens from the ground up. The open part cuts a hole in the
 // picture, so the real building shows in its place.
 
-// A pulse takes FALL seconds from the sky to the ground, and one starts every GAP seconds. FIRST is when the first one
-// starts, so the first ring sets out at T0. uAge holds the age of the last three rings in seconds, or -1.
+// timeline turns the pack's times (TIMES in rise.js, all in seconds) and the moment the map got ready into the moments
+// of the animation. root, stalk and first are when the Root, the stalk and the first pulse start, ring is when the first
+// pulse lands, build when the first buildings start and stands when the camera has arrived. The last pulse starts at
+// final and its ring, the front, at reveal. A pulse still in the air when the map gets ready becomes the last one. From
+// here on every frame depends on its time alone, so the animation can jump, pause and run again (risetune.js).
 
-const FALL = 1.25, GAP = 2.9, FIRST = .55, T0 = FIRST + FALL;
+const EDGE = Math.log(1 + 9000 / 2200), END = Math.log(1 + 11200 / 2200);
+function timeline(T, readyAt) {
+  const root = T.black, stalk = root + T.root + T.rest, ring = stalk + T.stalk + T.land, first = ring - T.fall, leave = ring + T.leave, stands = leave + T.flight, gap = Math.max(T.gap, T.fall);
+  const go = Math.max(readyAt, stands, first), last = first + Math.floor((go - first) / gap) * gap, final = go === Infinity ? Infinity : go - last <= T.fall ? last : go;
+  return { black: 0, root, stalk, first, ring, build: ring + T.wait, leave, stands, final, reveal: final + T.fall, end: final + T.fall + T.reveal, gap, go };
+}
 
 const GLSL = `#version 300 es
 precision highp float;
 uniform mat4 uVP; uniform vec3 uEye, uAge; uniform vec2 uRoot, uPx; uniform float uT, uFront, uDrop, uDpr, uPxm;
-const float T0 = ${T0.toFixed(3)};
+
+// The timeline: when the Root, the stalk and the first ring start, how long the Root, the stalk and one building take,
+// how long a ring and the building work take to the city's edge, and the pause between the two.
+
+uniform float uRootAt, uStalkAt, uRingAt, uRootFor, uStalkFor, uBuildFor, uRing, uSpread, uWait;
 const vec3 SKY = vec3(.008, .022, .060), HAZE = vec3(.012, .046, .092), CYAN = vec3(.34, .88, 1.), PALE = vec3(.86, .98, 1.);
 float h1(float p) { p = fract(p * .1031); p *= p + 33.33; p *= p + p; return fract(p); }
 float h2(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
@@ -25,9 +38,9 @@ float haze(vec3 w) { return .88 * smoothstep(1800., 9500., distance(w, uEye)); }
 // reach is the time a ring takes to a distance. It speeds up as it goes, because far ground covers little of the
 // picture. The first ring draws the streets, and born is when a building starts behind it.
 
-float reach(float d) { return 1.7 * log(1. + d / 2200.); }
-float drawn(float d) { return uT - T0 - reach(d); }
-float born(float d) { return T0 + .55 + 1.45 * reach(d); }
+float reach(float d) { return uRing * log(1. + d / 2200.); }
+float drawn(float d) { return uT - uRingAt - reach(d); }
+float born(float d) { return uRingAt + uWait + uSpread * log(1. + d / 2200.); }
 
 // The light a ring leaves behind at distance d. On a wall it climbs, so up is the height in metres.
 
@@ -58,6 +71,16 @@ vec2 code(vec2 p, vec2 cell, float seed, float px, float way) {
 }
 `;
 
+// A column of climbing letters, for the letters and sprout passes. vD holds its number, the row of its head, how much
+// haze lies over it and its strength.
+
+const INK = `
+in vec2 vQ; flat in vec4 vD; out vec4 o;
+void main() {
+  float i = floor(vQ.y), n = vD.y - i, ink = glyph(vec2(vQ.x, fract(vQ.y)), h2(vec2(i, vD.x)) + floor(uT * 9. + i * .7) * .31);
+  o = vec4(mix(CYAN, PALE, step(n, .5)) * ink * exp(-n * .17) * (.42 + .75 * step(n, .5)) * vD.w * (1. - vD.z), 0.);
+}`;
+
 const PASS = {
 
   // The sky and the bare ground with its survey grid. A pixel clears once the front has passed the ground it shows.
@@ -72,16 +95,16 @@ void main() {
   vec3 r = normalize(q.xyz / q.w - uEye);
   float t = r.y < -.001 ? -uEye.y / r.y : 1e6;
   vec2 g = uEye.xz + r.xz * t;
-  float d = min(distance(g, uRoot), 11000.), land = 1. - smoothstep(3000., 14000., t), on = drawn(d), lift = smoothstep(0., 2.5, uT - T0);
+  float d = min(distance(g, uRoot), 11000.), land = 1. - smoothstep(3000., 14000., t), on = drawn(d), lift = smoothstep(0., 2.5, uT - uRingAt);
   vec3 c = mix(SKY * .6, HAZE, (exp(-abs(r.y + .02) * 11.) * (1. - land) + land * .5 * smoothstep(3500., 9500., t)) * (.25 + .75 * lift));
   vec2 l = abs(fract(g / 240. + .5) - .5) * 240. / max(fwidth(g), vec2(.01));
   c += CYAN * land * exp(-t / 5200.) * max(1. - min(l.x, l.y), 0.) * step(0., on) * (.09 + .5 * exp(-max(on, 0.) * 3.));
-  c += CYAN * land * (.10 * exp(-d / 190.) * smoothstep(0., .6, uT) + .05 * lit(d, 0.));
+  c = c * smoothstep(uRootAt, uRingAt, uT) + CYAN * land * (.10 * exp(-d / 190.) * smoothstep(uRootAt, uRootAt + uRootFor, uT) + .05 * lit(d, 0.));
 
   // The rings, and the flash where a pulse meets the ground.
 
   for (int i = 0; i < 3; i++) if (uAge[i] >= 0.) {
-    float R = 2200. * (exp(uAge[i] / 1.7) - 1.);
+    float R = 2200. * (exp(uAge[i] / uRing) - 1.);
     c += CYAN * land * (exp(-abs(d - R) / (14. + R * .012)) * exp(-R / 6500.) * .95 + exp(-d / 230.) * exp(-uAge[i] * 5.) * 1.2);
   }
   float sky = 1. - smoothstep(3800., 10400., uFront);
@@ -121,7 +144,7 @@ void main() {
   int f = gl_VertexID / 6, i = gl_VertexID % 6; vec2 c = vec2(i == 1 || i == 2 || i == 4 ? 1. : -1., i == 2 || i == 4 || i == 5 ? 1. : -1.);
   vec3 n = f == 4 ? vec3(0, 1, 0) : vec3(f == 0 ? 1. : f == 1 ? -1. : 0., 0., f == 2 ? 1. : f == 3 ? -1. : 0.);
   vec3 u = f == 4 ? vec3(1, 0, 0) : vec3(-n.z, 0., n.x), v = f == 4 ? vec3(0, 0, -1) : vec3(0, 1, 0), q = n + u * c.x + v * c.y;
-  float d = distance(a.xy, uRoot), seed = h1(floor(a.x / 30.) + floor(a.y / 30.) * 57.), g = (uT - born(d) - .5 * seed) / (1.25 + .6 * seed);
+  float d = distance(a.xy, uRoot), seed = h1(floor(a.x / 30.) + floor(a.y / 30.) * 57.), g = (uT - born(d) - .4 * uBuildFor * seed) / (uBuildFor * (1. + .48 * seed));
   if (g <= 0.) { gl_Position = vec4(2.); return; }
 
   // A part stands on the ones below it, so it waits until the rising edge of its building gets to its foot.
@@ -178,7 +201,7 @@ layout(location = 0) in vec4 a; layout(location = 1) in vec4 b; layout(location 
 out vec2 vQ; flat out vec4 vD;
 void main() {
   int i = gl_VertexID % 6; vec2 c = vec2(i == 1 || i == 2 || i == 4 ? 1. : 0., i == 2 || i == 4 || i == 5 ? 1. : 0.);
-  float j = float(gl_VertexID / 6), d = distance(a.xy, uRoot), r = h1(id * 1.7 + j * 31.7), w = h1(id + j * 57.3), t = uT - born(d) + .35 - .55 * r, few = 1.;
+  float j = float(gl_VertexID / 6), d = distance(a.xy, uRoot), r = h1(id * 1.7 + j * 31.7), w = h1(id + j * 57.3), t = (uT - born(d)) * 1.25 / uBuildFor + .35 - .55 * r, few = 1.;
   if (t > 1.9) {
     vec3 k = uAge - reach(d); k = mix(vec3(99.), k, step(0., k));
     t = uT > born(d) + 2.6 && w < .09 ? min(k.x, min(k.y, k.z)) - .3 * r : 99.; few = .7;
@@ -191,12 +214,7 @@ void main() {
   vec2 side = normalize(vec2(-e.y, e.x)) * (c.x - .5) * ch * .7;
   vQ = vec2(c.x, y / ch); vD = vec4(id + j * 13., floor(head / ch), haze(vec3(a.x, 0., a.y)), few * (1. - smoothstep(1.15, 1.9, t)));
   gl_Position = uVP * vec4(a.x + l.x * k + l.y * s + side.x, y, a.y - l.x * s + l.y * k + side.y, 1.);
-}`, `
-in vec2 vQ; flat in vec4 vD; out vec4 o;
-void main() {
-  float i = floor(vQ.y), n = vD.y - i, ink = glyph(vec2(vQ.x, fract(vQ.y)), h2(vec2(i, vD.x)) + floor(uT * 9. + i * .7) * .31);
-  o = vec4(mix(CYAN, PALE, step(n, .5)) * ink * exp(-n * .17) * (.42 + .75 * step(n, .5)) * vD.w * (1. - vD.z), 0.);
-}`],
+}`,  INK],
 
   // The Beanstalk's lower end in its own proportions (landmarks/beanstalk.js): the base, a concave spire with eight
   // fins, and the round crown. Rows of the shape count from the ground up.
@@ -224,6 +242,17 @@ void main() {
 in vec3 vW, vN; in vec2 vA; out vec4 o;
 void main() {
   float open = uFront < 0. ? -1. : uFront * .55, y = vW.y; if (y < open) { o = vec4(0.); return; }
+
+  // The Root goes up like the buildings: its newest rows are letters alone, and the wall closes behind them.
+
+  float age = (uT - uRootAt) / uRootFor, top = 392. * (1. - pow(1. - clamp(age, 0., 1.), 1.7)) - y, raw = 1. - smoothstep(.85, 1.35, age);
+  if (top < 0. || age <= 0.) discard;
+  vec2 q = vec2(vA.x * 60. / 8., y / 12.), at = floor(q);
+  if (raw > 0. && top / 12. < raw * (4. + 9. * h1(at.x + 5.))) {
+    if (glyph(fract(q), h2(at) + floor(uT * 9. + h2(at.yx) * 7.) * .31) < .5) discard;
+    o = vec4(mix(CYAN * .75, PALE, exp(-top / 16.)), 1.);
+    return;
+  }
   float fin = pow(abs(cos(vA.x * 4.)), 40.), body = step(8., y) * step(y, 326.), px = max(fwidth(y), .01), wave = exp(-abs(y - uDrop) / 38.);
   vec3 c = SKY * (.7 + 1.5 * max(dot(vN, normalize(vec3(.5, .2, -.8))), 0.));
   vec2 s = code(vec2(vA.x * 60., y), vec2(5., 7.5), 2., uPxm * distance(uEye, vW), -1.);
@@ -232,10 +261,26 @@ void main() {
   float dots = step(.45, fract(vA.x * 14.));
   c += PALE * dots * (1. - smoothstep(1., 2.5, abs(y - 348.))) + CYAN * (1. - smoothstep(1.2, 2.2, abs(y - 1.8))) * .9 + CYAN * step(350., y) * .10;
   c += mix(CYAN, PALE, .5) * wave * (y > 330. ? .55 : 1.2) + CYAN * lit(0., 0.) * .22;
-  o = vec4(c * smoothstep(0., .5, uT) + CYAN * exp(-(y - open) / 7.) * step(0., open) * 1.3, 1.);
+  o = vec4(c + CYAN * exp(-(y - open) / 7.) * step(0., open) * 1.3, 1.);
 }`],
 
-  // The stalk above the crown, as a strip that always faces the camera. The pulse runs down it.
+  // Letters that shoot out of the ground where the Root goes up, each as high as the Root is at its place.
+
+  sprout: [`
+out vec2 vQ; flat out vec4 vD;
+void main() {
+  int i = gl_VertexID % 6; vec2 c = vec2(i == 1 || i == 2 || i == 4 ? 1. : 0., i == 2 || i == 4 || i == 5 ? 1. : 0.);
+  float j = float(gl_VertexID / 6), r = h1(j + 2.), t = (uT - uRootAt) * 1.35 / uRootFor - .55 * h1(j * 3.7 + 1.), an = h1(j * 7.3 + 4.) * 6.28318, R = 32. + 92. * sqrt(r);
+  if (t < 0. || t > 1.6) { gl_Position = vec4(2.); return; }
+  float ch = 13., most = 378. * (1. - pow((R - 30.) / 98., .588)) + 30. + 60. * h1(j * 1.9);
+  float head = most * (1. - pow(1. - min(t / .95, 1.), 2.)), y = mix(max(head - 170., 0.), head, c.y);
+  vec2 e = uEye.xz - uRoot, side = normalize(vec2(-e.y, e.x)) * (c.x - .5) * ch * .7;
+  vQ = vec2(c.x, y / ch); vD = vec4(j, floor(head / ch), 0., 1.5 * (1. - smoothstep(.85, 1.6, t)));
+  gl_Position = uVP * vec4(uRoot.x + cos(an) * R + side.x, y, uRoot.y + sin(an) * R + side.y, 1.);
+}`, INK],
+
+  // The stalk above the crown, as a strip that always faces the camera. It shoots up once the Root stands, and the
+  // pulse runs down it.
 
   stalk: [`
 out vec2 vQ; out float vY;
@@ -248,12 +293,14 @@ void main() {
 }`, `
 in vec2 vQ; in float vY; out vec4 o;
 void main() {
-  if (uFront > 0. && vY < uFront * .55) discard;
+  float g = clamp((uT - uStalkAt) / uStalkFor, 0., 1.), end = 378. + 800. * g + 14000. * g * g * g * g;
+  if (g <= 0. || vY > end || uFront > 0. && vY < uFront * .55) discard;
   float x = abs(vQ.x), in1 = 1. - smoothstep(.92, 1.08, x), rail = in1 * (smoothstep(.62, .8, x) + (1. - smoothstep(.1, .22, x)) * .6), rung = in1 * step(.86, fract(vQ.y));
   float gone = vY - uDrop, tail = gone > 0. ? exp(-gone / 420.) : exp(gone / 26.), tip = exp(-abs(gone) / 70.);
-  float fade = (uFront < 0. ? 1. : 1. - smoothstep(2500., 7000., uFront)) * smoothstep(0., .5, uT);
+  float fade = uFront < 0. ? 1. : 1. - smoothstep(2500., 7000., uFront);
   vec3 c = CYAN * (rail * .42 + rung * .30 + in1 * .10 + exp(-x * 1.5) * .05);
   c += mix(CYAN, PALE, .55) * tail * (in1 * 1.1 + exp(-x * 1.4) * .5) + PALE * tip * (in1 + exp(-x * .95) * .9) * (1. - smoothstep(3.6, 5., x));
+  c += (g < 1. ? 1. : 0.) * mix(CYAN, PALE, .6) * exp(-(end - vY) / 110.) * (in1 * 1.2 + exp(-x * 1.1) * .8) * (1. - smoothstep(3.6, 5., x));
   o = vec4(c * fade, 0.);
 }`],
 };
@@ -287,14 +334,25 @@ function unpack(buf) {
   return { box, seg: new Float32Array(seg) };
 }
 
-let size = null, ready = false;
+// The clock stands at from since the moment since, and runs while playing is on. ready says the map is ready now. In a
+// replay from names the moment of the timeline to play from, seek is a time to stop at, and readyAt is when the map
+// counts as ready.
+
+let size = null, T = null, from = 0, since = 0, playing = true, readyAt = Infinity, stale = true;
+const clock = () => playing ? from + (performance.now() - since) / 1000 : from;
 onmessage = ({ data: m }) => {
-  if (m.canvas) start(m).catch(e => postMessage({ failed: String(e) }));
+  stale = true;
   if (m.size) size = m.size;
-  if (m.ready) ready = true;
+  if (m.times) T = m.times;
+  if (m.readyAt) readyAt = m.readyAt;
+  if (m.ready) readyAt = clock();
+  if (m.canvas) { since = performance.now(); start(m).catch(e => postMessage({ failed: String(e) })); }
+  if (m.from) { from = timeline(T, readyAt)[m.from]; since = performance.now(); playing = true; }
+  if (m.seek !== undefined) { from = m.seek; playing = false; }
+  if (m.play !== undefined) { from = clock(); since = performance.now(); playing = m.play; }
 };
 
-async function start({ canvas, data, root, eye, target, fov, dpr }) {
+async function start({ canvas, data, root, eye, target, fov, dpr, replay }) {
   const gl = canvas.getContext('webgl2', { antialias: true, alpha: true, premultipliedAlpha: true, powerPreference: 'high-performance' });
   if (!gl) throw new Error('no WebGL2 in a worker');
   canvas.addEventListener('webglcontextlost', () => postMessage({ failed: 'the graphics context was lost' }));
@@ -314,7 +372,7 @@ async function start({ canvas, data, root, eye, target, fov, dpr }) {
     if (g.u) return true;
     if (!must && side && !gl.getProgramParameter(p, side.COMPLETION_STATUS_KHR)) return false;
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`${name}: ${gl.getProgramInfoLog(p)} ${gl.getShaderInfoLog(p[0])} ${gl.getShaderInfoLog(p[1])}`);
-    g.u = Object.fromEntries(['uVP', 'uIV', 'uEye', 'uRoot', 'uPx', 'uT', 'uFront', 'uAge', 'uDrop', 'uDpr', 'uPxm'].map(k => [k, gl.getUniformLocation(p, k)]));
+    g.u = Object.fromEntries(['uVP', 'uIV', 'uEye', 'uRoot', 'uPx', 'uT', 'uFront', 'uAge', 'uDrop', 'uDpr', 'uPxm', 'uRootAt', 'uStalkAt', 'uRingAt', 'uRootFor', 'uStalkFor', 'uBuildFor', 'uRing', 'uSpread', 'uWait'].map(k => [k, gl.getUniformLocation(p, k)]));
     return true;
   };
   const none = gl.createVertexArray(), feed = (array, stride, parts) => {
@@ -329,32 +387,30 @@ async function start({ canvas, data, root, eye, target, fov, dpr }) {
   }).catch(e => postMessage({ failed: String(e) }));
 
   gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthFunc(gl.LEQUAL);
-  // The first view looks at the Beanstalk alone, from low down and close. It flies to the opening view in SETTLE seconds.
 
-  const t0 = performance.now(), SETTLE = 4.6, mix = (a, b, k) => a.map((q, i) => q + (b[i] - q) * k);
+  // The first view looks at the Root alone, from low down and close. It flies to the opening view.
+
+  const mix = (a, b, k) => a.map((q, i) => q + (b[i] - q) * k);
   const out = [eye[0] - root[0], eye[2] - root[1]], turn = -.5, near = 1500 / Math.hypot(...out);
   const eye0 = [root[0] + (out[0] * Math.cos(turn) - out[1] * Math.sin(turn)) * near, 420, root[1] + (out[0] * Math.sin(turn) + out[1] * Math.cos(turn)) * near], at0 = [root[0], 400, root[1]];
-  let last = t0, turned = 0, final = false;
-  const drops = [FIRST];
   const frame = () => {
-    const now = performance.now(), dt = Math.min(.05, (now - last) / 1000), t = (now - t0) / 1000;
-    last = now;
+    if (!playing && !stale) { requestAnimationFrame(frame); return; }
+    stale = !blocks;
     if (size) { [canvas.width, canvas.height] = size; size = null; }
+    const P = timeline(T, readyAt), t = Math.min(clock(), replay ? P.end : Infinity);
+    const k = smoother((t - P.leave) / T.flight), cam = mix(eye0, eye, k), look = mix(at0, target, k), { vp, iv } = view(cam, look, fov, canvas.width / canvas.height);
 
-    // A map that is ready before the camera stands hurries it. The last pulse waits for both.
+    // The pulses that have started: every gap up to the last one. drop is the height of the one in the air, age that of
+    // the last three rings before the front.
 
-    turned = Math.min(1, Math.max(turned, (t - FIRST) / SETTLE) + (ready ? dt * .5 : 0));
-    const k = smoother(turned), cam = mix(eye0, eye, k), look = mix(at0, target, k), { vp, iv } = view(cam, look, fov, canvas.width / canvas.height);
-
-    // A pulse still in the air when the map gets ready becomes the last one.
-
-    const since = t - drops.at(-1);
-    if (!final && ready && turned >= 1) { final = true; if (since > FALL) drops.push(t); }
-    else if (!final && since > GAP) drops.push(t);
-    const fall = (t - drops.at(-1)) / FALL, drop = fall < 0 || fall > 1 ? -1e5 : 5600 * (1 - fall) ** 1.35;
-    const hit = drops.slice(0, final ? -1 : undefined).map(q => t - q - FALL).filter(q => q >= 0).slice(-3), age = [hit[0] ?? -1, hit[1] ?? -1, hit[2] ?? -1];
-    const run = final ? t - drops.at(-1) - FALL : -1, front = run < 0 ? -1 : 2200 * (Math.exp(run / 1.7) - 1);
-    if (front > 11200) { postMessage({ over: true }); return; }
+    const starts = [], upTo = Math.min(t, P.go);
+    for (let q = Math.max(0, Math.floor((upTo - P.first) / P.gap) - 3); P.first + q * P.gap <= upTo; q++) if (P.first + q * P.gap < P.final - 1e-6) starts.push(P.first + q * P.gap);
+    const age = starts.map(q => t - q - T.fall).filter(q => q >= 0).slice(-3);
+    while (age.length < 3) age.push(-1);
+    const fall = (t - (t >= P.final ? P.final : starts.at(-1) ?? Infinity)) / T.fall, drop = fall >= 0 && fall <= 1 ? 5600 * (1 - fall) ** 1.35 : -1e5;
+    const front = t < P.reveal ? -1 : 2200 * (Math.exp((t - P.reveal) * END / T.reveal) - 1);
+    if (replay) postMessage({ at: t, line: P, playing: playing && t < P.end });
+    if (t >= P.end) { if (!replay) { postMessage({ over: true }); return; } from = P.end; playing = false; }
     gl.viewport(0, 0, canvas.width, canvas.height); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     const pass = (name, vao, count, n, must) => {
       if (!usable(name, must)) return;
@@ -362,13 +418,15 @@ async function start({ canvas, data, root, eye, target, fov, dpr }) {
       gl.useProgram(p); gl.bindVertexArray(vao);
       gl.uniformMatrix4fv(u.uVP, false, vp); gl.uniformMatrix4fv(u.uIV, false, iv); gl.uniform3fv(u.uEye, cam); gl.uniform2fv(u.uRoot, root); gl.uniform2f(u.uPx, canvas.width / 2, canvas.height / 2);
       gl.uniform1f(u.uT, t); gl.uniform1f(u.uFront, front); gl.uniform1f(u.uDpr, dpr); gl.uniform1f(u.uPxm, 2 * Math.tan(fov * Math.PI / 360) * dpr / canvas.height); gl.uniform3fv(u.uAge, age); gl.uniform1f(u.uDrop, drop);
+      gl.uniform1f(u.uRootAt, P.root); gl.uniform1f(u.uStalkAt, P.stalk); gl.uniform1f(u.uRingAt, P.ring); gl.uniform1f(u.uRootFor, T.root); gl.uniform1f(u.uStalkFor, T.stalk); gl.uniform1f(u.uBuildFor, T.build);
+      gl.uniform1f(u.uRing, T.ring / EDGE); gl.uniform1f(u.uSpread, T.spread / EDGE); gl.uniform1f(u.uWait, T.wait);
       if (n) gl.drawArraysInstanced(gl.TRIANGLES, 0, count, n); else gl.drawArrays(gl.TRIANGLES, 0, count);
     };
     gl.disable(gl.DEPTH_TEST); pass('back', none, 3, 0, true);
-    if (streets && t > T0) pass('street', streets.v, 6, streets.n);
+    if (streets && t > P.ring) pass('street', streets.v, 6, streets.n);
     gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND); pass('spire', none, 128 * 35 * 6);
     if (blocks) pass('block', blocks.v, 30, blocks.n);
-    gl.enable(gl.BLEND); gl.depthMask(false); if (blocks) pass('letters', blocks.v, 24, Math.min(blocks.n, 9000)); pass('stalk', none, 32 * 6); gl.depthMask(true);
+    gl.enable(gl.BLEND); gl.depthMask(false); if (blocks) pass('letters', blocks.v, 24, Math.min(blocks.n, 9000)); if (t < P.root + 1.7 * T.root) pass('sprout', none, 170 * 6); pass('stalk', none, 32 * 6); gl.depthMask(true);
     if (!shown) { shown = true; postMessage({ shown: true }); }
     requestAnimationFrame(frame);
   };

@@ -542,6 +542,7 @@ export function tuneGroup(group, rows) {
     box.appendChild(fogInput);
   }
   if (rows.some(row => row[8])) box.insertAdjacentHTML('beforeend', '<div class="note">The city rebuilds when you release a slider.</div>');
+  return box;
 }
 for (const [group, rows] of Object.entries(TUNE)) tuneGroup(group, rows);
 tabs.firstChild.click();

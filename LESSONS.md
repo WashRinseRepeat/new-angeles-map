@@ -395,4 +395,5 @@ Parallel agents built most of Gareth's landmarks. These rules came from what wen
 - **Start the reveal when nothing is left to do.** Buildings, land and spare shaders come first. A reveal that waited halfway for the far districts looked broken.
 - **Take no input until the end.** A click during the animation closed the welcome box unseen.
 - **Bake the shapes again after the city changes** with `node gen/bake-rise.mjs`. `deploy.sh` and the export do it for their own copy.
-- **Test browsers skip it,** because `index.html` checks `navigator.webdriver`. Add `?rise` to see it there, or `?rise=test` for replay buttons.
+- **Test browsers skip it,** because `index.html` checks `navigator.webdriver`. Add `?rise` to see it there.
+- **Tune the spacing in the tuning panel's Loading tab** (`?` key, `engine/risetune.js`). It plays the animation over the finished map from any checkpoint. The defaults are `TIMES` in `rise.js`.
