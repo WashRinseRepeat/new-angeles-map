@@ -1106,7 +1106,7 @@ try {
     const pump = async (n, ms = 17) => { for (let i = 0; i < n; i++) { window.__t += ms; await window.__pump(1, true); } };
     const ride = name => { startRide(ROUTES.find(R => R.name === name).stops[0]); return pump(34, FAST); };
     const moved = async (n, ms) => { const a = rideInfo(); await pump(n, ms); const b = rideInfo(); return { dir: b.dir, ds: b.s - a.s }; };
-    const speed = async mul => { for (let n = 0; n < 3 && $('rSpeed').textContent !== `${mul}×`; n++) $('rSpeed').click(); };
+    const speed = async mul => { for (let n = 0; n < 3 && $('rSpeed').value !== String(mul); n++) $('rSpeed').click(); };
 
     // jump sets route R's clock so its train 0 runs lead timetable seconds short of its dwell at st.
 
@@ -1208,8 +1208,8 @@ try {
     // Each sample comes 170 ms after the last, in two frames, as ten frames of 17 ms did.
 
     for (const mul of [1, 8]) {
-      for (let n = 0; n < 3 && $('rSpeed').textContent !== `${mul}×`; n++) $('rSpeed').click();
-      if ($('rSpeed').textContent !== `${mul}×`) return `no ${mul}× speed`;
+      for (let n = 0; n < 3 && $('rSpeed').value !== String(mul); n++) $('rSpeed').click();
+      if ($('rSpeed').value !== String(mul)) return `no ${mul}× speed`;
       for (let i = 0; i < 300; i += 10) {
         await pump(2, 85);
         const { eye, car } = rideInfo(), dx = eye.x - car.x, dz = eye.z - car.z, dy = eye.y - car.y;
@@ -1217,7 +1217,7 @@ try {
         if (!(Math.abs(along) < 5.6 && Math.abs(across) < 1.4 && dy >= -.4 && dy <= .5)) out.push(`${mul}x frame ${i}: along ${along.toFixed(2)} across ${across.toFixed(2)} dy ${dy.toFixed(2)}`);
       }
     }
-    for (let n = 0; n < 3 && $('rSpeed').textContent !== '1×'; n++) $('rSpeed').click();
+    for (let n = 0; n < 3 && $('rSpeed').value !== '1'; n++) $('rSpeed').click();
     return !out.length || `${out.length} frames\n    ${out.slice(0, 8).join('\n    ')}`;
   }));
   // A rider boards the Grand Loop at The Beanstalk and rides two full laps at 8x in 17 ms frames. No frame turns
@@ -1291,6 +1291,28 @@ try {
     const got = [...document.querySelectorAll('#rChange button')].map(b => b.textContent);
     return !$('rChange').hidden && got.includes('Change to Center Loop') || `buttons: ${JSON.stringify(got)}`;
   }));
+  // The controls are four equal buttons, their text fits, and they stay in place when the buttons for other lines come in.
+  // A place card opened on the ride leaves the panel free.
+
+  await check('panel: controls stay in place and stay free', inPage(async () => {
+    const { ride, toStop, pump, FAST, $ } = window.__ride, box = q => document.querySelector(q).getBoundingClientRect();
+    await ride('Grand Loop');
+    await new Promise(ok => setTimeout(ok, 300));
+    await pump(2, FAST);
+    const bar = () => [...document.querySelectorAll('#ride .bar button')], b0 = box('#ride .bar'), out = [];
+    if (new Set(bar().map(b => `${b.offsetHeight} ${Math.round(b.offsetWidth)}`)).size > 1) out.push('buttons differ in size');
+    if (bar().some(b => b.scrollWidth > b.clientWidth || b.scrollHeight > b.clientHeight)) out.push('a button text does not fit');
+    if (!await toStop('Grand Loop', 'Base de Cayambe')) return 'never reached Base de Cayambe';
+    const b1 = box('#ride .bar');
+    if ($('rChange').hidden || b0.top !== b1.top || b0.height !== b1.height) out.push(`controls moved from ${b0.top} to ${b1.top}`);
+    const ui = await import(new URL('engine/ui.js', location.href).href);
+    ui.select({ title: 'Test', summary: 'Test', pos: { x: 0, y: 0, z: 0 } });
+    await new Promise(ok => setTimeout(ok, 100));
+    const c = box('#card'), r = box('#ride');
+    if (!c.width || c.left < r.right && c.right > r.left && c.top < r.bottom && c.bottom > r.top) out.push('the card covers the panel');
+    ui.hideCard();
+    return !out.length || out.join(', ');
+  }));
   await check('change: keeps the direction', async () => {
     const r = await live.page.evaluate(async () => {
       const { toStop, board, to, moved, rideInfo, FAST } = window.__ride;
@@ -1356,7 +1378,7 @@ try {
     const T = await import(new URL('engine/transport.js', location.href).href), { camera } = await import(new URL('engine/render.js', location.href).href);
     const R = T.ROUTES.find(R => R.name === 'Center Loop'), speed = T.TRAFFIC.speed, bad = [];
     await ride(R.name);
-    while ($('rSpeed').textContent !== '8×') $('rSpeed').click();
+    while ($('rSpeed').value !== '8') $('rSpeed').click();
     T.TRAFFIC.speed = 2;
     try {
       for (let k = 0; k < 100; k++) {
@@ -1365,7 +1387,7 @@ try {
         const d = Math.hypot(camera.position.x - p.x, camera.position.z - p.z), dy = camera.position.y - p.y - 2.7;
         if (d > 3 || Math.abs(dy) > 1) bad.push(`frame ${k}: ${d.toFixed(1)} m off, ${dy.toFixed(1)} m up`);
       }
-    } finally { T.TRAFFIC.speed = speed; while ($('rSpeed').textContent !== '1×') $('rSpeed').click(); }
+    } finally { T.TRAFFIC.speed = speed; while ($('rSpeed').value !== '1') $('rSpeed').click(); }
     return !bad.length || `${bad.length} frames, ${bad.slice(0, 4).join('; ')}`;
   }));
 

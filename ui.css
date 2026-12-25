@@ -326,17 +326,57 @@ body.focus #nav, body.focus #help, body.focus #helpPanel { display: none; }
 
 body.focus #gfx { right: 12px; }
 body.focus #music { right: 56px; }
-#ride { z-index: 6; right: 16px; bottom: 16px; width: 300px; padding: 10px 12px; }
-#ride .hd { display: flex; align-items: flex-start; gap: 8px; }
+/* The ride's panel. --c is the line's color and --p the train's way between two stops, from 0 to 1. */
+
+#ride { z-index: 6; right: 16px; bottom: 16px; width: 316px; padding: 12px 14px 14px; }
+#ride .hd { display: flex; align-items: flex-start; gap: 10px; }
 #ride .hd > div { flex: 1; min-width: 0; }
-#ride h2 { margin: 1px 0 0; font-size: 15px; }
-#rWhere, #ride small { font-size: 12px; color: var(--muted-2); }
-#rExit { flex: none; width: 28px; height: 28px; min-height: 0; padding: 0; border-radius: 50%; line-height: 26px; font-size: 16px; }
-#ride .row { display: flex; align-items: center; gap: 4px; margin-top: 8px; }
-#ride .row > button { padding: 4px 8px; font-size: 12px; }
-#ride small { flex: 1; text-align: right; }
-#rChange { flex-wrap: wrap; }
+#ride .kicker { display: flex; align-items: center; gap: 8px; color: var(--text-2); }
+#ride .kicker::before { content: ''; flex: none; width: 20px; height: 5px; border-radius: 3px; background: var(--c); }
+#ride h2 { margin: 5px 0 1px; font-size: 18px; line-height: 1.25; }
+#rWhere { font-size: 13px; line-height: 1.35; color: var(--muted-2); }
+#ride svg { display: block; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#ride svg .solid { fill: currentColor; stroke: none; }
+#rExit { flex: none; display: grid; place-items: center; width: 32px; height: 32px; min-height: 0; margin: -2px -4px 0 0; padding: 0; border-radius: 50%; }
+#rExit svg { width: 16px; height: 16px; }
+
+/* The way between two stops: a rail, the part behind the train, the stops, and the train on top. The moving parts slide
+   by transform, evenly between the panel's four updates a second. */
+
+#ride .track { position: relative; height: 14px; margin: 10px 0 12px; }
+#ride .track::before, #ride .track .done { content: ''; position: absolute; left: 12px; right: 12px; top: 5px; height: 4px; background: var(--c); }
+#ride .track::before { opacity: .5; }
+#ride .track::after { content: ''; position: absolute; inset: 1px 6px; background: radial-gradient(circle at 6px 50%, var(--bg) 2.6px, #fff 3.2px 5.4px, transparent 6px), radial-gradient(circle at calc(100% - 6px) 50%, var(--bg) 2.6px, #fff 3.2px 5.4px, transparent 6px); }
+#ride .track i { transition: transform .25s linear; will-change: transform; }
+#ride .track.jump i { transition: none; }
+#ride .track .done { transform-origin: 0 0; transform: scaleX(var(--p, 0)); }
+#ride .track .train { position: absolute; z-index: 1; inset: 0; transform: translateX(calc(var(--p, 0) * (100% - 24px))); }
+#ride .track .train::before { content: ''; position: absolute; left: 0; top: 0; box-sizing: border-box; width: 24px; height: 14px; border: 2px solid var(--bg); border-radius: 7px; background: #fff; }
+
+#ride .bar { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+#ride .bar button { display: grid; justify-items: center; align-content: center; gap: 4px; min-width: 0; height: 52px; padding: 0; border-radius: 8px; font-size: 12px; line-height: 1; white-space: nowrap; transition: background .12s, border-color .12s, transform .12s; }
+#ride .bar :is(svg, b) { height: 20px; color: var(--text-strong); }
+#ride .bar b { font-size: 16px; line-height: 20px; font-variant-numeric: tabular-nums; }
+#ride .bar .on :is(svg, b) { color: var(--accent); }
+#rLabels .off { display: none; }
+#rLabels[aria-pressed=false] .off { display: inline; }
+#rLabels[aria-pressed=false] svg { color: var(--muted); }
+@media (hover: hover) {
+  #ride :is(.bar button, #rExit):hover:not(:disabled) { background: var(--hover); border-color: var(--line-on); }
+  #ride .bar button.on:hover { background: var(--button-on); }
+}
+#ride button:active:not(:disabled) { transform: scale(.97); }
+#ride button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+
+#rChange { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 6px; margin-bottom: 6px; animation: tmIn .25s ease-out; }
 #rChange[hidden] { display: none; }
+#rChange button { min-height: 40px; padding: 6px 10px; border: 0; border-radius: 8px; background: var(--c); color: #08111c; font-size: 13px; font-weight: 600; line-height: 1.2; }
+@media (hover: hover) { #rChange button:hover { filter: brightness(1.15); } }
+
+#rHint { position: absolute; left: 0; right: 0; bottom: calc(100% + 10px); width: max-content; margin: 0 auto; padding: 6px 12px; border-radius: 999px; background: var(--subtitle-bg); color: var(--subtitle); font-size: 13px; pointer-events: none; opacity: 0; animation: rHint 8s 2.4s ease-in-out; }
+#rHint[hidden] { display: none; }
+@keyframes rHint { 0%, 100% { opacity: 0; } 8%, 88% { opacity: 1; } }
+
 #atFollow { width: 100%; margin-top: 8px; color: var(--accent) !important; }
 #atFollow.flash { animation: at-flash .6s ease-in-out 3; }
 @keyframes at-flash { 50% { background: rgba(var(--accent-rgb), .35); box-shadow: 0 0 14px rgba(var(--accent-rgb), .8); } }
@@ -379,6 +419,10 @@ body.focus #clock, body.editing #clock, body.focus #depth, body.editing #depth {
   #helpPanel { top: 104px; left: 8px; right: 8px; width: auto; max-height: calc(100vh - 120px); }
   #tour { left: 8px; right: 8px; bottom: 8px; width: auto; transform: none; }
   #atour, #ride { left: 8px; right: 8px; bottom: 8px; width: auto; }
+  #ride { bottom: max(8px, env(safe-area-inset-bottom)); }
+  #ride:not([hidden]) ~ #minimap { display: none; }
+  #rExit { width: 40px; height: 40px; margin: -4px -6px 0 0; }
+  #rChange button { min-height: 44px; }
   #atSub { bottom: 168px; max-width: calc(100vw - 32px); font-size: 14px; }
   #minimap { left: 8px; bottom: 8px; width: calc(100vw - 16px); }
   #gfx { top: 62px; right: 52px; }
@@ -404,6 +448,8 @@ body.focus #clock, body.editing #clock, body.focus #depth, body.editing #depth {
 /* Touch screens get finger-sized card buttons. A phone held sideways drops the card photo. */
 
 @media (pointer: coarse) {
+  #rExit { width: 40px; height: 40px; margin: -4px -6px 0 0; }
+  #rChange button { min-height: 44px; }
   #close, #cMin, .card .close, .card .cmin, #helpClose, #gfxClose { width: 40px; height: 40px; line-height: 40px; font-size: 20px; }
   :is(#cMin, .card .cmin) { right: 54px; }
   :is(#card, .card).min .body { min-height: 58px; padding-right: 108px; }
@@ -411,6 +457,33 @@ body.focus #clock, body.editing #clock, body.focus #depth, body.editing #depth {
 @media (max-height: 500px) {
   :is(#card, .card) img { display: none; }
   :is(#card, .card) .body { max-height: 40vh; }
+}
+
+/* A phone on its side has no height to spare, so the ride's panel and a place card stand side by side. */
+
+@media (max-height: 500px) {
+  #ride { left: auto; right: 8px; bottom: 8px; width: min(316px, 50vw); }
+}
+@media (max-height: 500px) and (max-width: 600px) {
+  body.focus :is(#gfx, #music, #compass) { top: 8px; }
+  body.focus #compass { right: 96px; }
+}
+
+/* A place card opened on a maglev ride or an audio tour leaves the player free. ui.js sets --up and --in, how far the
+   player reaches up and in from the window's bottom right corner. The card stands above the player. Next to the ride it
+   stands beside it where the window is wide or short. */
+
+:is(#ride, #atour):not([hidden]) ~ #card.docked { bottom: calc(var(--up) + 8px); }
+#card.docked .body { max-height: min(52vh, calc(100vh - var(--up) - 210px)); }
+@media (max-width: 600px), (max-height: 500px) { #card.docked .body { max-height: min(32vh, calc(100vh - var(--up) - 60px)); } }
+@media (min-width: 951px), (max-height: 500px) {
+  #ride:not([hidden]) ~ #card.docked { left: auto; right: calc(var(--in) + 12px); bottom: 16px; }
+  #ride:not([hidden]) ~ #card.docked .body { max-height: 52vh; }
+}
+@media (max-height: 500px) {
+  #ride:not([hidden]) ~ #card.docked { bottom: 8px; width: min(320px, calc(100vw - var(--in) - 20px)); }
+  #ride:not([hidden]) ~ #card.docked .body { max-height: 40vh; }
+  #ride:not([hidden]) ~ #card.docked h2 { margin-right: 84px; }
 }
 
 /* Train map (engine/trainmap.js): the map of the lines, and a board with the start station and its trains. */

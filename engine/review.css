@@ -78,6 +78,7 @@ body.scrubbing #bsBar { bottom: 150px; }
 
 @media (max-width: 600px) {
   body.fbOpen :is(#card, .card, #atour, #ride) { right: 8px; bottom: calc(45vh + 16px); }
+  body.fbOpen :is(#ride, #atour):not([hidden]) ~ #card.docked { bottom: calc(45vh + 16px); }
   body.fbOpen #compass { right: 14px; }
   #fb { left: 8px; right: 8px; top: auto; bottom: 8px; width: auto; height: 45vh; }
   #scrub { left: 8px; right: 8px; width: auto; min-width: 0; bottom: 8px; }

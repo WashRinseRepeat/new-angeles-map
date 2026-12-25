@@ -713,11 +713,11 @@ export function startRide(st, way) {
   ride = { R, dir: 0, boarding: true, yaw: 0, pitch: 0, mul: ride?.mul ?? 1, blend: { fromC: camera.position.clone(), fromT: controls.target.clone(), t: 0, dur: 2.4 } };
   controls.enabled = false;
   setNear(.4);
-  $('rSpeed').textContent = `${ride.mul}×`;
-  $('rPause').textContent = '❚❚ Pause';
-  $('rFlip').hidden = false;
+  showPause();
+  showSpeed();
   document.body.classList.add('focus');
   $('ride').hidden = false;
+  hint();
   showLabels();
   music(R);
 }
@@ -753,7 +753,8 @@ export function changeLine(st) {
   for (const o of opts) o.dot = o.way * t.dot(h);
   opts.sort((a, b) => b.dot - a.dot);
   ride.R.sign = 1;
-  ride = { ...ride, R, boarding: null, focus: null, wait: { st, opts, i: 0, t, C: V(0, 0, 0), T: V(0, 0, 0), h: V(0, 0, 0) } };
+  ride = { ...ride, R, paused: false, boarding: null, focus: null, wait: { st, opts, i: 0, t, C: V(0, 0, 0), T: V(0, 0, 0), h: V(0, 0, 0) } };
+  showPause();
   waitFor();
   music(R);
 }
@@ -862,25 +863,57 @@ function music(R) {
 
 // ---------- HUD and input ----------
 
+// The panel's text names the next stop. The line under it shows how far the train is between two stops, in the line's
+// color. At an interchange, the buttons for the other lines come in above the controls, so the controls stay in place.
+
 const $ = id => document.getElementById(id);
-let hudAt = 0;
+const svg = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+const PAUSE = '<path class="solid" d="M7 5h3.6v14H7zM13.4 5H17v14h-3.6z"/>', PLAY = '<path class="solid" d="M8 4.8v14.4L19.5 12z"/>';
+$('ride').innerHTML = `
+  <p id="rHint" hidden>Drag to look around</p>
+  <div class="hd">
+    <div><div class="kicker" id="rLine"></div><h2 id="rNext"></h2><div id="rWhere"></div></div>
+    <button id="rExit" aria-label="Leave the train" title="Leave the train">${svg('<path d="M7 7l10 10M17 7L7 17"/>')}</button>
+  </div>
+  <div class="track" id="rTrack" aria-hidden="true"><i class="done"></i><i class="train"></i></div>
+  <div id="rChange" hidden></div>
+  <div class="bar">
+    <button id="rPause"></button>
+    <button id="rSpeed"></button>
+    <button id="rFlip">${svg('<path d="M7 20V9a5 5 0 0 1 10 0v7M13 12.5l4 4 4-4"/>')}<span>Turn back</span></button>
+    <button id="rLabels">${svg('<path d="M4 6.5h9.5L20 12l-6.5 5.5H4z"/><path d="M8 12h.01"/><path class="off" d="M4 3l16 18"/>')}<span>Labels</span></button>
+  </div>`;
+const lineColor = R => MAGLEV.schematic?.lines[R.name]?.color ?? 'var(--accent)';
+let hudAt = 0, runAt = 0;
 function hud() {
   if (performance.now() - hudAt < 250) return;
   hudAt = performance.now();
-  const { g } = trainState(ride.R, 0), here = short(districtAt(camera.position.x, camera.position.z));
-  const name = g.st?.name, ch = !ride.wait && g.D == null ? changesAt(g.st) : [], next = ride.wait ? `${ride.wait.st.name} · waiting for the train`
-    : g.D == null
-    ? (g.end ? (name ? `${name} station · end of the line` : 'End of the line · turning back') : `${name} station`)
-    : cyc(ride.R) && ride.R.sign < 0 ? `Next: ${g.fromSt.name}`
-    : g.to.st ? `Next: ${g.to.st.name}` : 'Next: end of the line';
-  const txt = `${ride.R.name}|${next}|${here ? `Passing through ${here}` : 'Over open ground'}|${ch.map(c => c.R.name)}`;
+  const R = ride.R, w = ride.wait, { g, c } = trainState(R, 0), back = cyc(R) && R.sign < 0, n = R.segs.length;
+  const here = short(districtAt(camera.position.x, camera.position.z)), ch = !w && g.D == null ? changesAt(g.st) : [];
+  const run = g.D == null ? R.segs[(R.segs.indexOf(g) + (back ? n - 1 : 1)) % n] : g;
+  const next = `Next: ${(back ? run.fromSt : run.to.st)?.name ?? 'end of the line'}`;
+  const [head, sub] = w ? [`${w.st.name} station`, `Waiting for the ${R.name} train`]
+    : g.D != null ? [next, here ? `Passing through ${here}` : 'Over open ground']
+    : [g.st ? `${g.st.name} station` : 'End of the line', g.end && g.st ? `End of the line · ${next}` : next];
+
+  // The train's mark runs from the last stop to the next. It glides on, and jumps back for a new stretch.
+
+  if (g.D != null) ride.rode = true;
+  const gone = Math.abs(c - g.from) / g.D, p = g.D == null ? +!!ride.rode : back ? 1 - gone : gone;
+  $('rTrack').classList.toggle('jump', p < runAt);
+  $('rTrack').style.setProperty('--p', runAt = p);
+
+  const txt = `${R.name}|${head}|${sub}|${ch.map(c => c.R.name)}|${w?.opts.length}`;
   if (txt === shown) return;
   shown = txt;
-  [$('rLine').textContent, $('rNext').textContent, $('rWhere').textContent] = txt.split('|');
+  $('ride').style.setProperty('--c', lineColor(R));
+  [$('rLine').textContent, $('rNext').textContent, $('rWhere').textContent] = [R.name, head, sub];
+  $('rFlip').disabled = w?.opts.length < 2;
   $('rChange').hidden = !ch.length;
   $('rChange').replaceChildren(...ch.map(c => {
     const b = document.createElement('button');
     b.textContent = `Change to ${c.R.name}`;
+    b.style.setProperty('--c', lineColor(c.R));
     b.onclick = () => changeLine(c.st);
     return b;
   }));
@@ -895,24 +928,45 @@ $('rFlip').onclick = () => {
   else R.t = END_DWELL - R.t % R.P;
 };
 
+// The hint to look around shows on every ride until the rider has dragged the view once.
+
+let looked = false;
+try { looked = !!localStorage.getItem('rideLooked'); } catch {}
+function hint(done) {
+  if (done && !looked) { looked = true; try { localStorage.setItem('rideLooked', '1'); } catch {} }
+  $('rHint').hidden = looked;
+}
+
 // Map labels can hide while riding. The choice is remembered, and leaving the train shows them again.
 
 let quiet = false;
 try { quiet = localStorage.getItem('rideLabels') === 'off'; } catch {}
 const showLabels = () => {
   labels.domElement.style.display = ride && quiet ? 'none' : '';
-  $('rLabels').textContent = quiet ? 'Labels Off' : 'Labels On';
+  $('rLabels').setAttribute('aria-pressed', !quiet);
+  $('rLabels').querySelector('span').textContent = quiet ? 'Labels off' : 'Labels';
 };
 $('rLabels').onclick = () => {
   quiet = !quiet;
   try { localStorage.setItem('rideLabels', quiet ? 'off' : 'on'); } catch {}
   showLabels();
 };
-$('rSpeed').onclick = () => { if (!ride) return; ride.mul = SPEEDS[(SPEEDS.indexOf(ride.mul) + 1) % SPEEDS.length]; $('rSpeed').textContent = `${ride.mul}×`; };
+const showSpeed = () => {
+  const b = $('rSpeed');
+  b.value = ride.mul;
+  b.ariaLabel = `Speed ${ride.mul}×. Change the speed`;
+  b.classList.toggle('on', ride.mul !== 1);
+  b.innerHTML = `<b>${ride.mul}×</b><span>Speed</span>`;
+};
+$('rSpeed').onclick = () => { if (!ride) return; ride.mul = SPEEDS[(SPEEDS.indexOf(ride.mul) + 1) % SPEEDS.length]; showSpeed(); };
 
 // Pause stops the ridden line's trains, for screenshots. Other traffic keeps moving.
 
-$('rPause').onclick = () => { if (!ride) return; ride.paused = !ride.paused; $('rPause').textContent = ride.paused ? '▶ Resume' : '❚❚ Pause'; };
+const showPause = () => {
+  $('rPause').classList.toggle('on', !!ride.paused);
+  $('rPause').innerHTML = ride.paused ? `${svg(PLAY)}<span>Resume</span>` : `${svg(PAUSE)}<span>Pause</span>`;
+};
+$('rPause').onclick = () => { if (!ride) return; ride.paused = !ride.paused; showPause(); };
 
 // Dragging turns the view like grabbing the world. A press passes on to the map, so a tap still selects.
 // Past 5 px it is a drag, which frees the view from a clicked place and keeps its release from the map.
@@ -922,7 +976,7 @@ addEventListener('pointerdown', e => { if (ride && e.target === canvas) drag = {
 addEventListener('pointermove', e => {
   if (!drag || !ride) return;
   if (!drag.moved && Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) <= 5) return;
-  if (!drag.moved) { drag.moved = true; release(); }
+  if (!drag.moved) { drag.moved = true; release(); hint(true); }
   ride.yaw += (e.clientX - drag.x) * .005;
   ride.pitch = THREE.MathUtils.clamp(ride.pitch + (e.clientY - drag.y) * .004, -1.2, 1.2);
   drag.x = e.clientX; drag.y = e.clientY;

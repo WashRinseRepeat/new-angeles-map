@@ -122,6 +122,18 @@ document.getElementById('close').onclick = () => {
   if (home) { flyCam(home.t, home.c); home = null; }
 };
 
+// The maglev panel and the audio tour's player hold the card's corner, so the card docks to the one that shows.
+
+const players = ['ride', 'atour'].map(id => document.getElementById(id));
+function dock() {
+  const p = players.find(el => el.offsetHeight), b = p?.getBoundingClientRect();
+  card.classList.toggle('docked', !!p);
+  if (p) { card.style.setProperty('--up', `${innerHeight - b.top}px`); card.style.setProperty('--in', `${innerWidth - b.left}px`); }
+}
+const docking = new ResizeObserver(dock);
+players.forEach(el => docking.observe(el));
+addEventListener('resize', dock);
+
 // A tour that takes the camera closes the card quietly, without the flight back.
 
 export function hideCard() {
@@ -205,6 +217,7 @@ export function select(p) {
   if (href) link.href = href;
   card.classList.remove('min'); cMin.textContent = '–';
   card.style.display = 'block';
+  dock();
   card.querySelector('.body').scrollTop = 0;
   shownPlace = p;
 

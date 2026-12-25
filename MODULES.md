@@ -47,7 +47,7 @@ The engine (`engine/`) is generic. Everything that belongs to New Angeles lives 
 | `engine/instances.js` | instanced meshes, building shader, placement helpers, tiles, beam / puff / textSign |
 | `engine/grammar.js` | lot prisms, tower grammar, archetypes, core kits, named-location helpers |
 | `engine/transport.js` | maglev, highways, street and sky traffic, default Beanstalk, ride routes and station sites |
-| `engine/ride.js` | district station kits and the maglev ride: train, rider camera, HUD, and tours that join several lines into one route |
+| `engine/ride.js` | district station kits and the maglev ride: train, rider camera, the ride's panel (it fills the page's empty `#ride`), and tours that join several lines into one route |
 | `engine/music.js` | the one music player: the ♪ button and panel, Auto or Choose track, crossfades; `tune(key)` asks for a track, `null` the theme |
 | `engine/offworld.js` | `OFFWORLD`, the hooks a trip off the map sets in the frame loop (`frame`, `tick`, `after`, `active`) |
 | `engine/generator.js` | lot frames, zones, block sites, filler, `generate()`, showcase |
