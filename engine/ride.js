@@ -702,9 +702,9 @@ export function startRide(st, way) {
   const R = st.route;
 
   // On a line the ride sets off towards the farther end, or the way asked for. The train leaves 1 s after the camera
-  // boards. A loop run backwards starts at the dwell's start and plays the clock in reverse. A tour ignores the way.
+  // boards. A loop run backwards starts at the dwell's start and plays the clock in reverse.
 
-  const dir = way && !R.tour ? way : cyc(R) || st.s < R.len / 2 ? 1 : -1, back = cyc(R) && dir < 0;
+  const dir = way ? way : cyc(R) || st.s < R.len / 2 ? 1 : -1, back = cyc(R) && dir < 0;
   let t0 = 0;
   for (const g of R.segs) { if (g.st === st && g.dir === (back ? 1 : dir)) { t0 += back ? 1 : g.T - 1; break; } t0 += g.T; }
   R.t = t0 + (back ? -.01 : .01);

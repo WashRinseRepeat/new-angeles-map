@@ -168,10 +168,10 @@ The pack names these modules in `setting.js` (`centre.module`, `terrain`). New A
 
 ## Train map
 
-The Maglev tab opens a full-screen SVG map of the lines, drawn by `engine/trainmap.js`. A click on a station marks it and a click on an arrow starts a ride through `startRide(st, dir)` in `engine/ride.js`.
+The Maglev tab opens a full-screen SVG map of the lines, drawn by `engine/trainmap.js`. A board beside the map names the station the ride starts at and holds one button per train that leaves it, named by the next stop. A click on any station moves the start there, and a click on a train starts the ride through `startRide(st, dir)` in `engine/ride.js`. A click on a line shows it alone.
 
-- `engine/schematic.js` holds the pure geometry. It builds octilinear legs, offsets parallel lines, places arrows and orders stations.
-- `engine/trainmap.js` draws the map from `SETTING.transport.maglev.schematic` and wires its clicks.
+- `engine/schematic.js` holds the pure geometry. It builds octilinear legs, offsets parallel lines and orders stations.
+- `engine/trainmap.js` draws the map and the board from `SETTING.transport.maglev.schematic`, places the names and wires the clicks. On an upright phone or tablet the board is a sheet at the bottom, by the same media query as in `ui.css`.
 - `transport.maglev.schematic` in `settings/new-angeles/setting.js` holds `stations` (grid points with a label side), `bends`, `lines` (colour, side and path) and `landmarks`. A pack without this key keeps the old `#ridePick` station list.
 - `node spikes/map/gen/schematic-check.mjs` checks the geometry.
 - `node spikes/map/gen/trainmap-check.mjs` loads the map and checks the train map and the ride start.

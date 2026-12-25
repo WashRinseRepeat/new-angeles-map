@@ -1138,6 +1138,7 @@ const toggleTune = () => {
   if (!tune.hidden) { hud.open = true; tune.open = true; }
 };
 addEventListener('keydown', e => {
+  if (document.getElementById('trainmap')?.hidden === false) return;
   if (e.key === '?' && !/input|textarea|select/i.test(e.target.tagName)) toggleTune();
 });
 
