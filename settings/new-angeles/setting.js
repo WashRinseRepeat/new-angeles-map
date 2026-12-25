@@ -2,7 +2,7 @@
 // The engine reads every value that belongs to the setting from this object. SETTINGS.md describes the fields.
 // Paths under data are relative to the map root. Every other path is relative to this folder.
 
-import { MAP } from './map.js';
+import { MAP, ROOT, START } from './map.js';
 import { BDC, CORES, QUARTER_STYLES, RUT, STYLES } from './styles.js';
 import { stationKits } from './stations.js';
 import { LABELS, moves } from './moves.js';
@@ -62,7 +62,7 @@ export default {
   // ground, where the map's orbit keeps it.
 
   camera: {
-    fov: 45, near: 3, far: 24000, position: [1786.1, 1323.5, -3137.9], target: [478.4, 250.9, -1369.8],
+    ...START, near: 3, far: 24000,
     maxPolar: .46, minDistance: 20, maxDistance: 8400, tourDistance: 32000, groundReach: 16000,
     edit: { position: [-400, 1000, -20], target: [-400, 0, -120] },
   },
@@ -206,7 +206,7 @@ export default {
       spurNames: ['Beanstalk Southwest Line'], spurStops: [['Oldtown', 'Levy University', 'Haas Central', 'Oak Lane']],
       centreStation: { id: 'chakana', name: 'The Beanstalk' }, centreMusic: 'beanstalk-line', defaultStation: 'chakana',
       stations: stationKits,
-      hall: { at: [860, 115], y: -14, r: 260 },
+      hall: { at: ROOT, y: -14, r: 260 },
       stops: [
         { id: 'chakana', name: 'The Beanstalk', at: [833.1, 124.8], dwell: 8 },
         { id: 'base-de-cayambe', name: 'Base de Cayambe', at: [759.4, 311.1] },

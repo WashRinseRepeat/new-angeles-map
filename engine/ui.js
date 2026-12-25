@@ -442,12 +442,11 @@ export const sliders = document.getElementById('sliders'), tabs = document.getEl
 export const resets = [];
 export const rebuild = () => generate(U.uBlend.value);
 
-// Only changed values are stored, so a new default reaches every browser. A saved loading time without a slider on this
-// page belongs to the other loading animation and stays.
+// Only changed values are stored, so a new default reaches every browser.
 
 const DEFS = {};
 const store = () => {
-  const kept = Object.entries(saved).filter(([k]) => k.startsWith('rise.') && !(k in DEFS)), changed = Object.fromEntries([...kept, ...Object.entries(tuned).filter(([k, v]) => v !== DEFS[k])]);
+  const changed = Object.fromEntries(Object.entries(tuned).filter(([k, v]) => v !== DEFS[k]));
   try { localStorage.setItem(TUNE_KEY, JSON.stringify(changed)); } catch {}
 };
 

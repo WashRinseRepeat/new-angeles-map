@@ -10,7 +10,7 @@ import StreamlineGenerator from './mapgen/impl/streamlines';
 import Graph from './mapgen/impl/graph';
 import PolygonFinder from './mapgen/impl/polygon_finder';
 import PolygonUtil from './mapgen/impl/polygon_util';
-import { MAP } from '../settings/new-angeles/map.js';
+import { MAP, ROOT as FOOT_AT } from '../settings/new-angeles/map.js';
 
 // The upstream code draws from Math.random. A seeded generator makes every run identical.
 
@@ -38,7 +38,7 @@ const PARKS = TRACE.parks.filter((x: any) => !/outside/.test(x.name)).map((x: an
 const COAST = TRACE.coast.map ? (Array.isArray(TRACE.coast[0][0]) ? TRACE.coast : [TRACE.coast]).map((l: number[][]) => l.map(w)) : [];
 const byId = (id: string) => DISTRICTS.find((d: any) => d.id === id);
 
-const ROOT = w([860, 115]);
+const ROOT = w(FOOT_AT);
 // Campaign places come from spikes/map/places.json, which GM edit mode writes. at is world metres, size [w, d] metres,
 // rot radians or null for the block's rotation, snap false seats the place exactly at at.
 

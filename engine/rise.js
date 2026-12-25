@@ -1,37 +1,30 @@
 // Shows the city growing while the map loads (rise.worker.js), then lets the finished map through. It follows the load
 // marks the map sets. Without a worker canvas or its data the plain loading screen stays. index.html decides when it
-// runs, with the class rise on the page. The view is the opening one (camera in settings/new-angeles/setting.js).
+// runs, with the class rise on the page. It ends on the map's opening view.
 
-const root = document.documentElement, ROOT = [1296, -1980], FOOT = 234.9, KEY = 'na-map-tune';
-export const VIEW = { eye: [1786.1, 1323.5, -3137.9], target: [478.4, 250.9, -1369.8], fov: 45 };
+import { FOOT, MAP, ROOT, START } from '../settings/new-angeles/map.js';
 
-// ?rise=land,streets,plots,buildings,cars,maglev,neon grows the city layer by layer, in the order given
-// (rise.layers.worker.js). lights stands for the lights of the buildings.
-
-const KNOWN = ['land', 'streets', 'plots', 'buildings', 'cars', 'maglev', 'neon', 'lights'];
-export const LAYERS = [...new Set((new URLSearchParams(location.search).get('rise') ?? '').split(',').filter(id => KNOWN.includes(id)))];
-root.classList.toggle('layered', !!LAYERS.length);
+const root = document.documentElement, KEY = 'na-map-tune';
+export const VIEW = { eye: START.position, target: START.target, fov: START.fov };
 
 // The spacing of the animation in seconds. risetune.js explains each one and gives it a slider in the tuning panel. A
 // slider's value is kept with the other tuned values, so the loading screen on this device uses it too.
 
-export const TIMES = { black: .5, root: 1.35, rest: -.05, stalk: .75, land: .6, fall: 1.25, gap: 2.9, ring: 2.8, wait: .55, spread: 4, build: 1.25, leave: -.7, flight: 4.3, reveal: 3.1 };
-if (LAYERS.length) TIMES.gap = 2.3;
-export const saveKey = k => `rise.${k === 'gap' && LAYERS.length ? 'beat' : k}`;
+export const TIMES = { black: .5, root: 1.35, rest: -.05, stalk: .75, land: .6, fall: 1.25, beat: 2.3, ring: 2.8, wait: .55, spread: 4, build: 1.25, leave: -.7, flight: 4.3, reveal: 3.1 };
 export const times = { ...TIMES };
-try { const saved = JSON.parse(localStorage.getItem(KEY)) ?? {}; for (const k in TIMES) if (Number.isFinite(saved[saveKey(k)])) times[k] = saved[saveKey(k)]; } catch {}
+try { const saved = JSON.parse(localStorage.getItem(KEY)) ?? {}; for (const k in TIMES) if (Number.isFinite(saved[`rise.${k}`])) times[k] = saved[`rise.${k}`]; } catch {}
 
 // stage lays a canvas over the map and starts the worker on it. on takes the worker's messages.
 
 export function stage(on, replay = false) {
   const canvas = Object.assign(document.createElement('canvas'), { id: 'rise' }), dpr = Math.min(devicePixelRatio, 2), fit = () => [Math.round(innerWidth * dpr), Math.round(innerHeight * dpr)];
   [canvas.width, canvas.height] = fit();
-  const worker = new Worker(LAYERS.length ? new URL('./rise.layers.worker.js', import.meta.url) : new URL('./rise.worker.js', import.meta.url)), sheet = canvas.transferControlToOffscreen();
+  const worker = new Worker(new URL('./rise.worker.js', import.meta.url)), sheet = canvas.transferControlToOffscreen();
   const place = () => { const r = document.getElementById('loadBar')?.getBoundingClientRect(); return r?.width ? [r.x, r.y, r.width] : null; }, resize = () => worker.postMessage({ size: fit(), bar: place() });
   const close = () => { worker.terminate(); canvas.remove(); removeEventListener('resize', resize); document.removeEventListener('visibilitychange', seen); };
   worker.onmessage = ({ data }) => on(data);
-  worker.onerror = e => on({ failed: e.message || 'the worker did not load' });
-  worker.postMessage({ canvas: sheet, data: new URL('../rise.bin', import.meta.url).href, extra: new URL('../rise-layers.json', import.meta.url).href, layers: LAYERS, bar: place(), born: performance.timeOrigin, root: ROOT, foot: FOOT, ...VIEW, dpr, times, replay }, [sheet]);
+  worker.onerror = e => { e.preventDefault(); on({ failed: e.message || 'the worker did not load' }); };
+  worker.postMessage({ canvas: sheet, data: new URL('../rise.bin', import.meta.url).href, extra: new URL('../rise-layers.json', import.meta.url).href, bar: place(), born: performance.timeOrigin, root: [(ROOT[0] - MAP.cx) * MAP.scale, (ROOT[1] - MAP.cy) * MAP.scale], foot: FOOT, ...VIEW, dpr, times, replay }, [sheet]);
   canvas.addEventListener('wheel', e => e.preventDefault(), { passive: false });
   addEventListener('resize', resize);
   document.body.append(canvas);
@@ -46,7 +39,8 @@ export function stage(on, replay = false) {
 
 // follow tells the layers how many seconds the load still takes. While files come in, that is the rest of about BYTES at
 // the pace so far, and the building, which took WORK seconds in the last load on this device. From na:api on all files are
-// here, and STEPS says how much of the building is done at each mark, from timed loads on a phone and a Mac. A mark sends its message while the page's thread is still busy.
+// here, and STEPS says how much of the building is done at each mark, from timed loads on a phone and a Mac. A mark sends
+// its message while the page's thread is still busy.
 
 const BYTES = 7.8e6, WORK = 'na-rise-work', STEPS = { 'na:api': 0, 'na:landmarks': .18, 'na:stations': .2, 'na:gen1': .4, 'na:ground': .58, 'na:built': .72, 'na:warm': .9, 'na:twins': .97 };
 function follow(send) {
@@ -93,8 +87,7 @@ if (root.classList.contains('rise') && CAN) try {
     over = true; RISE.still = false; RISE.shows.open(); shown.open(); play?.close(); root.classList.remove('rise');
     for (const e of INPUT) removeEventListener(e, mute, true);
   };
-
-  if (LAYERS.length) document.querySelector('#loading .box')?.append(Object.assign(document.createElement('div'), { id: 'loadBar' }));
+  RISE.end = end;
 
   // The map under the canvas stands still, so the page takes no input until the end. A click would also close the
   // welcome box before anyone saw it.
@@ -106,7 +99,7 @@ if (root.classList.contains('rise') && CAN) try {
     if (m.shown) requestAnimationFrame(() => requestAnimationFrame(shown.open));
     if (m.over) end();
   });
-  if (LAYERS.length) follow(play.send);
+  follow(play.send);
 
   // The front starts once nothing is left to do: the city and the land stand and the spare shaders are compiled. It
   // waits at most LAND ms after the city for the land and LATE ms for the shaders. The map then sends the graphics card

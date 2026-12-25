@@ -396,7 +396,7 @@ Parallel agents built most of Gareth's landmarks. These rules came from what wen
 
 ## 15. The growing city on the loading screen
 
-`engine/rise.js` starts it and `engine/rise.worker.js` draws it. Only New Angeles has it so far.
+`engine/rise.js` starts it and `engine/rise.worker.js` draws it, one layer of the city (`LAYERS`) after another. Only New Angeles has it so far.
 
 - **Draw it in a worker, on its own canvas.** The page's thread is busy for seconds at a time while the map loads. The worker holds 120 fps through that.
 - **Let the canvas reach the screen before the heavy work starts.** `core.js` waits for the worker's first frame, at most 0.7 s. Without that wait the page showed nothing for almost 3 s.
@@ -413,12 +413,11 @@ Parallel agents built most of Gareth's landmarks. These rules came from what wen
 - **Test a hidden tab and a turned phone during the reveal.** The map under the canvas does not draw by itself then. `S.owed` asks for the one missing picture.
 - **Start the reveal when nothing is left to do.** Buildings, land and spare shaders come first. A reveal that waited halfway for the far districts looked broken.
 - **Take no input until the end.** A click during the animation closed the welcome box unseen.
-- **Bake the shapes again after the city changes** with `node gen/bake-rise.mjs`. `deploy.sh` and the export do it for their own copy.
+- **Bake the shapes and the layers again after the city changes** with `node gen/bake-rise.mjs`. It writes `rise.bin` and `rise-layers.json` from the finished map. `deploy.sh` and the export do it for their own copy.
 - **Test browsers skip it,** because `index.html` checks `navigator.webdriver`. Add `?rise` to see it there.
 - **Tune the spacing in the tuning panel's Loading tab** (`?` key, `engine/risetune.js`). It plays the animation over the finished map from any checkpoint. The defaults are `TIMES` in `rise.js`.
 - **Test the loading on a real phone with `?rise&probe=load`** (`engine/loadprobe.js`). It loads the page three times and reports the animation's frame gaps with what the page did in each. Its button sends the report as a feedback note. All graphics calls of a browser share one thread, so a long call by the map holds up the animation in its worker too.
-- **The layered version runs behind a link:** `?rise=land,streets,plots,buildings,cars,maglev,neon`, in any order, with `lights` for the lights of the buildings. `engine/rise.layers.worker.js` draws it, and the data is in `rise-layers.json`. No bake script writes that file yet, so it does not follow changes of the city.
-- **Keep one steady beat.** Pulses start every `gap` seconds whatever the load does. A layer that is due waits for the next pulse, and so does the reveal.
+- **Keep one steady beat.** Pulses start every `beat` seconds whatever the load does. A layer that is due waits for the next pulse, and so does the reveal.
 - **Follow the seconds left, not the count of steps.** On a slow line the files take most of the time, and all of them come before the first building step. `follow()` in `rise.js` guesses the rest from the bytes so far and then from the marks. If too few pulses are left, one brings several layers.
 - **Hold the reveal for a layer that is still in the air.** The guess is off by a second or two, and the first version lost the last layer in most fast loads. Count the layers that landed in real loads, because a picture strip does not show what is missing.
 - **A pulse brings only what has arrived.** Otherwise a ring runs out on a slow line and nothing follows it.
@@ -427,3 +426,7 @@ Parallel agents built most of Gareth's landmarks. These rules came from what wen
 - **Keep `exp()` inside its range, also where a `step()` makes it 0.** Zero times infinity is not a number, and the sky went black for 0.15 s at each landing.
 - **Take `fwidth()` before any `discard`.** Firefox drew a stray line along the cut otherwise.
 - **Cut a layer to what every camera of its time sees.** The land comes during the flight, so the opening view alone left holes.
+- **Take colors from the finished map.** Its window colors go through the map's tone curve, so a warm window shows as pale cream, not as the orange of its raw value. `bake-rise.mjs` bakes each building's color as it shows. Lit windows cover the wall, because added light turned them white.
+- **Change the opening view in `settings/new-angeles/map.js`** (`START`), then bake. The map, the animation and the plots in the bake read it there, and so do the Beanstalk's place and height (`ROOT`, `FOOT`). The bake warns when those two do not match the city. The animation's land ends about 9 by 13 km round the city and its slopes stand 40 percent higher, so check a view that looks into the Andes.
+- **Cancel the worker's error event.** Otherwise it reaches the page's own error notice, and a refused shader stops the whole map.
+- **Put a `modulepreload` after the import map.** Firefox ignores an import map that comes later, and the map never starts.

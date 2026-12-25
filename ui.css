@@ -493,12 +493,10 @@ body.focus #clock, body.editing #clock, body.focus #depth, body.editing #depth {
 #rise { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 2; touch-action: none; }
 .rise body { background: #000; }
 
-/* With layers the canvas draws the shade behind the title and the bar in the place of #loadBar. */
-.rise.layered #loading::before, .rise.layered #loadMsg { display: none; }
-#loadBar { display: none; }
-.rise.layered #loadBar { display: block; grid-column: 1 / -1; width: min(640px, 100vw - 32px); height: 36px; }
+/* The canvas draws the shade behind the title, and the bar with the layers' names in the place of #loadBar. */
+#loadBar, .rise #loadMsg { display: none; }
+.rise #loadBar { display: block; grid-column: 1 / -1; width: min(640px, 100vw - 32px); height: 36px; }
 .rise #loading { background: none; place-items: start; }
-.rise #loading::before { content: ''; position: absolute; z-index: -1; left: 0; top: 0; width: min(980px, 130vw); height: 420px; background: radial-gradient(ellipse at 0 0, rgba(0, 0, 0, .85) 30%, transparent 70%); }
 .rise #loading .box { grid-template-columns: auto auto; justify-items: start; align-items: center; text-align: left; gap: 8px 30px; padding: 34px 38px; }
 .rise #loading .logo { grid-row: 1 / 4; width: 150px; height: 150px; margin: 0; }
 .rise #loading .face { font-size: 33px; }
@@ -507,7 +505,6 @@ body.focus #clock, body.editing #clock, body.focus #depth, body.editing #depth {
 .rise #loading h1 span { font-size: 19px; margin-top: 6px; }
 .rise #loading .lines { height: 28px; width: min(640px, 60vw); }
 .rise #loading .lines span { font-size: 19px; line-height: 28px; color: var(--text); }
-.rise #loading small { font-size: 15px; align-self: start; color: var(--text-soft); }
 @media (max-width: 700px) {
   .rise #loading .box { gap: 4px 16px; padding: 20px 16px; }
   .rise #loading .logo { width: 84px; height: 84px; }
@@ -517,7 +514,6 @@ body.focus #clock, body.editing #clock, body.focus #depth, body.editing #depth {
   .rise #loading h1 span { font-size: 14px; margin-top: 2px; }
   .rise #loading .lines { height: 40px; width: calc(100vw - 132px); }
   .rise #loading .lines span { font-size: 14px; line-height: 20px; white-space: normal; }
-  .rise #loading small { font-size: 12px; letter-spacing: 0; }
 }
 body > :is(.panel, .labels, #hud, #compass, #help, #gfx, #music, #clock, #depth) { transition: opacity .8s; }
 .rise body > :is(.panel, .labels, #hud, #compass, #help, #gfx, #music, #clock, #depth), .replay body > :is(.panel, .labels, #compass, #help, #gfx, #music, #clock, #depth) { opacity: 0; pointer-events: none; }
