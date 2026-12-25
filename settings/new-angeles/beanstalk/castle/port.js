@@ -10,7 +10,8 @@
 // φ 150°, 10° round from the plan's φ 140°, because φ 140° straddles a facet crease that tilts the ground 20° and more.
 
 import { MOON } from '../space.js';
-import { NOSE, slowBow, slowBoat, expressShip, glowMaterial, fleet, builder, tube } from './port/ships.js';
+import { NOSE, slowBow, slowBoat, glowMaterial, fleet, builder, tube } from './port/ships.js';
+import { ferryShip } from '../moon/ferry.js';
 import { lights as makeLights, plume as makePlume, signs as makeSigns } from './port/fx.js';
 
 const SITE = { θ: 104, φ: 150 }, YARD = { θ: 118, φ: 168 };
@@ -562,7 +563,7 @@ export async function build(ctx) {
   }));
   const ships = fleet(THREE, {
     berths, lights: pts, base: LF, plumes, materials: { ship: shipMat },
-    slowGeo: slowBoat(THREE), expressGeo: expressShip(THREE),
+    slowGeo: slowBoat(THREE), expressGeo: ferryShip(THREE),
   });
 
   // Shipyard gantry: a bridge across the top rails with a trolley and hoist, moving between work stations.
@@ -588,6 +589,10 @@ export async function build(ctx) {
   car.matrixAutoUpdate = false;
 
   for (const o of [...ships.meshes, pts.points, ...plumes.map(p => p.mesh), car]) ctx.group.add(o);
+
+  // The flight to the Moon (moon/flight.js) takes the express's berth and empties it while it runs.
+
+  ctx.group.userData.ferry = on => { berths[1].away = on; };
 
   // ---------- light ----------
 

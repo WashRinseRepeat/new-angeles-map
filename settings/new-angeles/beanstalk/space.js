@@ -139,6 +139,10 @@ const MOON_D = 1.8e5, MOON_R = MOON_D * Math.tan(1.75 * D);
 const MZ = MOON.clone().negate(), MY = new THREE.Vector3(0, 0, -1).addScaledVector(MZ, MZ.z).normalize();
 const MX = new THREE.Vector3().crossVectors(MY, MZ);
 
+// The Moon's own axes and the enlarged disc's half width as an angle, for the flight there (moon/flight.js).
+
+export const MOON_AXES = [MX, MY, MZ], MOON_WIDE = 1.75 * D;
+
 // Ray craters: east longitude, latitude, crater radius and longest ray in degrees of arc, rays, ray width in degrees,
 // brightness. Tycho, Copernicus, Kepler, Aristarchus, Proclus, Furnerius A, Anaxagoras, Menelaus, Censorinus, Glushko.
 
@@ -529,9 +533,64 @@ export function space(cityUrl = new URL('topdown-night.jpg', import.meta.url).hr
   scene.add(stars, ball, sunDisc, glare, moon);
 
   LOADS.push(cityLights(cityUrl).then(t => { earth.material.uniforms.uLights.value = t; }));
-  const toC = new THREE.Vector3(), toE = new THREE.Vector3();
+  const toC = new THREE.Vector3(), toE = new THREE.Vector3(), sunNow = SUN.clone(), turn = new THREE.Matrix4(), toEarthNow = toEarth.clone();
+  const place = (dir, scale) => {
+    sunNow.copy(dir);
+    sunDisc.position.copy(dir).multiplyScalar(1.5e5 * scale);
+    sunDisc.scale.setScalar(1.5e5 * .0093 * 2.4 * scale);
+    glare.position.copy(sunDisc.position);
+    glare.scale.setScalar(1.5e5 * .14 * scale);
+    glare.lookAt(0, 0, 0);
+    stars.scale.setScalar(scale);
+  };
+  for (const m of [earth, air, glare]) m.material.uniforms.uSun.value = sunNow;
+  earth.material.uniforms.uToEarth.value = toEarthNow;
+  let sailing = false;
   return {
-    scene, camera, stars, moon, ready: Promise.all(LOADS),
+    scene, camera, stars, moon, earth: ball, ready: Promise.all(LOADS),
+
+    // The sky for a trip far from Earth, in place of update(). The camera stays at the origin. o holds Earth's center
+    // (km from the eye), the sun's direction, and block: the center (km from the eye) and radius of the body that may
+    // hide the sun, such as the Moon. q turns the stars and Earth, for a scene with axes of its own, and moon is the
+    // enlarged Moon's scale, 0 to hide it. belt is the satellites'
+    // brightness, and wide scales Earth. Returns the share of the sun in view.
+
+    sail(near, { earth: at, sun: dir = SUN, block = null, q = null, moon: k = 0, stars: starK = 1, belt: beltK = .3, wide = 1 }) {
+      sailing = true;
+      place(dir, 5);
+      center.copy(at);
+      ball.position.copy(at);
+      stars.quaternion.identity();
+      ball.quaternion.identity();
+      toEarthNow.copy(toEarth);
+      if (q) {
+        stars.quaternion.copy(q);
+        toEarthNow.multiply(new THREE.Matrix3().setFromMatrix4(turn.makeRotationFromQuaternion(q).transpose()));
+      }
+      camera.quaternion.copy(near.quaternion);
+      camera.fov = near.fov; camera.aspect = near.aspect;
+      camera.near = 50; camera.far = 1.3e6;
+      camera.updateProjectionMatrix();
+      moon.visible = k > 0;
+      moon.matrix.makeBasis(MX, MY, MZ).scale(toC.setScalar(Math.max(k, 1e-3))).setPosition(MOON.x * MOON_D, MOON.y * MOON_D, MOON.z * MOON_D);
+      let sun = 1, limb = -1;
+      const G = glare.material.uniforms, hide = [[at, R * wide + 20], ...(block ? [[block.at, block.r]] : [])];
+      for (const [c, r] of hide) {
+        const a = Math.asin(Math.min(1, r / Math.max(c.length(), r))), ang = Math.acos(THREE.MathUtils.clamp(toE.copy(c).normalize().dot(dir), -1, 1));
+        sun = Math.min(sun, THREE.MathUtils.clamp((ang - a + .0047) / .0094, 0, 1));
+        if (limb < 0 || ang - a < limb) { limb = ang - a; G.uLimb.value = a; G.uEarth.value.copy(toE); }
+      }
+      G.uK.value = sun ** .6;
+      G.uRight.value.set(1, 0, 0).applyQuaternion(camera.quaternion).addScaledVector(dir, -G.uRight.value.dot(dir)).normalize();
+      G.uUp.value.crossVectors(G.uRight.value, dir);
+      earth.material.uniforms.uAlt.value = 7e4;
+      stars.material.opacity = starK * (1 - .55 * sun);
+      belt.material.opacity = beltK;
+      belt.visible = beltK > 0;
+      ball.scale.setScalar(wide);
+      air.material.uniforms.uR.value = R * wide;
+      return sun;
+    },
 
     // Moves Earth for a camera hMeters above the Root, east and south meters off the tether, and matches the near
     // camera's view. opts.stars is a floor for the stars' opacity, such as the Castle's hint while the dark rock
@@ -540,6 +599,18 @@ export function space(cityUrl = new URL('topdown-night.jpg', import.meta.url).hr
 
     update(near, hMeters, east = 0, south = 0, opts) {
       const hk = hMeters / 1000;
+      if (sailing) {
+        sailing = false;
+        belt.visible = true;
+        ball.scale.setScalar(1);
+        air.material.uniforms.uR.value = R;
+        place(SUN, 1);
+        stars.quaternion.identity();
+        toEarthNow.copy(toEarth);
+        camera.far = 3e5;
+        moon.visible = true;
+        moon.matrix.makeBasis(MX, MY, MZ).setPosition(MOON.x * MOON_D, MOON.y * MOON_D, MOON.z * MOON_D);
+      }
       center.set(-east / 1000, -(R + hk), -south / 1000);
       ball.position.copy(center);
       camera.quaternion.copy(near.quaternion);

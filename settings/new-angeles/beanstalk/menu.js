@@ -5,17 +5,18 @@
 // RIDE holds the seconds of each ride up from the Root. The real times come from the built hall and legs (rideTimes in
 // beanstalk.js), and gen/beanstalk-smoke.mjs fails when the two differ.
 
-export const RIDE = { midway: 50, castle: 104 };
+export const RIDE = { midway: 50, castle: 104, moon: 90 };
 
 const go = (id, cls = '') => `<button id="${id}"${cls && ` class="${cls}"`} disabled aria-busy="true">Loading…</button>`;
 export const menu = `
 <div class="bsStops">
   <ol>
+    <li><span class="dot"></span><div><b>The Moon</b><small>Stillwater · 380,000 km from the Castle · ${RIDE.castle + RIDE.moon} s</small></div>${go('bsGoMoon', 'go')}</li>
     <li><span class="dot"></span><div><b>The Castle</b><small>70,000 km · counterweight · ${RIDE.castle} s</small></div>${go('bsGoCastle', 'go')}</li>
     <li><span class="dot"></span><div><b>Midway Station</b><small>35,786 km · geostationary · ${RIDE.midway} s</small></div>${go('bsGo', 'go')}</li>
     <li class="here"><span class="dot"></span><div><b>The Root</b><small>New Angeles</small></div><span class="tag">You are here</span></li>
   </ol>
-  <p class="beyond">Shuttles to Heinlein on the Moon leave from the Castle. Later.</p>
+  <p class="beyond">Ferries to the Moon leave from the Castle.</p>
   <p class="beyond credit">Earth maps by Solar System Scope, CC BY 4.0.</p>
 </div>
 <div class="bsMid">
@@ -25,6 +26,11 @@ export const menu = `
 </div>
 <div class="bsCastle">
   <div class="hd">The Castle · 70,000 km</div>
-  <div class="row"><button id="bsCHome">Home</button><button id="bsCDown">Ride down</button><button id="bsCEarth">Down to Earth</button></div>
+  <div class="row"><button id="bsCHome">Home</button>${go('bsToMoon')}<button id="bsCDown">Ride down</button><button id="bsCEarth">Down to Earth</button></div>
   <small>Drag to turn. Right-drag or two fingers slide along the tether. Atlas lists the Castle's places.</small>
+</div>
+<div class="bsMoon">
+  <div class="hd">Stillwater · the Moon</div>
+  <div class="row"><button id="bsMHome">Home</button><button id="bsMCastle">Fly to the Castle</button><button id="bsMEarth">Home to Earth</button></div>
+  <small>Drag to move over the ground. Right-drag or two fingers turn and tilt. Atlas lists the colony's places.</small>
 </div>`;

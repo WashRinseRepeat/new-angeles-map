@@ -47,6 +47,7 @@ const BLOOM = {
   bay: { strength: .3, radius: .25, threshold: .8 },
   midway: { strength: .7, radius: .5, threshold: .68 },
   castle: { strength: .7, radius: .5, threshold: .68 },
+  moon: { strength: .6, radius: .5, threshold: .72 },
 };
 
 
@@ -61,7 +62,7 @@ if (!document.querySelector('link[href$="beanstalk/beanstalk.css"]')) {
 document.body.insertAdjacentHTML('beforeend', `
 <div id="bsHud" class="panel bs" hidden><div id="bsAlt"></div><div id="bsTo"></div></div>
 <div id="bsCap" class="bs" hidden><h2></h2><p></p></div>
-<div id="bsBar" class="panel bs" hidden><button id="bsSkip">Skip the ride</button><button id="bsStop">Cancel ride</button></div>
+<div id="bsBar" class="panel bs" hidden><button id="bsRate" hidden>Speed 1×</button><button id="bsSkip">Skip the ride</button><button id="bsStop">Cancel ride</button></div>
 <div id="bsCard" class="card bs" hidden><button class="close" aria-label="Close">×</button><button class="cmin" aria-label="Minimize card">–</button>
   <div class="body"><div class="kicker"></div><h2></h2><div class="type"></div><div class="sum"></div></div></div>`);
 
@@ -76,11 +77,16 @@ $('helpPanel')?.insertAdjacentHTML('beforeend', `
   <p><b>Beanstalk</b> holds the rides up to the Castle and down to New Angeles, and the home view.</p></div>
 <div class="bsHelp" data-stop="castle"><h2>The Castle</h2>${MOVE}
   <p><b>Atlas</b> lists the Castle's places by district. Opening a district flies to it.</p>
-  <p><b>Beanstalk</b> holds the rides down and the home view.</p></div>`);
+  <p><b>Beanstalk</b> holds the flight to the Moon, the rides down and the home view.</p></div>
+<div class="bsHelp" data-stop="moon"><h2>Stillwater</h2>
+  <p class="desk"><b>Mouse:</b> drag to move over the ground, right-drag to turn and tilt, scroll to zoom.</p>
+  <p class="touch"><b>Touch:</b> drag to move, pinch to zoom, turn two fingers to turn, slide them up or down to tilt.</p>
+  <p>Click or tap a label to fly to the place and open its card. Closing the card flies back.</p>
+  <p><b>Atlas</b> lists the colony's places. <b>Beanstalk</b> holds the flight home.</p></div>`);
 
 // The stops' Atlas, a body of its own in the map's menu beside the city's Atlas, which it stands in for at a stop.
 
-const ATLAS = '<div class="bsAtlas" data-stop="midway"></div><div class="bsAtlas" data-stop="castle"></div>';
+const ATLAS = '<div class="bsAtlas" data-stop="midway"></div><div class="bsAtlas" data-stop="castle"></div><div class="bsAtlas" data-stop="moon"></div>';
 
 // ---------- legs ----------
 
@@ -380,6 +386,8 @@ async function build() {
   shown();
   S.castleReady = made.then(body => body && buildCastle(body));
   await S.castleReady;
+  S.moonReady = buildMoon();
+  await S.moonReady;
 }
 
 // Each texture of a scene uploads in its own idle moment, so the first frame that draws the scene does not upload
@@ -427,7 +435,7 @@ function fadeIn(pod, cam, into) {
 // for midway, the promise that Midway is ready, so Midway's ride comes first. Returns null if the Castle fails, which
 // leaves its rides off.
 
-let castleT0 = 0, castleFailed = false, midwayFailed = false;
+let castleT0 = 0, castleFailed = false, midwayFailed = false, moonFailed = false;
 async function makeCastle(midway) {
   try {
     castleT0 = performance.now();
@@ -490,6 +498,39 @@ async function buildCastle(body) {
   } catch (e) { unavailable(e); }
 }
 
+// The Moon builds last, in quiet moments: its ground, the colony, the globe and the flight.
+
+async function buildMoon() {
+  if (!S.castle) return;
+  try {
+    await calm();
+    const [{ moon }, { flight }, { explore: roam }] = await Promise.all(['moon', 'flight', 'explorer'].map(f => import(`./moon/${f}.js`)));
+    const body = await moon(renderer, { quality: castleQuality(), wait: calm }), leg = flight(S.castle, body, S.far, camera.fov), ex = roam(body, S.far, renderer.domElement, camera.fov);
+    await leg.globe.bake(renderer, calm);
+
+    // The flight's scene has the ferry's lights as well, so the colony's materials compile once for each scene.
+
+    for (const [scn, cam] of [[leg.scene, leg.cam], [ex.scene, ex.cam]]) {
+      scn.add(body.group);
+      body.group.visible = true;
+      await compile(scn, cam);
+      const { pos, quat } = body.home(innerWidth / innerHeight, { pos: new THREE.Vector3(), quat: new THREE.Quaternion() });
+      cam.position.copy(pos); cam.quaternion.copy(quat);
+      await draws(scn, cam, body.group.children.flatMap(o => (o.name === 'colony' ? o.children : o)).filter(o => !o.isLight), true);
+    }
+    leg.leave();
+    S.legs.moon = leg;
+    S.ex.moon = ex;
+    atlas('moon', body, ex);
+    ready();
+    mark('moon-ready');
+  } catch (e) {
+    console.error('moon', e);
+    moonFailed = true;
+    ready();
+  }
+}
+
 // Small draws from a stop's home upload its buffers and textures, so the first frame that shows it does not wait
 // for them. Each part (the Castle's rock and districts by default) draws alone in its own idle moment. The lights
 // stay, so the shaders match the ones the ride and the explorer use. Midway warms module by module, and a module
@@ -499,23 +540,34 @@ async function buildCastle(body) {
 const lit = o => { let on = false; o.traverse(q => { on ||= q.isLight; }); return on; };
 
 async function warm(ex, body, parts = body.group.children.filter(o => !o.isLight && o.children.length)) {
-  const h = homeView(body, innerWidth / innerHeight), c = ex.cam, rt = new THREE.WebGLRenderTarget(64, 64), shown = parts.map(o => o.visible);
+  const h = homeView(body, innerWidth / innerHeight), c = ex.cam;
   c.aspect = innerWidth / innerHeight;
   c.updateProjectionMatrix();
   c.position.set(Math.sin(h.pol) * Math.cos(h.az), Math.cos(h.pol), Math.sin(h.pol) * Math.sin(h.az)).multiplyScalar(h.dist).add(_v.set(h.px, h.py, h.pz));
   c.lookAt(h.px, h.py, h.pz);
+  await draws(ex.scene, c, parts);
+}
+
+// Draws each part alone into a small target of the trip's own format. Firefox finishes a shader only when something
+// draws with it. all draws the parts outside the view too.
+
+async function draws(scn, c, parts, all = false) {
+  const rt = S.composer.renderTarget1.clone(), shown = parts.map(o => o.visible);
+  rt.setSize(64, 64);
   try {
     for (const o of parts) {
       await idle();
       parts.forEach((q, i) => { q.visible = q === o && shown[i]; });
-      const hid = [];
-      o.traverse(q => { if (q.userData.warm && !q.visible) hid.push(q); });
+      const hid = [], culled = [];
+      o.traverse(q => { if (q.userData.warm && !q.visible) hid.push(q); if (all && q.frustumCulled) culled.push(q); });
+      culled.forEach(q => { q.frustumCulled = false; });
       hid.forEach(q => { q.visible = true; });
       const was = renderer.getRenderTarget();
       renderer.setRenderTarget(rt);
-      renderer.render(ex.scene, c);
+      renderer.render(scn, c);
       renderer.setRenderTarget(was);
       hid.forEach(q => { q.visible = false; });
+      culled.forEach(q => { q.frustumCulled = true; });
     }
   } finally {
     parts.forEach((q, i) => { q.visible = shown[i]; });
@@ -530,10 +582,11 @@ async function warm(ex, body, parts = body.group.children.filter(o => !o.isLight
 
 // Each stop's search rows, its name and the search box's hint there.
 
-const ROWS = {}, STOPS = { midway: 'Midway Station', castle: 'The Castle' }, HINTS = { midway: 'Search Midway', castle: 'Search the Castle' };
+const ROWS = {}, STOPS = { midway: 'Midway Station', castle: 'The Castle', moon: 'Stillwater' }, HINTS = { midway: 'Search Midway', castle: 'Search the Castle', moon: 'Search Stillwater' };
 const DISTRICTS = {
   midway: { Docks: 'Docks', Core: 'Core', 'Upper deck': 'Upper deck', Underside: 'Underside', Satellites: 'Satellites' },
   castle: { terminal: 'Terminal', club: 'Castle Club', nearside: 'Nearside', farside: 'Farside', mines: 'Mines', mcnair: 'Port McNair', port: 'Shuttle Port', traffic: 'Around the rock' },
+  moon: {},
 };
 const esc = t => String(t ?? '').replace(/[&<>"]/g, c => `&${{ '&': 'amp', '<': 'lt', '>': 'gt', '"': 'quot' }[c]};`);
 
@@ -591,6 +644,8 @@ function ready() {
   };
   wake('bsGo', !!S?.midwayReady, midwayFailed);
   for (const id of ['bsGoCastle', 'bsUp']) wake(id, !!S?.ex.castle && !castleFailed, castleFailed);
+  for (const id of ['bsGoMoon', 'bsToMoon']) wake(id, !!S?.ex.moon, castleFailed || moonFailed);
+  if (S?.ex.moon) $('bsToMoon').textContent = 'Fly to the Moon';
 }
 
 // The seconds of each ride up from the Root, once both legs are built. The Castle's ride is the lower leg to the dock,
@@ -598,14 +653,14 @@ function ready() {
 
 function rideTimes() {
   const up = S.legs.upper, run = layered(up) ? handover(up) : { t: 0, T: RUN }, hall = S.board ? S.board.U.J - S.board.tJ : 0;
-  return { midway: Math.round(END + hall), castle: Math.round(GLIDE + WAIT + run.T + up.END - run.t + hall) };
+  return { midway: Math.round(END + hall), castle: Math.round(GLIDE + WAIT + run.T + up.END - run.t + hall), ...(S.legs.moon && { moon: S.legs.moon.END }) };
 }
 
 // nav.js calls open each time the tab opens, with the tab's body and the menu's hooks: stop ends the map's own
 // tours and cards, show opens the tab and hide shuts the menu. ?beanstalk=castle or ?beanstalk=midway (or &stop=)
 // opens that stop at once, for testing.
 
-const DEV = (q => ['castle', 'midway'].find(s => q.get('beanstalk') === s || q.get('stop') === s))(new URLSearchParams(location.search));
+const DEV = (q => ['castle', 'midway', 'moon'].find(s => q.get('beanstalk') === s || q.get('stop') === s))(new URLSearchParams(location.search));
 export function open(body, hooks) {
   ctx = hooks;
   if ($('bsAtlas')) return;
@@ -613,6 +668,11 @@ export function open(body, hooks) {
   body.after(Object.assign(document.createElement('div'), { className: 'body', id: 'bsAtlas', innerHTML: ATLAS }));
   $('bsGo').onclick = () => S && !trip && start('midway');
   $('bsGoCastle').onclick = () => S && !trip && start('castle');
+  $('bsGoMoon').onclick = () => S && !trip && start('moon');
+  $('bsToMoon').onclick = () => depart('moon');
+  $('bsMHome').onclick = () => { S.ex.moon.home(); if (phone()) ctx?.hide(); };
+  $('bsMCastle').onclick = () => depart('castle');
+  $('bsMEarth').onclick = () => depart('root');
   $('bsHome').onclick = () => { S.ex.midway.home(); if (phone()) ctx?.hide(); };
   $('bsCHome').onclick = () => { S.ex.castle.home(); if (phone()) ctx?.hide(); };
   $('bsUp').onclick = () => depart('castle');
@@ -623,6 +683,7 @@ export function open(body, hooks) {
     ready();
     if (!DEV) return;
     if (DEV === 'castle') await S.castleReady;
+    if (DEV === 'moon') await S.moonReady;
     if (S.ex[DEV] && !trip) { begin(); enterStop(DEV); }
   });
 
@@ -878,6 +939,8 @@ const ROUTES = {
   'root>midway': [['lower', 1]], 'root>castle': [['lower', 1], ['upper', 1]],
   'midway>castle': [['lower', -1], ['upper', 1]], 'midway>root': [['lower', -1]],
   'castle>midway': [['upper', -1]], 'castle>root': [['upper', -1], ['lower', -1]],
+  'root>moon': [['lower', 1], ['upper', 1], ['moon', 1]], 'castle>moon': [['moon', 1]],
+  'moon>castle': [['moon', -1]], 'moon>root': [['moon', -1], ['upper', -1], ['lower', -1]],
 };
 
 // A hidden caption turns transparent, so a stale one never fades out over the next trip's first frames.
@@ -888,13 +951,14 @@ const mode = m => {
   document.body.classList.toggle('offworld', m === 'ride');
   document.body.classList.toggle('midway', m === 'midway');
   document.body.classList.toggle('castle', m === 'castle');
+  document.body.classList.toggle('moon', m === 'moon');
   ctx?.search?.(ROWS[m] ?? null, HINTS[m]);
 };
 const riding = () => trip && ['city', 'space', 'transfer'].includes(trip.phase);
 
 // The music the map's player picks in Auto: one theme for every ride, and each stop's own track.
 
-const TUNE = { ride: 'beanstalk-ride', midway: 'midway-station', castle: 'castle-station' };
+const TUNE = { ride: 'beanstalk-ride', midway: 'midway-station', castle: 'castle-station', moon: 'moon-colony', flight: 'moon-flight' };
 
 function resize() {
   if (!S) return;
@@ -960,9 +1024,12 @@ function start(final, prev = null) {
 // Runs a leg from time t in direction dir, in space.
 
 function startLeg(leg, dir, t) {
+  if (leg.name !== 'moon') S.legs.moon?.leave();
+  $('bsRate').hidden = leg.name !== 'moon';
+  setRate(1);
   Object.assign(trip, { leg, dir, t, phase: 'space', entered: true, beat: null, landed: false, land: null, cut: false, toSpace: false, say: null, status: null, wake: null });
   renderer.localClippingEnabled = trip.keep.local;
-  leg.stage();
+  leg.stage(S.now - S.castleEpoch, dir);
   leg.hold(true);
   if (leg.name === 'upper' && dir > 0) S.castleEpoch = S.now;
   S.near.scene = leg.scene; S.near.camera = leg.cam;
@@ -999,6 +1066,7 @@ function depart(final) {
 function enterStop(stop, pose = null, saved = null) {
   const ex = S.ex[stop];
   unpass(S.now);
+  if (stop !== 'moon') S.legs.moon?.leave();
   if (stop === 'castle' && !(trip.leg?.name === 'upper' && trip.dir > 0)) S.castleEpoch = S.now;
   Object.assign(trip, { phase: stop, route: null, leg: null, say: null, status: null, skipWhenReady: false });
   S.stopAt = S.now;
@@ -1031,6 +1099,7 @@ function finish(how = 'back') {
   trip.board?.stop();
   trip.leg?.hold?.(false, S.now);
   unpass(S.now);
+  S.legs.moon?.leave();
   S.ex[trip.phase]?.exit();
   trip = null;
   if (!RV.busy) RV.route = null;
@@ -1084,6 +1153,7 @@ function skip() {
   if (!r || trip.sw) return;
   RV.route = null;
   if (r.final === 'root') return finish('land');
+  if (r.final === 'moon' && !S.ex.moon) { trip.skipWhenReady = true; trip.status = 'Preparing the Moon…'; return; }
   if (r.final === 'castle' && !S.ex.castle) { trip.skipWhenReady = true; trip.status = 'Preparing the Castle…'; return; }
   const leg = trip.leg;
   if (r.final === 'midway' && leg.name === 'lower' && trip.dir > 0) {
@@ -1104,6 +1174,11 @@ function cancel() {
   dissolve(() => { trip.leg?.hold?.(false, S.now); leaveCity(); enterStop(r.origin, null, r.saved); });
 }
 
+// The flight to the Moon can run faster.
+
+let rate = 1;
+function setRate(k) { rate = k; $('bsRate').textContent = `Speed ${k}×`; }
+$('bsRate').onclick = () => setRate(rate >= 4 ? 1 : rate * 2);
 $('bsSkip').onclick = skip;
 $('bsStop').onclick = cancel;
 addEventListener('keydown', e => { if (e.key === 'Escape' && riding()) cancel(); });
@@ -1120,8 +1195,9 @@ function caption(dt) {
   cap.querySelector('h2').textContent = h; cap.querySelector('p').textContent = p; cap.style.opacity = 1;
 }
 function hud(h) {
-  $('bsAlt').textContent = fmt(h);
-  $('bsTo').textContent = trip.status ?? trip.leg.hud(trip.t, trip.dir, h);
+  const said = trip.leg.hud(trip.t, trip.dir, h), { big, small } = typeof said === 'string' ? { big: fmt(h), small: said } : said;
+  $('bsAlt').textContent = big;
+  $('bsTo').textContent = trip.status ?? small;
 }
 
 // ---------- frames ----------
@@ -1137,9 +1213,9 @@ function frame(dt, now) {
   }
   S.now = now;
   if (trip.phase === 'city' && trip.board) { trip.board.s += dt; trip.t = trip.board.t(); }
-  else if (trip.phase === 'city' || trip.phase === 'space') trip.t = clamp(trip.t + dt * trip.dir, 0, trip.leg.END);
+  else if (trip.phase === 'city' || trip.phase === 'space') trip.t = clamp(trip.t + dt * trip.dir * rate, 0, trip.leg.END);
   trip.fade += dt;
-  if (trip.skipWhenReady && S.ex.castle) { trip.skipWhenReady = false; trip.status = null; skip(); }
+  if (trip.skipWhenReady && S.ex[trip.route?.final]) { trip.skipWhenReady = false; trip.status = null; skip(); }
   if (trip.phase === 'city') {
     const b = trip.board;
     if (b && b.s >= b.END) {
@@ -1160,8 +1236,16 @@ function frame(dt, now) {
   }
   const r = trip.route, last = r.i === r.legs.length - 1;
   if (trip.phase === 'space' && !trip.sw) {
-    const leg = trip.leg;
-    if (trip.dir > 0 && !last && trip.t >= leg.TOP) transfer();
+    const leg = trip.leg, next = r.legs[r.i + 1];
+
+    // The ride up and the flight meet at the Castle, where the visitor changes from the pod to the ferry in a dissolve.
+
+    const change = next && (next[0] === 'moon' ? trip.t >= leg.TOP : leg.name === 'moon' && trip.t <= 0);
+    if (leg.name === 'moon') tune(TUNE.flight);
+    if (change) {
+      if (next[0] === 'moon' && !S.legs.moon) trip.status = 'Preparing the Moon…';
+      else dissolve(() => { leg.hold(false, S.now); r.i++; const to = S.legs[next[0]]; to.glideTo(); trip.status = null; startLeg(to, next[1], next[1] > 0 ? 0 : to.TOP); });
+    } else if (trip.dir > 0 && !last && trip.t >= leg.TOP) transfer();
     else if (trip.dir < 0 && !last && leg.name === 'lower' && trip.t <= leg.TOP) { trip.dir = 1; transfer(); }
     else if (trip.dir > 0 && trip.t >= leg.END) {
       const pose = leg.arrival();
@@ -1429,10 +1513,10 @@ function after() {
 // frame, with the camera and settings it started with. Outside review mode nothing here runs.
 
 const RV = { route: null, t: 0, base: null, dt: 0, paused: false, dry: false, busy: false, len: 0, ticks: [] };
-const PLACE = { root: 'Earth', midway: 'Midway', castle: 'the Castle' }, STEP = 1 / 30;
+const PLACE = { root: 'Earth', midway: 'Midway', castle: 'the Castle', moon: 'the Moon' }, STEP = 1 / 30;
 const atStop = () => !trip.route && !trip.sw && !!S.ex[trip.phase];
 const segment = () => trip.board ? 'Root hall' : trip.phase === 'transfer' ? 'Midway passage' : trip.phase === 'city' ? 'Over the city'
-  : trip.phase === 'space' ? (trip.leg.name === 'lower' ? 'Lower climb' : 'Upper climb') : STOPS[trip.phase] ?? '';
+  : trip.phase === 'space' ? ({ lower: 'Lower climb', upper: 'Upper climb', moon: 'Flight' })[trip.leg.name] : STOPS[trip.phase] ?? '';
 
 // A route starts: keep what restarts it, then measure its length and stops in one dry run.
 
@@ -1454,7 +1538,7 @@ function step(dt) {
 
 function run(T, seen) {
   for (let n = 0; trip && RV.t < T - 1e-6 && n < 60000; n++) {
-    if (atStop() || trip.status === 'Preparing the Castle…') break;
+    if (atStop() || trip.status?.startsWith('Preparing')) break;
     step(Math.min(STEP, T - RV.t));
     seen?.();
   }
@@ -1525,6 +1609,7 @@ PATHS.trip = {
     while (!building) await new Promise(done => setTimeout(done, 100));
     await building;
     if (origin === 'castle' || final === 'castle') await S.castleReady;
+    if (origin === 'moon' || final === 'moon') await S.moonReady;
     if (origin === 'root') start(final);
     else { if (!trip) begin(); enterStop(origin); depart(final); }
     PATHS.trip.seek(+q.get('at') || 0);

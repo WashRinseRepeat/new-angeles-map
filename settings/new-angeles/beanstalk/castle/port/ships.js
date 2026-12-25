@@ -88,34 +88,6 @@ export function slowBoat(THREE) {
   return b.geo();
 }
 
-// An express fusion shuttle, about 110 m: a slim passenger hull forward, a shadow shield, a long truss with tanks
-// and two radiator wings, a reactor and a magnetic nozzle aft.
-
-export function expressShip(THREE) {
-  const b = builder(THREE), T = (...a) => tube(THREE, ...a);
-  b.add(T(3, 3, 44, NOSE), DARK);
-  b.add(new THREE.SphereGeometry(9, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(Math.PI / 2).scale(1, 1, .6).translate(0, 0, 42), SILVER);
-  b.add(T(9, 9, 22, 42), SILVER);
-  for (const s of [Math.PI / 2 - 1.2, Math.PI * 1.5 - 1.2]) b.add(T(9.12, 9.12, 33, 34.6, 0, 0, 20, [s, 2.4]), WIN, 2.6);
-  b.add(T(9.12, 9.12, 39, 40, 0, 0, 20, [Math.PI - .7, 1.4]), [.85, .95, 1], 2.2);
-  b.add(T(9.3, 9.3, 22, 24.2), GOLD);
-  b.add(T(11.5, 11.5, 17.6, 19.6), DARK);
-  b.add(new THREE.BoxGeometry(4, 4, 62).translate(0, 0, -11), DARK);
-  for (const s of [1, -1]) b.add(T(4.6, 4.6, -32, -6, 0, s * 7, 14), SILVER);
-  for (const s of [1, -1]) {
-    b.add(new THREE.BoxGeometry(32, .6, 38).translate(s * 25, 0, -6), PANEL);
-    for (let k = 0; k < 4; k++) b.add(new THREE.BoxGeometry(.5, .9, 38).translate(s * (13 + k * 8), 0, -6), DARK);
-    b.add(new THREE.BoxGeometry(1.4, 1.4, 1.4).translate(s * 41.6, 0, -6), s < 0 ? RED : GREEN, 4);
-  }
-  b.add(new THREE.SphereGeometry(8, 16, 10).translate(0, 0, -44), [.5, .52, .55]);
-  const nozzle = T(10, 4, -58, -50, 0, 0, 20, [0, Math.PI * 2]);
-  b.add(nozzle, DARK);
-  b.add(inside(THREE, nozzle), [.55, .7, 1], .5);
-  b.add(new THREE.TorusGeometry(9.6, 1.1, 8, 28).translate(0, 0, -56), COPPER);
-  b.add(new THREE.BoxGeometry(1.4, 1.4, 1.4).translate(0, 9.6, -40), WHITE, 3);
-  return b.geo();
-}
-
 // A lit standard material that adds color × glow to its emission, so one mesh carries hull and lights.
 
 export function glowMaterial(THREE, opts = {}) {
@@ -132,16 +104,18 @@ export function glowMaterial(THREE, opts = {}) {
 
 // Nav and drive lights per ship type, ship frame: [x, y, z, r, g, b, blink period or 0].
 
+// The express is the Moon ferry (moon/ferry.js).
+
 const NAV = {
   slow: [[-13.2, 0, 30, 2.4, .25, .2, 0], [13.2, 0, 30, .3, 2.4, .5, 0], [0, 0, -50, 3, 3, 3, 1.5]],
-  express: [[-41.6, 0, -6, 2.4, .25, .2, 0], [41.6, 0, -6, .3, 2.4, .5, 0], [0, 9.6, -40, 3, 3, 3, 1.2]],
+  express: [[-37.6, 6, -38, 2.4, .25, .2, 0], [37.6, 6, -38, .3, 2.4, .5, 0], [0, 12.4, -30, 3, 3, 3, 1.2]],
 };
 
 // ---------- the fleet ----------
 
 // berths: [{ B, out, X, Y, up, kind, period, at, land, side, burn }] in castle space. B is the docked ship's center,
 // out the slot's axis, X and Y the slot's sides, up the residents' up for the docked attitude. at is the time of the
-// first departure, period the berth's cycle and land the time in the cycle at which the next ship docks.
+// first departure, away empties the berth, period the berth's cycle and land the time in the cycle at which the next ship docks.
 // lights is fx.lights(); base its first free index. plumes: two fx.plume() for express drives.
 
 export function fleet(THREE, { berths, lights, base, plumes, materials, slowGeo, expressGeo }) {
@@ -279,11 +253,11 @@ export function fleet(THREE, { berths, lights, base, plumes, materials, slowGeo,
           // Leg 0 leaves at u = 0. Leg 1 is the next ship, flying the path backwards to dock at u = land, and
           // waiting docked until the cycle starts again.
 
-          const τ = leg === 0 ? u : b.land - u, shown = leg === 0 ? u < b.span : u > b.land - b.span;
+          const τ = leg === 0 ? u : b.land - u, shown = !b.away && (leg === 0 ? u < b.span : u > b.land - b.span);
           let ok = false;
           if (shown) ok = b.kind === 'slow' ? slow(b, τ, pos, quat, leg ? -b.side : b.side)
             : express(b, τ, pos, quat, leg ? b.burnIn : b.burn, leg ? b.qBurnIn : b.qBurn);
-          if (leg === 1 && u > b.land) { pos.copy(b.B); quat.copy(b.qDock); ok = true; fx.puff = -1; }
+          if (leg === 1 && u > b.land && !b.away) { pos.copy(b.B); quat.copy(b.qDock); ok = true; fx.puff = -1; }
           draw(mesh, b.kind === 'slow' ? si++ : ei++, i++, b.kind, ok, t);
         }
       }

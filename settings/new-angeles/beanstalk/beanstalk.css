@@ -5,7 +5,7 @@
 body.offworld #nav, body.offworld #minimap, body.offworld #card, body.offworld #help, body.offworld #helpPanel,
 body.offworld #ride, body.offworld #tour, body.offworld #atour, body.offworld #clock, body.offworld #depth,
 body.offworld #compass, body.offworld #gfx, body.offworld #gfxPanel,
-:is(body.midway, body.castle) :is(#minimap, #card, #ride, #tour, #atour, #clock, #depth, #compass,
+:is(body.midway, body.castle, body.moon) :is(#minimap, #card, #ride, #tour, #atour, #clock, #depth, #compass,
 #nav .tabs button:not([data-tab=offworld], [data-tab=atlas]), #nav[data-tab=atlas] #atlas) { display: none !important; }
 
 .bs[hidden] { display: none !important; }
@@ -17,16 +17,16 @@ body.offworld #music { right: 12px; }
 
 /* Shut at a stop, the menu is only as wide as its two tabs. */
 
-:is(body.midway, body.castle) #nav:is(:not([data-tab]), [data-tab='']) { width: auto; right: auto; }
+:is(body.midway, body.castle, body.moon) #nav:is(:not([data-tab]), [data-tab='']) { width: auto; right: auto; }
 
 /* ---------- a stop's Atlas and help ---------- */
 
 #bsAtlas .bsAtlas { display: none; }
-body.midway #nav[data-tab=atlas] #bsAtlas, body.castle #nav[data-tab=atlas] #bsAtlas,
-body.midway #bsAtlas [data-stop=midway], body.castle #bsAtlas [data-stop=castle] { display: block; }
+body.midway #nav[data-tab=atlas] #bsAtlas, body.castle #nav[data-tab=atlas] #bsAtlas, body.moon #nav[data-tab=atlas] #bsAtlas,
+body.midway #bsAtlas [data-stop=midway], body.castle #bsAtlas [data-stop=castle], body.moon #bsAtlas [data-stop=moon] { display: block; }
 #helpPanel .bsHelp { display: none; }
-:is(body.midway, body.castle) #helpPanel > :not(#helpClose, .bsHelp) { display: none; }
-body.midway #helpPanel .bsHelp[data-stop=midway], body.castle #helpPanel .bsHelp[data-stop=castle] { display: block; }
+:is(body.midway, body.castle, body.moon) #helpPanel > :not(#helpClose, .bsHelp) { display: none; }
+body.midway #helpPanel .bsHelp[data-stop=midway], body.castle #helpPanel .bsHelp[data-stop=castle], body.moon #helpPanel .bsHelp[data-stop=moon] { display: block; }
 
 /* ---------- the tab: stops, and each stop's controls ---------- */
 
@@ -47,13 +47,13 @@ body.midway #helpPanel .bsHelp[data-stop=midway], body.castle #helpPanel .bsHelp
 @keyframes bsBusy { from { opacity: .4; } to { opacity: .85; } }
 #offworld .beyond { margin: 6px 0 2px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--line); padding-top: 8px; }
 #offworld .beyond.credit { margin-top: 0; border-top: 0; padding-top: 0; font-size: 11px; }
-#offworld :is(.bsMid, .bsCastle) { display: none; }
-body.midway #offworld .bsMid, body.castle #offworld .bsCastle { display: block; }
-:is(body.midway, body.castle) #offworld .bsStops { display: none; }
-#offworld :is(.bsMid, .bsCastle) .row { display: flex; gap: 6px; margin: 2px 0 6px; }
-#offworld :is(.bsMid, .bsCastle) .row button { flex: 1; }
-#offworld :is(.bsMid, .bsCastle) small { display: block; color: var(--muted); font-size: 12px; line-height: 1.4; margin: 0 2px 4px; }
-#offworld :is(.bsMid, .bsCastle) .hd { padding-left: 4px; margin: 0 0 6px; }
+#offworld :is(.bsMid, .bsCastle, .bsMoon) { display: none; }
+body.midway #offworld .bsMid, body.castle #offworld .bsCastle, body.moon #offworld .bsMoon { display: block; }
+:is(body.midway, body.castle, body.moon) #offworld .bsStops { display: none; }
+#offworld :is(.bsMid, .bsCastle, .bsMoon) .row { display: flex; gap: 6px; margin: 2px 0 6px; }
+#offworld :is(.bsMid, .bsCastle, .bsMoon) .row button { flex: 1; }
+#offworld :is(.bsMid, .bsCastle, .bsMoon) small { display: block; color: var(--muted); font-size: 12px; line-height: 1.4; margin: 0 2px 4px; }
+#offworld :is(.bsMid, .bsCastle, .bsMoon) .hd { padding-left: 4px; margin: 0 0 6px; }
 
 /* ---------- the climb ---------- */
 

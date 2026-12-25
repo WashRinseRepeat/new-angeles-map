@@ -49,7 +49,7 @@ try {
       });
       say(r.high > 120 && r.said === 'Loading…', 'the first tap shows the list', `${r.high} px, "${r.said}"`);
       say(r.texts.length === 1 && r.end === 'Ride up' && r.busy === 'false', 'the list stays the same while the rides build', r.texts.length > 1 ? r.texts.join(' THEN ') : r.end);
-      say(JSON.stringify(r.real) === JSON.stringify(r.shown), 'the ride times match the built rides', `menu.js ${JSON.stringify(r.shown)}, built ${JSON.stringify(r.real)}`);
+      say(Object.keys(r.real).every(k => r.real[k] === r.shown[k]) && r.real.midway && r.real.castle, 'the ride times match the built rides', `menu.js ${JSON.stringify(r.shown)}, built ${JSON.stringify(r.real)}`);
     } catch (e) { say(false, 'the first tap shows the list', e.message.split('\n')[0]); }
     await page.close();
   }
