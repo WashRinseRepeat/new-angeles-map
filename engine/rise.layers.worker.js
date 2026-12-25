@@ -194,10 +194,10 @@ void main() {
 in vec3 vW, vL; flat in vec3 vN, vS, vC; flat in vec4 vG; flat in vec2 vP; out vec4 o;
 
 // What a layer knows of the wall it colors: the place p, the size (half width, height, half depth), the letter cell i and the
-// place w in it, the metres a letter (ch) and a pixel (px) cover, the height up over the ground and top below the
+// place w in it, the metres u along the wall from its middle, the metres a letter (ch) and a pixel (px) cover, the height up over the ground and top below the
 // wall's top, high, far and seed from 0 to 1, the bright outline edge and the part's number id.
 
-struct Wall { vec3 p, size; vec2 i, w; float ch, px, up, high, top, seed, far, edge, id; bool roof; };
+struct Wall { vec3 p, size; vec2 i, w; float u, ch, px, up, high, top, seed, far, edge, id; bool roof; };
 /*WALL*/
 void main() {
   float open = uFront < 0. ? -1. : (uFront - vG.y) * .55, up = vW.y - vP.y;
@@ -228,7 +228,7 @@ void main() {
     c += 1.6 * G * (s.x + .06) + ink * (s.x + .03) * beat + PALE * s.y * beat * (1. - .85 * far);
   }
   c += edge * (CYAN * ((.20 + .36 * high) * dim + .6 * young) + 1.1 * G);
-  Wall w = Wall(vW, vS, i, fract(at / cell), ch, vP.x, up, high, top, seed, far, edge, vG.z, roof);
+  Wall w = Wall(vW, vS, i, fract(at / cell), uu, ch, vP.x, up, high, top, seed, far, edge, vG.z, roof);
   /*WALLS*/
   c = mix(c, HAZE, haze(vW));
   c += CYAN * exp(-(up - open) / 7.) * step(0., open) * 1.3;
@@ -733,14 +733,16 @@ void main() { float x = abs(vQ.x), core = 1. - smoothstep(.7, 1.3, x), halo = ex
     draw({ pass, state }) { pass('tube', state.tubes, 6); pass('sign', state.signs, 6); },
   },
 
-  // The windows switch on one by one, and warm light lies on the streets.
+  // The windows switch on one by one, and warm light lies on the streets. They stand on the finished city's window grid
+  // (3.2 by 3.6 m, instances.js). Where one would be narrower than 4 pixels, the grid doubles.
 
   lights: {
     name: 'Building lights', hue: [1, .74, .38], rest: .8, city: .55,
     wall: `
   if (w.roof) return vec4(0.);
-  float r = h2(w.i + w.id * 1.7), on = step(r, .54 + .26 * w.seed) * smoothstep(0., .12, s - 1.7 * fract(r * 57.) * fract(r * 57.)), kind = h2(w.i.yx + w.id);
-  float pane = mix(.62, step(.14, w.w.x) * step(w.w.x, .86) * step(.2, w.w.y) * step(w.w.y, .8), smoothstep(3., 6., w.ch / w.px));
+  float px = w.px / uDpr; vec2 cell = vec2(3.2, 3.6) * exp2(max(ceil(log2(4. * px / 3.2)), 0.)), q = vec2(w.u, w.p.y) / cell, i = floor(q), f = fract(q);
+  float r = h2(i + w.id * 1.7), on = step(r, .54 + .26 * w.seed) * smoothstep(0., .12, s - 1.7 * fract(r * 57.) * fract(r * 57.)), kind = h2(i.yx + w.id);
+  float pane = mix(.62, step(.18, f.x) * step(f.x, .82) * step(.24, f.y) * step(f.y, .80), smoothstep(2.5, 4., cell.x / px));
   vec3 tone = kind < .84 ? vec3(1., .54, .15) : kind < .95 ? PALE * .8 : CYAN;
   return vec4(k * (tone * on * pane * (1.1 + .9 * exp(-s * 1.2)) * (.7 + .3 * w.high) + WARM * .16 * exp(-w.up / 45.) * smoothstep(0., .6, s)), 0.);`,
     street: `return vec4(k * AMBER * size * .75 * smoothstep(0., .45, s), 0.);`,
