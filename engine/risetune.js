@@ -2,7 +2,7 @@
 // the animation again over the finished map, from any checkpoint. "?" opens the panel, on a touch screen four quick taps
 // on the "?" button. Copy values includes these times under rise.
 
-import { CAN, TIMES, VIEW, stage, times } from './rise.js';
+import { CAN, LAYERS, TIMES, VIEW, saveKey, stage, times } from './rise.js';
 import { camera, controls } from './render.js';
 import { tuneGroup } from './ui.js';
 
@@ -14,7 +14,7 @@ const ROWS = [
   ['land', 'Stalk to first ring', 0, 5, .05, 'From the finished stalk to the moment the first pulse hits the ground.'],
   ['fall', 'A pulse falls for', .4, 4, .05, 'How long a pulse takes from the sky to the ground. It starts far above the picture.'],
   ['gap', 'Time between pulses', 1, 10, .1, 'From the start of one pulse to the start of the next.'],
-  ['ring', 'Ring reaches the edge in', .8, 10, .1, 'How long a ring takes from the Root to the edge of the city. The first one draws the grid.'],
+  ['ring', 'Ring reaches the edge in', .8, 10, .1, 'How long a ring takes from the Root to the edge of the city. The first one draws the grid, or brings the first layer.'],
   ['wait', 'Ring to first buildings', 0, 4, .05, 'The pause between the first ring and the first buildings beside the Root.'],
   ['spread', 'Building reaches the edge in', .8, 12, .1, 'How long the building work takes to spread to the edge of the city. Longer than the ring leaves the bare grid visible for longer.'],
   ['build', 'One building takes', .3, 5, .05, 'From the first letters at a site to the closed walls.'],
@@ -70,7 +70,7 @@ async function open(point = 'black') {
     const next = JSON.stringify(L);
     if (next !== plan) {
       plan = next;
-      points = POINTS.map(([key, name]) => ({ key, name, when: L[key] })).sort((a, b) => a.when - b.when);
+      points = POINTS.map(([key, name]) => ({ key, name, when: L[key] })).filter(p => Number.isFinite(p.when)).sort((a, b) => a.when - b.when);
       chips.replaceChildren(...points.map(p => p.chip = el('button', { onclick: () => player.run(p.key) }, p.name, el('small', { textContent: p.when.toFixed(2) }))));
     }
     const now = points.findLast(p => p.when <= t + 1e-6);
@@ -81,12 +81,12 @@ async function open(point = 'black') {
 
 // The browser keeps a built city (citycache.js), so a first visit drops that copy before it loads the page again.
 
-const load = () => { location.href = location.pathname; };
+const load = () => { location.href = location.pathname + (LAYERS.length ? `?rise=${LAYERS}` : ''); };
 const fresh = () => { const r = indexedDB.deleteDatabase('map-city'); r.onsuccess = r.onerror = r.onblocked = load; };
 
 if (CAN) {
   const box = tuneGroup('Loading', [
-    ...ROWS.map(([key, name, min, max, step, info]) => [`rise.${key}`, `${name} (s)`, min, max, step, TIMES[key], info, v => { times[key] = v; changed(); }]),
+    ...ROWS.map(([key, name, min, max, step, info]) => [saveKey(key), `${name} (s)`, min, max, step, TIMES[key], info, v => { times[key] = v; changed(); }]),
     ['rise.ready', 'Map is ready after (s)', 1, 40, .5, READY, 'For the player only: when the map counts as loaded. The last pulse comes then, or when the camera has arrived. A real load takes the time it takes.', v => { ready = v; changed(); }],
   ]);
   box.prepend(el('div', { className: 'row' }, el('button', { textContent: '▶ Play the loading animation', onclick: () => open() })),

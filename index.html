@@ -24,8 +24,9 @@
 <link rel="stylesheet" href="settings/new-angeles/theme.css">
 <link rel="stylesheet" href="settings/new-angeles/beanstalk/beanstalk.css">
 <!-- The growing city (engine/rise.js) is the loading screen of a plain visit. Links with parameters open elsewhere, and
-     test browsers need the map at once, so they keep the plain one. ?rise turns it on anywhere. -->
+     test browsers need the map at once, so they keep the plain one. ?rise turns it on anywhere, and ?rise=land,streets,… grows it layer by layer. -->
 <script>if (!location.search && !navigator.webdriver || new URLSearchParams(location.search).has('rise')) document.documentElement.classList.add('rise');
+  if (/[?&]rise=\w/.test(location.search)) document.documentElement.classList.add('layered');
   if (/[?&]probe=load\b/.test(location.search)) document.write('<script src="engine/loadprobe.js"><\/script>');</script>
 <script type="importmap">
 { "imports": {

@@ -35,7 +35,7 @@
   let workers = 0;
   globalThis.Worker = class extends Native {
     constructor(url, opt) {
-      const rise = /rise\.worker/.test(url);
+      const rise = /rise\.(layers\.)?worker/.test(url);
       super(rise ? wrap(String(url)) : url, opt);
       workers++;
       if (rise) this.addEventListener('message', e => { if (e.data.log) { frames.push(...e.data.log); e.stopImmediatePropagation(); } });

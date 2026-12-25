@@ -442,11 +442,12 @@ export const sliders = document.getElementById('sliders'), tabs = document.getEl
 export const resets = [];
 export const rebuild = () => generate(U.uBlend.value);
 
-// Only changed values are stored, so a new default reaches every browser.
+// Only changed values are stored, so a new default reaches every browser. A saved loading time without a slider on this
+// page belongs to the other loading animation and stays.
 
 const DEFS = {};
 const store = () => {
-  const changed = Object.fromEntries(Object.entries(tuned).filter(([k, v]) => v !== DEFS[k]));
+  const kept = Object.entries(saved).filter(([k]) => k.startsWith('rise.') && !(k in DEFS)), changed = Object.fromEntries([...kept, ...Object.entries(tuned).filter(([k, v]) => v !== DEFS[k])]);
   try { localStorage.setItem(TUNE_KEY, JSON.stringify(changed)); } catch {}
 };
 
@@ -576,6 +577,7 @@ if (hourInput) {
 if (Object.values(TUNE).flat().some(([k, , , , , def, , , regen]) => regen && (saved[k] ?? def) !== def)) rebuild();
 document.getElementById('treset').onclick = () => {
   resets.forEach(f => f());
+  saved = {};
   rebuild();
   try { localStorage.removeItem(TUNE_KEY); } catch {}
 };
