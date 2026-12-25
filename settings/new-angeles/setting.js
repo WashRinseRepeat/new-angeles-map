@@ -309,5 +309,5 @@ export default {
 
   // The Beanstalk tab: the ride up the tether to Midway Station and the Castle. See engine/offworld.js.
 
-  offworld: { tab: 'Beanstalk', module: 'beanstalk/beanstalk.js', link: 'beanstalk' },
+  offworld: { tab: 'Beanstalk', menu: 'beanstalk/menu.js', module: 'beanstalk/beanstalk.js', link: 'beanstalk' },
 };

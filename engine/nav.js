@@ -401,6 +401,8 @@ const SCH = SETTING.transport?.maglev?.schematic;
 // and search(rows, hint) gives the search box a stop's own rows, or the city's back with null. See offworld.js.
 // With a gate the tab shows only when the URL sets that parameter to anything but 0. link names the parameter
 // that opens the tab on load, such as ?beanstalk=castle, and the module reads its value too. link defaults to gate.
+// menu names a small module whose menu fills the body when the map starts, so the first tap shows it while the large
+// module still loads.
 
 const OFF = SETTING.offworld, Q = new URLSearchParams(location.search);
 const GATE = OFF?.gate && Q.get(OFF.gate), LINK = OFF && Q.get(OFF.link ?? OFF.gate);
@@ -411,9 +413,23 @@ if (OFF && (!OFF.gate || (GATE && GATE !== '0'))) {
   b.dataset.tab = 'offworld';
   rail.querySelector('.tabs').append(b);
   rail.append(body);
-  b.onclick = async () => {
+  let menu = '';
+  if (OFF.menu) import(inPack(OFF.menu)).then(m => { menu = m.menu; body.innerHTML ||= menu; }, () => {});
+
+  // A module that does not arrive leaves a note and a button that loads it again.
+
+  const load = async () => {
+    let m;
+    try { m = await import(inPack(OFF.module)); } catch {
+      body.innerHTML = '<p class="sum">This part of the map did not load. Check your connection.</p><button>Try again</button>';
+      body.querySelector('button').onclick = () => { body.innerHTML = menu; load(); };
+      return;
+    }
+    m.open(body, hooks);
+  };
+  b.onclick = () => {
     tab('offworld');
-    if (rail.dataset.tab === 'offworld') (await import(inPack(OFF.module))).open(body, hooks);
+    if (rail.dataset.tab === 'offworld') load();
   };
 
   // A named gate value, such as ?beanstalk=castle, opens the tab at once.

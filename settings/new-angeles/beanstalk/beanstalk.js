@@ -33,6 +33,7 @@ import { midway } from './station.js';
 import { AIM, BEATS, DEPART, DOCKED, END, ENTER, GLIDE, HANDOVER, HC, HS, IN, RIDE_BLOOM, climb } from './climb.js';
 import { explore, homeView, tripBloom } from './midway.js';
 import { TAIL, board } from './board.js';
+import { menu } from './menu.js';
 
 const smooth = THREE.MathUtils.smoothstep, smoother = THREE.MathUtils.smootherstep, clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp;
 const $ = id => document.getElementById(id);
@@ -76,30 +77,6 @@ $('helpPanel')?.insertAdjacentHTML('beforeend', `
 <div class="bsHelp" data-stop="castle"><h2>The Castle</h2>${MOVE}
   <p><b>Atlas</b> lists the Castle's places by district. Opening a district flies to it.</p>
   <p><b>Beanstalk</b> holds the rides down and the home view.</p></div>`);
-
-// The tab's body in the map's menu: the stops, and in their place a stop's own controls while there. The
-// Castle's ride time is the lower leg to the dock, the change of pods and the upper leg.
-
-const TAB = `
-<div class="bsStops">
-  <ol>
-    <li><span class="dot"></span><div><b>The Castle</b><small>70,000 km · counterweight · <span id="bsCastleT"></span></small></div><button id="bsGoCastle" class="go">Ride up</button></li>
-    <li><span class="dot"></span><div><b>Midway Station</b><small>35,786 km · geostationary · <span id="bsMidT">${Math.round(END)} s</span></small></div><button id="bsGo" class="go">Ride up</button></li>
-    <li class="here"><span class="dot"></span><div><b>The Root</b><small>New Angeles</small></div><span class="tag">You are here</span></li>
-  </ol>
-  <p class="beyond">Shuttles to Heinlein on the Moon leave from the Castle. Later.</p>
-  <p class="beyond credit">Earth maps by Solar System Scope, CC BY 4.0.</p>
-</div>
-<div class="bsMid">
-  <div class="hd">Midway Station · 35,786 km</div>
-  <div class="row"><button id="bsHome">Home</button><button id="bsUp">Ride up</button><button id="bsDown">Ride down</button></div>
-  <small>Drag to turn. Right-drag or two fingers slide along the tether. Atlas lists the station's places.</small>
-</div>
-<div class="bsCastle">
-  <div class="hd">The Castle · 70,000 km</div>
-  <div class="row"><button id="bsCHome">Home</button><button id="bsCDown">Ride down</button><button id="bsCEarth">Down to Earth</button></div>
-  <small>Drag to turn. Right-drag or two fingers slide along the tether. Atlas lists the Castle's places.</small>
-</div>`;
 
 // The stops' Atlas, a body of its own in the map's menu beside the city's Atlas, which it stands in for at a stop.
 
@@ -397,6 +374,7 @@ async function build() {
   await idle();
   offscreen(up.scene, up.cam);
   grab();
+  S.midwayReady = true;
   ready();
   mark('midway-ready');
   shown();
@@ -449,7 +427,7 @@ function fadeIn(pod, cam, into) {
 // for midway, the promise that Midway is ready, so Midway's ride comes first. Returns null if the Castle fails, which
 // leaves its rides off.
 
-let castleT0 = 0, castleFailed = false;
+let castleT0 = 0, castleFailed = false, midwayFailed = false;
 async function makeCastle(midway) {
   try {
     castleT0 = performance.now();
@@ -464,7 +442,7 @@ async function makeCastle(midway) {
 function unavailable(e) {
   console.error('castle', e);
   castleFailed = true;
-  for (const id of ['bsUp', 'bsGoCastle']) if ($(id)) { $(id).disabled = true; $(id).textContent = 'Unavailable'; }
+  ready();
 }
 
 async function buildCastle(body) {
@@ -501,10 +479,10 @@ async function buildCastle(body) {
     }
     mark('castle-upper');
     Object.assign(S, { castle: body, castleMs: performance.now() - castleT0 });
-    S.ex.castle = ex;
     bumps.set();
     await castleTune();
     S.legs.upper = upper ?? upperStub(S.far, S.mw, camera.fov);
+    S.ex.castle = ex;
     await lend(body.places, 'castle');
     atlas('castle', body, ex);
     ready();
@@ -606,13 +584,21 @@ function atlas(stop, body, ex) {
 // Buttons wake as their scenes come ready.
 
 function ready() {
-  if (!$('bsGo') || !S) return;
-  const off = castleFailed ? 'Unavailable' : 'Loading…';
-  $('bsGo').disabled = false; $('bsGo').textContent = 'Ride up';
-  for (const id of ['bsGoCastle', 'bsUp']) { $(id).disabled = !S.ex.castle; $(id).textContent = S.ex.castle ? 'Ride up' : off; }
+  if (!$('bsGo')) return;
+  const wake = (id, on, failed) => {
+    Object.assign($(id), { disabled: !on, textContent: on ? 'Ride up' : failed ? 'Unavailable' : 'Loading…' });
+    $(id).setAttribute('aria-busy', !on && !failed);
+  };
+  wake('bsGo', !!S?.midwayReady, midwayFailed);
+  for (const id of ['bsGoCastle', 'bsUp']) wake(id, !!S?.ex.castle && !castleFailed, castleFailed);
+}
+
+// The seconds of each ride up from the Root, once both legs are built. The Castle's ride is the lower leg to the dock,
+// the change of pods and the upper leg. The menu shows these times from the start (RIDE in menu.js).
+
+function rideTimes() {
   const up = S.legs.upper, run = layered(up) ? handover(up) : { t: 0, T: RUN }, hall = S.board ? S.board.U.J - S.board.tJ : 0;
-  $('bsMidT').textContent = `${Math.round(END + hall)} s`;
-  $('bsCastleT').textContent = `${Math.round(GLIDE + WAIT + run.T + (up?.END ?? 7) - run.t + hall)} s`;
+  return { midway: Math.round(END + hall), castle: Math.round(GLIDE + WAIT + run.T + up.END - run.t + hall) };
 }
 
 // nav.js calls open each time the tab opens, with the tab's body and the menu's hooks: stop ends the map's own
@@ -622,10 +608,9 @@ function ready() {
 const DEV = (q => ['castle', 'midway'].find(s => q.get('beanstalk') === s || q.get('stop') === s))(new URLSearchParams(location.search));
 export function open(body, hooks) {
   ctx = hooks;
-  if (body.childElementCount) return;
-  body.innerHTML = TAB;
+  if ($('bsAtlas')) return;
+  if (!$('bsGo')) body.innerHTML = menu;
   body.after(Object.assign(document.createElement('div'), { className: 'body', id: 'bsAtlas', innerHTML: ATLAS }));
-  for (const id of ['bsGo', 'bsGoCastle', 'bsUp']) { $(id).disabled = true; $(id).textContent = 'Loading…'; }
   $('bsGo').onclick = () => S && !trip && start('midway');
   $('bsGoCastle').onclick = () => S && !trip && start('castle');
   $('bsHome').onclick = () => { S.ex.midway.home(); if (phone()) ctx?.hide(); };
@@ -639,6 +624,14 @@ export function open(body, hooks) {
     if (!DEV) return;
     if (DEV === 'castle') await S.castleReady;
     if (S.ex[DEV] && !trip) { begin(); enterStop(DEV); }
+  });
+
+  // Without Midway's scene there is no ride at all.
+
+  building.catch(e => {
+    console.error('beanstalk', e);
+    midwayFailed = castleFailed = true;
+    ready();
   });
 }
 
@@ -877,7 +870,7 @@ let trip = null;
 
 // The trip's state, for test scripts.
 
-export const debug = () => ({ S, trip });
+export const debug = () => ({ S, trip, rideTimes });
 const W = new THREE.Vector3(), _v = new THREE.Vector3(), _o = new THREE.Object3D();
 const G = () => groundAt(CENTRE.x, CENTRE.y);
 const fmt = h => h < 1e4 ? `${Math.round(h).toLocaleString('en-US')} m` : h < 1e6 ? `${(h / 1000).toFixed(1)} km` : `${Math.round(h / 1000).toLocaleString('en-US')} km`;

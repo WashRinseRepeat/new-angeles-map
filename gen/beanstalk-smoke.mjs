@@ -1,5 +1,6 @@
 // Fast smoke test for the Beanstalk part of the map. About 20-40 s. Run it after every Beanstalk change.
-// Checks the tab, the midway and castle deep links, one atlas card each, and page or shader errors.
+// Checks the tab, its list on the first tap, the ride times in it, the midway and castle deep links, one atlas card each,
+// and page or shader errors.
 // Usage: node spikes/map/gen/beanstalk-smoke.mjs
 
 import { MAP, LAUNCH, playwright, routeThree, serve } from './harness.mjs';
@@ -30,6 +31,26 @@ try {
       await page.waitForSelector('[data-tab=offworld]', { state: 'attached', timeout: 20000 });
       say(true, 'offworld tab present');
     } catch { say(false, 'offworld tab present', 'tab [data-tab=offworld] missing'); }
+
+    // The list shows in the same frame as the tap, before the ride's module arrives, and its texts stay the same
+    // while the rides build. Only the buttons change.
+
+    try {
+      await page.route('**/beanstalk/beanstalk.js', async r => { await new Promise(ok => setTimeout(ok, 1500)); await r.fallback(); });
+      await page.waitForFunction(() => window.spike && document.getElementById('bsGo'), null, { timeout: 20000 });
+      const r = await page.evaluate(async () => {
+        const list = () => [...document.querySelectorAll('#offworld li > div')].map(e => e.textContent).join(' | '), go = document.getElementById('bsGoCastle');
+        document.querySelector('[data-tab=offworld]').click();
+        const high = document.getElementById('offworld').scrollHeight, first = list(), texts = new Set([first]), said = go.textContent, t0 = Date.now();
+        while (go.disabled && Date.now() - t0 < 25000) { texts.add(list()); await new Promise(ok => setTimeout(ok, 50)); }
+        texts.add(list());
+        const m = await import('./settings/new-angeles/beanstalk/beanstalk.js'), { RIDE } = await import('./settings/new-angeles/beanstalk/menu.js');
+        return { high, texts: [...texts], said, end: go.textContent, busy: go.getAttribute('aria-busy'), real: m.debug().rideTimes(), shown: RIDE };
+      });
+      say(r.high > 120 && r.said === 'Loading…', 'the first tap shows the list', `${r.high} px, "${r.said}"`);
+      say(r.texts.length === 1 && r.end === 'Ride up' && r.busy === 'false', 'the list stays the same while the rides build', r.texts.length > 1 ? r.texts.join(' THEN ') : r.end);
+      say(JSON.stringify(r.real) === JSON.stringify(r.shown), 'the ride times match the built rides', `menu.js ${JSON.stringify(r.shown)}, built ${JSON.stringify(r.real)}`);
+    } catch (e) { say(false, 'the first tap shows the list', e.message.split('\n')[0]); }
     await page.close();
   }
 
