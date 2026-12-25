@@ -20,11 +20,11 @@ export function stage(on, replay = false) {
   const canvas = Object.assign(document.createElement('canvas'), { id: 'rise' }), dpr = Math.min(devicePixelRatio, 2), fit = () => [Math.round(innerWidth * dpr), Math.round(innerHeight * dpr)];
   [canvas.width, canvas.height] = fit();
   const worker = new Worker(new URL('./rise.worker.js', import.meta.url)), sheet = canvas.transferControlToOffscreen();
-  const place = () => { const r = document.getElementById('loadBar')?.getBoundingClientRect(); return r?.width ? [r.x, r.y, r.width] : null; }, resize = () => worker.postMessage({ size: fit(), bar: place() });
+  const place = () => { const r = document.getElementById('loadNote')?.getBoundingClientRect(); return r?.width ? [r.x, r.y] : null; }, resize = () => worker.postMessage({ size: fit(), note: place() });
   const close = () => { worker.terminate(); canvas.remove(); removeEventListener('resize', resize); document.removeEventListener('visibilitychange', seen); };
   worker.onmessage = ({ data }) => on(data);
   worker.onerror = e => { e.preventDefault(); on({ failed: e.message || 'the worker did not load' }); };
-  worker.postMessage({ canvas: sheet, data: new URL('../rise.bin', import.meta.url).href, extra: new URL('../rise-layers.json', import.meta.url).href, bar: place(), born: performance.timeOrigin, root: [(ROOT[0] - MAP.cx) * MAP.scale, (ROOT[1] - MAP.cy) * MAP.scale], foot: FOOT, ...VIEW, dpr, times, replay }, [sheet]);
+  worker.postMessage({ canvas: sheet, data: new URL('../rise.bin', import.meta.url).href, extra: new URL('../rise-layers.json', import.meta.url).href, note: place(), born: performance.timeOrigin, root: [(ROOT[0] - MAP.cx) * MAP.scale, (ROOT[1] - MAP.cy) * MAP.scale], foot: FOOT, ...VIEW, dpr, times, replay }, [sheet]);
   canvas.addEventListener('wheel', e => e.preventDefault(), { passive: false });
   addEventListener('resize', resize);
   document.body.append(canvas);

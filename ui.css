@@ -493,9 +493,9 @@ body.focus #clock, body.editing #clock, body.focus #depth, body.editing #depth {
 #rise { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 2; touch-action: none; }
 .rise body { background: #000; }
 
-/* The canvas draws the shade behind the title, and the bar with the layers' names in the place of #loadBar. */
-#loadBar, .rise #loadMsg { display: none; }
-.rise #loadBar { display: block; grid-column: 1 / -1; width: min(640px, 100vw - 32px); height: 36px; }
+/* The canvas draws the shade behind the title, and the newest layer's name in the place of #loadNote. */
+#loadNote, .rise #loadMsg { display: none; }
+.rise #loadNote { display: block; grid-column: 1 / -1; width: 100%; height: 24px; }
 .rise #loading { background: none; place-items: start; }
 .rise #loading .box { grid-template-columns: auto auto; justify-items: start; align-items: center; text-align: left; gap: 8px 30px; padding: 34px 38px; }
 .rise #loading .logo { grid-row: 1 / 4; width: 150px; height: 150px; margin: 0; }

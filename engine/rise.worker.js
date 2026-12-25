@@ -348,25 +348,20 @@ void main() {
   o = vec4(c * fade, 0.);
 }`],
 
-  // The bar under the title, on a shade that keeps the picture back there. It has one piece for each layer in its color, fills
-  // with the load, and names the newest layer. a is a rectangle in pixels, b what is in it: 0 the shade, 1 a piece of the
-  // bar with its number, 2 a name with its row in the sheet of names.
+  // The name of the newest layer under the title, on a shade that keeps the picture back there. a is a rectangle in pixels,
+  // b what is in it: 0 the shade, 1 a name with its row in the sheet of names.
 
-  bar: [`
-layout(location = 0) in vec4 a; layout(location = 1) in vec4 b; out vec2 vU; flat out vec4 vB; flat out vec2 vS;
+  note: [`
+layout(location = 0) in vec4 a; layout(location = 1) in vec3 b; out vec2 vU; flat out vec3 vB;
 void main() {
   int i = gl_VertexID % 6; vec2 c = vec2(i == 1 || i == 2 || i == 4 ? 1. : 0., i == 2 || i == 4 || i == 5 ? 1. : 0.);
-  vU = c; vB = b; vS = a.zw; gl_Position = vec4((a.xy + c * a.zw) / uPx * vec2(1., -1.) + vec2(-1., 1.), 0., 1.);
+  vU = c; vB = b; gl_Position = vec4((a.xy + c * a.zw) / uPx * vec2(1., -1.) + vec2(-1., 1.), 0., 1.);
 }`, `
-in vec2 vU; flat in vec4 vB; flat in vec2 vS; uniform highp sampler2D uNames; uniform vec3 uInk[16]; uniform vec4 uBar; uniform vec2 uName; out vec4 o;
+in vec2 vU; flat in vec3 vB; uniform highp sampler2D uNames; uniform vec3 uName; out vec4 o;
 void main() {
-  if (vB.x < .5) { float q = vB.y > .5 ? smoothstep(1., .6, vU.y) : smoothstep(.7, .3, length(vU)); o = vec4(0., 0., 0., .85 * q * uBar.w); return; }
-  if (vB.x < 1.5) {
-    vec2 p = abs(vU - .5) * vS, r = max(p - vS * .5 + vec2(9., 9.) * uDpr + 2. * uDpr, 0.); float d = length(r) - 2. * uDpr, in1 = 1. - smoothstep(-.5, .5, d), at = vB.y + clamp((vU.x * vS.x - 9. * uDpr) / (vS.x - 18. * uDpr), 0., 1.), lit = step(vB.y + .5, uBar.y), full = 1. - smoothstep(uBar.x - .01, uBar.x + .01, at);
-    vec3 C = uInk[int(vB.y)]; o = vec4(mix(vec3(.10, .15, .18), C, full) * in1 + C * (full * exp(-max(d, 0.) / (3. * uDpr)) * lit * .5 + exp(-abs(at - uBar.x) * 14.) * in1 * .5 * step(uBar.x, vB.z - .001)), in1) * uBar.w; return;
-  }
+  if (vB.x < .5) { float q = vB.y > .5 ? smoothstep(1., .6, vU.y) : smoothstep(.7, .3, length(vU)); o = vec4(0., 0., 0., .85 * q * uName.z); return; }
   float n = floor(vB.y + .5), k = n == uName.x ? uName.y : 0.; if (k <= 0.) discard;
-  o = texture(uNames, vec2(vU.x, (n + vU.y) / vB.z)).aaaa * k * uBar.w;
+  o = texture(uNames, vec2(vU.x, (n + vU.y) / vB.z)).aaaa * k * uName.z;
 }`],
 };
 
@@ -709,16 +704,16 @@ function unpack(buf) {
 // of the timeline to play from, seek is a time to stop at, and readyAt is when the map counts as ready.
 
 const STEP = 100, RINGS = 3, UNIT = { land: 2, own: 3 };
-let size = null, bar = null, T = null, at = 0, since = 0, playing = true, readyAt = Infinity, stale = true, load = { left: 14, at: performance.now() }, jump = null;
+let size = null, note = null, T = null, at = 0, since = 0, playing = true, readyAt = Infinity, stale = true, load = { left: 14, at: performance.now() }, jump = null;
 onmessage = ({ data: m }) => {
   stale = true;
-  if (m.size) { size = m.size; bar = m.bar ?? bar; }
+  if (m.size) { size = m.size; note = m.note ?? note; }
   if (m.times) T = m.times;
   if (m.readyAt) readyAt = m.readyAt;
   if (m.away && playing) at += m.away / 1000;
   if (m.left !== undefined) load = { left: m.left, at: performance.now() };
   if (m.ready) { readyAt = at; load.left = 0; }
-  if (m.canvas) { playing = false; bar = m.bar; start(m).catch(e => postMessage({ failed: String(e) })); }
+  if (m.canvas) { playing = false; note = m.note; start(m).catch(e => postMessage({ failed: String(e) })); }
   if (m.from) { jump = m.from; since = performance.now(); playing = true; }
   if (m.seek !== undefined) { at = m.seek; jump = null; playing = false; }
   if (m.play !== undefined) { since = performance.now(); playing = m.play; }
@@ -869,22 +864,21 @@ async function start({ canvas, data, extra, born, root, foot, eye, target, fov, 
   }).catch(e => postMessage({ failed: String(e) }));
   gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthFunc(gl.LEQUAL);
 
-  // The bar. The page gives its place as [x, y, width] in CSS pixels. The names are white on black in one sheet, a row each.
+  // The names of the layers, white on black in one sheet, a row each. The page gives their place as [x, y] in CSS pixels.
 
   let board = null, sheet = null; const LINE = 24;
   const lines = () => {
-    if (!bar) return;
-    const n = layers.length, [x, y, w] = bar.map(q => q * dpr), narrow = canvas.width / dpr < 760, gapPx = 5 * dpr, piece = (w - gapPx * (n - 1)) / n, wide = 320 * dpr;
+    if (!note) return;
+    const n = layers.length, [x, y] = note.map(q => q * dpr), narrow = canvas.width / dpr < 760, wide = 320 * dpr;
     if (!sheet) {
       const c = new OffscreenCanvas(wide, LINE * dpr * n), g = c.getContext('2d', { willReadFrequently: true });
       g.fillStyle = '#fff'; g.textBaseline = 'middle'; g.font = `600 ${(narrow ? 13 : 15) * dpr}px system-ui, sans-serif`;
       layers.forEach((id, i) => { const y = (i + .5) * LINE * dpr, t = LAYERS[id].name; g.globalAlpha = 1; g.fillText(t, 0, y); const past = g.measureText(t).width + 9 * dpr; g.globalAlpha = .65; g.fillText(`${i + 1} of ${n}`, past, y); });
       sheet = texture(new Uint8Array(g.getImageData(0, 0, c.width, c.height).data.buffer), c.width, c.height, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, true);
     }
-    const o = narrow ? [0, 0, canvas.width, (bar[1] + 105) * dpr, 0, 1, 0, 0] : [0, 0, 980 * dpr, 420 * dpr, 0, 0, 0, 0];
-    for (let i = 0; i < n; i++) o.push(x + i * (piece + gapPx) - 9 * dpr, y - 9 * dpr, piece + 18 * dpr, 22 * dpr, 1, i, n, 0);
-    for (let i = 0; i < n; i++) o.push(x, y + 12 * dpr, wide, LINE * dpr, 2, i, n, 0);
-    board = feed(new Float32Array(o), 8, [[4, 0], [4, 4]]);
+    const o = narrow ? [0, 0, canvas.width, y + 93 * dpr, 0, 1, 0] : [0, 0, 980 * dpr, 420 * dpr, 0, 0, 0];
+    for (let i = 0; i < n; i++) o.push(x, y, wide, LINE * dpr, 1, i, n);
+    board = feed(new Float32Array(o), 7, [[4, 0], [3, 4]]);
   };
   lines();
 
@@ -897,7 +891,7 @@ async function start({ canvas, data, extra, born, root, foot, eye, target, fov, 
   // The pulses so far, each with the layers it brings and its number. In a replay the load counts as an even one that ends at
   // readyAt, so the list is the same each time.
 
-  let pulses = [], hold = 0, shares = 0, filled = 0; const start0 = performance.timeOrigin - (born ?? performance.timeOrigin);
+  let pulses = [], hold = 0, shares = 0; const start0 = performance.timeOrigin - (born ?? performance.timeOrigin);
 
   // A layer is here once its data has come and its buffers are made. On a slow connection a pulse goes without the layers that
   // are not, and a later one brings them.
@@ -1005,12 +999,11 @@ async function start({ canvas, data, extra, born, root, foot, eye, target, fov, 
     pass('stalk', none, 32 * 6);
     for (const id of layers) if (id !== 'land') draw(id);
 
-    // The bar goes when the map is ready to show, with the title.
+    // The name goes when the map is ready to show, with the title.
 
     if (board) {
-      const n = layers.length, came = down.flatMap(q => q.ids).length, newest = came - 1, gone = Math.min(1, Math.max(0, 1 - (t - readyAt) / .5)), last = down.findLast(q => q.ids.length), full = readyAt < Infinity ? 1 : Math.min(.97, Math.max(shares, came / n));
-      filled = replay ? full : filled + (full - filled) * (1 - Math.exp(-5 * dt));
-      if (gone > 0) { gl.disable(gl.DEPTH_TEST); pass('bar', board.v, 6, board.n, { more: f => { f('1i', 'uNames', bind(sheet)); f('3fv', 'uInk', layers.flatMap(id => LAYERS[id].hue)); f('4f', 'uBar', filled * n, came, n, gone * Math.min(1, t / .6)); f('2f', 'uName', newest, last ? Math.min(1, (t - last.at - T.fall) / .3) : 0); } }); gl.enable(gl.DEPTH_TEST); }
+      const newest = down.flatMap(q => q.ids).length - 1, last = down.findLast(q => q.ids.length), gone = Math.min(1, Math.max(0, 1 - (t - readyAt) / .5));
+      if (gone > 0) { gl.disable(gl.DEPTH_TEST); pass('note', board.v, 6, board.n, { more: f => { f('1i', 'uNames', bind(sheet)); f('3f', 'uName', newest, last ? Math.min(1, (t - last.at - T.fall) / .3) : 0, gone * Math.min(1, t / .6)); } }); gl.enable(gl.DEPTH_TEST); }
     }
     gl.depthMask(true);
     if (!shown) { shown = true; postMessage({ shown: true }); }
