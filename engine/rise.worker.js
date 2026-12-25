@@ -347,27 +347,11 @@ void main() {
   c += (g < 1. ? 1. : 0.) * mix(CYAN, PALE, .6) * exp(-(end - vY) / 110.) * (in1 * 1.2 + exp(-x * 1.1) * .8) * (1. - smoothstep(3.6, 5., x));
   o = vec4(c * fade, 0.);
 }`],
-
-  // The name of the newest layer under the title, on a shade that keeps the picture back there. a is a rectangle in pixels,
-  // b what is in it: 0 the shade, 1 a name with its row in the sheet of names.
-
-  note: [`
-layout(location = 0) in vec4 a; layout(location = 1) in vec3 b; out vec2 vU; flat out vec3 vB;
-void main() {
-  int i = gl_VertexID % 6; vec2 c = vec2(i == 1 || i == 2 || i == 4 ? 1. : 0., i == 2 || i == 4 || i == 5 ? 1. : 0.);
-  vU = c; vB = b; gl_Position = vec4((a.xy + c * a.zw) / uPx * vec2(1., -1.) + vec2(-1., 1.), 0., 1.);
-}`, `
-in vec2 vU; flat in vec3 vB; uniform highp sampler2D uNames; uniform vec3 uName; out vec4 o;
-void main() {
-  if (vB.x < .5) { float q = vB.y > .5 ? smoothstep(1., .6, vU.y) : smoothstep(.7, .3, length(vU)); o = vec4(0., 0., 0., .85 * q * uName.z); return; }
-  float n = floor(vB.y + .5), k = n == uName.x ? uName.y : 0.; if (k <= 0.) discard;
-  o = texture(uNames, vec2(vU.x, (n + vU.y) / vB.z)).aaaa * k * uName.z;
-}`],
 };
 
-// The layers in their order. A pulse brings each one, and its ring spreads it. A layer has a name, the color of its pulse
-// (hue), rest, how strong it stays once a newer one has landed, and city, how much of the plain buildings stays while it is
-// the newest.
+// The layers in their order. A pulse brings each one, and its ring spreads it. A layer has the color of its pulse (hue),
+// rest, how strong it stays once a newer one has landed, and city, how much of the plain buildings stays while it is the
+// newest.
 //
 // wall and street are the bodies of shader functions that add to the light of the buildings and the streets: s is the
 // time since the ring passed and k the layer's strength. A wall gives its cover in alpha, which hides what was there.
@@ -387,7 +371,7 @@ const LAYERS = {
   // reads the distance to the water's edge from a small texture (uShore, 8 m a step). Surf rolls toward the shore.
 
   land: {
-    name: 'Land and sea', hue: [.45, 1, .75], rest: .6, city: .45,
+    hue: [.45, 1, .75], rest: .6, city: .45,
     pass: {
       hill: [`
 layout(location = 0) in vec3 a; layout(location = 1) in vec4 h; layout(location = 2) in vec4 nx; layout(location = 3) in vec4 nz; layout(location = 4) in vec4 c;
@@ -476,13 +460,13 @@ void main() {
 
   // The streets and the buildings are the picture itself. Their pulses only start them.
 
-  streets: { name: 'Streets', hue: [.34, .88, 1], rest: 1, city: 1 },
+  streets: { hue: [.34, .88, 1], rest: 1, city: 1 },
 
   // The city plan. Behind the ring every plot is surveyed: lines run from corner to corner, a little past each corner as on
   // a drawing, and the plot fills with blueprint blue. Afterwards single plots light up in turn.
 
   plots: {
-    name: 'Building plots', hue: [.72, .86, 1], rest: .45, city: .4,
+    hue: [.72, .86, 1], rest: .45, city: .4,
     pass: { plot: [`
 layout(location = 0) in vec4 a; layout(location = 1) in vec4 p; layout(location = 2) in vec4 q;
 out vec4 vD, vU; out vec2 vM; out vec3 vW; flat out vec4 vL; flat out vec4 vS;
@@ -515,13 +499,13 @@ void main() {
     draw({ pass, state }) { pass('plot', state.plots, 6); },
   },
 
-  buildings: { name: 'Buildings', hue: [.34, .88, 1], rest: 1, city: 1 },
+  buildings: { hue: [.34, .88, 1], rest: 1, city: 1 },
 
   // Street traffic. Every car is a short streak that follows its street, read from a texture of street points in the vertex
   // shader. It is white when it comes toward the viewer and red when it drives away.
 
   cars: {
-    name: 'Street traffic', hue: [1, .86, .62], rest: .6, city: .4,
+    hue: [1, .86, .62], rest: .6, city: .4,
     street: `float busy = size > .9 ? 1. : size > .5 ? .55 : 0.; float pack = .7 + .3 * sin(dot(w.xz, vec2(.011, .013)) + uT * 1.3);
   return vec4((vec3(1., .50, .24) * .34 * pack + vec3(1., .93, .8) * exp(-s * 3.) * 1.2) * busy * k * min(1., 2300. / distance(w, uEye)), 0.);`,
     pass: { car: [`
@@ -587,7 +571,7 @@ void main() {
   // stations light up as the line reaches them.
 
   maglev: {
-    name: 'Maglev', hue: [1, .58, .13], rest: .6, city: .42,
+    hue: [1, .58, .13], rest: .6, city: .42,
     pass: {
       line: [`
 layout(location = 0) in vec3 a; layout(location = 1) in vec3 b; layout(location = 2) in vec4 s; layout(location = 3) in vec2 more;
@@ -657,7 +641,7 @@ void main() {
   // (3.2 by 3.6 m, instances.js). Where one would be narrower than 4 pixels, the grid doubles.
 
   lights: {
-    name: 'Building lights', hue: [1, .74, .38], rest: .8, city: .55,
+    hue: [1, .74, .38], rest: .8, city: .55,
     wall: `
   if (w.roof) return vec4(0.);
   float px = w.px / uDpr; vec2 cell = vec2(3.2, 3.6) * exp2(max(ceil(log2(4. * px / 3.2)), 0.)), q = vec2(w.u, w.p.y) / cell, i = floor(q), f = fract(q);
@@ -704,16 +688,16 @@ function unpack(buf) {
 // of the timeline to play from, seek is a time to stop at, and readyAt is when the map counts as ready.
 
 const STEP = 100, RINGS = 3, UNIT = { land: 2, own: 3 };
-let size = null, note = null, T = null, at = 0, since = 0, playing = true, readyAt = Infinity, stale = true, load = { left: 14, at: performance.now() }, jump = null;
+let size = null, T = null, at = 0, since = 0, playing = true, readyAt = Infinity, stale = true, load = { left: 14, at: performance.now() }, jump = null;
 onmessage = ({ data: m }) => {
   stale = true;
-  if (m.size) { size = m.size; note = m.note ?? note; }
+  if (m.size) size = m.size;
   if (m.times) T = m.times;
   if (m.readyAt) readyAt = m.readyAt;
   if (m.away && playing) at += m.away / 1000;
   if (m.left !== undefined) load = { left: m.left, at: performance.now() };
   if (m.ready) { readyAt = at; load.left = 0; }
-  if (m.canvas) { playing = false; note = m.note; start(m).catch(e => postMessage({ failed: String(e) })); }
+  if (m.canvas) { playing = false; start(m).catch(e => postMessage({ failed: String(e) })); }
   if (m.from) { jump = m.from; since = performance.now(); playing = true; }
   if (m.seek !== undefined) { at = m.seek; jump = null; playing = false; }
   if (m.play !== undefined) { since = performance.now(); playing = m.play; }
@@ -864,24 +848,6 @@ async function start({ canvas, data, extra, born, root, foot, eye, target, fov, 
   }).catch(e => postMessage({ failed: String(e) }));
   gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthFunc(gl.LEQUAL);
 
-  // The names of the layers, white on black in one sheet, a row each. The page gives their place as [x, y] in CSS pixels.
-
-  let board = null, sheet = null; const LINE = 24;
-  const lines = () => {
-    if (!note) return;
-    const n = layers.length, [x, y] = note.map(q => q * dpr), narrow = canvas.width / dpr < 760, wide = 320 * dpr;
-    if (!sheet) {
-      const c = new OffscreenCanvas(wide, LINE * dpr * n), g = c.getContext('2d', { willReadFrequently: true });
-      g.fillStyle = '#fff'; g.textBaseline = 'middle'; g.font = `600 ${(narrow ? 13 : 15) * dpr}px system-ui, sans-serif`;
-      layers.forEach((id, i) => { const y = (i + .5) * LINE * dpr, t = LAYERS[id].name; g.globalAlpha = 1; g.fillText(t, 0, y); const past = g.measureText(t).width + 9 * dpr; g.globalAlpha = .65; g.fillText(`${i + 1} of ${n}`, past, y); });
-      sheet = texture(new Uint8Array(g.getImageData(0, 0, c.width, c.height).data.buffer), c.width, c.height, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, true);
-    }
-    const o = narrow ? [0, 0, canvas.width, y + 93 * dpr, 0, 1, 0] : [0, 0, 980 * dpr, 420 * dpr, 0, 0, 0];
-    for (let i = 0; i < n; i++) o.push(x, y, wide, LINE * dpr, 1, i, n);
-    board = feed(new Float32Array(o), 7, [[4, 0], [3, 4]]);
-  };
-  lines();
-
   // The first view looks at the Root alone, from low down and close. It flies to the opening view.
 
   const mix = (a, b, k) => a.map((q, i) => q + (b[i] - q) * k);
@@ -922,7 +888,7 @@ async function start({ canvas, data, extra, born, root, foot, eye, target, fov, 
     stale = !blocks || layers.some(id => LAYERS[id].make && !states[id]);
     const now = performance.now(), dt = Math.min(now - since, STEP) / 1000;
     if (playing) { at += dt; since = now; }
-    if (size) { [canvas.width, canvas.height] = size; size = null; inView(); lines(); if (baked && city) make().catch(e => postMessage({ failed: String(e) })); }
+    if (size) { [canvas.width, canvas.height] = size; size = null; inView(); if (baked && city) make().catch(e => postMessage({ failed: String(e) })); }
     const P = timeline(T, readyAt, hold);
     if (replay) {
       pulses = send([], P, P.final < Infinity ? Infinity : at, w => Math.min(1, w / readyAt), w => readyAt - w);
@@ -999,12 +965,6 @@ async function start({ canvas, data, extra, born, root, foot, eye, target, fov, 
     pass('stalk', none, 32 * 6);
     for (const id of layers) if (id !== 'land') draw(id);
 
-    // The name goes when the map is ready to show, with the title.
-
-    if (board) {
-      const newest = down.flatMap(q => q.ids).length - 1, last = down.findLast(q => q.ids.length), gone = Math.min(1, Math.max(0, 1 - (t - readyAt) / .5));
-      if (gone > 0) { gl.disable(gl.DEPTH_TEST); pass('note', board.v, 6, board.n, { more: f => { f('1i', 'uNames', bind(sheet)); f('3f', 'uName', newest, last ? Math.min(1, (t - last.at - T.fall) / .3) : 0, gone * Math.min(1, t / .6)); } }); gl.enable(gl.DEPTH_TEST); }
-    }
     gl.depthMask(true);
     if (!shown) { shown = true; postMessage({ shown: true }); }
     requestAnimationFrame(frame);

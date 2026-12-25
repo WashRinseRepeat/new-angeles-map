@@ -493,9 +493,9 @@ body.focus #clock, body.editing #clock, body.focus #depth, body.editing #depth {
 #rise { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 2; touch-action: none; }
 .rise body { background: #000; }
 
-/* The canvas draws the shade behind the title, and the newest layer's name in the place of #loadNote. */
-#loadNote, .rise #loadMsg { display: none; }
-.rise #loadNote { display: block; grid-column: 1 / -1; width: 100%; height: 24px; }
+/* A shade keeps the picture back behind the title. */
+.rise #loadMsg { display: none; }
+.rise #loading::before { content: ''; position: absolute; z-index: -1; left: 0; top: 0; width: 980px; height: 420px; background: radial-gradient(100% 100% at 0 0, rgba(0, 0, 0, .85) 30%, transparent 70%); }
 .rise #loading { background: none; place-items: start; }
 .rise #loading .box { grid-template-columns: auto auto; justify-items: start; align-items: center; text-align: left; gap: 8px 30px; padding: 34px 38px; }
 .rise #loading .logo { grid-row: 1 / 4; width: 150px; height: 150px; margin: 0; }
@@ -506,6 +506,7 @@ body.focus #clock, body.editing #clock, body.focus #depth, body.editing #depth {
 .rise #loading .lines { height: 28px; width: min(640px, 60vw); }
 .rise #loading .lines span { font-size: 19px; line-height: 28px; color: var(--text); }
 @media (max-width: 700px) {
+  .rise #loading::before { width: 100%; height: 190px; background: linear-gradient(rgba(0, 0, 0, .85) 60%, transparent); }
   .rise #loading .box { gap: 4px 16px; padding: 20px 16px; }
   .rise #loading .logo { width: 84px; height: 84px; }
   .rise #loading .coin { inset: 13px; }
