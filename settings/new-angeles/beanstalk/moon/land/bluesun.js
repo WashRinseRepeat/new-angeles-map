@@ -37,9 +37,9 @@ export default function build(K) {
     name: 'Blue Sun Primary Fusion Plant', kicker: 'Power', district: site.district, at: P(X, 70, Z - 60), pri: 1,
     view: { get dist() { return innerWidth < innerHeight ? 1300 : 860; }, az: 34, pol: 76 },
     text: [
-      'Most of the lamps in Heinlein start here, in a chamber a grown man could span with his arms.',
-      'The reactor burns helium-3 scraped off the plain. Shielding and poured rock wrap it as deep as a stadium, and the turbine halls stand round that. Heat the turbines cannot use leaves as liquid metal, falling from the trusses in open curtains. A drop needs twelve seconds to reach the trough.',
-      'The sign on the gate says Blue Sun. The controlling interest is Weyland\'s, and you can walk the whole fence without finding that name. The solar fields outside the wire help until sunset. After that comes a night two weeks long, and the bill for it.',
+      'The Blue Sun Primary Fusion Plant supplies most of Heinlein\'s electricity. Twelve buttresses climb the reactor dome and end above it in a crown of rays, with a blue lens glowing in the center. Pulses of light run up the buttresses day and night. The reaction chamber is only about two meters wide, and most of the dome is shielding.',
+      'The reactor burns helium-3 mined from the regolith, which is stored in the frosted tanks near the gate. Four turbine halls point at the dome, each with a round window that shows its rotor turning. Behind them the plant sheds its waste heat through three curtains of liquid metal. The metal falls glowing from high trusses into troughs, and in lunar gravity a drop takes about twelve seconds to come down.',
+      'Blue Sun is a Weyland company, though the signs do not mention it. Guards patrol a double fence with a watchtower at each corner. The solar fields outside add power while the Sun is up. Through the two weeks of lunar night the reactor carries the load alone, and electricity costs more.',
     ],
   });
 

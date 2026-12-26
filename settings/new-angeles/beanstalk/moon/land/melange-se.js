@@ -20,9 +20,8 @@ export default function build(K) {
     name: 'Melange Subsidiary Station', kicker: 'Southeast mining fields', district: site.district, at: new V(SX - 10, sy + 34, SZ - 20), look: new V(SX - 26, sy + 24, SZ + 34), pri: 2,
     view: { get dist() { return upright() ? 560 : 375; }, get az() { return upright() ? 6 : 12; }, pol: 73 },
     text: [
-      'The domes belonged to somebody else once. The blue trim is theirs, and the ochre banner hung over it is Melange’s.',
-      'After the buyout the old crews got a ticket to Lunacent and a week to pack. Clones moved into the sheds behind the wire, six to a room, and the ballroom became a store for harvester teeth. The station feeds, mends and refuels everything that crawls across the southeast fields.',
-      'One dome stays dark. Its air was left to freeze, and the company lists it as empty. Night drivers on the haul road have seen a hand lamp moving behind the panes, and they have learned to keep driving.',
+      'The Subsidiary Station services the harvesters and haulers of the southeast fields. It was the home of Nectaris & Fenn Minerals until Melange bought the company. Flakes of teal paint still cling to the old domes, and an ochre Melange banner hangs over the end of the Nectaris sign. One corner has come loose and flaps whenever a hopper lands.',
+      'The old crews were given a ticket to Lunacent and a week to pack. Melange\'s clones live behind a wire fence in two rows of sheds banked with soil, six to a room, with their washing strung between the walls. One dome is dark. The company let its air freeze and lists it as empty, although drivers on the night haul have seen a hand lamp moving behind the panes. The old ballroom is now a store for harvester tires, stacked under a chandelier that nobody took down.',
     ],
   });
 

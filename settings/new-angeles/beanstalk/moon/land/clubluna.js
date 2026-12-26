@@ -27,9 +27,8 @@ export default function build(K) {
   K.place({
     name: 'Club Luna', kicker: 'Resort and racing club', district: site.district, at: new V(X + 20, Y + 18, Z + 30), look: new V(X + 30, Y + 10, Z + 210), view: { dist: 780, az: 20, pol: 66 },
     text: [
-      'Members arrive by hopper. The tube-lev halt is there for their luggage.',
-      'The skyrunning track loops between the domes on pylons and stops five times in midair. A good runner clears each gap in one stride and has time on the way over to wave at the lagoon. On the far lawn, surfers ride grav-boards up a wave of white plascrete that has been about to break since the club opened.',
-      'Clone servants rack the boards, warm the towels and learn the names of the children. They sleep in a gray row behind the garden wall. The wall went up after a guest asked what the row was for.',
+      "Club Luna is a private resort for the Moon's rich, built around sport and warm water. Four clear domes stand among gene-grown gardens. The largest holds a lagoon with sand, islands and a clubhouse whose decks turn like a shell. The others hold a stepped bath, a ballroom with a floor of light and an aviary full of tall trees.",
+      'The skyrunning track loops between the domes on pylons, with five gaps that runners clear in a single low-gravity stride. Grav-surfers practice on two great waves of white plascrete, where bands of light climb the face in place of water. Out on the plain, hoppers race through a course of lit hoops, and members bet on them from a glass-roofed stand beside the leaderboard. Clone servants rack the boards, warm the towels and learn the names of the children. They live in a plain gray row to the northwest, behind a planted wall that hides it from the guests.',
     ],
   });
 
@@ -57,8 +56,8 @@ export default function build(K) {
 
   for (let i = 0; i < 7; i++) {
     const a = i * .5 + .3, r = 34 - i * 3.9, x = lx - 6 + Math.cos(a) * i * 2.6, z = -62 + Math.sin(a) * i * 2.6, y = Y + 1 + i * 5.4;
-    disc(x, z, r - 3.4, y, 5.4, { color: 0xffc880, glow: .62 }); disc(x, z, r, y + 4.6, .8, { color: CREAM, gloss: .4 });
-    K.drum(X + x, y + 4.75, Z + z, r + .15, r + .15, .4, { seg: 40, open: true, color: WARM, glow: 2, kind: 6 });
+    disc(x, z, r - 3.4, y - .3, 5.2, { color: 0xffc880, glow: .62 }); disc(x, z, r, y + 4.6, .8, { color: CREAM, gloss: .4 });
+    K.drum(X + x, y + 4.8, Z + z, r + .3, r + .3, .4, { seg: Math.max(14, Math.round(r)), open: true, color: WARM, glow: 2, kind: 6 });
     for (let k = 0; k < 14; k++) { const b = k / 14 * TAU; K.box(X + x + Math.cos(b) * (r - 3.3), y, Z + z + Math.sin(b) * (r - 3.3), .5, 4.6, .5, { color: 0x4a3a2c, yaw: b }); if (k % 2 && i < 6) G.bush(X + x + Math.cos(b) * (r - 1.4), y + 5.4, Z + z + Math.sin(b) * (r - 1.4), 1.3); }
   }
   K.letters('CLUB LUNA', { at: new V(X + lx, Y + 13, Z + LAGOON[2] + 5), yaw: 0, size: 9, mode: 'lit', color: 0xffe9c8, track: .12 });
@@ -67,7 +66,7 @@ export default function build(K) {
   // The bath: stepped pools round a tower of falling water.
 
   const [bx, bz] = BATH;
-  [[58, 3], [44, 7], [30, 12], [16, 18]].forEach(([r, h], i) => { disc(bx, bz, r, Y + .8, h, { color: 0xf0ece0, gloss: .3 }); sea.disc(X + bx, Y + h + 1.1, Z + bz, r - 1.4, { tint: 0x2ab0c4, k: 1.1 }); K.drum(X + bx, Y + .9, Z + bz, r + .2, r + .2, h - .8, { seg: 40, open: true, color: 0x8fe8ff, glow: .16 + i * .16 }); });
+  [[58, 3], [44, 7], [30, 12], [16, 18]].forEach(([r, h], i) => { disc(bx, bz, r, Y + .8, h, { color: 0xf0ece0, gloss: .3 }); sea.disc(X + bx, Y + h + 1.1, Z + bz, r - 1.4, { tint: 0x2ab0c4, k: 1.1 }); K.drum(X + bx, Y + .9, Z + bz, r + .3, r + .3, h - .8, { seg: Math.min(56, Math.max(14, r)), open: true, color: 0x8fe8ff, glow: .16 + i * .16 }); });
   disc(bx, bz, 3, Y + 18, 21, { color: 0xbff4ff, glow: 1.3, kind: 6 });
 
   // The ballroom: a floor of light under hanging lamps. The aviary: tall trees and perches.

@@ -19,9 +19,8 @@ export default function build(K) {
     name: 'Prosperity Mining Depot', kicker: 'Memorial', district: site.district, at: P(X - 12, 16, Z + 14),
     view: { get dist() { return innerWidth < innerHeight ? 520 : 220; }, az: 62, pol: 70 },
     text: [
-      'Nobody has pumped air into this hall since the day it was bombed.',
-      'Miners had filled the depot to say they were done with the hours and the pay. An unmarked shuttle came over during the protest and opened the wall. Hundreds suffocated. No company ever owned up to the pilot. The men and women who were meant to go back to work took the mines instead, and that was the start of the Insurrection.',
-      'The hall stands open where the blast left it. After dark the names on the curved wall are the brightest thing for kilometers. There are fresh flowers under the glass where the bomb came down, and the maintenance log lists no gardener.',
+      'The Prosperity Mining Depot is the memorial to the miners who were killed here while they protested their hours and pay. An unmarked shuttle bombed the crowded hall, and hundreds suffocated. No company ever admitted to sending the shuttle. The other miners seized the mines, and the Insurrection began.',
+      'Nobody has repaired the hall or pumped air back into it. Its roof is peeled open, a gantry crane lies across the opening, and the miners\' banners still hang on the back wall. Black scorch marks run out from the point where the bomb fell, which is now covered by a small glass dome full of flowers. The flowers are always fresh, although the maintenance log lists no gardener. Across the circle a curved wall carries the names of the dead, crew by crew, in letters bright enough to see from kilometers away at night. Visitors walk over from the tube-lev stop in suits.',
     ],
   });
 

@@ -17,9 +17,10 @@ export default function build(K) {
 
   K.place({
     name: 'Tsuki-no-Miyako', kicker: 'The Japanese module', district: site.district, at: p(0, 20, -14), view: { dist: 245, az: 34, pol: 77 },
-    text: ['In the old tale a bamboo cutter finds a tiny girl inside a glowing stalk. She grows up, turns down an emperor and goes home to the Moon. The people who dug this module named it after her city, the capital of the Moon.',
-      'They came together from Japan in the first mining boom and settled below the surface. Bamboo lines every main passage. It freshens the air, and the cuttings feed the cultures in the food vats. The Sky Shinto Temple stands over the roofs. In the evening shift the stair fills with people in work clothes who climb it to look at the Earth.',
-      'Jinteki built its offices elsewhere, to general surprise. Plenty of its staff live here anyway and take the long way to work.'],
+    text: [
+      'Tsuki-no-Miyako is the Japanese module of Heinlein, a small town in a bowl cut into the rock. Tiled roofs step down four terraces under a single glass dome, and paper lanterns hang on lines over the lanes. The Sky Shinto Temple stands in the middle on tall pillars, under three roofs of green tile. In the evening shift people climb its one long stair in their work clothes to look at the Earth.',
+      'The founders came from Japan together in the first mining boom. They named the module after the capital of the Moon in the Tale of the Bamboo Cutter, in which a girl found inside a glowing stalk grows up and goes home to the Moon. Bamboo lines the main passages, where it freshens the air, and the cuttings feed the food vats. One stalk glows. Outside the north lock, a path of lanterns and stone foxes leads to a great torii with the Earth hanging in it. Jinteki surprised everyone by building its offices elsewhere, but many of its staff live here and commute.',
+    ],
   });
 
   // ---------- the bowl: four terraces of stone, cut into the rock ----------

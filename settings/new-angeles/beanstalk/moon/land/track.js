@@ -1,4 +1,4 @@
-// Melange's canister launcher: a coil track that throws helium-3 canisters off the Moon, one every 40 s. Shapes, names
+// Melange's canister launcher: a coil track that throws helium-3 canisters off the Moon, one every 10 s. Shapes, names
 // and text are INVENTED. Places on the track are given as s, the meters from the breech, and off, the meters to its
 // north side. It runs dead straight and climbs a little, so the ground falls away and the muzzle stands 74 m up.
 
@@ -6,7 +6,7 @@ import { SITES, TRACK } from '../layout.js';
 import { bunker, heap, figure, train, embers, glows } from './melange.js';
 
 const B = TRACK.from, DX = TRACK.to[0] - B[0], DZ = TRACK.to[1] - B[1], L = Math.hypot(DX, DZ), AX = DX / L, AZ = DZ / L, YAW = Math.atan2(AZ, AX);
-const RISE = .0075, RUN = 8, COLLAR = L - 332, SPAR = 58, BAY = 24, RM = 1737400;
+const RISE = .0075, RUN = 5, SHOT = 10, COLLAR = L - 332, SPAR = 58, BAY = 24, RM = 1737400;
 const COPPER = 0xc06a35, OCHRE = 0xc8871f;
 
 // The kit's center is the middle of the track, so colony.js keeps the detailed model on at both ends. step() picks what
@@ -21,11 +21,11 @@ const CHALK = 0x8e8a80, FOIL = 0x74746f;
 // How the track is lit at s: x is the white pulse, y the amber charge that fills it before the next shot.
 
 const GLOW = `
-  float since(float s) { return mod(uTime, 40.) - ${RUN.toFixed(1)} * sqrt(clamp(s, 0., ${L.toFixed(1)}) / ${L.toFixed(1)}); }
+  float since(float s) { return mod(uTime, ${SHOT.toFixed(1)}) - ${RUN.toFixed(1)} * sqrt(clamp(s, 0., ${L.toFixed(1)}) / ${L.toFixed(1)}); }
   vec2 run(float s) {
-    float t = mod(uTime, 40.), a = since(s), hit = step(0., a);
-    float fill = smoothstep(0., 260., clamp((t - 10.) / 27., 0., 1.) * ${(L + 260).toFixed(1)} - s);
-    return vec2(hit * exp(-a / .22), hit * exp(-a / 1.8) + .5 * max(fill, 1. - hit) + .2);
+    float t = mod(uTime, ${SHOT.toFixed(1)}), a = since(s), hit = step(0., a);
+    float fill = smoothstep(0., 260., clamp((t - 5.) / 4.4, 0., 1.) * ${(L + 260).toFixed(1)} - s);
+    return vec2(hit * exp(-a / .22), hit * exp(-a / 1.1) + .5 * max(fill, 1. - hit) + .2);
   }`;
 
 export default function build(K) {
@@ -43,9 +43,8 @@ export default function build(K) {
     name: 'Canister Launch Track', kicker: 'Melange Mining', district: site.district, at: T(150, -30, 18), look: T(96, 0, 8), pri: 1,
     view: { get dist() { return upright() ? 420 : 285; }, get az() { return upright() ? 108 : 137; }, pol: 74 },
     text: [
-      'Every forty seconds a canister of helium-3 leaves the Moon, and the deck plates jump under your boots.',
-      'The track runs eight kilometers without a bend. The ground does bend, so the last trestles stand seventy meters tall and the muzzle hangs past them over nothing. Each trestle carries a plate with the gap that the curve of the Moon has opened beneath it.',
-      'Eighteen flywheels in the hall feed the coils. They slow with every shot and win their speed back before the next. The rebels held this track in the War, and the first commandos down came to take it whole. Melange has not let it stand idle for a full day since.',
+      'The launch track throws canisters of helium-3 off the Moon, one every ten seconds. It is a straight line of coil frames eight kilometers long. Amber lamps build up along the frames before each shot, then a white pulse runs down the line and the canister leaves the muzzle as a spark. The deck plates jump every time.',
+      'The track runs straight while the Moon curves away beneath it. The last trestles are seventy meters tall, and the muzzle reaches out past them with nothing underneath. A painted plate on each trestle gives the height of the gap, and crews add remarks in chalk. Eighteen flywheels in the power hall drive the coils, slowing with every shot and spinning up again before the next. Rebels held the track during the War, and the first commandos to land were sent to capture it undamaged. Melange has not stopped it for a full day since.',
     ],
   });
 
@@ -102,17 +101,17 @@ export default function build(K) {
         }
         totalEmissiveRadiance += own * warm * vec3(2.2, 1.5, .85) * (1. - step(.01, vLook.y));
 
-        // The hall's lamps sink as the wheels give up their speed, come back, and turn white in the last six seconds.
+        // The hall's lamps sink as the wheels give up their speed, come back, and turn white in the last three seconds.
 
-        float bt = mod(uTime, 40.), arm = smoothstep(33.5, 39.5, bt), drain = bt < 8. ? 1. - .7 * smoothstep(0., 5., bt) : .3 + .7 * smoothstep(8., 33., bt);
+        float bt = mod(uTime, ${SHOT.toFixed(1)}), arm = smoothstep(7., 9.8, bt), drain = bt < 3. ? 1. - .7 * smoothstep(0., 2.5, bt) : .3 + .7 * smoothstep(3., 7.5, bt);
         totalEmissiveRadiance = mix(totalEmissiveRadiance, vec3(dot(totalEmissiveRadiance, vec3(.42))) * vec3(1.5, 1.65, 2.), arm) * mix(1., drain, step(l.z, -18.));
       }
 
       // The coil frames light one by one toward the breech, then the shot throws its light over the works.
 
       if (l.x < 700. && l.x > -160.) {
-        float bt = mod(uTime, 40.), id = floor(l.x / 24.), front = (39.6 - bt) / 6. * 24.;
-        if (l.x > 0. && l.x < 576. && abs(l.z) < 5.) totalEmissiveRadiance += (own + .04) * vec3(1.5, 1.65, 2.2) * step(34., bt) * smoothstep(front, front + 1., id);
+        float bt = mod(uTime, ${SHOT.toFixed(1)}), id = floor(l.x / 24.), front = (9.8 - bt) / 2.8 * 24.;
+        if (l.x > 0. && l.x < 576. && abs(l.z) < 5.) totalEmissiveRadiance += (own + .04) * vec3(1.5, 1.65, 2.2) * step(7., bt) * smoothstep(front, front + 1., id);
         vec3 to = vec3(4. - l.x, 5. - l.y, -l.z);
         float r2 = dot(to, to), blast = exp(-bt / .28) + .3 * exp(-bt / 1.5);
         totalEmissiveRadiance += (own + .03) * blast * vec3(9., 9.8, 12.) * (.25 + .75 * max(dot(wn1, to / sqrt(r2 + .1)), 0.)) / (1. + r2 / 1500.);
@@ -647,10 +646,10 @@ export default function build(K) {
         vC = aRun.z < .5 ? vec3(1.1, .5, .11) * (.5 + 3. * g.y) + g.x * vec3(4.) : vec3(1.25, .55, .12) * 2.4;
         if (aRun.z > 1.5) {
           p = ${MOUTH};
-          if (aRun.z < 2.5) { p += vec3(${AX.toFixed(6)}, ${RISE}, ${AZ.toFixed(6)}) * ${V0.toFixed(1)} * max(a, 0.); vC = vec3(5., 5.2, 6.) * step(0., a) * exp(-a / 6.); least = mix(9., 2.5, clamp(a / 6., 0., 1.)); }
+          if (aRun.z < 2.5) { p += vec3(${AX.toFixed(6)}, ${RISE}, ${AZ.toFixed(6)}) * ${V0.toFixed(1)} * max(a, 0.); vC = vec3(5., 5.2, 6.) * step(0., a) * exp(-a / 1.7); least = mix(9., 3., clamp(a / 5., 0., 1.)); }
           else if (aRun.z < 3.5) vC = vec3(1.5, 1.6, 2.1) * step(0., a) * exp(-a / .9);
           else {
-            float u = mod(uTime, 40.) / ${RUN.toFixed(1)};
+            float u = mod(uTime, ${SHOT.toFixed(1)}) / ${RUN.toFixed(1)};
             p -= vec3(${AX.toFixed(6)}, ${RISE}, ${AZ.toFixed(6)}) * ${L.toFixed(1)} * (1. - u * u);
             vC = vec3(2.6, 2.9, 3.8) * step(u, 1.) * smoothstep(0., .04, u); least = 15.;
           }
@@ -678,25 +677,25 @@ export default function build(K) {
   // The shot: dust jumps off the bed on both sides, sparks leave the coil, and the light washes over the plain.
 
   const grains = [];
-  for (let i = 0; i < 620; i++) { const s = -8 + rnd() ** 1.6 * 420, k = i % 2 ? 1 : -1, vy = 1.6 + rnd() * 3, o = k * (2 + rnd() * 7), f = .4 + rnd() * .4; grains.push({ p: T(s, k * 5.4, -1.2), v: [NX * o + AX * rnd() * 3, vy, NZ * o + AZ * rnd() * 3], period: 40, phase: -.1 - RUN * Math.sqrt(Math.max(s, 0) / L), life: 2 * vy / 1.62 + 1, size: 3 + rnd() * 5, rgb: [f, f * .97, f * .92] }); }
-  for (let i = 0; i < 90; i++) { const a = rnd() * TAU, r = 2 + rnd() * 9; grains.push({ p: T(-3, 0, 3.5), v: [AX * (4 + rnd() * 22) + NX * Math.cos(a) * r, Math.sin(a) * r + 3, AZ * (4 + rnd() * 22) + NZ * Math.cos(a) * r], period: 40, life: 1.5 + rnd() * 3.5, size: .5, rgb: [2.4, 1.9, 1.3] }); }
-  for (let i = 0; i < 90; i++) { const a = rnd() * TAU, r = 2 + rnd() * 10; grains.push({ p: T(L, 0, 3.5), v: [AX * (10 + rnd() * 50) + NX * Math.cos(a) * r, Math.sin(a) * r, AZ * (10 + rnd() * 50) + NZ * Math.cos(a) * r], period: 40, phase: -RUN, life: 2 + rnd() * 4, size: .7, rgb: [1.8, 2, 2.6] }); }
+  for (let i = 0; i < 620; i++) { const s = -8 + rnd() ** 1.6 * 420, k = i % 2 ? 1 : -1, vy = 1.6 + rnd() * 3, o = k * (2 + rnd() * 7), f = .4 + rnd() * .4; grains.push({ p: T(s, k * 5.4, -1.2), v: [NX * o + AX * rnd() * 3, vy, NZ * o + AZ * rnd() * 3], period: SHOT, phase: -.1 - RUN * Math.sqrt(Math.max(s, 0) / L), life: 2 * vy / 1.62 + 1, size: 3 + rnd() * 5, rgb: [f, f * .97, f * .92] }); }
+  for (let i = 0; i < 90; i++) { const a = rnd() * TAU, r = 2 + rnd() * 9; grains.push({ p: T(-3, 0, 3.5), v: [AX * (4 + rnd() * 22) + NX * Math.cos(a) * r, Math.sin(a) * r + 3, AZ * (4 + rnd() * 22) + NZ * Math.cos(a) * r], period: SHOT, life: 1.5 + rnd() * 3.5, size: .5, rgb: [2.4, 1.9, 1.3] }); }
+  for (let i = 0; i < 90; i++) { const a = rnd() * TAU, r = 2 + rnd() * 10; grains.push({ p: T(L, 0, 3.5), v: [AX * (10 + rnd() * 50) + NX * Math.cos(a) * r, Math.sin(a) * r, AZ * (10 + rnd() * 50) + NZ * Math.cos(a) * r], period: SHOT, phase: -RUN, life: 2 + rnd() * 4, size: .7, rgb: [1.8, 2, 2.6] }); }
   const flying = embers(K, grains);
   const cold = [.75, .82, 1.05], red = [2.6, .16, .12];
   glows(K, [
-    { p: T(0, 0, 3.5), r: 30, rgb: [2, 2.15, 2.8], mode: 'flash', period: 40 }, { p: T(20, 0, 0), r: 230, rgb: cold, mode: 'flash', period: 40, flat: 1 },
-    { p: T(0, 0, 3.5), r: 13, rgb: [1.1, 1.25, 1.7], mode: 'charge', period: 40 }, { p: T(30, 0, 0), r: 90, rgb: [.3, .34, .46], mode: 'charge', period: 40, flat: 1 },
-    { p: T(8, -37, 0).setY(hy + 68), r: 13, rgb: red, mode: 'strobe', period: 40 }, { p: T(8, -30, 0), r: 80, rgb: [.3, .02, .015], mode: 'strobe', period: 40, flat: 1 },
-    ...[-1, 1].map(k => ({ p: T(-2, k * 9.4, 19), r: 7, rgb: red, mode: 'strobe', period: 40, phase: .33 })),
-    { p: T(L, 0, 3.5), r: 75, rgb: [2.6, 2.9, 3.8], mode: 'flash', period: 40, phase: -RUN }, { p: T(COLLAR, 0, 0), r: 200, rgb: cold, mode: 'flash', period: 40, phase: -RUN, flat: 1 },
+    { p: T(0, 0, 3.5), r: 30, rgb: [2, 2.15, 2.8], mode: 'flash', period: SHOT }, { p: T(20, 0, 0), r: 230, rgb: cold, mode: 'flash', period: SHOT, flat: 1 },
+    { p: T(0, 0, 3.5), r: 13, rgb: [1.1, 1.25, 1.7], mode: 'charge', period: SHOT }, { p: T(30, 0, 0), r: 90, rgb: [.3, .34, .46], mode: 'charge', period: SHOT, flat: 1 },
+    { p: T(8, -37, 0).setY(hy + 68), r: 13, rgb: red, mode: 'strobe', period: SHOT }, { p: T(8, -30, 0), r: 80, rgb: [.3, .02, .015], mode: 'strobe', period: SHOT, flat: 1 },
+    ...[-1, 1].map(k => ({ p: T(-2, k * 9.4, 19), r: 7, rgb: red, mode: 'strobe', period: SHOT, phase: .33 })),
+    { p: T(L, 0, 3.5), r: 75, rgb: [2.6, 2.9, 3.8], mode: 'flash', period: SHOT, phase: -RUN }, { p: T(COLLAR, 0, 0), r: 200, rgb: cold, mode: 'flash', period: SHOT, phase: -RUN, flat: 1 },
   ]);
 
   // The wheels give up most of their speed in a shot and win it back before the next. angle is the exact turn
   // since the start, so the motion needs no summing.
 
-  const W = 2.4, LOW = .12, half = (1 + LOW) / 2 * RUN * W, whole = half + (1 + LOW) / 2 * (K.SHOT - RUN) * W;
+  const W = 2.4, LOW = .12, half = (1 + LOW) / 2 * RUN * W, whole = half + (1 + LOW) / 2 * (SHOT - RUN) * W;
   const angle = t => {
-    const N = Math.floor(t / K.SHOT), u = t - N * K.SHOT, r = K.SHOT - RUN;
+    const N = Math.floor(t / SHOT), u = t - N * SHOT, r = SHOT - RUN;
     return N * whole + (u < RUN ? W * (u - (1 - LOW) * u * u / 2 / RUN) : half + W * (LOW * (u - RUN) + (1 - LOW) * (u - RUN) ** 2 / 2 / r));
   };
   const m4 = new THREE.Matrix4(), spin = new THREE.Matrix4(), mid = T(150, 0), collar = P(X(COLLAR), 0, Z(COLLAR)), CX = X(0), CZ = Z(0);
@@ -707,7 +706,7 @@ export default function build(K) {
   function step(t, cam) {
     if (t === last_) return;
     last_ = t;
-    const u = K.shot(t), N = Math.floor(t / K.SHOT), e = cam.position, far = e.distanceTo(mid);
+    const u = ((t % SHOT) + SHOT) % SHOT, N = Math.floor(t / SHOT), e = cam.position, far = e.distanceTo(mid);
     muzzleClose.visible = e.distanceTo(collar) < 1500;
     works.visible = !muzzleClose.visible;
     flywheels.visible = far < 7000;
@@ -715,7 +714,7 @@ export default function build(K) {
     plates.visible = away < 900;
     carriers.visible = away < 2600;
     trolley(t, away < 3000);
-    flying.visible = u < 8 ? far < 5000 : u < 16 && e.distanceTo(collar) < 6000;
+    flying.visible = far < 5000 || e.distanceTo(collar) < 6000;
     if (shown !== N) board(N);
     if (flywheels.visible) {
       const a = angle(t);
@@ -730,12 +729,12 @@ export default function build(K) {
       carriers.instanceMatrix.needsUpdate = true;
     }
 
-    // The next canister rolls out of the breech house in the last six seconds before its shot.
+    // The next canister rolls out of the breech house in the last three seconds before its shot.
 
-    const s = u < RUN ? L * (u / RUN) ** 2 : u > 34 ? -34 + 34 * THREE.MathUtils.smoothstep(u, 34, 39) : -34;
+    const s = u < RUN ? L * (u / RUN) ** 2 : u > 6.8 ? -34 + 34 * THREE.MathUtils.smoothstep(u, 6.8, 9.6) : -34;
     shell.visible = away < 2600;
     shell.position.set(X(s), line(s), Z(s));
-    const a = u - RUN, dip = a > 0 ? Math.exp(-a / 7) * Math.sin(a * .9) * .004 : 0;
+    const a = u - RUN, dip = a > 0 ? Math.exp(-a / 1.2) * Math.sin(a * 2.4) * .005 : 0;
     muzzle.rotation.z = RISE - dip;
   }
   const size = new THREE.Vector2();

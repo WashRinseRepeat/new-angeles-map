@@ -75,6 +75,10 @@ body.busy, body.busy * { cursor: progress !important; }
 #hud .hint { color: var(--muted); font-size: 12px; margin-top: 6px; }
 #hud:not(.tuning) { display: none; }
 
+/* On a phone the open tuning panel shows over the atlas menu. The cards, the other panels and the train map stay above both. */
+
+body:has(#hud.tuning) #nav { z-index: 4; }
+
 /* Welcome: a card on the first visit offers the audio guide. */
 
 #welcome { position: fixed; z-index: 7; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(380px, calc(100vw - 32px)); padding: 18px 20px 16px; font-size: 13px; line-height: 1.5; }
@@ -180,7 +184,7 @@ body.busy, body.busy * { cursor: progress !important; }
 #helpPanel .back { display: inline-block; margin-top: 6px; color: var(--key); text-decoration: none; font-size: 12px; }
 @media (pointer: coarse) { #helpPanel .desk { display: none; } }
 @media (pointer: fine) { #helpPanel .touch { display: none; } }
-#hud { max-height: calc(100vh - 24px); overflow-y: auto; }
+#hud { max-height: calc(100vh - 90px); overflow-y: auto; }
 #hud > summary { cursor: pointer; list-style: none; }
 #hud > summary h1 { display: inline; }
 #hud > summary::after { content: ' ▾'; color: var(--accent); }
@@ -192,6 +196,8 @@ body.busy, body.busy * { cursor: progress !important; }
 #tune > summary { cursor: pointer; color: var(--accent); font-weight: 600; }
 #tune .slider { display: grid; grid-template-columns: 1fr auto auto auto; align-items: center; gap: 0 6px; margin-top: 8px; font-size: 12px; }
 #tune .slider input { grid-column: 1 / -1; margin: 2px 0 0; }
+@media (pointer: coarse) { #tune .slider, #hud > label { touch-action: pan-y; user-select: none; } #hud input[type=range] { pointer-events: none; } }
+#hud > summary #treview { float: right; margin-left: 10px; padding: 2px 10px; font-size: 11px; background: var(--button-2); color: var(--button-2-text); border: 1px solid var(--line-2); border-radius: 6px; cursor: pointer; }
 #tune .slider .i, #tune .slider .undo { flex: none; width: 16px; height: 16px; min-height: 0; padding: 0; border-radius: 50%; font: italic 600 10px/14px Georgia, serif; color: var(--muted); }
 #tune .slider .i:hover, #tune .slider .i:focus-visible { color: var(--accent); border-color: var(--line-on); }
 #tune .slider .undo { visibility: hidden; font: 12px/14px var(--font); color: var(--warm); }
@@ -235,7 +241,7 @@ body.nolabels .district, body.nolabels .place { display: none !important; }
 body.underground .district:not(.under), body.underground .place { display: none !important; }
 #compass { position: fixed; z-index: 4; right: 14px; top: 62px; width: 44px; height: 44px; padding: 0; border: 0; background: none; cursor: pointer; }
 #compass svg { width: 100%; height: 100%; display: block; }
-#hud { left: auto; right: 56px; z-index: 5; }
+#hud { top: 56px; left: auto; right: 56px; z-index: 5; }
 :is(#card, .card) { z-index: 6; }
 #depth ~ #card { bottom: 80px; }
 
@@ -415,7 +421,7 @@ body.focus #clock, body.editing #clock, body.focus #depth, body.editing #depth {
   #nav kbd { display: none; }
   #chips .sep { flex: none; }
   #compass { top: 110px; right: 10px; }
-  #hud { top: 104px; right: 8px; left: auto; max-width: calc(100vw - 16px); padding: 6px 12px; }
+  #hud { top: 104px; right: 8px; left: auto; max-width: calc(100vw - 16px); max-height: calc(100dvh - 112px); box-sizing: border-box; padding: 6px 12px; }
   #help { top: 62px; right: 8px; }
   #helpPanel { top: 104px; left: 8px; right: 8px; width: auto; max-height: calc(100vh - 120px); }
   #tour { left: 8px; right: 8px; bottom: 8px; width: auto; transform: none; }

@@ -16,9 +16,8 @@ export default function build(K) {
     name: 'Serenity Beachhead', kicker: 'Ruins of the War', district: site.district, at: P(X, 40, Z), look: P(X - 26, 8, Z - 70),
     view: { get dist() { return innerWidth < innerHeight ? 640 : 400; }, az: 24, pol: 74 },
     text: [
-      'Bootprints last here. You can follow one man out of the second landing craft, past a burnt-out carrier, over the first trench, and see where he turned round.',
-      'The landing took nineteen minutes and the fight for the domes took eleven weeks. Both sides dug zigzags, because a straight trench carries a blast from end to end. When the towers went down, nobody could call the guns off, and the last shells fell on a line that had already changed hands.',
-      'The dead went home under the treaty. Everything else stayed. In front of the landing craft stand rows of empty air bottles, one for each soldier, and someone from Armstrong Base still comes out to set them straight.',
+      'Serenity Beachhead is a battlefield of the War, left as it was when the fighting stopped. Four landing craft sit in the south with their ramps down. Three cracked domes stand on the rise to the north, and trenches and burnt-out carriers fill the ground between them. An old flare still goes up over the lines now and then and drifts down red. The landing itself took nineteen minutes. The fight for the domes lasted eleven weeks, and it ran on past its end because the signal towers were down and nobody could call off the guns.',
+      'The dead were sent home under the treaty. An air bottle stands in front of the landing craft for each of them, and soldiers from Armstrong Base drive out to set the fallen ones upright. With no wind, the bootprints have kept their edges. One trail leads down a ramp, past a carrier and over the first trench, then turns around.',
     ],
   });
 

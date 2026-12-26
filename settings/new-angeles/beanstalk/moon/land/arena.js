@@ -267,9 +267,9 @@ export default function build(K) {
 
     view: { get dist() { return innerWidth < innerHeight ? 820 : 500; }, az: 14, get pol() { return innerWidth < innerHeight ? 68 : 65; } },
     text: [
-      'A forward jumps at one goal, turns over twice under the stars and comes down at the other.',
-      'Heinlein plays Earth\'s games by its own rules. In g-ball a good jump lasts ten seconds, so a defender has time to see the shot coming and no way to change course. Visiting teams train for months to stop overshooting. The home side, the Lunar Leopards, goes the other way: they spend the off-season on Earth, putting on muscle in full gravity.',
-      'Tonight is an exhibition, bioroids in violet against clones in red. Haas-Bioroid and Jinteki pay for the evening and count it as advertising. The dome over the seats is clear transplas, which is fine for the view and poor cover in a solar storm. Tickets are not refunded when the sun calls the game.',
+      'Angel Arena is Heinlein\'s stadium for low-gravity sports, just outside Lunacent. A clear transplas dome covers a sunken bowl of seats, with a steel wing on either side and a halo of light above. Fans come in from the south, past food stalls with striped awnings and through a gate shaped like an open fan.',
+      'The main game is g-ball. Players cross the court in jumps that can last ten seconds, and they cannot change course in the air, so a defender may see a shot coming and still be unable to reach it. Visiting teams train for months to stop overshooting the hoops. The home side is the Lunar Leopards, whose gold disc marks the center of the court. They spend the off-season on Earth to put on muscle in full gravity.',
+      'Tonight is an exhibition game, with bioroids in violet against clones in red. The clear dome is poor cover in a solar storm, so a game can be called off at short notice, without refunds. Haas-Bioroid and Jinteki pay for the evening as advertising, and a giant player of light from each side leaps over the back stands.',
     ],
   });
 

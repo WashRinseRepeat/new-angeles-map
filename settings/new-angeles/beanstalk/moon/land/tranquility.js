@@ -66,9 +66,11 @@ export default function build(K) {
 
   K.place({
     name: 'Tranquility Home', kicker: 'The oldest domes on the Moon', district: site.district, pri: .5, at: P(X - 20, 60, Z + 40), view: { dist: 860, az: 28, pol: 69 },
-    text: ['The first people to live on the Moon brought two domes and expected to go home. Their successors have been adding to the place ever since.',
-      'Tranquility Home began as an American research station beside the Apollo 11 site. When mining took hold, Melange and Alpha Prospecting put their workers here, and the station became a town. Most people live in pods along the walls of the main dome or in the levels below it. A pod is one room. The bed, the toilet and the kitchen fold out of the wall, one at a time.',
-      'The streets round the museum are swept for the tourists. Two locks farther in, the air tastes of the last shift. It is still an expensive address. Every liter of water has a price, and so does every breath.'],
+    text: [
+      'Tranquility Home is the oldest settlement on the Moon and one of its most crowded. It began as an American research station of two domes beside the Apollo 11 site. When mining took hold, Melange and Alpha Prospecting housed their workers here, and the station grew into a town.',
+      "Rings of pod blocks fill the big ribbed glass dome, cut by eight streets of shops and hanging signs. The station's first dome still stands in the middle, painted white. Outside, dozens of smaller domes lean against each other, stained with dust and rust and patched with bolted plates. There is always one behind a scaffold.",
+      'Most people live in the pods or in the levels below the streets. A pod is a single room where the bed, the toilet and the kitchen fold out of the wall, one at a time. Even so, the rent is high, and residents pay for water by the liter and for the air as well. The streets near the museum are swept for visitors. Farther in, the air smells of the last shift.',
+    ],
   });
 
   // The museum's card looks over the gallery at the crown ring with its film screens, and at the spacecraft under it. On
@@ -77,9 +79,10 @@ export default function build(K) {
   K.place({
     name: 'Tranquility Home Museum', kicker: 'Apollo 11 landing site', district: site.district, pri: 2, at: P(MX, 5, MZ), min: 24,
     get look() { return P(MX - 1, innerWidth < innerHeight ? 0 : 21, MZ + 3); }, view: { get dist() { return innerWidth < innerHeight ? 145 : 86; }, az: 104, pol: 67 },
-    text: ['The descent stage stands where two men left it in July 1969. The flag lies where their engine blew it over.',
-      'No one walks on the site. For fifty meters round the spacecraft the soil is untouched and open to the vacuum, and visitors look down from a pressurized gallery that circles it. A second walkway rides higher, round the crown. Holographic guides can name the owner of every boot print, from Armstrong to Janice Hamilton, who came back much later.',
-      'The screens run the old flatfilm all day. Families from Earth stay for an hour. Locals can tell you how many pods would fit on the lot.'],
+    text: [
+      'The museum protects the Apollo 11 landing site, where two men first walked on the Moon in July 1969. A pressurized glass gallery stands on columns in a ring round the site, and tubes of lit stairs climb to a smaller ring above the middle. Nobody is allowed on the ground. For fifty meters round the spacecraft, the soil lies untouched in open vacuum.',
+      'Spotlights pick out the descent stage in its crumpled foil. The flag lies in folds where the engine blew it over, bleached almost white. Holographic guides in old spacesuits can tell you who made each boot print, from Neil Armstrong to Janice Hamilton, who came much later. Six screens over the upper walk play the original film all day, scratches included. Families from Earth usually stay about an hour.',
+    ],
   });
 
   // ---------- the main dome: pod blocks in rings, cut by streets ----------
@@ -158,9 +161,10 @@ export default function build(K) {
   }
   K.place({
     name: 'Grave of the First Lunar Death', kicker: 'Preserved ground', district: site.district, at: P(GX, 6, GZ), look: new V(GX - 2, F + 5, GZ - 7), min: 40, view: { dist: 44, az: 14, pol: 74 }, pri: 2,
-    text: ['A few meters of gray soil lie under glass in the middle of a shopping street, and the foot traffic parts round them.',
-      'The first man to die on the Moon was buried here, on open ground, before there was a street. The town reached him later and went on building. Other pieces of the bare surface sit under small domes of transplas nearby: the spot where the first foundations went in, the old helium-3 test diggings between two shops.',
-      'Office crews eat lunch on the curb. On the anniversary somebody leaves a full oxygen bottle.'],
+    text: [
+      'This small glass dome in the middle of a shopping street covers the grave of the first man to die on the Moon. He was buried in open ground, long before there was a street, and the town later grew round him. Under the glass are a low mound of stones, a line of boot prints and a gold headstone with a helmet on top. The crowd splits in two to get past.',
+      'Tranquility Home keeps other patches of bare ground under transplas nearby. One marks the first foundations, and another holds the old helium-3 test diggings between two shops. Office crews eat their noodles on the benches by the rail. On the anniversary of the death, someone leaves a full oxygen bottle beside the headstone.',
+    ],
   });
   // The street round the grave: drain lines, lamp posts, benches with people at lunch, stalls and a tea cart, and a full
   // oxygen bottle by the headstone.

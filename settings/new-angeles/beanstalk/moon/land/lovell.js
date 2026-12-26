@@ -17,9 +17,8 @@ export default function build(K) {
   K.place({
     name: 'Lovell Overlook', kicker: 'Champagne and spectrographs', district: site.district, at: new V(X, Y + 34, Z + 50), view: { dist: 640, az: 26, pol: 66 },
     text: [
-      'The astronomers have the domes, the donors have the bar, and the glass wall between them is locked from the astronomers\' side.',
-      'Lovell Overlook is a working observatory close enough to Heinlein for an evening out. Tube-lev cars bring the guests over from Lunacent in formal wear. They drink under glass, admire the brass orrery and stroll down to the terraces, which turn their backs to the Earth so that nothing outshines the stars.',
-      'The pods on the lowest terrace seat two. The heating is good, the lamps go out completely, and the waiting list is a fair guide to who matters in Heinlein this season. The research gets done after the last car leaves.',
+      'Lovell Overlook is a working observatory close enough to Heinlein for an evening out. Three copper domes and an arcade enclose a court with a star chart laid in gold, and the main telescope sends a thin laser up into the dark. In front stands a glass reception hall with a round bar. A locked glass wall separates the guests from the astronomers, who hold the key.',
+      'Tube-lev cars bring wealthy guests from Lunacent in evening dress. They drink in the hall, walk under the turning brass rings of a giant orrery and go down to the terraces, which face away from the Earth so that its light does not drown the stars. The lowest terrace has heated glass pods for two, with lamps that go out completely and a long waiting list. Most of the research gets done after the last car has left.',
     ],
   });
 

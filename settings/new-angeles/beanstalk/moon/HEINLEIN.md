@@ -55,8 +55,8 @@ The Moon layer shows Heinlein, the twelfth district of New Angeles, on the Sea o
 | Jinteki Development Complex | Jinteki's promise that home can travel with you. | Lotus-garden enclave: sakura under glass, koi ponds, red accents, sterile labs behind. | WoA p. 162, SotB p. 216 |
 | Armstrong Base | The SXC's fist, kept apart from the colony. No tube-lev line. | Dull gray walls, slab-sided turrets, missile silo lids, low-G obstacle courses, a mock damaged dome for drills. The Battleground: rows of war vehicles glazed in glistening sealant. | WoA p. 160, SotB p. 211 |
 | Melange Mining | The monopoly. Industrial, dusty, proud. | Dark transplas domes and gray bunkers huddle round the HQ. Furnaces and grinders in a dust haze. Conveyor lines run out into dark fan-shaped fields scraped in concentric strokes by harvesters. A subsidiary station on the edge of the southeast fan. | WoA pp. 161–162, SotB p. 215 |
-| Launch track | Melange's canister launcher. INVENTED placement. | A long straight track that fires a canister every 40 s (Stillwater's Straightedge). | WoA p. 150 (tracks exist on the Moon) |
-| The Docklands | The lawless edge. | A crater full of unfinished dome frames, patched habitats, dirty factory hubs and dusty pads with ruby and emerald guide lights. Skeletal landing ramps. Neon and a club under a broken lattice dome. The Katala Brothers' private dome. A sagging cable web with swaying shanty homes (INVENTED, from Stillwater). | WoA p. 158, SotB p. 217 |
+| Launch track | Melange's canister launcher. INVENTED placement. | A long straight track that fires a canister every 10 s (Stillwater's Straightedge). | WoA p. 150 (tracks exist on the Moon) |
+| The Docklands | The lawless edge. | A crater full of unfinished dome frames, patched habitats, dirty factory hubs and dusty pads with ruby and emerald guide lights. Skeletal landing ramps. Neon and a club under a broken lattice dome. The Voronin Brothers' private dome (INVENTED name, in place of the one in the books). A sagging cable web with swaying shanty homes (INVENTED, from Stillwater). | WoA p. 158, SotB p. 217 |
 | Docklands Surface Sprawl and Starshield Complex | Warehouses, pads and prisec. | Sheds, container stacks, pads. Starshield: walled compound, slab barracks, watch towers. | SotB pp. 208, 217 |
 | Haas-Bioroid R&D | Pristine labs in the northern reaches. | Sleek white buildings, gleaming tunnels, violet light, processor vaults under the main dome. | WoA p. 162, SotB p. 213 |
 | Abandoned subsidiary station | A shuttered rival's station from the War. | Cracked dome, lights dead, zigzag trenches, a leaning signal tower. | WoA p. 152, SotB p. 215 |
@@ -83,7 +83,7 @@ The books put these places hundreds to thousands of kilometers away. Here they s
 | Club Luna | An oasis of splendor for the rich. | Transplas domes and gene-grown gardens, a skyrunning track, grav-surf ramps, a hopper-racing course. | WoA p. 160 |
 | Clarke Tower | Luxury in height. INVENTED: a single tall tower. | A slender tower with a crown of lit glass, alone on the plain. | WoA p. 160 |
 | Xiangong City ruins | China's colony, crushed in the War. Scavengers only. | A broken city of domes, collapsed towers, Chinese signs, scavenger lights. | WoA pp. 151–152, 160 |
-| Leonovsk Station ruins | The Russian-bloc mining station the Katalas' father ran, wrecked in the War. | Mining headframes, gutted domes, Cyrillic stencils, a frozen ore train. | WoA pp. 151, 159 |
+| Leonovsk Station ruins | The Russian-bloc mining station that Grigori Voronin, the brothers' father, ran (the Voronins are INVENTED). Wrecked in the War. | Mining headframes, gutted domes, Cyrillic stencils, a frozen ore train. | WoA pp. 151, 159 |
 | Serenity Beachhead | A battlefield of the War, left as it was. | Cracked domes, zigzag trenches, crumbling signal towers, burnt-out vehicles. | WoA pp. 151–152 |
 
 ## Layout
@@ -145,7 +145,7 @@ Use the kit (`kit.js`). It merges a landmark into one mesh plus a few layers. Th
 - Before the first part, read `spikes/map/LESSONS.md` sections 4 (stacking rule, z-fighting), 8 (fit the city), 9 (before you build, quality bar) and 12. Follow this style sheet and look at the art crops for your place.
 - Port the best ideas of the Stillwater counterpart. The old files stay in `land/` until the end; read them there (or `git show f72db54:<path>`).
 - Silhouette that reads from 2 km, depth and rhythm up close, surroundings that join the ground (pads, tubes, dust, foundations). No plain boxes, no bare square compounds.
-- Cards: `K.place({ name, kicker, district, at, view, text: [hook, paragraph, paragraph], pri })`. Canon facts in your own words. Card text follows the Voice section of `~/syncThing/obsidianVault/Nerd stuff/Cyberpunk Campaign/CLAUDE.md`: concrete detail, varied rhythm, no tics. No campaign secrets, no book sentences. Cards need no invented marks; code comments mark invented shapes and names as INVENTED.
+- Cards: `K.place({ name, kicker, district, at, view, text: [what the place is and what you see, how people use it], pri })`. Write in New Angeles' guidebook register, modeled on `content/fusion.json` and `content/golden-spire.json` in `settings/new-angeles`. The first sentence says plainly what the place is. Use 60-130 words for a small place and up to 180 for a major one, which may take a third paragraph. No riddle openers, punchline closers or lists of every modeled part. Canon facts in your own words. No campaign secrets, no book sentences. Cards need no invented marks; code comments mark invented shapes and names as INVENTED.
 - Detail bar: as intricate and alive as the best models in New Angeles, at Midway and at the Castle (layered facades, trims, lit signs, animated parts, glows, people and vehicles, effects where they fit). Budget at a place's card view: up to 20 draw calls and 400k triangles for a major place (Lunacent, Kaguya, Harriman, Melange, the Docklands up to 600k), 12 calls and 250k for a small one. Detail that only shows within about 1.5 km goes into near layers (K.near), so far views stay cheap. The whole frame stays under 3 M triangles. Past 6 km a place draws as a low-poly copy of its big kit shapes (`far.js`). Set `mesh.userData.far = true` on a mesh of your own that must stay visible beyond that, such as a wide floor or a line of light. `glow` in `layout.js` sets a site's far brightness.
 - Render rounds: at least three. Each round renders near (card view), mid (about 1.5 km) and far (about 5 km), in both lights, at 640×400, as one contact sheet. Name what still looks plain and fix it. Use `node moon/shot.mjs ... --only=<name>,city` in the foreground. It holds at most three browsers at once by itself.
 - The drawn Earth stands 8.5 degrees over the horizon (`EARTH` in `ground.js`). The key light of `earth` mode comes from higher, 40 degrees by default.
@@ -168,7 +168,7 @@ Use the kit (`kit.js`). It merges a landmark into one mesh plus a few layers. Th
 | gyre | arena | flyers, their shadows, draft ribbons |
 | deadweight | armstrong | slab fort, sunken road |
 | slowfall | melange | furnaces, plough chain, soil arcs, bucket hoists |
-| straightedge | track | the track and its 40 s shot |
+| straightedge | track | the track and its 10 s shot |
 | slack | docklands | swaying homes, hull market, neon, cargo cage |
 | tinfall | bluesun | falling curtains |
 | unmoored | ruins | torn dome |

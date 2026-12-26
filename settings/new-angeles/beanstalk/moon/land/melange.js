@@ -19,7 +19,7 @@ const loose = (K, g, m) => { const o = new K.THREE.Mesh(g, m); o.userData.noShad
 // bearing, amp half its length in meters, lag its delay in seconds, dir 1 to throw soil outward and -1 inward. It
 // crosses in CROSS seconds, turns round in REST and comes back. Soil leaves at 45 degrees and V0 m/s.
 
-const G = 1.62, V0 = 18, VH = V0 * Math.SQRT1_2, FLIGHT = 2 * VH / G, CROSS = 210, REST = 18, LEG = CROSS + REST, LEAD = 2 * LEG + 48;
+const G = 1.62, V0 = 18, VH = V0 * Math.SQRT1_2, FLIGHT = 2 * VH / G, CROSS = 90, REST = 12, LEG = CROSS + REST, LEAD = 2 * LEG + 48;
 
 function harvester(S, V, HUE) {
   const dark = { color: HUE.basalt, gloss: .4 }, body = { color: GRIME, kind: 2, gloss: .2 }, ochre = { color: OCHRE, gloss: .2 };
@@ -53,7 +53,8 @@ export function fleet(K, runs, parked = []) {
   const spot = (o, w) => { const b = o.mid + o.amp / o.r * w; return [o.x + Math.sin(b) * o.r, o.z - Math.cos(b) * o.r, b]; };
 
   // Soil: a ribbon and loose grains for each harvester. A grain keeps the speed its harvester had when it left. aC: fan
-  // center, radius, foot height. aM: bearing, amplitude, lag, side. aA: age share, edge, seed (0 for the ribbon).
+  // center, radius, foot height. The thrower swings from side to side, so the stream snakes as it flies.
+  // aM: bearing, amplitude, lag, side. aA: age share, edge, seed (0 for the ribbon).
 
   const uni = { ...K.light, uPx: { value: .001 }, uFar: { value: 0 } }, C = [], M = [], A = [], idx = [], SEG = 40, GRAINS = K.quality === 'low' ? 50 : 150;
   const vert = (o, y, ...a) => { C.push(o.x, o.z, o.r, y); M.push(o.mid, o.amp, o.lag, o.dir); A.push(...a); return A.length / 3 - 1; };
@@ -76,7 +77,8 @@ export function fleet(K, runs, parked = []) {
         float on = smoothstep(0., 3., l - 2.) * (1. - smoothstep(0., 4., l - ${f4(CROSS - 10)}));
         vec3 out_ = vec3(sin(b), 0., -cos(b)) * aM.w, tan_ = vec3(cos(b), 0., sin(b));
         vec3 jit = grain * (vec3(h1(aA.z), h1(aA.z + 3.), h1(aA.z + 7.)) - .5) * vec3(1.6, 1.4, 1.6);
-        vec3 v = out_ * ${f4(VH)} + tan_ * vt + jit;
+        float swing = .36 * sin((uTime - age) * .8 + aM.z);
+        vec3 v = (out_ * cos(swing) + tan_ * sin(swing)) * ${f4(VH)} + tan_ * vt + jit;
         vec3 c = vec3(aC.x, aC.w, aC.y) + vec3(sin(b), 0., -cos(b)) * aC.z - tan_ * sign(vt + 1e-4) * 28. + v * age + vec3(0., ${f4(VH)} * age - ${f4(G / 2)} * age * age, 0.);
         vec3 d = normalize(v + vec3(0., ${f4(VH)} - ${f4(G)} * age, 0.)), eye = c - cameraPosition;
         float far = length(eye), w = grain > 0. ? .16 + .2 * h1(aA.z + 5.) : 1.6 + age * .34, W = max(w, far * uPx * (grain > 0. ? .7 : .8));
@@ -94,9 +96,60 @@ export function fleet(K, runs, parked = []) {
         float e = mod(vA.x, 997.), k = vK, v = abs(vA.y);
         if (vA.z > 0.) k *= smoothstep(1., .25, length(vQ));
         else { float t = n2(vec2(e * .9, vA.y * 5.)), s = n2(vec2(e * 2.1 + uTime * .4, vA.y * 13.)); k *= mix(smoothstep(.15, .85, t * .6 + s * .5) * pow(1. - v, .8), (.8 + .4 * t) * (1. - v * v), vF); }
+        if (vA.z <= 0.) k *= .22 + 1.1 * smoothstep(.3, .7, n2(vec2(e * 1.1, 3.7)));
         float sun = sunlit(vP);
         vec3 day = vec3(.78, .76, .7) * (.04 + sun * mix(.7, .85, vF)), night = vec3(.24, .23, .24);
         gl_FragColor = vec4(mix(day, night, uNight), clamp(k, 0., 1.) * mix(mix(.3, .8, sun), .45, uNight));
+      }`,
+  }));
+
+  // The scraped band behind each harvester, dark where the drum has just passed and paler as it ages. aB: place along the
+  // stroke from -1 to 1, place across it, lag. A point is passed once on the way out and once on the way back.
+
+  const HALF = 14, LONG = 56, bp = [], bb = [], bi = [];
+  for (const o of runs) for (let i = 0; i <= LONG; i++) for (let j = 0; j <= 2; j++) {
+    const w = (i / LONG * 2 - 1) * (1 + 20 / o.amp), b = o.mid + o.amp / o.r * w, r = o.r + (j - 1) * HALF, x = o.x + Math.sin(b) * r, z = o.z - Math.cos(b) * r, n = bp.length / 3;
+    bp.push(x, at(x, z) + 1.1, z); bb.push(w, j - 1, o.lag);
+    if (i < LONG && j < 2) bi.push(n, n + 1, n + 3, n + 1, n + 4, n + 3);
+  }
+  const bg = new THREE.BufferGeometry(); attr(THREE, bg, 'position', bp, 3); attr(THREE, bg, 'aB', bb, 3); bg.setIndex(bi);
+  loose(K, bg, new THREE.ShaderMaterial({
+    uniforms: uni, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8,
+    vertexShader: 'attribute vec3 aB; varying vec3 vB; void main() { vB = aB; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); gl_Position.z -= .00002 * gl_Position.w; }',
+    fragmentShader: `varying vec3 vB; uniform float uTime;
+      void main() {
+        float w = clamp(vB.x, -1., 1.), c = mod(uTime - vB.z + ${f4(LEAD)}, ${f4(2 * LEG)}), a = acos(w) * ${f4(CROSS / Math.PI)};
+        float age = min(mod(c - ${f4(CROSS)} + a, ${f4(2 * LEG)}), mod(c - ${f4(LEG)} - a, ${f4(2 * LEG)}));
+        float m = vB.y * ${f4(HALF)}, px = fwidth(m), groove = mix(.5 + .5 * sin(m * 2.6), .5, smoothstep(.4, 1.4, px));
+        float edge = 1. - smoothstep(.84 - px * .05, 1., abs(vB.y)), end = 1. - smoothstep(1., 1.06, abs(vB.x));
+        gl_FragColor = vec4(vec3(.012, .011, .01), edge * end * (.18 + .7 * exp(-age / 40.)) * (.8 + .3 * groove));
+      }`,
+  }));
+
+  // Dust the drum kicks up: soft puffs that leave the nose on low arcs and fall behind. aD: age share, seed.
+
+  const PUFFS = K.quality === 'low' ? 14 : 34, PL = 4.2, dc = [], dm = [], dd = [], dq = [], di = [];
+  for (const o of runs) { const [x, z] = spot(o, 0), y = at(x, z); for (let k = 0; k < PUFFS; k++) { const n = dd.length / 2, s = rnd(), q = k / PUFFS; for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { dc.push(o.x, o.z, o.r, y); dm.push(o.mid, o.amp, o.lag); dd.push(q, s); dq.push(a, b, 0); } di.push(n, n + 1, n + 2, n, n + 2, n + 3); } }
+  const dg = new THREE.BufferGeometry(); attr(THREE, dg, 'position', dq, 3); attr(THREE, dg, 'aC', dc, 4); attr(THREE, dg, 'aM', dm, 3); attr(THREE, dg, 'aD', dd, 2); dg.setIndex(di);
+  loose(K, dg, new THREE.ShaderMaterial({
+    uniforms: uni, transparent: true, depthWrite: false,
+    vertexShader: `attribute vec4 aC; attribute vec3 aM; attribute vec2 aD; varying vec2 vQ; varying vec3 vP; varying float vK; uniform float uTime;
+      float h1(float n) { return fract(sin(n * 91.7) * 4375.5); }
+      void main() {
+        float k = fract(aD.x + uTime / ${f4(PL)}), age = k * ${f4(PL)};
+        float e = mod(uTime - aM.z - age + ${f4(LEAD)}, ${f4(2 * LEG)}), back = step(${f4(LEG)}, e), l = e - back * ${f4(LEG)}, p = min(l / ${f4(CROSS)}, 1.), sg = back * 2. - 1.;
+        float b = aM.x + aM.y / aC.z * sg * cos(3.14159265 * p), on = smoothstep(1., 6., l) * (1. - smoothstep(${f4(CROSS - 6)}, ${f4(CROSS - 1)}, l));
+        vec3 rad = vec3(sin(b), 0., -cos(b)), fwd = vec3(cos(b), 0., sin(b)) * -sg;
+        float s = h1(aD.y) * 2. - 1., up = 1.8 + 1.7 * h1(aD.y + 2.), r = 3. + 6.5 * k;
+        vec3 c = vec3(aC.x, aC.w + 1.5, aC.y) + rad * (aC.z + s * 13. + s * 4.5 * age) + fwd * (31. + (h1(aD.y + 5.) - .2) * 4. * age) + vec3(0., up * age - .81 * age * age, 0.);
+        vQ = position.xy; vP = c; vK = on * smoothstep(0., .1, k) * (1. - k);
+        vec4 q = viewMatrix * vec4(c, 1.); q.xy += position.xy * r; q.z += 6.;
+        gl_Position = projectionMatrix * q;
+      }`,
+    fragmentShader: `varying vec2 vQ; varying vec3 vP; varying float vK; ${SUNLIT}
+      void main() {
+        float a = max(1. - dot(vQ, vQ), 0.), sun = sunlit(vP);
+        gl_FragColor = vec4(mix(vec3(.62, .59, .53) * (.05 + sun * .7), vec3(.2, .18, .17), uNight), a * a * vK * mix(mix(.12, .5, sun), .4, uNight));
       }`,
   }));
 
@@ -126,7 +179,7 @@ export function fleet(K, runs, parked = []) {
 
 // Harvesters that work in echelon along one stroke: n of them, each a little farther in and behind.
 
-export const echelon = (x, z, r, mid, n = 2, { amp = 260, lag = 0, dir = -1, gap = 34 } = {}) => Array.from({ length: n }, (_, i) => ({ x, z, r: r - i * gap, mid: mid * DEG, amp, lag: lag + i * 16, dir }));
+export const echelon = (x, z, r, mid, n = 2, { amp = 260, lag = 0, dir = -1, gap = 34 } = {}) => Array.from({ length: n }, (_, i) => ({ x, z, r: r - i * gap, mid: mid * DEG, amp, lag: lag + i * 40, dir }));
 
 // ---------- conveyors ----------
 // A covered belt on trestles from a to b (vectors on the ground), h high at a and h1 at b. Returns the belt's line.
@@ -358,8 +411,8 @@ export function glows(K, list) {
         if (m < 1.5) return .55 + .45 * n1(t * 5.) * (.6 + .8 * n1(t * 13.));
         if (m < 2.5) return exp(-u / .3) + .3 * exp(-u / 1.6);
         if (m < 3.5) return .55 + .45 * sin(6.2832 * t / T);
-        if (m < 4.5) return pow(smoothstep(T - 6., T, u), 2.);
-        if (m < 5.5) return step(T - 6., u) * step(.6, fract(u * 1.5));
+        if (m < 4.5) return pow(smoothstep(T - min(6., T * .32), T, u), 2.);
+        if (m < 5.5) return step(T - min(6., T * .32), u) * step(.6, fract(u * 1.5));
         if (m < 6.5) { float a = step(u, T * .62); return a * step(.35, n1(t * 9.)) * (.3 + .7 * step(.5, fract(t * .8))) * (1. - smoothstep(T * .3, T * .62, u)); }
         if (m < 7.5) return step(u, 1.5) * (.2 + .8 * step(.45, h1(floor(t * 17.)))) * exp(-u / .7);
         return pow(max(cos(6.2832 * u / T), 0.), 6.);
@@ -474,9 +527,9 @@ export default function build(K) {
     name: 'Melange Mining', kicker: 'Main facilities', district: site.district, at: new V(X - 60, gy + 70, Z + 20), pri: 1,
     view: { get dist() { return upright() ? 1900 : 1180; }, get az() { return upright() ? 38 : 30; }, pol: 73 },
     text: [
-      'The dust reaches you first. It lies on the glass, on the bunkers, on the tongue of everyone who works here.',
-      'Conveyors carry the topsoil in from the fields day and night. Under the big dome Henry clones feed it to the grinders and then to the furnaces, which bake out the helium-3 that lights three planets. Crews wipe the panes in strips. By the end of a shift the strips have gone gray again.',
-      'The smaller domes were rival companies once. Melange bought them after the War and kept the buildings, and in the head office foyer every one of them has its own towering hologram. New hires are told it is a history of mining. The old names still show through the paint outside.',
+      'Melange Mining digs and refines the helium-3 that powers Earth, the Moon and Mars, and it has no competitors left. These are its main facilities. The largest dome is dark glass under a skin of dust, with an office tower rising through its crown. Next to it, four furnace towers stand in a row under the company\'s name, with zigzag chutes full of glowing ore.',
+      'Harvesters scrape the fields around the plant in long curves, and covered conveyors bring the topsoil in day and night. Under the big dome, Henry clones in orange suits feed it to the grinders and then to the furnaces, which bake out the gas. The dust gets into everything, food included. Cleaning rigs crawl over the panes and leave clear strips, which are gray again by the end of the shift.',
+      'The smaller domes huddled on the city side were rival companies until Melange bought them after the War. Each has a towering hologram in the head office foyer, which new hires are told is a history of mining. Outside, names such as Selene Ore, Hadley Deep and Okafor still show through the paint.',
     ],
   });
 

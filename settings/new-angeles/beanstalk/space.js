@@ -233,6 +233,15 @@ const VERT = `
     gl_Position = projectionMatrix * viewMatrix * w;
   }`;
 
+// The sky camera takes the near camera's view offset, as when an open card shifts the view on a phone, so the sky
+// moves with the ground. It keeps its own copy.
+
+const skyShift = (camera, near) => {
+  const v = near.view;
+  if (v?.enabled) camera.setViewOffset(v.fullWidth, v.fullHeight, v.offsetX, v.offsetY, v.width, v.height);
+  else if (camera.view?.enabled) camera.clearViewOffset();
+};
+
 export function space(cityUrl = new URL('topdown-night.jpg', import.meta.url).href) {
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(50, 1, 1, 3e5);
   const center = new THREE.Vector3(0, -R, 0);
@@ -568,7 +577,7 @@ export function space(cityUrl = new URL('topdown-night.jpg', import.meta.url).hr
         toEarthNow.multiply(new THREE.Matrix3().setFromMatrix4(turn.makeRotationFromQuaternion(q).transpose()));
       }
       camera.quaternion.copy(near.quaternion);
-      camera.fov = near.fov; camera.aspect = near.aspect;
+      camera.fov = near.fov; camera.aspect = near.aspect; skyShift(camera, near);
       camera.near = 50; camera.far = 1.3e6;
       camera.updateProjectionMatrix();
       moon.visible = k > 0;
@@ -614,7 +623,7 @@ export function space(cityUrl = new URL('topdown-night.jpg', import.meta.url).hr
       center.set(-east / 1000, -(R + hk), -south / 1000);
       ball.position.copy(center);
       camera.quaternion.copy(near.quaternion);
-      camera.fov = near.fov; camera.aspect = near.aspect;
+      camera.fov = near.fov; camera.aspect = near.aspect; skyShift(camera, near);
       camera.near = THREE.MathUtils.clamp(hk * .25, .02, 2000);
       camera.updateProjectionMatrix();
 

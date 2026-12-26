@@ -1,6 +1,6 @@
 // The Docklands: the lawless edge, a crater packed with half-built domes, patched habitats, factory hubs and pads. The
 // club stands under a broken lattice dome in the middle, the cable web hangs in the northwest, Weyland's freeport
-// fills the east, the Katala Brothers' dome guards the south and Stormriders sits by the southwest road.
+// fills the east, the Voronin Brothers' dome guards the south and Stormriders sits by the southwest road.
 // Shapes, the plan and the club's name are INVENTED. The web comes from Stillwater's Slack.
 
 import { CanvasTexture, Color, Euler, Matrix4, Quaternion, SRGBColorSpace, Vector3 } from 'three';
@@ -479,8 +479,8 @@ export default function build(base) {
   const string = (q, n, size = .9, c = pick(NEON)) => { for (let i = 1; i < n; i++) K.beacon(up(q(i / n), -.5), rnd() < .7 ? c : pick(NEON), { size, mode: rnd() < .12 ? 'flicker' : 'steady' }); };
   const taken = [], keep = (x, z, r) => taken.push([x, z, r]);
 
-  const CLUB = B(165, 90), WEB = B(302, 560), PORT = B(84, 575), KAT = B(203, 640), STORM = B(254, 855);
-  keep(...CLUB, 215); keep(...WEB, 335); keep(...KAT, 205); keep(...STORM, 100);
+  const CLUB = B(165, 90), WEB = B(302, 560), PORT = B(84, 575), VORONIN = B(203, 640), STORM = B(254, 855);
+  keep(...CLUB, 215); keep(...WEB, 335); keep(...VORONIN, 205); keep(...STORM, 100);
   const pl = spot(K, ...PORT, face(X - PORT[0], Z - PORT[1]));
   for (const a of [-140, 0, 140]) for (const b of [-110, 90]) { const q = pl.p(a, b); keep(q.x, q.z, 125); }
 
@@ -640,18 +640,20 @@ export default function build(base) {
     K.place({
       name: 'The Docklands', kicker: 'Outside the domes', district: site.district, at: up(s0, 30), view: { dist: 980, az: 32, pol: 71 }, pri: 1,
       text: [
-        'Every machine on the Moon passes through this crater once. Some of them are still owned by the person who sent for them.',
-        'It began as a building site: warehouses, hopper pads, frames for domes that were going to be the next Lunacent. The money moved on and the frames stayed. People sealed what they could, stacked containers in the rest and strung cable between the cranes. Hundreds of crews hold a corner each, from the Wasters, who watch for tourists with new boots, to families that own their own launch windows. An NAPD officer needs a warrant for every landlord between the rim and the door, so mostly nobody knocks.',
-        'The club in the middle opened after the dome over it broke, and the owners never fixed the hole. You check your suit seals at the coat desk. In the northwest the ground rent is paid by nobody, because the homes there hang from the cables and touch no ground.',
+        "The Docklands are Heinlein's freight port and its lawless edge, packed into a crater west of the main domes. Nearly every machine shipped to the Moon is unloaded here. Developers once planned a second Lunacent on the site and put up warehouses, hopper pads and the ribs of several domes before the money moved elsewhere. The ribs are still bare.",
+        'People sealed whatever would hold air. Homes, sheds and container stacks now fill the ground between the avenues, with ducts and tarps strung from one roof to the next. In the northwest, whole houses hang from a web of cables and sway when the freight cage lands. Hundreds of crews claim a corner each. The Wasters rob tourists, and some families own their own launch windows. The NAPD would need a warrant for every landlord on the way in, so it seldom comes.',
+        'A club called Breach stands in the middle, under a lattice dome with a quarter of its frame missing. Neon panels cover its walls. The door staff check the seals on your suit before they take your coat.',
       ],
     });
   }
 
-  // ---------- the Katala Brothers' dome ----------
+  // ---------- the Voronin Brothers' dome ----------
+
+  // Lev and Matvei Voronin, and their father Grigori, are INVENTED.
 
   let palace;
   {
-    const [x, z] = KAT, gate = face(X - x, Z - z), L = spot(K, x, z, gate), R = 98, GOLD = 0xc9a23a;
+    const [x, z] = VORONIN, gate = face(X - x, Z - z), L = spot(K, x, z, gate), R = 98, GOLD = 0xc9a23a;
     K.drum(x, L.y - 2, z, R * 1.2, R * 1.1, 16, { color: SOOT, kind: 2, seg: 40, open: true });
     K.drum(x, L.y + 13.4, z, R * 1.1, R * 1.02, 1.2, { color: HUE.iron, seg: 40 });
     K.drum(x, L.y + 10, z, R * 1.125, R * 1.12, .8, { color: 0xff3a22, glow: 1.6, seg: 40, open: true });
@@ -700,7 +702,7 @@ export default function build(base) {
       K.beacon(T.p(0, 0, 6.4), HUE.ruby, { size: 1, mode: 'steady' });
     });
     for (const s of [-1, 1]) { L.box(s * 34, RW * .97, -2, 14, 26, 14, { color: 0x4c4a48, kind: 2 }); L.box(s * 34, RW * .97, 24.2, 16, 1.6, 16, { color: GOLD, gloss: .8 }); L.box(s * 34, RW * .97 + 7.3, 4, 5, 14, .5, { color: 0xff3a22, glow: 1.1 }); }
-    L.box(0, RW * .97, 19, 56, 4.4, 5, { color: SOOT, kind: 2 }); K.letters('KATALA', { at: L.p(0, RW * .97 + 2.6, 27), yaw: gate, size: 7, mode: 'lit', color: 0xffc85a, glow: 1.9, back: 0x201a16 });
+    L.box(0, RW * .97, 19, 56, 4.4, 5, { color: SOOT, kind: 2 }); K.letters('VORONIN', { at: L.p(0, RW * .97 + 2.6, 27), yaw: gate, size: 7, mode: 'lit', color: 0xffc85a, glow: 1.9, back: 0x201a16 });
     L.box(0, RW * .97, -.4, 53, 9, 2.4, { color: HUE.hazard, kind: 7 }); L.box(0, R * 1.18, -.5, 26, 13, 8, { color: HUE.iron, kind: 2 }); L.box(0, R * 1.18 + 4.3, 0, 16, 9.6, .8, { color: HUE.hazard, kind: 7 });
     for (const [a, b, t] of [[-22, 135, .4], [24, 140, -.3], [-70, 118, .9], [5, 189, 3.1], [6, 203, 3.1], [-52, 208, -.4]]) carrier(K, L, a, b, t, { color: 0x2e2c2a, trim: 0xff3a22 });
     pts.forEach(([ax, az], i) => { if (!i) return; const [bx, bz] = pts[(i + 1) % 12]; for (const k of [.36, .4]) { const gx = lerp(ax, bx, k), gz = lerp(az, bz, k); people.add(new V(gx, at(gx, gz) + 13.3, gz), face(gx - x, gz - z) + span(-.4, .4), { color: 0x4a4644, s: 1.35, sway: .5 }); } });
@@ -709,11 +711,10 @@ export default function build(base) {
     const q = L.p(-150, -150), T = K.pad(q.x, q.z, 30, { light: 'ruby', mark: 'cross', h: 2 }); hopper(K, spot(K, q.x, q.z, gate + 2.2, T), 0, 0, 0, { s: 1.6, color: 0x33302e, trim: GOLD, dark: true }); keep(q.x, q.z, 55);
     K.pool(x, z, 175, .5, [1, .62, .25]); ring(8, t => K.pool(x + Math.cos(t) * 142, z + Math.sin(t) * 142, 52, .5, [1, .42, .22]));
     K.place({
-      name: "Katala Brothers' Dome", kicker: 'Private dome', district: site.district, at: new V(x, g.apex + 24, z), get look() { return innerWidth < innerHeight ? new V(x + 60, g.apex, z - 104) : this.at; }, view: { get dist() { return innerWidth < innerHeight ? 760 : 620; }, az: 150, pol: 66 }, pri: 2,
+      name: "Voronin Brothers' Dome", kicker: 'Private dome', district: site.district, at: new V(x, g.apex + 24, z), get look() { return innerWidth < innerHeight ? new V(x + 60, g.apex, z - 104) : this.at; }, view: { get dist() { return innerWidth < innerHeight ? 760 : 620; }, az: 150, pol: 66 }, pri: 2,
       text: [
-        'The guards at the second gate are polite. They have already read your name off the list, or they have not.',
-        "Sasha and Yevgeny Katala grew up at Leonovsk Station, where their father ran the mining consortium and most of what it touched. The sons do the same from the Docklands. Pestroka Technika is the name on the contracts, and its press office answers every question within the hour. Most He-3 work for the old Russian bloc is let from this dome, and the smaller crews in the crater pay it something each month.",
-        'The brothers built the house inside with two towers and had both measured before they moved in. The strip between the walls is kept empty and raked smooth, so that a footprint stays where it was made.',
+        'Lev and Matvei Voronin live and work in this private dome on the south side of the Docklands. Ten armor plates edged in gold close round the glass like fingers. Between them you can see a pale house in a garden, with a gold-capped tower for each brother, both exactly the same height. An outer wall with gun turrets runs round it all, and the family name hangs in lit letters over the only gate.',
+        'The brothers grew up at Leonovsk Station, where their father Grigori ran the mining consortium. Their company, Pestroka Technika, has a press office and hands out most of the helium-3 work for the old Russian bloc. Smaller crews in the crater pay the brothers a share every month. Guards walk the wall in pairs, and the strip of soil inside it is raked smooth so that footprints show.',
       ],
     });
   }
@@ -796,9 +797,8 @@ export default function build(base) {
     K.place({
       name: 'Weyland Freeport', kicker: 'Bonded cargo', district: site.district, at: L.p(0, -30, 62), get look() { return innerWidth < innerHeight ? this.at.clone().add(new V(-110, -40, 49)) : this.at; }, view: { get dist() { return innerWidth < innerHeight ? 820 : 640; }, az: -66, pol: 67 }, pri: 2,
       text: [
-        'Inside the blue line the cargo has not arrived anywhere yet. That is the whole business.',
-        "A freeport is ground that customs agrees to look past. Weyland keeps several in the Docklands and guards them with its own people. Containers land, change owners two or three times and leave again, and no port on Earth or Luna has charged them a credit. Melange ships through these gates at rates no other miner has been offered.",
-        'The seals on the boxes are numbered. The dockers learn to read them, and learn which numbers they never handled.',
+        'Weyland runs this freeport as a customs-free yard, one of several it keeps in the Docklands under its own guards. Cargo inside the wall has not legally entered Luna. Containers land here, change owners two or three times and leave again without paying duty to anyone. Melange gets better rates than any other miner.',
+        "A strip of blue light runs along the top of the wall, and a dark control slab rises over the yard in three steps with Weyland's rings on its face. Three gantries work the container rows. Straddle carriers circle the two ribbed bond sheds and pass through scan gates that sweep them with a sheet of blue light. Every box carries a numbered seal, and dockers log the number each time the box moves.",
       ],
     });
   }
@@ -854,9 +854,8 @@ export default function build(base) {
     K.place({
       name: 'Stormriders', kicker: 'Couriers', district: site.district, pri: 3, at: L.p(8, 24, 16), min: 40, view: { dist: 118, az: 24, pol: 74 },
       text: [
-        'The floor is swept, the prices are on the wall, and nobody asks what is in the box.',
-        'Zee Finsk flew packages for a corporation until the day they stopped, and opened this shop with a few friends. They run two dropships, both rebuilt from the frame up so that very little on Luna can see them coming. Friends in traffic control help with the rest.',
-        'A job is taken or refused at the counter, and a job taken arrives. They carry no prisoners. One gang tried to change that rule by force. The next night a dropship opened its habitat from the air, end to end, with the guns. The patch is still a different color from the wall.',
+        'Stormriders is a small courier shop by the southwest road, and its customers trust it. It works out of a half-round tent of white plates with a yellow lightning bolt over the glass front. Inside are a counter, shelves of parcels and a price board. Lunacent costs 40, Kaguya costs 65, and no questions costs nothing.',
+        'Zee Finsk used to fly packages for a corporation, then quit and opened the shop with a few friends. Their two dropships were rebuilt from the frame up to be hard to detect, and people they know in traffic control look the other way. Stormriders will not carry prisoners. A gang once tried to force them, and the next night a dropship shot its habitat open from end to end.',
       ],
     });
   }

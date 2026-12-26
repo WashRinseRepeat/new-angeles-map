@@ -211,9 +211,10 @@ export default function build(K) {
 
   K.place({
     name: 'Jinteki Development Complex', kicker: 'Clone design and offices', district: site.district, at: new V(X, Y + 28, CZ), view: { dist: 500, az: -26, pol: 60 },
-    text: ['Clients smell the cherry trees before they see them. That is the first thing Jinteki sells here.',
-      'The trees are gene-crafted, and so is every rainbow carp in the ponds. Jinteki holds the patent on each fish. The garden tells a visitor that home can be packed and carried to another world. Behind it stand the clean rooms, where airlessness outside the wall does half the work of the filters and keeps the curious at a distance.',
-      'Most of the clones who mine for Melange are Henrys, and the Henry line is looked after here. New models go out among the workers now and then without an announcement. Somebody watches how long it takes the others to notice.'],
+    text: [
+      'Jinteki designs clones here and receives the clients who buy them. The complex is shaped like a lotus, with two rows of white petals around a garden under glass. Cherry trees grow tall and thin in the low gravity, red bridges cross the front ponds, and rainbow carp circle just under the surface. The trees and the fish are gene-crafted, and Jinteki holds the patent on every carp. The garden is there to show visitors that a home can be moved to another world.',
+      'The labs stand behind it in long white halls, with rows of red-lit tanks along the glass and a body in each tank. The vacuum outside helps keep the clean rooms clean. Now and then a new model is sent out among the Moon\'s work crews unannounced, as a test. Most of the clones who mine for Melange are Henrys, and the staff here look after that line.',
+    ],
   });
 
   // ---------- the lotus: two rows of petals round the glass ----------

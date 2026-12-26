@@ -318,9 +318,8 @@ export default function build(K) {
   K.place({
     name: "L'Hôtel Tycho", kicker: 'Hotel on the crater rim', district: site.district, at: new V(X, Y + 62, cz + 40), view: { dist: 600, az: 24, pol: 72 },
     text: [
-      'The garden hangs a hundred meters above the lobby. Water let go from its edge takes twelve seconds to reach the pool.',
-      'Palms and tree ferns crowd the conservatory underneath, and outside the transplas the planting goes on. Jinteki bred a silver shrub that lives in vacuum. It stands so close to the pane that guests put a hand on the glass to find out which side a leaf is on.',
-      'The rooms step down over the rim in six tiers, all facing the crater. A clone brings breakfast to the terrace at any hour and waits by the door until the cup is empty. Night lasts two weeks here, and the bar at the end of the glass pier has never closed.',
+      "L'Hôtel Tycho is the most expensive hotel on the Moon. Its glass conservatory stands on the rim of a crater, full of palms and tree ferns around a round pool. An arboretum floats above the roof in a clear bowl, held up by a field between three tall needles. Water falls slowly from the bowl to the pool in a column of light, with a glass lift beside it.",
+      'The suites step down over the rim in six tiers, and every terrace looks across the crater. Clone waiters serve breakfast out there at any hour, since the night lasts two weeks. The silver shrubs outside the glass are a Jinteki breed that grows in vacuum, and guests like to walk the lamp-lit path between them in rented suits. For a drink, most people go to the round bar at the end of the glass pier, which hangs over the drop.',
     ],
   });
 

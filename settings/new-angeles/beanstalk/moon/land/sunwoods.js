@@ -77,9 +77,9 @@ export default function build(K) {
   K.place({
     name: 'Sunwoods Golf Course', kicker: 'Golf under glass', district: site.district, at: P(X, 12, Z), view: { get dist() { return innerWidth < innerHeight ? 700 : 640; }, get az() { return innerWidth < innerHeight ? 74 : 14; }, pol: 63 },
     text: [
-      'A drive off the first tee stays up for fourteen seconds. Members use the time to talk.',
-      'The grass was grown for this gravity, with roots that hold thin soil down when a club digs into it. It drinks more water in a day than a street in Tranquility Home. Guests who bring that up are not asked back.',
-      'When Colonel Metzger is over from Armstrong Base, she and District Manager Hubbard play here, usually without partners. The caddies are bioroids. The two of them stop talking anyway when one comes near with the bag.',
+      'Sunwoods is a members-only golf course under a long, curved glass vault. A rail of daylight lamps hangs below the ridge and lights five holes, two groves of blossom and a lake with a humpback bridge. The clubhouse stands half inside the glass, three terraces under a wave of timber roof. Members land at a private hopper pad and walk in through a glass corridor.',
+      'A good drive stays up for about thirteen seconds. The turf was bred for lunar gravity, with roots that hold the thin soil down when a club digs in, and sprinklers run over it all day. It drinks more water than a street in Tranquility Home, and guests who bring that up are not invited again.',
+      'District Manager Hubbard plays here with Colonel Metzger when she is over from Armstrong Base. They usually go around without partners, and they stop talking when the bioroid caddie comes near with the bag.',
     ],
   });
 

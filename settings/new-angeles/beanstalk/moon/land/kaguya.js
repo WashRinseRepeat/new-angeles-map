@@ -1790,49 +1790,41 @@ export default function build(K) {
 
   const card = (name, kicker, at_, view, text, pri = 2) => K.place({ name, kicker, district: site.district, at: at_, view, text, pri }), over = ([x, z], h) => P(x, h, z);
   card('Starport Kaguya', 'Spaceport', v3(X, Y0 + 60, Z), { dist: 1380, az: -20, pol: 67 }, [
-    'For most visitors this crater is the whole Moon.',
-    'The big white dome is the terminal. Round it stand the landing domes, whose petals fold back when a shuttle is due and close again before the dust has settled. The Challenger ferry gets three cradles of its own. It never touches the ground. Two leaning masts catch it in the air and winches let it down.',
-    'The port was rebuilt after the Battle of Kaguya, bigger and much whiter. Guides will tell you the date of the reopening. Ask what stood here before and they show you the way to the shops.',
+    'Starport Kaguya is the main port of Heinlein, and most visitors to the Moon arrive here. It fills the floor of a crater about four kilometers across. The white terminal dome stands in the middle with a ring of red lights and six tall windows, and strings of hexagonal domes run from it to the hotels on the rim. Inside, moving walkways lead from a garden to the gates.',
+    'Six landing domes stand round the terminal like flower buds. Each has seven petals that fold back for a shuttle and close behind it. The Challenger ferry uses the three open pits to the southwest, where pairs of leaning masts hold a cradle on cables. The ship settles into the cradle in midair, and winches lower it to the dock.',
+    'The old port was wrecked in the Battle of Kaguya, and this one was built bigger on the same ground. Guides give the date of the reopening and tend to skip the battle. Passengers with a long layover usually go to StarScape, a short walk from the terminal.',
   ], 1);
   card('StarScape Shopping', 'Retail levels', v3(SX, SY + 50, SZ), { dist: 540, az: -4, pol: 79 }, [
-    'Duty free, dozens of levels, and no clock on any wall.',
-    'Regolith gems in velvet trays, watches built for a sixth of a g, the season\'s clones and bioroids behind glass. Higher up are the things nobody can sell you on Earth: liquid bars where the drink holds its shape, and tattooists who work on skin that floats.',
-    'NBN owns a good part of the lunar tourist trade and all of the screens. They run day and night. The tube-lev to Lunacent leaves from the lowest level, behind the luggage store, and the sign for it is small.',
+    'StarScape is the duty-free mall of Starport Kaguya, with dozens of retail levels wound round a glass atrium like the turns of a shell. Lit shopfronts and awnings line the promenades behind the pressure glass. On the roof a dancer made of light turns slowly and holds up a star.',
+    'The lower levels sell regolith gems, perfume, luggage and watches adjusted for lunar gravity, and showrooms display the season\'s clones and bioroids. Farther up are liquid bars, where drinks are served as floating drops, and studios that tattoo in low gravity. NBN owns a large share of the Moon\'s tourist trade, and its screens cover the shoulders of the building and the pylons on the plaza. Travelers bound for Lunacent catch the tube-lev on the lowest level. The sign is easy to miss, so ask at the luggage store.',
   ]);
   card('Treaty of Heinlein', 'Memorial', v3(TX, TGY + 18, TZ), { dist: 170, az: -14, pol: 74 }, [
-    'The paper that ended the Worlds War stands in a glass tomb outside the shuttle terminus.',
-    'It made the Universal Nations out of the old United ones and handed Heinlein back to New Angeles as a city district, the only one you need a spaceship to reach. The ink has kept its color. There is no air in the case to fade it.',
-    'School groups get eight minutes. Old Loonies come alone, usually late, and look for a name near the bottom of the last page.',
+    'This memorial holds the treaty that ended the Worlds War. Five pages lean on a lectern inside a tomb of twelve glass blades, set on a black stepped plinth outside the shuttle terminus. A warm spotlight falls on the signatures. Names run round the floor in rings of inlaid light, and a circle of flagstaffs marks the edge.',
+    'The treaty replaced the United Nations with the Universal Nations and returned Heinlein to New Angeles, which has governed it as a city district ever since. The case is kept airless so the ink will not fade. School classes come through all day with a guide. Older Loonies tend to visit late, when the floor is empty, and look for a name on the last page.',
   ]);
   card('Heinlein Authority', 'Space traffic control', v3(TW[0], TY + 130, TW[1]), { dist: 520, az: 24, pol: 78 }, [
-    'Every ship near Heinlein talks to this tower, and the tower answers in under four seconds.',
-    'Controllers in the glass cab assign the paths, log the arrivals and keep a line open to the NAPD and to Armstrong Base. A hull that flies with its transponder off is on three desks within the minute.',
-    'Their radar sees a long way past the edge of their jurisdiction. The night desk keeps a tin of real coffee beside the emergency handset.',
+    'The Heinlein Authority directs all space traffic around the colony from this tower. A glass cab sits on top of a tall flared stem, with the word AUTHORITY repeated on a dark band so it can be read from any side. Two lift cars run up the outside of the stem from the squat office drums at its foot.',
+    'Inside the cab, controllers work at a ring of glowing consoles round a map table. They assign flight paths, log every arrival and keep open lines to the NAPD and Armstrong Base. A ship that flies without a transponder is reported to both. The radar reaches well beyond the space the Authority is allowed to police. The night shift brews real coffee, and pilots on late approaches ask about it over the radio.',
   ]);
   card('Clone Hanamachi', 'Entertainment lane', v3(HA[0] - Math.sin(HYAW) * 34, at(...HA) + 8, HA[1] + Math.cos(HYAW) * 34), { dist: 116, az: -61, pol: 87.4 }, [
-    'Red lanterns, tea houses, and hosts who were grown for the work.',
-    'The lane copies an old Kyoto quarter down to the lattice on the windows. The clones who sing and pour here train for years, and regulars can tell two with the same face apart by the way they hold a cup.',
-    'Tourists come for one dance and stay for the third. The theater at the far end shuts at four. The staff leave by the garden side, past the pond, with their wigs in boxes.',
+    'Clone Hanamachi is an entertainment lane modeled on the old geisha quarters of Kyoto, and its performers are clones grown for the work. Two rows of tea houses with tiled roofs face each other under a long glass vault. Strings of red lanterns cross the paving between them, cherry trees stand in tubs by the doors, and shadows move behind the paper screens.',
+    'A theater with three stacked roofs closes the far end, and musicians play on the stage in front of it. The clones train for years in song, dance and the serving of tea. Many share a face, so regulars learn to know them by their hands and voices. Rickshaws wait on the forecourt for guests from the port hotels. Behind the houses are raked gravel gardens and a pond with a small bridge, where the staff take their breaks.',
   ]);
   card('Flying Saucer Diner', 'Diner', v3(FX - 14, FY + 17, FZ + 8), { dist: 150, az: -10, pol: 76 }, [
-    'Chrome saucer, green visitor on the sign, and waiters in spring antennae.',
-    'Martin Cho has run the place for years and thinks it is tacky, which he will say to anyone who orders in Loonie slang. The port\'s night shift eats at the counter. Tourists get the booths by the window and a paper hat.',
-    'The menu tells the story of a small family kitchen. The pay slips come from a company called DineCo, and DineCo answers to somebody bigger.',
+    'A tilted chrome saucer on three legs houses this tourist diner on the southeast side of the port. Colored lamps chase each other round its rim, and a small green alien sits on top of the sign by the road. Hoppers park in an arc outside, the way cars once did at drive-ins.',
+    'The waiters wear antennae on springs, and the menu is written in Loonie slang that no Loonie uses. Martin Cho, the manager, finds the whole place tacky and says so to customers. The menu describes a family business, but a company called DineCo owns the place, and a larger corporation owns DineCo. Tourists take the booths at the windows, while dock crews coming off shift sit at the counter and order the noodles.',
   ]);
   card('Tycho Hilton', 'Hotel', over(G(346, 2024), 80), { dist: 480, az: -9, pol: 82 }, [
-    'Three white sails on the crater\'s edge, and a deck that hangs out over nothing.',
-    'The good rooms face north. From there the plain runs flat to Lunacent, whose spires stand up through their dome like candles under a bell jar. The Earth hangs above them and never sets. Guests watch it wane instead.',
-    'The bar on the deck has a glass floor and no prices on the card. Staff hand out slippers at the door, because heels scratch it.',
+    'The Tycho Hilton is a luxury hotel on the rim of the port crater. Its three towers curve like white sails, the tallest in the middle, with lit rooms showing through slits between the ribs. Cars pull up under a canopy on the port side.',
+    'The best rooms face north across the plain to Lunacent, where the spires rise under their dome. The Earth stays at the same place in the sky, so the hotel can promise it to every guest on that side for the whole stay. A bar deck with a glass floor sticks out over the slope on three struts. Guests change into slippers before they walk on it, and first-timers mostly keep to the edge near the door.',
   ]);
   card('Lunar Madre', 'Hotel', over(G(17, 2020), 85), { dist: 440, az: 6, pol: 82 }, [
-    'A hotel in the shape of the Moon, for people who came all this way and want to be sure.',
-    'The crescent holds the rooms. The glass ball in its lap is the ballroom, where a band plays slow numbers because in this gravity a waltz takes twice as long to come down.',
-    'It is cheaper than the Hilton next door, and louder, and it has the same view of Lunacent across the plain. Families book the lower horn, where the rooms have bunk beds and a round window at child height.',
+    'Next along the rim from the Hilton stands the Lunar Madre, a cheaper hotel built as an upright crescent moon. Pink light traces both edges of the crescent, and the rooms fill the curve between them. A glass ball rests in its lap and holds the ballroom, where couples dance under a chandelier to a five-piece band.',
+    'The band plays its waltzes slowly, because dancers take longer to come down in lunar gravity. Newcomers can book a lesson in the afternoon. The hotel gets a lot of wedding parties and families, and it is noisy until late. Families usually ask for the lower end of the crescent, where the rooms have bunk beds. The view over the plain to Lunacent is as good as the Hilton\'s.',
   ]);
   card('IFT Estelar', 'Free trader', v3(EST[0], EY + 18, EST[1]), { dist: 210, az: -92, pol: 74 }, [
-    'Luna to Mars and back, whenever somebody pays.',
-    'Tahmina Hashmi flies her with a crew of four. Cargo pods launched without people are cheaper, so the Estelar gets what will not wait and what somebody has to sign for.',
-    'She is a free trader on paper. TransTec Interstellar holds the title, and at the end of every run the captain sends them the numbers. The pad is on the private side, where half the guide lights work.',
+    'The IFT Estelar is a free trader that hauls cargo between Luna and Mars. She stands on the far pad of the private docks with her ramp down, a crew module at one end, three engine bells at the other and a spine of clamped cargo pods between them. A gantry leans over the hull, and the floodlights beside it keep cutting out.',
+    'Captain Tahmina Hashmi flies her with a crew of four. Most freight for Mars goes in unmanned pods, which cost less, so the Estelar carries the urgent loads and the ones that need a person to sign for them. TransTec Interstellar holds the title to the ship, and Hashmi reports her earnings to them after each run. Between runs the crew sleep aboard to save the price of a hotel.',
   ]);
 
   // ---------- each frame ----------

@@ -1367,27 +1367,34 @@ export default function build(K) {
 
   K.place({
     name: 'Lunacent', kicker: 'The hub dome', district: site.district, pri: 1, at: W(0, 210, 0), view: { dist: 1780, az: 16, pol: 66 },
-    text: ['The largest dome on the Moon, and the middle of Heinlein. The District Council calls it Luna Central, which nobody else does.',
-      'A town of towers, clinics, noodle counters and ministries stands under one skin of ribbed transplas. On some panels the city projects clouds, and now and then a flock of birds. A dark cell in the picture means a repair crew is up there with a patch kit.',
-      'Only the top of Lunacent is under the glass. Tunnels go down from every block, packed at all hours, and new ones fill as fast as the drills can open them. A tube-lev laps the rim every few minutes, and from its window you see the whole city turn round the Columbiad.'],
+    text: [
+      'Lunacent is the central dome of Heinlein and the largest on the Moon. A small city stands inside it, with office slabs along the avenues, tenements behind them and smaller domes set among the streets. The District Council calls the place Luna Central, but only in official papers.',
+      'The roof is ribbed transplas. Some of its panels show projected clouds, and now and then a flock of birds. Dark cells in the picture are waiting for repair, and rigs crawl over the outside of the glass to reach them. The Columbiad Arcology rises through a collar near the crown, and a strip of parkland crosses the city from rim to rim.',
+      'A tube-lev laps the rim every few minutes in a clear tube, and visitors often ride it once around to get their bearings. Other lines leave from the gates for Kaguya, Harriman and the Docklands. Much of Lunacent is underground. Tunnels lead down from every block and are crowded at all hours, and new ones fill as fast as the drills can open them.',
+    ],
   });
   K.place({
     name: 'Columbiad Arcology', kicker: 'Weyland arcology', district: site.district, pri: 2, at: W(AX, 370, AZ), view: { dist: 830, az: 24, pol: 78 },
-    text: ['Half a kilometer of tower, too tall for the dome, so the dome was built with a hole in it.',
-      'Weyland drew it as a whole society in one building, and in a way it is. At the foot, families on long contracts share rooms stacked against the hull. Above them come small flats, then suites with a second floor, then terraces with real soil. Over the collar, the penthouses have the Earth in every window and a hopper pad outside the door.',
-      'The lifts are fast, clean and well guarded. They ask for a pass at each tier. Children from the skirt know which guards let them ride to the first garden and back.'],
+    text: [
+      'The Columbiad Arcology is Weyland\'s tower in Lunacent, half a kilometer tall and planned as a whole society in one building. Six open steel blades brace its pointed shell, with a lit strip running up each one. The tower leaves the dome through a sealed collar, so the top floors stand in vacuum.',
+      'Rent rises with the floors. Families on long contracts share rooms in the tenements packed around the foot. Small flats come next, then two-story suites and garden terraces with real soil. The penthouses are above the collar, with Earth in the windows and hopper pads on brackets outside.',
+      'Lifts climb the outside of the shell and stop at a lit landing on each tier, where guards check passes. Children from the tenements know which guards will let them ride up to the first garden and back.',
+    ],
   });
   K.place({
     name: 'New Angeles Plaza', kicker: 'District government and NAPD', district: site.district, pri: 2, at: W(PX, 48, PZ), view: { dist: 330, az: -14, pol: 60 },
-    text: ['The government of Heinlein and its police share one square of striped paving with a fountain in the middle.',
-      'District Manager Cline Hubbard keeps his office behind the tall fins to the west. The gray slabs to the east are the NAPD Heinlein District Office, where most of the badges are on a rotation from Earth and still walk too hard for the gravity.',
-      'The striped line at the foot of each building marks the shutters. If the dome fails, both houses can seal and breathe on their own for weeks. They drill it once a month at noon, when clerks and officers are out eating noodles by the fountain, and everybody has to run for the doors.'],
+    text: [
+      'New Angeles Plaza holds Heinlein\'s government and its police, on opposite sides of a square of striped paving. District Manager Cline Hubbard has his office on the west side, in a low-domed drum behind a hall of tall fins. The three gray slabs on the east side are the NAPD Heinlein District Office. They have slits for windows, a lit blue badge and a row of cruisers parked behind barriers.',
+      'A striped line at the foot of both buildings marks the emergency shutters. If the dome fails, each building can seal itself and live on its own air for weeks. They drill it once a month at noon, and everyone in the square has to run for the doors.',
+      'On other days, clerks and officers eat noodles by the fountain under two wide news screens. Most of the officers are on rotation from Earth and still walk too hard for the gravity.',
+    ],
   });
   K.place({
     name: 'Prosperity Memorial Park', kicker: 'Miners\' memorial', district: site.district, pri: 2, at: W(-10, 24, 92), view: { dist: 290, az: 93, pol: 69 },
-    text: ['Grass, open water and trees, on a world that has none of them.',
-      'The park cuts Lunacent in two from rim to rim. In a sixth of the gravity the trees grow tall and thin, and the misters hang in the air long enough to walk through. People come to sit near the stream. Some take off their shoes.',
-      'It is dedicated to the miners who died before the War. Their names run round the great pond on black walls, under one narrow light. Every year there are speeches here. The rest of the year there are flowers, and the odd air-tank valve, left by hand.'],
+    text: [
+      'Prosperity Memorial Park is a long strip of lawn, trees and water that crosses Lunacent from rim to rim. It is dedicated to the miners who died before the War. Their names are on a ring of black walls in the great pond, around a single tall, thin light.',
+      'A stream winds down the length of the park and widens into ponds. In a sixth of Earth\'s gravity the trees grow tall and thin, and the spray from the misters hangs in the air long enough to walk through. Some visitors take off their shoes to feel the grass. There are speeches at the memorial once a year. Families leave flowers there in every season, and sometimes an old air-tank valve.',
+    ],
   });
 
   return {

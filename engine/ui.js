@@ -558,7 +558,7 @@ export function tuneGroup(group, rows) {
   return box;
 }
 for (const [group, rows] of Object.entries(TUNE)) tuneGroup(group, rows);
-tabs.firstChild.click();
+show(tabs.firstChild.box);
 
 // A pack with a clock also shows the hour in a slider above Smooth edges. It drives the Time tab's slider, so the
 // two stay in step and the hour is stored like any tuned value. A running clock moves both twice a second.
@@ -1319,12 +1319,36 @@ if (QUERY.has('edit') && /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) i
 const openReview = () => { REVIEW.on = true; import('./review.js').then(m => m.showReview()); };
 const reviewBtn = document.getElementById('treview');
 if (REVIEW.on) openReview();
-// The button shuts the tuning panel, which would sit under the drawer.
+// The button sits in the panel's title bar, so it shows while the panel or its sliders are folded. It shuts the tuning
+// panel, which would sit under the drawer.
 
 if (reviewBtn) {
   reviewBtn.hidden = !!document.querySelector('meta[name="standalone"]');
-  reviewBtn.onclick = () => { if (!document.getElementById('tune').hidden) toggleTune(); openReview(); };
+  document.querySelector('#hud > summary')?.append(reviewBtn);
+  reviewBtn.onclick = e => { e.preventDefault(); if (!document.getElementById('tune').hidden) toggleTune(); openReview(); };
 }
+
+// On a touch screen the sliders ignore the finger (ui.css), so a vertical swipe scrolls the panel. A sideways drag along
+// a slider's row moves its value from where it was.
+
+document.getElementById('hud')?.addEventListener('pointerdown', e => {
+  const s = e.target.closest?.('.slider, #hud > label')?.querySelector('input[type=range]');
+  if (!matchMedia('(pointer: coarse)').matches || !s || e.target === s || e.button || e.target.closest('button')) return;
+  const x0 = e.clientX, v0 = +s.value, per = (s.max - s.min) / s.getBoundingClientRect().width;
+  let on = false;
+  const move = m => {
+    if (m.pointerId !== e.pointerId || !on && Math.abs(m.clientX - x0) < 8) return;
+    on = true;
+    s.value = Math.min(+s.max, Math.max(+s.min, v0 + (m.clientX - x0) * per));
+    s.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  const off = u => {
+    if (u.pointerId !== e.pointerId) return;
+    removeEventListener('pointermove', move); removeEventListener('pointerup', off); removeEventListener('pointercancel', off);
+    if (on) s.dispatchEvent(new Event('change', { bubbles: true }));
+  };
+  addEventListener('pointermove', move); addEventListener('pointerup', off); addEventListener('pointercancel', off);
+});
 
 // ?probe measures what each part of the scene costs on this device. ?probe=live shows frame times as you move,
 // and ?probe=gpu times the GPU at fixed views. ?rise&probe=load tests the loading animation (loadprobe.js).

@@ -193,23 +193,23 @@ export default function build(K) {
   K.place({
     name: 'Harriman Dome', kicker: 'Subcolony', district: site.district, at: pol(0, 30, -112), view: { dist: 470, az: 45, pol: 43 }, pri: 1,
     text: [
-      'Seven levels hang on one elevator shaft, and the white dome on top is only the lid.',
-      'The air scrubbers, the water plant and the green tanks sit under the surface, where a meteor would hit first. People live below them, with all that rock overhead for a roof. Halfway down, the subdome gives them something like a sky: NBN runs its ads across it, then clouds, then the ads again.',
-      'Startups came here first, then the people the startups could not keep. Rent drops with the elevator. Below the last stop on the public map, tunnels run off into the rock that no one admits to drilling.',
+      'Harriman Dome is a subcolony beside Lunacent, and nearly all of it is underground. The faceted white dome on the surface is 75 meters across and covers the top of an elevator shaft. A reactor in heavy plate stands next to it behind two fences. Below, seven levels hang on the shaft like wheels on an axle.',
+      'The machinery is at the top, where a meteor would hit first, with glowing tanks of greens and fish below it. The fifth level is the subdome, with shops and hotels around a plaza and a projected sky that NBN fills with clouds and ads. The homes are at the bottom, plain boxes stacked at right angles under a great deal of rock.',
+      'Startups moved here first because the space was cheap, and many of the people they later let go have stayed. Rent drops with each stop of the elevator. Below the last stop on the public map, unregistered tunnels run on into the rock.',
     ],
   });
   K.place({
     name: 'Earthrise Hotel', kicker: 'Hotel and club', district: site.district, pri: 2, at: P(HX, 34, HZ), view: { dist: 235, az: 62, pol: 66 },
     text: [
-      'The brochure promises the real Heinlein. The Earthrise sells a safe copy of it, with a coat check.',
-      'Club Earthrise fills the glass saucer on top. Its tables face north, where Earth stands over the horizon, and the staff dim the lights once an hour so the guests can photograph it. A local band can make a month of rent here in one night, and will ask you not to mention it downstairs.',
+      'The Earthrise Hotel gives tourists a safe version of Harriman, a short walk from the real one. Six terraces of balconied rooms climb inside a glass dome full of amber light, with palms and dinner tables along the edges. A tower rises from the middle and carries Club Earthrise in a wide saucer on top.',
+      'The club has a glass roof and one long window to the north, where Earth stands over the horizon. Once an hour the staff dim the lights so that guests can photograph it. Local bands can earn a month\'s rent here in one night, though few of them mention the booking downstairs. For guests who do not want to queue, there is a small garden under glass on the same side of the hotel.',
     ],
   });
   K.place({
     name: 'Wyldside', kicker: 'G-mod club', district: site.district, pri: 2, at: pol(0, 84, -240), view: { dist: 300, az: 45, pol: 33 },
     text: [
-      'Down among the cheapest homes in Harriman, a door opens for people with fur, feathers or a working tail.',
-      'Wylders save for years to come here and be stared at by nobody. The gene engineers drink at the same bar, and half of the introductions made on the dance floor end in a clinic. Newcomers wait at the elevator until someone from the club walks them in. The corridor between the two has a reputation of its own.',
+      'Wyldside is a nightclub for g-mods, people with altered genes, down among the cheapest homes in Harriman. A cat\'s face in neon looks over the dance floor, and beams of pink, green and violet sweep the crowd. Many of the dancers have fur, feathers or a working tail.',
+      'They call themselves wylders, and some save for years to visit a place where nobody stares at them. Gene engineers drink at the same bar, and plenty of clinic appointments are arranged on the dance floor. A lit corridor leads from the elevators to the club\'s door. It has a bad reputation, so newcomers wait at the elevators until someone from Wyldside comes to walk them in.',
     ],
   });
 

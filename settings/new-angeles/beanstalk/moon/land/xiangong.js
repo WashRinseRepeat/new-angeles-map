@@ -557,9 +557,9 @@ export default function build(K) {
     name: 'Xiangong City Ruins', kicker: 'Ruins of the War', district: site.district, at: P(X, 120, Z),
     view: { get dist() { return innerWidth < innerHeight ? 1800 : 1100; }, az: 14, pol: 69 },
     text: [
-      'China built a city here with one gate, one avenue and a tower you could see from two horizons. The tower now lies on its side, and people walk through its windows.',
-      'The rebels took the launch track first. Commandos took it back, Beijing sent an army over the insult, and the fighting went on for years after anyone could breathe inside. When the dome failed, the panes came down for eleven minutes. In this gravity you had time to look up.',
-      'Nobody owns the place now. Scavengers camp under the ribs and sell copper, hull plate and door motors in the Docklands. One of them runs a tea stall by the old tower. The kettle is electric, the cups are museum pieces, and she wants to know what you found.',
+      'China built its lunar colony at Xiangong City, and the War left it in ruins. Bare ribs are all that is left of the great dome. The central tower had eighteen tiers with flared eaves until it snapped, and its upper half now lies across the dome wall. Stripped apartment blocks lean over the old streets, and smaller domes stand cracked around the edge.',
+      'The fighting began when rebels seized the launch track. Commandos took it back, Beijing sent an army, and the war here went on for years after the air was gone. The avenue still runs in from the south, past pairs of stone lions and through a gate whose name board hangs by one end.',
+      'Scavengers are the only people here now. They camp under the ribs and sell the metal they cut in the Docklands. A woman runs a tea stall under paper lanterns in front of the tower, and she serves in cups from the city museum.',
     ],
   });
 

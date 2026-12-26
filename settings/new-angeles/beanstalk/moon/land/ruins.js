@@ -18,9 +18,8 @@ export default function build(K) {
     name: 'Abandoned Subsidiary Station', kicker: 'Ruins of the War', district: site.district, at: P(X, 42, Z + 10),
     view: { get dist() { return innerWidth < innerHeight ? 900 : 560; }, az: 30, pol: 74 },
     text: [
-      'The shell came in from the south. The air went out the same way and took the doors, the bedding and a week of laundry with it.',
-      'One of the mining houses ran its subsidiary here before the War, back when Melange still had rivals. Trenches zigzag round the ring where somebody meant to hold the place. The signal tower stopped falling halfway, and nobody has come back to finish it.',
-      'The line from the colony stays dark. Scavengers strip what they can carry. They will tell you about a lamp on the upper decks that still comes on, and that they have never found what feeds it.',
+      'This station belonged to a mining house that competed with Melange before the War. A shell opened the south side of its dome almost to the crown, and the air blew out through the hole. Four decks of rooms now stand open to space like the tiers of a theater, with bunks, lockers and frozen laundry still in them. Water from the burst tanks froze on the ground outside in a fan of white blades. The company\'s name on the collar has lost some of its letters.',
+      'Zigzag trenches run around the ring, a troop hopper lies broken in two beside them, and the signal tower leans on its last guy cable. The tube-lev line from the colony has been dead since the fighting. One lamp on the upper decks still burns. Scavengers park their rover in the breach and work through the rooms with hand lamps.',
     ],
   });
 

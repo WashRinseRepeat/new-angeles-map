@@ -7,6 +7,7 @@ import { MapControls } from 'three/addons/controls/MapControls.js';
 import { EARTH, EARTH_WIDE, RM, SUN } from './ground.js';
 import { DISTRICTS } from './layout.js';
 import { panels } from '../panels.js';
+import { trackpad } from '../../../../engine/trackpad.js';
 
 const { clamp, smootherstep: smoother } = THREE.MathUtils, $ = id => document.getElementById(id);
 
@@ -19,9 +20,10 @@ const HEADS = new Set(Object.values(DISTRICTS).map(d => d.head));
 export function explore(body, far, canvas, fov) {
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(fov, innerWidth / innerHeight, 2, 4e6), ctl = new MapControls(cam, canvas);
   Object.assign(ctl, { enabled: false, enableDamping: true, dampingFactor: .08, minDistance: NEAR, maxDistance: body.maxDistance ?? 15000, maxPolarAngle: 88.5 * Math.PI / 180, zoomToCursor: true });
-  const hands = twoFingers(cam, ctl, canvas);
+  const hands = twoFingers(cam, ctl, canvas, () => !!chosen);
+  trackpad(canvas, cam, ctl, { locked: () => !!chosen, groundAt: hands.groundAt, slide: hands.slide });
   const earth = EARTH.clone().multiplyScalar(384400), under = new THREE.Vector3(), v = new THREE.Vector3(), home = { pos: new THREE.Vector3(), quat: new THREE.Quaternion() };
-  let fly = null, chosen = null, before = null, dragged = false, down = null;
+  let fly = null, chosen = null, before = null, dragged = false, down = null, shift = 0;
 
   const homeView = () => { body.home(cam.aspect, home); const h = body.homeView(cam.aspect); return { C: home.pos.clone(), T: new THREE.Vector3(h.tx, 60, h.tz) }; };
   const now = () => ({ C: cam.position.clone(), T: ctl.target.clone() });
@@ -48,11 +50,21 @@ export function explore(body, far, canvas, fov) {
     layer.append(el);
     return { p, el, w: text.length * 6.6 + 10, d: 0, on: false };
   });
+  // An open card locks the orbit on its place, as in New Angeles (lockCamera in engine/render.js): a drag or one finger
+  // turns the view round it, a pinch or the wheel zooms toward it, and nothing pans.
+
+  const lock = on => {
+    ctl.mouseButtons.LEFT = on ? THREE.MOUSE.ROTATE : THREE.MOUSE.PAN;
+    ctl.touches.ONE = on ? THREE.TOUCH.ROTATE : THREE.TOUCH.PAN;
+    ctl.touches.TWO = on ? THREE.TOUCH.DOLLY_ROTATE : -1;
+    Object.assign(ctl, { enablePan: !on, zoomToCursor: !on });
+  };
   function select(p, back = false) {
     if (p && !chosen) before = now();
     if (!p && back && before) to(before);
     if (!p) before = null;
     chosen = p;
+    lock(!!p);
     if (card) card.hidden = !p;
     if (!p) return;
     const T = p.look ?? p.at;
@@ -152,7 +164,7 @@ export function explore(body, far, canvas, fov) {
       listen(true);
       layer.hidden = false;
     },
-    exit() { ctl.enabled = false; fly = down = null; held.clear(); select(null); listen(false); layer.hidden = true; },
+    exit() { ctl.enabled = false; fly = down = null; held.clear(); select(null); listen(false); layer.hidden = true; shift = 0; cam.clearViewOffset(); },
     resize() { cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); },
 
     // The current light mode's exposure and bloom. The flight ends on the same values.
@@ -168,6 +180,10 @@ export function explore(body, far, canvas, fov) {
         if (fly.t >= 1) fly = null;
       }
 
+      // A flight cut short by a touch or the wheel eases the pivot the rest of the way to the open card's place.
+
+      if (chosen && !fly) { v.subVectors(chosen.look ?? chosen.at, ctl.target).multiplyScalar(Math.min(1, dt * 5)); ctl.target.add(v); cam.position.add(v); }
+
       // The pivot stays over the colony and on its ground, and the eye stays off the ground.
 
       const T = ctl.target, r = Math.hypot(T.x, T.z), reach = body.reach ?? 8500;
@@ -180,6 +196,13 @@ export function explore(body, far, canvas, fov) {
       const floor = body.at(cam.position.x, cam.position.z) + 5;
       if (cam.position.y < floor) cam.position.y = floor;
       cam.near = clamp((cam.position.y - floor) * .07, 1.2, 60);
+
+      // On a phone an open card covers the lower screen, so the view shifts up and the place shows above it, as in New
+      // Angeles. A minimized card leaves the view centered.
+
+      shift += ((chosen && innerWidth < 700 && !card?.classList.contains('min') ? innerHeight * .17 : 0) - shift) * Math.min(1, dt * 5);
+      if (shift > .5) cam.setViewOffset(innerWidth, innerHeight, 0, shift, innerWidth, innerHeight);
+      else if (cam.view?.enabled) { shift = 0; cam.clearViewOffset(); }
       cam.updateProjectionMatrix();
       body.update(t, dt, cam);
       const sun = far.sail(cam, { earth, sun: body.sun ?? SUN, block: { at: under.set(-cam.position.x, -RM - cam.position.y, -cam.position.z).divideScalar(1000), r: RM / 1000 - 1.5 }, belt: 0, wide: EARTH_WIDE, stars: .8 });
@@ -190,11 +213,12 @@ export function explore(body, far, canvas, fov) {
 }
 
 // Two fingers move the view as over New Angeles (twoFingers in engine/render.js): they slide, zoom and twist it with
-// the ground under them, and tilt it when both go up or both go down. MapControls keeps the mouse and the single finger.
+// the ground under them, and tilt it when both go up or both go down. MapControls keeps the mouse and the single finger,
+// and both fingers while a card is open (locked).
 
 const LATE = 150, STEEP = 1.1, UP = new THREE.Vector3(0, 1, 0);
 
-function twoFingers(cam, ctl, canvas) {
+function twoFingers(cam, ctl, canvas, locked) {
   const pts = new Map(), ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), plane = new THREE.Plane(UP.clone()), was = new THREE.Vector3(), is = new THREE.Vector3(), wasB = new THREE.Vector3(), isB = new THREE.Vector3(), arm = new THREE.Vector3(), orbit = new THREE.Spherical(), right = new THREE.Vector3(), ahead = new THREE.Vector3();
   let first = null, prev = null, mode = null, moved = 0;
   ctl.touches.TWO = -1;
@@ -221,6 +245,16 @@ function twoFingers(cam, ctl, canvas) {
     plane.constant = -ctl.target.y;
     return ray.ray.intersectPlane(plane, out) && out.distanceTo(cam.position) < 3 * cam.position.distanceTo(ctl.target);
   };
+
+  // A slide by dx, dy pixels, on the ground: as far as one finger's drag in MapControls, 2 x distance x tan(fov / 2) per
+  // screen height.
+
+  const slid = (dx, dy, out) => {
+    const step = 2 * cam.position.distanceTo(ctl.target) * Math.tan(cam.fov * Math.PI / 360) / canvas.clientHeight;
+    right.setFromMatrixColumn(cam.matrixWorld, 0).setY(0).normalize();
+    ahead.crossVectors(UP, right);
+    return out.set(0, 0, 0).addScaledVector(right, dx * step).addScaledVector(ahead, -dy * step);
+  };
   const move = c => {
     const T = ctl.target;
     if (mode === 'tilt') {
@@ -232,7 +266,7 @@ function twoFingers(cam, ctl, canvas) {
       // From above, the ground under both fingers stays under them. A low view would turn a plain twist into a zoom that
       // way, and a slide toward the horizon into a leap of kilometers. There the fingers' own angle and spread turn and
       // zoom it about the ground between them, or about the pivot where the horizon is too close, and a slide moves the
-      // map as far as one finger's drag does (MapControls: 2 x distance x tan(fov / 2) per screen height).
+      // map as far as one finger's drag does.
 
       let k = prev.d / Math.max(c.d, 1), turn = c.a - prev.a;
       if (ctl.getPolarAngle() < STEEP && ground(prev.ax, prev.ay, was) && ground(prev.bx, prev.by, wasB) && ground(c.ax, c.ay, is) && ground(c.bx, c.by, isB)) {
@@ -240,10 +274,7 @@ function twoFingers(cam, ctl, canvas) {
         turn = Math.atan2(is.z - isB.z, is.x - isB.x) - Math.atan2(was.z - wasB.z, was.x - wasB.x);
       } else {
         if (!ground(c.x, c.y, was)) was.copy(T);
-        const step = 2 * cam.position.distanceTo(T) * Math.tan(cam.fov * Math.PI / 360) / canvas.clientHeight;
-        right.setFromMatrixColumn(cam.matrixWorld, 0).setY(0).normalize();
-        ahead.crossVectors(UP, right);
-        is.copy(was).addScaledVector(right, (c.x - prev.x) * step).addScaledVector(ahead, -(c.y - prev.y) * step);
+        slid(c.x - prev.x, c.y - prev.y, is).add(was);
       }
       const dist = cam.position.distanceTo(T);
       k = clamp(k, ctl.minDistance / dist, ctl.maxDistance / dist);
@@ -254,7 +285,7 @@ function twoFingers(cam, ctl, canvas) {
   };
 
   const start = e => {
-    if (e.pointerType !== 'touch') return;
+    if (e.pointerType !== 'touch' || locked()) return;
     pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pts.size === 2) { mode = null; moved = 0; first = prev = pair(); }
   };
@@ -267,7 +298,30 @@ function twoFingers(cam, ctl, canvas) {
     if (!mode && (mode = pick(c, e.timeStamp))) prev = c;
     if (mode) { move(c); prev = c; }
   };
-  const end = e => { pts.delete(e.pointerId); mode = null; if (pts.size === 2) first = prev = pair(); };
+  // Lifting one of two fingers hands the pan to the finger that stays, as in New Angeles. MapControls drops to no
+  // gesture when a finger lifts, so the staying finger is lifted and pressed again on the canvas alone.
+
+  const end = e => {
+    const two = pts.size === 2;
+    pts.delete(e.pointerId);
+    mode = null;
+    if (pts.size === 2) first = prev = pair();
+    if (!two || pts.size !== 1 || e.type !== 'pointerup' || locked()) return;
+    const [[id, p]] = pts, o = { pointerId: id, pointerType: 'touch', isPrimary: true, clientX: p.x, clientY: p.y, button: 0, buttons: 1 };
+    canvas.dispatchEvent(new PointerEvent('pointerup', { ...o, buttons: 0 }));
+    canvas.dispatchEvent(new PointerEvent('pointerdown', o));
+    pts.set(id, p);
+  };
   const listen = f => { canvas[f]('pointerdown', start); window[f]('pointermove', drag); window[f]('pointerup', end); window[f]('pointercancel', end); };
-  return { on: () => listen('addEventListener'), off: () => { pts.clear(); listen('removeEventListener'); } };
+
+  // For the trackpad: the ground under a screen point, or the pivot near the horizon, and a slide by a wheel event.
+
+  const groundAt = (x, y, out) => ground(x, y, out) ? out : out.copy(ctl.target);
+  const slide = e => {
+    slid(-e.deltaX, -e.deltaY, arm);
+    cam.position.sub(arm);
+    ctl.target.sub(arm);
+    cam.updateMatrixWorld();
+  };
+  return { groundAt, slide, on: () => listen('addEventListener'), off: () => { pts.clear(); listen('removeEventListener'); } };
 }

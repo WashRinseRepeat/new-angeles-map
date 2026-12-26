@@ -151,9 +151,8 @@ export default function build(K) {
   K.place({
     name: 'Mons Wolff Observatory', kicker: 'The dark at the end of the line', district: site.district, at: new V(X, Y + 40, Z + 20), view: { dist: 640, az: 24, pol: 76 },
     text: [
-      'All the lamps are red here. Bring a white one and somebody made of plastic will politely take it off you.',
-      'The observatory stands in the northern peaks, where no ridge blocks the horizon and the lights of Heinlein are a smudge in the south. The mirrors under the domes gather starlight for days at a time. The big dish listens. Tube-lev and freight stop at the foot of the mountain, since rocket exhaust throws dust and dust ruins a mirror, and everything rides the last stretch by cable car. A few scientists live in the habitat on the brink, on rotations long enough that they stop shaving.',
-      'Bioroids keep the place running. They walk out without suits to brush dust from the bearings, and on slow shifts they ride the empty cabins down to the pads and up again. Nobody has asked them why.',
+      'Mons Wolff is Heinlein\'s main observatory, built on a leveled summit in the northern peaks for its dark sky and clear horizon. The colony is only a smudge of light in the south. Its white domes turn slowly from one target to the next, a large radio dish tracks across the sky, and nine small mirrors on rails work together as one big eye. Every lamp on the plateau is red, because white light would spoil the observations.',
+      'Rocket exhaust raises dust, and dust ruins mirrors, so the tube-lev and the freight pads stop at the foot of the mountain and a cable car covers the rest. A few scientists live on long rotations in a habitat of three round decks that hangs over the brink. Bioroids do most of the upkeep. They walk out without suits to brush the mirrors and the bearings. On slow shifts some of them ride the empty cabins down to the pads and back.',
     ],
   });
 

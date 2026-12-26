@@ -1,6 +1,7 @@
-// Leonovsk Station Ruins: the Russian-bloc mining station where the Katala brothers' father was superintendent,
-// wrecked in the War. Headframes, spoil heaps, gutted domes and an ore train that never got out. All shapes, the
-// Cyrillic signs' wording and the red star that still tries are INVENTED.
+// Leonovsk Station Ruins: the Russian-bloc mining station where the Voronin brothers' father ran the consortium,
+// wrecked in the War. The Voronins (Grigori, and his sons Lev and Matvei) are INVENTED. Headframes, spoil
+// heaps, gutted domes and an ore train that never got out. All shapes, the Cyrillic signs' wording and the red star that
+// still tries are INVENTED.
 
 import { SITES } from '../layout.js';
 import { war, WAR } from './xiangong.js';
@@ -15,9 +16,8 @@ export default function build(K) {
     name: 'Leonovsk Station Ruins', kicker: 'Ruins of the War', district: site.district, at: P(X + 96, 50, Z + 56),
     view: { get dist() { return innerWidth < innerHeight ? 1050 : 520; }, az: 36, pol: 73 },
     text: [
-      'The star on the headframe came on whenever the shift made its quota. It still tries, a few times a night, for a shift that has been dead for years.',
-      'Alexi Katala ran the mining consortium here. He knew every foreman by his debts, and he taught his sons to count the same way. Then the War came down the ore line. Sasha and Yevgeny took the family name to the Docklands, where it still opens doors and closes mouths.',
-      'The last train stands where the power died, eleven cars of frozen ore and a gap in the trestle. Men have offered to salvage it. The brothers always say no, politely, and nobody has asked twice.',
+      "Leonovsk Station was a mining town of the old Russian bloc. The War wrecked it, and nobody has worked the shafts since. One headframe still stands, a second leans on its supports, and the third lies in the dust. The red star on the standing frame used to light when a shift made its quota, and it still comes on for a second now and then. Red Cyrillic neon runs along the roof of the washing plant, with one letter gone and most of the others flickering.",
+      'Grigori Voronin was superintendent here and ran the mining consortium. His sons Lev and Matvei grew up in the housing blocks and moved to the Docklands after the War. The last ore train is still on its broken trestle, with two cars hanging over the gap. The brothers refuse every offer to salvage it, so the crew cutting up the cars works without permission.',
     ],
   });
 

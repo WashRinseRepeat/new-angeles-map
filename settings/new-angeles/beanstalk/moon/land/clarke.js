@@ -133,9 +133,8 @@ export default function build(K) {
   K.place({
     name: 'Clarke Tower', kicker: 'Residence on the plain', district: site.district, at: new V(X, Y + 235, Z), view: { dist: 780, az: 4, pol: 80 },
     text: [
-      'One apartment to a floor, and no window with another window in view.',
-      'The residents bought the plain round the tower before they bought the tower. Their gardens hang in two open floors of the shaft, and the crown holds a pool where slow waves climb higher than the swimmers. Hoppers set down on the arm halfway up, so an owner can live here for years and never cross the lobby.',
-      'Guests come by the spur line. The doorman knows which of them are expected. He lets the others admire the reflecting pools until the next tram back to the Docklands.',
+      'Clarke Tower is a luxury apartment tower that stands alone on the plain, with one home to a floor. Three white blades rise from the ground, twist around a slim shaft of dark glass and close over a lit crown. A pulse of light climbs them, and pilots can pick out the tower from far away. The residents also own the plain around it, and the only neighbors they have allowed are a ring of villas under small garden domes.',
+      'Trees and bamboo grow on two open floors of the shaft, and the crown has a pool where the waves rise slowly and stand taller than the swimmers. Residents land on a pad at the end of a long arm halfway up, so many of them never see the lobby. Their guests take the spur line from the Docklands and walk in. The doorman turns away anyone who is not on his list.',
     ],
   });
 

@@ -17,9 +17,8 @@ export default function build(K) {
   K.place({
     name: 'Promontorium Agarum', kicker: 'No name on the gate', district: site.district, at: P(X, 90, Z), look: P(X - 90, 34, Z + 40), view: { get dist() { return innerWidth < innerHeight ? 900 : 640; }, az: -62, pol: 71 },
     text: [
-      'There is a sign at the gate, thirty-five meters long and lit day and night. It is blank.',
-      'A megacorp owns this headland. Which one depends on whom you ask, and the land registry in Heinlein gives the name of a law firm. The halls have no windows. Supply hoppers land with their transponders off, stay twenty minutes and leave lighter. The staff arrive by a tube-lev line that appears on no timetable.',
-      'Posts along the rampart count everything that moves, down to pebbles. The turrets follow a visitor from about four kilometers out, very smoothly, and they keep following until the visitor turns round.',
+      'One of the megacorps runs a secret facility at Promontorium Agarum, a low headland far from the city. The land registry in Heinlein lists only a law firm as the owner. The main building is a black block 150 meters high with no windows. A narrow slot splits it from top to bottom, and cold white light comes out through the gap. Long blind halls, radomes and a tank farm stand around it.',
+      'A rampart encloses the tract, and the lit sign at its gate is blank. Gun turrets at the corners turn to follow anyone who comes within about four kilometers, and drones with searchlights fly fixed rounds inside the wall. Staff come in on a private tube-lev line that is missing from the public timetable. A black hopper is usually parked on the pads, near something large under a tarpaulin.',
     ],
   });
 

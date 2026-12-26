@@ -17,6 +17,7 @@ import { TessellateModifier } from 'three/addons/modifiers/TessellateModifier.js
 import { EDGE_GLSL, EDGE_U } from './edge.js';
 import { depthTexture, floatDepth, reversed } from './depth.js';
 import { PART, split } from './chunks.js';
+import { trackpad } from './trackpad.js';
 import { CLAIMED, fallsGeometry, mistGeometry, riverGeometry, rockGeometry } from './rivers.js';
 
 // ---------- renderer ----------
@@ -98,7 +99,7 @@ const groundAt = (x, y, out) => {
 };
 const grab = new THREE.Vector3(), now = new THREE.Vector3(), shift = new THREE.Vector3();
 const pA = new THREE.Vector3(), pB = new THREE.Vector3(), cA = new THREE.Vector3(), cB = new THREE.Vector3();
-const touches = new Map(), pivot = new THREE.Vector3();
+const touches = new Map();
 let grabbing = false, mode = null, first = null, prev = null;
 
 // An open card locks the orbit on its subject. Drags and one finger then turn the view, pinches and the wheel
@@ -196,67 +197,10 @@ const release = e => {
 el.addEventListener('pointerup', release);
 el.addEventListener('pointercancel', release);
 
-// Trackpads, as on a MacBook: two fingers slide the map, a pinch zooms about the cursor, and ⌥ with two fingers
-// turns and tilts. Browsers send the slide as a wheel event and the pinch as a wheel event with ctrlKey.
-// Safari also sends pinch and twist as gesture events. A mouse wheel keeps MapControls' zoom.
-// A mouse wheel sends notches: line steps, whole steps of 40 px or more, or in Chrome on macOS multiples of
-// 4.000244140625 px. Under fractional display scaling Chrome's whole steps carry float noise, as -120.00000204 at
-// 140 %, so a step within .001 px of a whole number counts. A trackpad slide starts with small pixel steps or a
-// sideways part. Each burst of wheel events keeps the device it started with, so a slow trackpad tail never turns
-// into a zoom.
-
-const MAC_NOTCH = 4.000244140625;
-const notch = e => e.deltaMode !== 0 || e.deltaY !== 0 && (e.deltaY % MAC_NOTCH === 0
-  || Math.abs(e.deltaY - Math.round(e.deltaY)) < .001 && Math.abs(e.deltaY) >= 40);
-export const padLike = e => e.ctrlKey || e.deltaX !== 0 || !notch(e);
-const zoomAbout = (p, k) => {
-  const dist = camera.position.distanceTo(controls.target);
-  k = THREE.MathUtils.clamp(k, controls.minDistance / dist, controls.maxDistance / dist);
-  for (const v of [camera.position, controls.target]) v.sub(p).multiplyScalar(k).add(p);
-  settle();
-};
-const turnAbout = (p, a) => {
-  for (const v of [camera.position, controls.target]) v.sub(p).applyAxisAngle(UP, a).add(p);
-  settle();
-};
-let pad = false, padUntil = 0, gesture = null;
-addEventListener('wheel', e => {
-  if (e.target !== el || !controls.enabled) return;
-  const t = performance.now();
-  if (t > padUntil) pad = padLike(e);
-  padUntil = t + 250;
-  controls.enableZoom = !pad;
-  if (!pad) return;
-  e.preventDefault();
-
-  // While locked, a pinch zooms toward the target and a slide turns the view. turnAbout gets a copy of the
-  // target, because it moves the target too.
-
-  if (e.ctrlKey) {
-    if (LOCK.on) zoomAbout(pivot.copy(controls.target), Math.exp(e.deltaY * .01));
-    else if (!gesture && groundAt(e.clientX, e.clientY, grab)) zoomAbout(grab, Math.exp(e.deltaY * .01));
-    return;
-  }
-  if (e.altKey || LOCK.on) {
-    turnAbout(pivot.copy(controls.target), e.deltaX * .005);
-    orbit.setFromVector3(shift.subVectors(camera.position, controls.target));
-    orbit.phi = THREE.MathUtils.clamp(orbit.phi - e.deltaY * .004, .05, controls.maxPolarAngle);
-    camera.position.copy(controls.target).add(shift.setFromSpherical(orbit));
-    settle();
-    return;
-  }
-  if (groundAt(e.clientX, e.clientY, grab)) panTo(e.clientX - e.deltaX, e.clientY - e.deltaY, grab);
-}, { capture: true, passive: false });
-el.addEventListener('gesturestart', e => { e.preventDefault(); gesture = { s: 1, r: 0 }; });
-el.addEventListener('gesturechange', e => {
-  e.preventDefault();
-  if (!gesture || !controls.enabled || !(LOCK.on ? pivot.copy(controls.target) : groundAt(e.clientX, e.clientY, grab))) return;
-  const at = LOCK.on ? pivot : grab;
-  zoomAbout(at, gesture.s / e.scale);
-  turnAbout(at, (e.rotation - gesture.r) * Math.PI / 180);
-  gesture = { s: e.scale, r: e.rotation };
+trackpad(el, camera, controls, {
+  locked: () => LOCK.on, groundAt,
+  slide: e => { if (groundAt(e.clientX, e.clientY, grab)) panTo(e.clientX - e.deltaX, e.clientY - e.deltaY, grab); },
 });
-el.addEventListener('gestureend', e => { e.preventDefault(); gesture = null; });
 
 export const composer = new EffectComposer(renderer);
 const scenePass = new RenderPass(scene, camera);

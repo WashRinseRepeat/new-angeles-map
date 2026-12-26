@@ -78,7 +78,8 @@ const HELP = `
   <p><b>Atlas</b> lists the Castle's places by district. Opening a district flies to it.</p>
   <p><b>Beanstalk</b> holds the flight to the Moon, the rides down and the home view.</p></div>
 <div class="bsHelp" data-stop="moon"><h2>Heinlein</h2>
-  <p class="desk"><b>Mouse:</b> drag to move over the ground, right-drag to turn and tilt, scroll to zoom.</p>
+  <p class="desk"><b>Mouse:</b> drag to move over the ground, right-drag to turn and tilt, scroll to zoom.<br>
+    <b>Trackpad:</b> two fingers to move, pinch to zoom, <kbd>⌥</kbd> and two fingers to turn and tilt.</p>
   <p class="touch"><b>Touch:</b> drag to move, pinch to zoom, turn two fingers to turn, slide them up or down to tilt.</p>
   <p>Click or tap a label to fly to the place and open its card. Closing the card flies back.</p>
   <p><b>Atlas</b> lists Heinlein's places by district. Opening a district flies to it.</p>
@@ -504,9 +505,12 @@ async function buildCastle(body) {
 // The Moon's light: the sunrise, or lunar night under the Earth. ?moonlight= wins over the saved choice.
 
 const MOONLIGHT = { sun: 'Sunrise', earth: 'Earthlight' };
+// The light a visitor picked last. Sunrise is the default; the key's version starts everyone there once more.
+
+const LIGHT_KEY = 'moonlight-2';
 function moonlight() {
   let saved = null;
-  try { saved = localStorage.getItem('moonlight'); } catch {}
+  try { saved = localStorage.getItem(LIGHT_KEY); } catch {}
   return [new URLSearchParams(location.search).get('moonlight'), saved].find(m => m && Object.hasOwn(MOONLIGHT, m)) ?? 'sun';
 }
 
@@ -523,7 +527,7 @@ function lightSwitch() {
   let turn = Promise.resolve();
   sel.onchange = () => {
     const mode = sel.value, url = new URL(location.href);
-    try { localStorage.setItem('moonlight', mode); } catch {}
+    try { localStorage.setItem(LIGHT_KEY, mode); } catch {}
     if (url.searchParams.has('moonlight')) { url.searchParams.set('moonlight', mode); history.replaceState(history.state, '', url); }
     if (S?.moon?.relight) { turn = turn.then(() => S.moon.relight(mode)).then(() => moonTab()).catch(e => console.error('moonlight', e)); return; }
     for (const k of ['trip', 'at', 'stop']) url.searchParams.delete(k);
@@ -1139,10 +1143,11 @@ function depart(final) {
 
   // A glide from the visitor's view may span less than the leg's full glide (glideEnd), so the ride starts there.
 
+  // On a phone an open card shifts the view up, and the ride's camera has no shift, so that glide starts with a dissolve.
+
   if (dir < 0 && leg.glide) {
-    leg.glideTo(ex.cam.position, ex.cam.quaternion);
-    ex.exit();
-    startLeg(leg, dir, leg.glideEnd?.() ?? t);
+    const glide = () => { leg.glideTo(ex.cam.position, ex.cam.quaternion); ex.exit(); startLeg(leg, dir, leg.glideEnd?.() ?? t); };
+    if (ex.cam.view?.enabled) dissolve(glide); else glide();
   } else dissolve(() => { ex.exit(); startLeg(leg, dir, t); });
   started(origin, final, trip.route.saved);
 }

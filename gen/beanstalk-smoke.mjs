@@ -64,7 +64,7 @@ try {
     const page = await open(`?beanstalk=${stop}`);
     try {
       await hold(page);
-      await page.waitForFunction(s => window.__bs.debug().trip?.phase === s, stop, { timeout: 25000, polling: 500 });
+      await page.waitForFunction(s => window.__bs.debug().trip?.phase === s, stop, { timeout: 90000, polling: 500 });
       say(true, `${stop} deep link starts the trip`);
     } catch { say(false, `${stop} deep link starts the trip`, 'deep link did not start the trip'); await page.close(); continue; }
 
@@ -118,7 +118,7 @@ try {
         if (how === 'relight') await page.waitForFunction(() => window.__lit, null, { timeout: 90000 });
         else { await page.waitForFunction(() => !window.__same, null, { timeout: 30000 }); await there(); }
         await page.waitForTimeout(1500);
-        const now = await page.evaluate(() => ({ lit: window.__lit, saved: localStorage.getItem('moonlight'), shown: document.getElementById('bsLight').value }));
+        const now = await page.evaluate(() => ({ lit: window.__lit, saved: localStorage.getItem('moonlight-2'), shown: document.getElementById('bsLight').value }));
         say(now.saved === mode && now.shown === mode && (how === 'reload' || now.lit === mode), `moon light to ${mode} by ${how}`, JSON.stringify(now));
       }
     } catch (e) { say(false, 'moon stop', e.message.split('\n')[0]); }

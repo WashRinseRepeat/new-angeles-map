@@ -735,17 +735,20 @@ export default function build(K) {
 
   K.place({
     name: 'Armstrong Base', kicker: 'SXC garrison', district: site.district, at: W(70, 34, 20), view: { dist: 620, az: 78, pol: 75 }, pri: 1,
-    text: ['The Space Expeditionary Corps cast its fort from melted Moon rock in the shape of a clenched fist. Four gun towers are the knuckles, and the main gate sits under the thumb.',
-      'Five thousand soldiers live behind these walls. No tube-lev runs here. You come by the groundroad or you are not coming, and the turrets follow you down the ramp either way. The treaty bars the garrison from policing Heinlein, so it drills: jumps on the course, live rounds on the range, then the torn dome by the road.',
-      'That dome is Asphyxiation Alley. A squad goes in with one tank of air each and people shooting at them. The few who finish without being ruled dead get their names cut into the stone by the gate. The first name is A. Okonkwo.'],
+    text: [
+      "Armstrong Base is the Space Expeditionary Corps' garrison on the Moon, with five thousand soldiers. Its keep is cast from melted Moon rock in the shape of a clenched fist. Four gun towers form the knuckles, a command tower with a turning radar stands on the palm, and the main gate opens under the thumb. No tube-lev line comes here. Visitors arrive on a sunken groundroad, and the turrets turn to follow them down.",
+      'The treaty forbids the garrison to police Heinlein, so the soldiers train. Companies march on the parade ground, and walkers eleven meters tall patrol between the keep and the outer wall. South of the wall is a low-gravity course with jumps of thirty meters.',
+      'The torn dome by the road, full of red alarm light, is a training ground called Asphyxiation Alley. A squad goes in with one tank of air each while other soldiers shoot at them. Few get through without being ruled dead. Those who do have their names cut into a lit slab by the gate, and A. Okonkwo is at the top.',
+    ],
   });
   {
     const [x, z] = bg(-150, 60);
     K.place({
       name: 'The Battleground', kicker: 'War surplus, sealed', district: site.district, pri: 2, at: W(x, 10, z), view: { dist: 620, az: -68, pol: 74 },
-      text: ['After the War the army parked its machines here and sprayed them with clear sealant. The rows run for more than a kilometer, and a patrol drone needs a minute and a half to fly the length of one.',
-        'Tanks, rocket carriers, combat hoppers, shells stacked like firewood. Under the film the paint is still good and the serial numbers still read. Armstrong Base sends a drone along the aisles to look for cuts in the coating.',
-        'Three assault landers sit on cradles in the middle, and recruits practice boarding them. Everything else waits with its nose toward the sunrise and its tanks dry.'],
+      text: [
+        "After the War, the army parked its machines here for storage. Tanks, rocket carriers, combat hoppers and stacks of shells stand in rows more than a kilometer long. All of them are coated in clear sealant, which glints when a drone's lamp passes. The paint underneath is still good, and you can read the serial numbers. A lit sign by the guard hut says NOTHING HERE IS SCRAP.",
+        'Armstrong Base looks after the field. A drone flies the aisles to look for cuts in the coating, and a crew with work lights sprays a fresh layer where it finds one. Recruits practice boarding on three assault landers that sit on cradles in the middle. Everything else stands with its nose toward the sunrise and its fuel tanks empty.',
+      ],
     });
   }
 

@@ -5,7 +5,8 @@
 // so the second names the right gestures. A visitor who clicks through without trying gets every gesture in a
 // list. A step whose buttons are all hidden drops out. Escape or "Skip tour" ends the tour.
 
-import { camera, controls, padLike } from './render.js';
+import { camera, controls } from './render.js';
+import { padLike } from './trackpad.js';
 
 const coarse = matchMedia('(pointer: coarse)').matches;
 let device = null;

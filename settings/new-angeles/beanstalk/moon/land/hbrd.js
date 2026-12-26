@@ -14,9 +14,9 @@ export default function build(K) {
   K.place({
     name: 'Haas-Bioroid R&D Laboratories', kicker: 'The future, on display', district: site.district, at: P(X, 30, Z + 20), view: { dist: 800, az: 18, pol: 64 },
     text: [
-      'The greeter behind the glass knows your name, your shoe size and how long you will stay.',
-      'Haas-Bioroid develops its best androids here, at the north end of Heinlein, where the ground is quiet and vacuum costs nothing. Visitors see the showroom: white rooms, soft chimes, bioroids that hold the door. In the yards outside, work crews in no suits at all put up a tower, take it down and put it up again while engineers time them.',
-      'Under the main dome the floor opens on the processor vaults, among the strongest machines the company owns. New minds are trained in them. Between the vaults and the public corridor stand several dozen locks, and none of them opens for a guest.',
+      'Haas-Bioroid develops its most advanced androids at these laboratories in the far north of Heinlein, where the ground is quiet and vacuum costs nothing. Eight white petals open around a clear main dome, and violet light shines up through the glass from below. A leaning office tower and long white production halls stand around it, inside a fence of violet beams.',
+      'Visitors see the showroom, a curved glass gallery on the south side with soft chimes and white rooms. Bioroid greeters hold the doors and know every guest by name and shoe size. Outside, two androids made of light turn above black pools. In the test yards, bioroids work without suits. One crew puts up a steel tower, takes it down and starts again, while engineers time it from behind a glass screen.',
+      'The violet light comes from the processor vaults under the main dome. Several dozen locks separate them from the public corridor, and no guest gets past the first. The vaults are among the most powerful machines the company owns, and new minds are trained in them.',
     ],
   });
 

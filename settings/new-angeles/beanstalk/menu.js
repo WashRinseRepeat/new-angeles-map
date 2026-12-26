@@ -32,5 +32,5 @@ export const menu = `
 <div class="bsMoon">
   <div class="hd">Heinlein · the Moon</div>
   <div class="row"><button id="bsMHome">Home</button><button id="bsMCastle">Fly to the Castle</button><button id="bsMEarth">Home to Earth</button></div>
-  <small><span class="desk">Drag to move over the ground. Right-drag or two fingers turn and tilt.</span><span class="touch">Drag to move. Turn two fingers to turn, slide them to tilt.</span> Atlas lists the colony's places.</small>
+  <small><span class="desk">Drag to move over the ground. Right-drag turns and tilts.</span><span class="touch">Drag to move. Turn two fingers to turn, slide them to tilt.</span> Atlas lists the colony's places.</small>
 </div>`;

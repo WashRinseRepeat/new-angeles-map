@@ -23,15 +23,15 @@ export default function build(K) {
   K.place({
     name: 'Fra Mauro', kicker: 'Specialty shops', district: site.district, at: P(X, 12, Z), look: P(X, 26, Z), view: { dist: 290, az: -9, pol: 78 },
     text: [
-      'If a shop could not explain itself to a landlord in Lunacent, it probably ended up in Fra Mauro.',
-      'One narrow arcade crosses the module, and the galleries off it are barely wide enough for two people with bags. Each shopkeeper hangs a model of the trade on the roof, because half the customers come from the Docklands and read a dozen different languages. The tooth is a dentist. The clock is not a clockmaker, and regulars enjoy watching new visitors find that out.',
+      'Fra Mauro is a cluster of small domes full of specialty shops, on the line between Lunacent and the Docklands. A glass arcade runs through the middle under lit hoops. Where the main gallery crosses it, a brass orrery turns on a mast above the roofs. The side galleries are barely wide enough for two people with bags.',
+      'Most of the shops are too odd to get a lease in Lunacent. Each keeps a big model of its trade on the roof, because half the customers come from the Docklands and read a dozen different languages. The tooth is a dentist, and the orange fish swims in circles over a shop that sells live ones. The big clock runs, but it is always wrong, and the shop below it does not repair clocks. Many of the owners live in patched domes behind the arcade.',
     ],
   });
   K.place({
     name: "Eliza's Toolbox", kicker: 'Bioroid companions', district: site.district, pri: 2, at: P(EP.x, 9, EP.z), view: { dist: 88, az: 8, pol: 72 },
     text: [
-      'Eliza Manchester sells company, and she does not ask who it is for.',
-      'Her shop stands at the end of its own gallery, with the glass frosted to shoulder height. Eve and Adonis models wait in the bay window, dressed for dinner. Eliza measures her customers for conversation first and spends an hour on it. The one question she cares about is whether the credaccount will clear.',
+      'Eliza\'s Toolbox sells bioroid companions from a small dome at the end of its own gallery. A brass toolbox with a heart for a keyhole sits on the roof, its lid half open on a pink light. In the bay window, an Eve model in a red dress and an Adonis in a dark suit stand behind glass that is frosted along the bottom.',
+      'Eliza Manchester runs the shop herself. She spends about an hour with each customer, mostly talking, to find out what kind of conversation they enjoy. She does not ask who the companion is for, but she does check the credaccount before she takes an order.',
     ],
   });
 

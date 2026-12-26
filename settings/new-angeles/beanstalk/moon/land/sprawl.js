@@ -128,9 +128,8 @@ export default function build(K) {
     K.place({
       name: 'Docklands Surface Sprawl', kicker: 'Warehouses and pads', district: site.district, at: S.p(0, 0, 60), view: { dist: 900, az: 40, pol: 70 }, pri: 1,
       text: [
-        'The crater filled up years ago, so the freight moved out onto the plain and kept its nickname.',
-        'One road, thirty-odd sheds and as many opinions about who owns them. Boxes come off the hoppers here, wait under the gantries and leave by crawler or tube. A shed changes tenants in an afternoon. The dockers live in the rows behind the yards, in units rented by the shift, and the bed is usually still warm.',
-        'Weighbridge clerks are paid twice, once by the shipper and once by whoever wants to know the weight. The scale by the south gate has read eleven tons since spring, and the stamp says eleven tons.',
+        'The Surface Sprawl handles the freight that no longer fits in the Docklands crater. More than thirty warehouses line a single road across the plain, most of them long halls with barrel roofs and lit skylights. Hoppers set boxes down on the pads, gantries sort them, and flatbeds or the tube-lev take them away. The harbor mast is the tallest thing on the road, a steel lattice with a glazed cabin where the controllers sit.',
+        'Tenants come and go so fast that few people can say who owns which shed. The weighbridge clerks take bribes from shippers and from their rivals. Dockers live in the rows behind the yards and rent their beds by the shift, so a bed is often still warm from the last sleeper.',
       ],
     });
   }
@@ -270,9 +269,8 @@ export default function build(K) {
     K.place({
       name: 'Argus Security', kicker: 'Recruiting office', district: site.district, pri: 2, at: S.p(2, 20, 42), get look() { return innerWidth < innerHeight ? S.p(2, 24, 6) : S.p(2, 20, 42); }, view: { get dist() { return innerWidth < innerHeight ? 500 : 310; }, az: 34, pol: 73 },
       text: [
-        'The sergeant at the desk has a chair for you, a form, and a very good memory for what you say while you fill it in.',
-        "Argus began as the guards at Weyland's own doors. It now sells protection to other corporations and a few governments, and it builds the vehicles it arrives in. This office hires, trains and posts its people round the colony, and tests new equipment behind the back wall. The carriers in the court are parked facing out.",
-        'The bars along the road go quiet when an Argus jacket comes in. Nobody here thinks of it as rudeness. Whatever its officers hear by midnight, someone at Weyland has read by breakfast.',
+        'Argus Security hires and trains guards for the whole colony from this office. Three thin slabs of different heights stand side by side over a lit lobby, and a blue eye more than twenty meters wide looks out above the door. A yellow holo sign says WE ARE HIRING, and the blue one under it says BRING BOOTS.',
+        "The company started as Weyland's own door guards and still belongs to Weyland. Today it protects other corporations and a few governments, and it builds its own armored carriers. Several stand in the court beside the gatehouse. In the test bay at the back, a gun on rails fires three rounds at a scarred plate, pauses and fires again. Bars along the road go quiet when an Argus jacket walks in, because whatever its officers hear reaches Weyland.",
       ],
     });
   }
@@ -428,9 +426,9 @@ export default function build(K) {
     K.place({
       name: 'Starshield Complex', kicker: 'Prisec headquarters', district: site.district, at: S.p(0, 10, 40), view: { dist: 480, az: 137, pol: 66 }, pri: 1,
       text: [
-        'The recruits run the star at 0500, point to point, in full suits. The instructors call it the scenic route.',
-        'Starshield rents out safety. A shopkeeper can have one bored guard for the night, and a corporation can have a company of former soldiers with their own dropships. The payroll here is as long as that of the NAPD on Luna. The contracts say defense. Some clients have paid extra for a loose reading of the word.',
-        'The patched dome behind the keep is older than the walls. The company bought it as wreckage after the War, moved in behind a row of air tents and built outward. New hires are shown the burn marks on the inside and told not to paint over them.',
+        'The private security company Starshield runs its business from this fort and trains its recruits here. It employs about as many people on Luna as the NAPD does. A shop can hire one guard for the night. A corporation can hire a company of former soldiers with their own dropships, and some clients pay extra for work that is hard to call defense.',
+        'The wall forms an eight-pointed star with a watch tower on every point, and searchlights sweep the ground outside. In the middle, a gold star on a shield hangs between the two slabs of the keep. Platoons march round the drill court behind their banners, tracers run down the firing range, and two dropships wait near the gate. Recruits run the points of the star at 0500 in full suits.',
+        'Behind the keep is a patched dome, older than everything round it. Starshield bought it as a wreck after the War, lived beside it in air tents and built outward from there. The burn marks on the inside have never been painted over.',
       ],
     });
   }
