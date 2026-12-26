@@ -44,7 +44,7 @@ const STREET = `
     return mix(c, mix(vec3(1., .26, .62), vec3(1., .74, .16), smoothstep(.4, .6, soft(q / 60.))), smoothstep(.12, .5, show));
   }`;
 
-export default function build(K) {
+export default async function build(K) {
   const { THREE, V, HUE, at, rnd, lerp, ring, face } = K;
   let F = -1e9;
   for (let i = 0; i < 60; i++) for (let k = 0; k <= 7; k++) F = Math.max(F, at(CX + Math.cos(i / 60 * TAU) * k * 100, CZ + Math.sin(i / 60 * TAU) * k * 100));
@@ -109,6 +109,8 @@ export default function build(K) {
     split(clip(poly, nx * c, nz * c, -nx, -nz, w), depth + 1);
   };
   for (const b of blocks) split(b, 0);
+
+  await K.rest();
 
   // ---------- walls ----------
 
@@ -271,11 +273,13 @@ export default function build(K) {
       if (garden) for (let i = 0; i < 3; i++) plant(x + dz * side * e * .6 + dx * (i - 1) * 7, foot, z - dx * side * e * .6 + dz * (i - 1) * 7, .5);
     } else if (form < .62) {
       const n = 3 + Math.floor(rnd() * 3); let p = lot, y = -1;
+      await K.rest();
       for (let i = 0; i < n && p.length > 2 && inner(p) > 4.5; i++) { const y1 = h * (i + 1) / n; block(p, y, y1, { ...o, top: garden }); y = y1; const q = inset(p, 2.2 + rnd() * 2.6); if (i === n - 1 || q.length < 3 || inner(q) <= 4.5) { kitOn(p, y1); break; } p = q; }
     } else if (form < .87) {
       let y = -1; const n = 3 + Math.floor(h / 24), foot0 = inset(lot, 2.5);
       for (let i = 0; i < n && foot0.length > 2; i++) {
         const y1 = h * (i + 1) / n, a = rnd() * TAU, p = clip(i % 2 ? inset(foot0, .35) : foot0, x, z, Math.cos(a), Math.sin(a), -e * (.45 + .5 * rnd()));
+        await K.rest();
         if (p.length < 3) continue;
         if (i) { _c.set(0x2a2b2e); roof(p, y + .05, 0, 0, PLAIN); }
         block(p, y, y1, { ...o, color: rnd() < .18 ? pick(BRIGHT) : pick(PALE), top: rnd() < .3 ? 1 : 0 });
@@ -289,6 +293,8 @@ export default function build(K) {
       block(disc(x, z, q * .7, 14), h, h + 6, { ...o, style: VILLA, lit: .9, top: 0 });
     }
 
+    await K.rest();
+
     // One wide screen on some fronts along the avenues, in a dark frame. Its light spills on the street.
 
     lot.forEach((a, i) => {
@@ -301,6 +307,8 @@ export default function build(K) {
       lot.screen = true;
       board(u, w, (b[1] - a[1]) / L, -(b[0] - a[0]) / L, Math.min(L * .8, 26), 9 + rnd() * 3, h);
     });
+
+    await K.rest();
 
     // Lamps along the parapet of some podiums.
 
@@ -327,12 +335,13 @@ export default function build(K) {
   const spoke = (a, r0, r1, w, x = AX, z = AZ) => [[r0, -w], [r1, -w], [r1, w], [r0, w]].map(([r, o]) => [x + Math.cos(a) * r - Math.sin(a) * o, z + Math.sin(a) * r + Math.cos(a) * o]);
   const hull = y => { for (const [y0, y1, r0, r1] of TIERS) if (y < y1) return y < y0 ? r0 : lerp(r0, r1, (y - y0) / (y1 - y0)); return 2; };
   const liftAt = a => a < 0 ? liftAt(a + TAU) : Math.abs((a - TAU / 72) % (TAU / 6)) < .06;
-  TIERS.forEach(([y0, y1, r0, r1, style, storey, lit], i) => {
+  for (const [i, [y0, y1, r0, r1, style, storey, lit]] of TIERS.entries()) {
+    await K.rest();
     const n = i > 7 ? 24 : 48, top = i === 5 || i > 8, pale = i < 2 ? 0x7f786c : 0x8f8b84, warm = i < 5 ? 0xffb061 : 0xffe0b4;
     block(disc(AX, AZ, r0, n), y0, y1, { style, storey, lit, seed: FLOOD + i * 3, q: disc(AX, AZ, r1, n), color: i < 2 ? 0x8d867a : i < 5 ? 0xa39f96 : 0xa8a49c, top: i > 1 && i < 4 ? 1 : 0, cap: i > 1 && i < 4 ? null : 0x85827c });
     if (i && i < 9) block(disc(AX, AZ, r0 + 4.5, 48), y0 - 3, y0 - .2, { style: SLAB, storey: 3, lit: .2, color: 0x99958c, cap: i > 1 && i < 5 ? 0x4c6b36 : 0x85827c, top: i > 1 && i < 5 ? 1 : 0 });
     if (i && i !== 5 && i < 9) lamp(disc(AX, AZ, r0 + 4.8, 48), y0 - 1.5, y0 - .9, i > 5 ? 0xffd9a0 : 0xffb561, i > 5 ? 1.5 : 1.1, { top: 2 });
-    if (top) return;
+    if (top) continue;
 
     // Pilasters stand proud of the shell between the bays, every second one with a thin lit fin. A cornice marks
     // every fifth floor.
@@ -383,7 +392,7 @@ export default function build(K) {
         trim(spoke(a, r - 1, r + 2.8, 2.8), y - .4, y, 0x6c6962);
       }
     });
-  });
+  }
   for (const [y, r, n] of [[199.8, 56, 26], [271.8, 47, 22], [129.8, 65, 30]]) ring(n, a => plant(AX + Math.cos(a) * r, y - .3, AZ + Math.sin(a) * r, .42));
 
   const shaft = h => lerp(84, 52, (h - 8) / 260) + 1.7, LIFTS = 6, liftA = k => k / LIFTS * TAU + TAU / 72;
@@ -392,6 +401,7 @@ export default function build(K) {
   for (let k = 0; k < LIFTS; k++) {
     const a = liftA(k), side = (h, o, w) => [[-.25, -w], [.25, -w], [.25, w], [-.25, w]].map(([u, v]) => { const r = shaft(h) - 1.5 + u; return [AX + Math.cos(a) * r - Math.sin(a) * (o + v), AZ + Math.sin(a) * r + Math.cos(a) * (o + v)]; });
     for (const o of [-3, 0, 3]) trim(side(0, o, .2), 0, 276, 0x4a4d52, { q: side(276, o, .2) });
+    await K.rest();
     for (const y of [2, 74, 127, 197, 268]) { const r = shaft(y); trim(spoke(a, r - 6, r + 2.4, 4.4), y - .9, y - .3, 0x5a5d62); lamp(spoke(a, r - 5.8, r + 2.6, 4.6), y - .75, y - .5, 0x9fe0ff, 1.8, { top: 2 }); }
   }
 
@@ -590,6 +600,7 @@ export default function build(K) {
       continue;
     }
     const d = K.dome(CX + x, CZ + z, r, { type: kind === 'rib' ? 'rib' : 'geo', y: F - .3, h: kind === 'show' ? .72 : .6, collar: r * .14, locks: 4, ring: 1.6, ringColor: kind === 'show' ? HUE.nbn : HUE.amber, win: 1, color: kind === 'show' ? 0x4a4650 : r > 90 ? 0xbab6ac : 0xa8a49a });
+    await K.rest();
     K.crew(CX + x, CZ + z, d, { n: Math.round(r / 16) });
     if (kind === 'show') {
       news = [x, z, d.top - F + d.H];
@@ -667,6 +678,7 @@ export default function build(K) {
     const w = big ? 44 : 28, h = big ? 15 : 10;
     K.box(hx, y, hz, w, h * .55, 32, { color: HUE.crete, kind: 4, yaw, win: .9 });
     K.add(new THREE.CylinderGeometry(w / 2, w / 2, 30, 20, 1, false, Math.PI / 2, Math.PI).rotateX(Math.PI / 2).scale(1, h * .8 / (w / 2), 1).rotateY(-yaw), { color: 0xd3d0c8, kind: 2, gloss: .35, at: [hx, y + h * .55 - .1, hz] });
+    await K.rest();
     for (let i = -2; i <= 2; i++) { const g = new THREE.TorusGeometry(w / 2 + .5, .5, 4, 20, Math.PI).scale(1, h * .8 / (w / 2), 1).translate(0, 0, i * 7).rotateY(-yaw); K.add(g, { color: 0x9fdcff, glow: 1.6, kind: 6, at: [hx, y + h * .55, hz] }); }
     const [sx, sz] = out(768.3, a);
     K.letters(name, { at: new V(sx, y + h * .72, sz), yaw, size: big ? 3.4 : 2.3, mode: 'lit', color: 0xfff0d0, back: 0x23262a });
@@ -717,6 +729,8 @@ export default function build(K) {
   // ---------- the glass ----------
 
   const STRUT = 0x868d94, glass = K.glass(CX, CZ, R, { h: SHARE, y: F - .5, collar: COLLAR, ribs: 32, rings: 4, tint: 0xffc48c, collarColor: 0x8f8b83, glow: .7, ribGlow: .24, ribColor: STRUT, win: 1.3, pierce: [[CX + AX, CZ + AZ, HOLE]] });
+
+  await K.rest();
 
   // Honeycomb struts brace the lower glass between the ribs, as the art shows.
 
@@ -772,14 +786,20 @@ export default function build(K) {
   const tone = (x, z) => Math.hypot(x + 300, z + 330) < 215 ? pick(['255,80,170', '255,196,60']) : Math.hypot(x - 230, z - 200) < 185 ? '130,190,255' : pick(['255,170,88', '255,184,104', '255,150,80']);
   for (const c of chords) { line(glow, [c.a, c.b], 'rgba(255,170,90,.2)', c.w * 3.4); line(glow, [c.a, c.b], 'rgba(255,184,110,.5)', c.w * 1.7); }
   for (const [x, z, r] of spills) spot(x, z, r, '150,190,255', .55);
+  await K.rest();
   glow.beginPath(); glow.arc(0, 0, LOOP, 0, TAU); glow.strokeStyle = 'rgba(120,190,255,.2)'; glow.lineWidth = 30; glow.stroke();
+  await K.rest();
   for (const p of lots) { const [x, z] = mid(p), c = tone(x, z), q = inset(p, -4); line(glow, [...q, q[0]], `rgba(${c},.16)`, 11); q.forEach(([a, b], i) => { if (i % 2 === 0) spot(a, b, 17, c, .5); }); }
   const lamps = [], along = (a, b, step, f) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]); for (let s = step / 2; s < L; s += step) f(lerp(a[0], b[0], s / L), lerp(a[1], b[1], s / L)); };
   for (const c of chords) for (const s of [-1, 1]) along([c.a[0] - c.dz * c.w * s, c.a[1] + c.dx * c.w * s], [c.b[0] - c.dz * c.w * s, c.b[1] + c.dx * c.w * s], 30, (x, z) => { if (kept(x, z) || Math.hypot(x, z) > EDGE - 4) return; spot(x, z, 20, '255,196,120', .75); lamps.push([x, z]); });
+  await K.rest();
   for (const p of paths) p.forEach(([x, z], i) => { if (i % 2) return; spot(x, z, 15, '255,206,140', .7); lamps.push([x, z]); });
+  await K.rest();
   ring(28, a => spot(AX + Math.cos(a) * 139, AZ + Math.sin(a) * 139, 22, '255,186,110', .7));
   for (const s of [-1, 1]) along([PX - 50, PZ + s * 56], [PX + 50, PZ + s * 56], 14, (x, z) => { spot(x, z, 20, '255,226,180', .7); lamps.push([x, z]); });
+  await K.rest();
   ring(150, a => { const x = Math.cos(a) * 673, z = Math.sin(a) * 673; spot(x, z, 19, '255,190,120', .7); lamps.push([x, z]); });
+  await K.rest();
   spot(PX, PZ, 60, '190,220,255', .6);
 
   const tex = (g, srgb) => { const t = new THREE.CanvasTexture(g.canvas); t.flipY = false; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
@@ -866,6 +886,7 @@ export default function build(K) {
       S.add(g.scale(w, h, w), { color: c, kind: LEAF, at: [x, y, z] });
     }
   }, trees.map(([x, y, z, s, a]) => new THREE.Matrix4().makeRotationY(a).scale(new V(s, s, s)).setPosition(W(x, y, z))));
+  await K.rest();
   grove.material = tame;
   grove.userData.noShadow = true;
   grove.frustumCulled = false;
@@ -953,6 +974,7 @@ export default function build(K) {
     for (let i = 0; i < P.count; i++) {
       const k = Math.round(P.getX(i) / 100), x = P.getX(i) - k * 100, z = P.getZ(i);
       const f = GROUPS[k].reduce((b, f) => { const q = Math.hypot(f[0] - x, f[1] - z); return q < b[0] ? [q, f] : b; }, [9, null]), walker = f[0] < .65 && f[1][2] !== 0;
+      await K.rest();
       P.setX(i, x); data.push(k, walker ? f[1][0] : 0, walker ? f[1][2] : 0);
     }
     walks.geometry.setAttribute('aWalk', new THREE.Float32BufferAttribute(data, 3));
@@ -1149,6 +1171,7 @@ export default function build(K) {
   const dress = mat.onBeforeCompile;
   mat.onBeforeCompile = s => { dress(s); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aFace, aMode; varying vec4 vFace, vMode;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvFace = aFace; vMode = aMode;'); };
   const close = new THREE.Mesh(shapeOf(fine), mat);
+  await K.rest();
   close.userData.noShadow = true;
   const town = new THREE.Mesh(shapeOf(base), mat);
   town.userData.far = true;
@@ -1171,6 +1194,7 @@ export default function build(K) {
   puff(PX, PZ, 7, 6);
   for (const s of streets) if (s.stall) puff(s[0] - Math.sin(s[2]) * 3 + Math.cos(s[2]) * 1.5, s[1] + Math.cos(s[2]) * 3 + Math.sin(s[2]) * 1.5, 1.1, 5);
   quads(192, 8, (i, j) => { const a = i / 192 * TAU, b = (j / 8 - .06) * TAU, r = LOOP + Math.cos(b) * 7; return W(Math.cos(a) * r, LIFT + 1.8 + Math.sin(b) * 4.6, Math.sin(a) * r); }, (i, j) => [i / 192, j / 8, 2, 0]);
+  await K.rest();
   for (let k = 0; k < LIFTS; k++) quads(8, 13, (i, j) => { const a = liftA(k), b = i / 8 * TAU, h = j / 13 * 276, r = shaft(h) + Math.cos(b) * 1.9, o = Math.sin(b) * 3.4; return W(AX + Math.cos(a) * r - Math.sin(a) * o, h, AZ + Math.sin(a) * r + Math.cos(a) * o); }, (i, j) => [i / 8, j / 13 * 276 / 17.25, 3, k]);
   const HEAD = [news[0], news[2] + 48, news[1]];
   for (const [x, y, z, a, b, c, n] of [[0, 3, 0, 12, 16, 13.5, 3], [0, -9, 4, 8, 8, 8, 2], [0, 1, 13.5, 1.8, 4.2, 2.6, 1], [-12, 1, -1, 1.6, 4, 2.6, 1], [12, 1, -1, 1.6, 4, 2.6, 1], [0, -17, -2, 5.5, 9, 5.5, 1], [0, -9, 10, 3.6, 1.1, 1.8, 1], [-5, 5.5, 11.2, 2.6, 1.2, 1.6, 1], [5, 5.5, 11.2, 2.6, 1.2, 1.6, 1], [0, -25, -3, 17, 5, 8, 2]]) {

@@ -11,7 +11,7 @@ export const site = { ...SITES.sprawl, accent: 0xffc23d };
 const SOOT = 0x34322f, RUST = 0x6b4a38, GRIME = [0x7a7468, 0x686258, 0x867a68, 0x5c5a56, 0x74685a];
 const CARGO = [0xa8452e, 0x2f7d78, 0xc08a2c, 0x8f8a80, 0x3a5f8c, 0x6c7782, 0x7a4a34, 0xb8b2a4];
 
-export default function build(K) {
+export default async function build(K) {
   const { THREE, V, HUE, P, at, rnd, ring, TAU, face } = K, [X, Z] = K.center, [SX, SZ] = SITES.sprawl.starshield;
   const pick = a => a[Math.floor(rnd() * a.length)], span = (a, b) => a + (b - a) * rnd(), up = (p, h) => new V(p.x, p.y + h, p.z);
   const near = K.near(2600), folk = crowd(K), flying = [], cranes = [], trucks = [], guards = [], lights = [], steam = [], rides = [], glints = [], fans = [], welds = [], parked = [];
@@ -90,12 +90,14 @@ export default function build(K) {
     const v = S.p(w * .3, -len * .35, h * .8); K.drum(v.x, v.y, v.z, 2, 1.6, 9, { color: RUST, seg: 10 }); K.beacon(up(v, 10), HUE.ruby, { size: 1.2, rate: .4 }); steam.push([up(v, 9), 1]);
   };
   store(-72, -330, 52, 128, 24, .04, 'SHED 4', { open: true }); store(-78, -170, 46, 118, 20, -.05, 'SHED 7'); store(-150, -250, 58, 150, 28, .02, 'SHED 9');
+  await K.rest();
   store(84, 40, 54, 136, 26, -.03, 'SHED 12', { open: true }); store(158, 70, 44, 110, 20, .06, 'COLD 2'); store(80, 208, 50, 120, 22, .08, 'SHED 15', { c: 0x7d5a44, open: true });
   store(230, -40, 60, 96, 30, 1.45, 'HEAVY');
 
   // ---------- container yards, gantries, pads ----------
 
   for (const [a, b, na, nb] of [[60, -330, 6, 11], [60, -272, 6, 9], [60, -205, 6, 12], [190, -300, 5, 12], [190, -230, 5, 10], [-240, 40, 6, 11], [-240, 100, 6, 10], [150, 190, 5, 12]]) stacks(K, L, a, b, na, nb, 5.5, CARGO, { lit: .06 });
+  await K.rest();
   for (const [a, b, s, h] of [[96, -300, 100, 46], [96, -186, 100, 46], [220, -262, 92, 40], [-206, 92, 100, 50]]) { cranes.push(gantry(K, L, a, b, s, h, pick([0xd09a24, 0xb8482c]), 18, true)); for (const e of [-.36, 0, .36]) { const q = L.p(a + s * e, b + 16); K.pool(q.x, q.z, 48, .5, [1, .9, .74]); } for (let i = 0; i < 4; i++) folk.add(L.p(a + span(-.5, .5) * s, b + span(-16, 16)), rnd() * TAU, { color: 0xffa23a, sway: 1 }); }
 
   // A tower crane turns over the cold store. Its jib is a copy that slews.
@@ -122,6 +124,7 @@ export default function build(K) {
   {
     const S = L.turn(-34, -60), b0 = S.p(0, 0, -1), t = S.p(0, 0, 118);
     S.box(0, 0, -2, 20, 9, 20, { color: 0x686258, kind: 5 }); for (const e of [-1, 1]) S.box(0, e * 10.2, 3, 15, 1.6, .3, { color: 0xffd9a0, glow: 1.2 }); K.lattice(b0, t, { w: 8, r: .8, color: 0xb8482c, px: 1.5, sides: 4 });
+    await K.rest();
     S.drum(0, 0, 112, 6, 11, 5, { color: GRIME[0], kind: 2, seg: 12 }); S.drum(0, 0, 117.1, 10.6, 11.6, 4.6, { color: HUE.amber, glow: 1.6, seg: 12 }); S.drum(0, 0, 121.8, 13, 9, 2, { color: SOOT, seg: 12 }); K.bar(S.p(0, 0, 123), S.p(0, 0, 158), .5, { px: 1.5, r1: .2 });
     for (const [h, m] of [[158.6, 'blink'], [84, 'blink'], [46, 'blink']]) K.beacon(S.p(0, h > 100 ? 0 : 5, h), HUE.ruby, { size: 2.6, mode: m, rate: .4, phase: 0 });
     ring(6, a => K.beacon(S.p(Math.cos(a) * 12.4, Math.sin(a) * 12.4, 115), 0xfff0d8, { size: 2, mode: 'steady' })); K.pool(b0.x, b0.z, 120, .7);
@@ -199,6 +202,7 @@ export default function build(K) {
       const S = L.turn(x, z, pick([0, Math.PI / 2, Math.PI]) + span(-.08, .08)), G = spot(K, S.x, S.z, S.yaw), t = rnd();
       G.box(0, 0, -2.4, 40, 2.6, 40, { color: pick([0x6a665e, 0x7a7468, 0x857a68]), kind: 2, gloss: .1 });
       if (t < .4) plant(G, w * .72, w); else if (t < .62) hab(G, w); else if (t < .86) stacks(K, G, -w * .2, -w * .22, 2, 4, 4, CARGO, { lit: .25 }); else if (t < .92) farm(G, w); else bones(G, w * .8);
+      await K.rest();
       if (rnd() < .5) K.pool(G.x + 12, G.z + 10, span(40, 62), span(.35, .65), pick([[1, .72, .42], [1, .62, .34], [1, .8, .56], [.8, .9, 1], [.76, .9, 1]]));
     }
   }
@@ -235,6 +239,7 @@ export default function build(K) {
     S.box(-30, .2, 39, 29, 20, 1.6, { color: 0x101318, gloss: .6 }); for (const h of [38.6, 59]) S.box(-30, .4, h, 30, .8, 2.2, { color: 0x7b8792 });
     K.letters('WE ARE HIRING', { at: S.p(-30, 1.3, 53), yaw: S.yaw, size: 3.1, mode: 'holo', color: 0xffd23a }); K.letters('BRING BOOTS', { at: S.p(-30, 1.3, 44.6), yaw: S.yaw, size: 3.1, mode: 'holo', color: 0x7fc0ff });
     S.box(32, 1, 24, 22, 25, 1.2, { color: 0x101318, gloss: .6 }); K.letters('A WEYLAND COMPANY', { at: S.p(32, 1.7, 46.4), yaw: S.yaw, size: 1.7, mode: 'lit', color: 0xbcd8ff }); weyland(K, S, 32, 2, 34, 6.5);
+    await K.rest();
     for (const [i, a] of [-58, 58].entries()) { K.bar(S.p(a, 52, 0), S.p(a, 52, 20), .5); K.letters(i ? 'ENLIST' : 'JOIN UP', { at: S.p(a, 52, 24), yaw: S.yaw + (i ? .4 : -.4), size: 6, mode: 'holo', color: i ? 0x7fc0ff : 0xffd23a, back: 0x3a8cff }); }
 
     // The court follows the road, so its east wall runs at an angle. Carriers stand in painted bays, one of them open with
@@ -317,6 +322,7 @@ export default function build(K) {
       const n = 26, seg = 9; for (let i = 0; i < 16 * seg; i++) for (let j = 0; j < n; j++) { const a = edge(i / seg, j / n), b = edge((i + 1) / seg % 16, j / n), c = edge(i / seg, (j + 1) / n), d = edge((i + 1) / seg % 16, (j + 1) / n); pos.push(...a, ...c, ...b, ...b, ...c, ...d); }
       const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)).setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => i % 3 === 1 ? 1 : 0), 3)); K.add(g, { color: 0x7f8182, kind: 2, gloss: .15 });
     }
+    await K.rest();
     for (let i = 0; i < 128; i++) { const t = (i + .5) / 128 * TAU, q = S.p(Math.sin(t) * (RI - 14), Math.cos(t) * (RI - 14)); if (i > 4 && i < 123 && i % 4) K.box(q.x, at(q.x, q.z) + .22, q.z, 8.4, .2, .8, { color: GOLD, glow: .7, yaw: S.yaw - t }); }
     for (let i = 0; i < N; i++) { const t = (i * 2 + 1) / N * Math.PI, Q = S.turn(Math.sin(t) * (RI + 18), Math.cos(t) * (RI + 18), -t); Q.box(0, 0, -1, 34, 13, 16, { color: 0x5f6265, kind: 2 }); slots(Q, 0, 0, 2, 34, 9, 17.4, 6); Q.box(0, 0, 12.2, 36, 1.1, 18, { color: SOOT }); for (let a = -15; a <= 15; a += 6) Q.box(a, 0, -1, 1, 14, 17.4, { color: 0x85888a }); Q.drum(8, 0, 13, 3, 3, 2, { color: 0x85888a, seg: 12 }); K.bar(Q.p(8, 0, 14), Q.p(8, 9, 17), .5, { color: 0x2c2e30 }); Q.box(0, 18, -1, 14, 9, 12, { color: STEEL, kind: 2 }); slots(Q, 0, 18, 1, 14, 6, 12, 6); const q = Q.p(0, 8); K.pool(q.x, q.z, 50, .4, [1, .88, .62]); }
 
@@ -353,6 +359,7 @@ export default function build(K) {
     for (const s of [-1, 1]) for (let i = 0; i < 5; i++) {
       const b = 70 - i * 44, a = s * (124 + (i === 2 ? 14 : i % 4 ? 6 : -8)), type = i % 3, h = [24, 31, 20][type], q0 = S.p(a, b), W = 0x5f6265, B = spot(K, q0.x, q0.z, S.yaw), w = type === 2 ? 56 : 84, c = type === 2 ? s * 14 : 0;
       B.box(c, 0, -3, w + 3, 5, 18, { color: 0x34363a, kind: 2 }); B.box(c, 0, 2, w, h - 2, 15, { color: W, kind: 2 }); slots(B, c, 0, 2, w, h - 1, 15);
+      await K.rest();
       if (type === 1) { B.box(s * 14, 0, h, 50, 8.4, 13, { color: W, kind: 2 }); slots(B, s * 14, 0, h, 50, 9, 13); B.box(s * 14, 0, h + 8, 52, 1, 15, { color: TRIM }); }
       if (type === 2) { const G = B.turn(-s * 28, 0); K.bar(G.p(-13, 0, 5), G.p(13, 0, 5), 11, { color: 0x74787c, kind: 2, seg: 20, open: false }); for (let k = -2; k <= 2; k++) K.bar(G.p(k * 6 - .5, 0, 5), G.p(k * 6 + .5, 0, 5), 11.5, { color: TRIM, seg: 20, open: false }); for (const k of [-9, -3, 3, 9]) G.box(k, 0, 15.9, 3.4, .5, 7, { color: 0xffe2a8, glow: 1 }); }
       for (let v = 6; v < h; v += 4.2) B.box(c, 0, v, w + 1, .5, 16.2, { color: v > h - 4.2 ? TRIM : 0x8a8d90 }); B.box(c, 0, h - .6, w + 1.8, 1.2, 17, { color: TRIM });

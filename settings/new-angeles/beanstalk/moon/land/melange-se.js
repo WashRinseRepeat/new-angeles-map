@@ -10,7 +10,7 @@ const FAN = SITES['melange-se'], [SX, SZ] = FAN.station;
 
 export const site = { ...FAN, x: SX, z: SZ, accent: OCHRE };
 
-export default function build(K) {
+export default async function build(K) {
   const Life = live(K), { THREE, V, HUE, P, at, rnd, ring, TAU } = K, HX = FAN.x, HZ = FAN.z, hy = at(HX, HZ), sy = at(SX, SZ);
   const polar = (b, r) => [HX + Math.sin(b * DEG) * r, HZ - Math.cos(b * DEG) * r], F = (b, r) => P(polar(b, r)[0], 0, polar(b, r)[1]);
   const S = (dx, dz, h = 0) => P(SX + dx, h, SZ + dz), OLD = 0x3d6a74, IRON = HUE.iron, PALE = 0xb9b2a4;
@@ -59,6 +59,7 @@ export default function build(K) {
   // Passengers ride in a tube: in from Kaguya through the gap at bearing 303, and on to the station beside its belt.
 
   const [ex, ez] = polar(303, 2950), off = [Math.cos(SB * DEG) * 42, Math.sin(SB * DEG) * 42], tube = { color: PALE, kind: 5, rib: 60, nodes: false, windows: .8 }, stop = [polar(SB, SR - 215)[0] + off[0], polar(SB, SR - 215)[1] + off[1]];
+  await K.rest();
   K.tube([[ex, ez], polar(303, 150)], 4, tube); K.tube([[polar(SB, 150)[0] + off[0], polar(SB, 150)[1] + off[1]], stop], 4, tube);
   for (const r of [700, 1300, 1900, 2500]) K.pool(...polar(303, r), 60, .5);
   const platform = (x, z, yaw) => {
@@ -107,6 +108,7 @@ export default function build(K) {
       const a = i * 2.4, k = .34 + Math.sqrt(i / 34) * .5, p = disc(k)(a), n = 1 + (i * 5) % 4, R0 = 3 + (i % 3) * .35;
       if (Math.abs(a % TAU - 1.6) < .2) continue;
       for (let j = 0; j < n; j++) K.add(new THREE.TorusGeometry(R0 * .74, R0 * .3, 6, 14).rotateX(Math.PI / 2), { color: j === n - 1 && i % 4 === 0 ? 0x4a4640 : 0x24252a, gloss: .15, at: [p.x + Math.sin(i + j) * .3, y + 1 + j * 1.8, p.z] });
+      await K.rest();
       if (i % 3 === 0) K.add(new THREE.TorusGeometry(R0 * .74, R0 * .3, 6, 14).rotateY(a), { color: 0x2b2c31, gloss: .15, at: [p.x + Math.cos(a) * 3.4, y + 3, p.z + Math.sin(a) * 3.4] });
     }
     K.bar(new V(x, third.apex - .5, z), new V(x, third.apex - 6, z), .12, { color: 0xc89a52 });
@@ -231,6 +233,7 @@ export default function build(K) {
   for (let i = 0; i < 40; i++) { const u = i % 10, v = i / 10 | 0, n = 1 + (rnd() * 3 | 0), x = SX - 190 + u * 15 + (v % 2) * 2, z = SZ + 130 + v * 13; if (rnd() < .14) continue; for (let k = 0; k < n; k++) K.box(x + (rnd() - .5), at(x, z) - .3 + k * 5, z, 13, 4.7, 6, { color: [OCHRE, OLD, DUST, GRIME, 0x7a4a32][rnd() * 5 | 0], kind: 2, yaw: (rnd() - .5) * .06 }); }
   K.pool(SX - 120, SZ + 150, 110, .9); K.pool(SX - 170, SZ + 170, 60, .5);
   bunker(K, SX - 262, SZ + 120, 66, 15, 40, -.9, { win: .9 }); bunker(K, SX + 20, SZ + 212, 58, 13, 34, .1, { win: .8 }); bunker(K, SX - 90, SZ - 176, 48, 12, 30, 2.7, { win: .7 }); bunker(K, SX + 232, SZ - 60, 52, 13, 32, -1.4, { win: .8 });
+  await K.rest();
   for (const [dx, dz, r] of [[196, -132, 13], [226, -146, 10], [205, -166, 9]]) { const x = SX + dx, z = SZ + dz, y = at(x, z); ring(6, a => K.bar(new V(x + Math.cos(a) * r * .9, y - 1, z + Math.sin(a) * r * .9), new V(x + Math.cos(a) * r * .8, y + 15, z + Math.sin(a) * r * .8), .6, { color: IRON })); K.drum(x, y + 14, z, r, r, r * 1.4, { seg: 18, color: [PALE, DUST, OLD][r % 3], kind: 5 }).drum(x, y + 14 + r * 1.4, z, r, r * .3, r * .35, { seg: 18, color: GRIME }); K.lampBulb(new V(x, y + 15 + r * 1.75, z), .8); }
 
   // A harvester stands under the gantry with its bucket drum off. Spare drums lie beside it.
@@ -261,7 +264,7 @@ export default function build(K) {
   smoked(K, smoke); ore(K, lines);
   haze(K, [[HX, HZ, 40, 90, .4, .9], ...[8, 30, 64, 122, 166, 236, 276, 324].map(b => [...polar(b, 185), 14, 46, .4, .35]), [HX - 230, HZ - 30, 20, 80, .35, .2], [...polar(28, 330), 24, 90, .4, .1], [SX - 120, SZ + 150, 12, 70, .25, .2], [gx, gz, 14, 60, .35, .3], [...polar(SB, SR - 200), 18, 70, .45, .3], [SX + 40, SZ - 10, 10, 90, .18, .2]].map(p => p.flat()));
   const e = (r, mid, n, o) => echelon(HX, HZ, r, mid, n, o);
-  const drive = fleet(K, [
+  const drive = await fleet(K, [
     ...e(780, 120, 2, { amp: 170, lag: 10 }), ...e(2100, 118, 2, { lag: 200 }), ...e(2980, 126, 2, { lag: 90 }), ...e(1300, 166, 2, { amp: 220, lag: 150 }), ...e(2980, 170, 2, { lag: 300 }),
     ...e(2620, 203, 2, { amp: 240, lag: 40 }), ...e(2760, 224, 2, { amp: 240, lag: 250 }), ...e(1000, 204, 1, { amp: 110, lag: 60 }), ...e(1500, 280, 2, { lag: 120 }), ...e(2980, 282, 2, { lag: 20 }), ...e(900, 326, 2, { amp: 170, lag: 230 }), ...e(2980, 326, 2, { lag: 180 }),
   ], parked);

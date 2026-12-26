@@ -80,8 +80,8 @@ export function explore(body, far, canvas, fov) {
   }
 
   // Labels: the chosen one first, then the districts' main places, other landmarks and minor places. Within each, labels
-  // already showing come first, then the nearest. A main place near the edge of a narrow screen slides its text in, and
-  // the dot stays on the place.
+  // already showing come first, then the nearest. A main place or one on the outskirts near the edge of a narrow
+  // screen slides its text in, and the dot stays on the place.
 
   function place() {
     const shown = [...covers()];
@@ -90,7 +90,7 @@ export function explore(body, far, canvas, fov) {
     labels.sort((a, b) => (a.p === chosen ? -1 : b.p === chosen ? 1 : a.p.pri - b.p.pri || b.on - a.on || a.d - b.d));
     for (const l of labels) {
       v.copy(l.p.at).project(cam);
-      const px = (v.x + 1) / 2 * innerWidth, half = l.w / 2 + 5, x = l.p.pri < 1 && Math.abs(v.x) < 1 ? clamp(px, half, innerWidth - half) : px;
+      const px = (v.x + 1) / 2 * innerWidth, half = l.w / 2 + 5, slides = l.p.pri < 1 || l.p.district === 'outskirts', x = slides && Math.abs(v.x) < 1 ? clamp(px, half, innerWidth - half) : px;
       const y = (1 - v.y) / 2 * innerHeight, r = [x - l.w / 2 - 4, y - 24, x + l.w / 2 + 4, y + 2];
       const behind = v.z > 1 || Math.abs(v.x) > 1.3 || Math.abs(v.y) > 1.3, mine = l.p === chosen;
       const edge = r[0] < 0 || r[2] > innerWidth || r[1] < 0 || r[3] > innerHeight;
@@ -99,7 +99,7 @@ export function explore(body, far, canvas, fov) {
       l.el.classList.toggle('off', !l.on);
       l.el.classList.toggle('on', mine);
       if (l.on) shown.push(r);
-      if (l.p.pri < 1) l.el.style.setProperty('--dx', `${(px - x).toFixed(1)}px`);
+      if (slides) l.el.style.setProperty('--dx', `${(px - x).toFixed(1)}px`);
       if (!behind) l.el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`;
     }
   }
@@ -143,7 +143,7 @@ export function explore(body, far, canvas, fov) {
     view(w) {
       select(null);
       const T = new THREE.Vector3(w.tx, body.at(w.tx, w.tz) + 60, w.tz);
-      to({ T, C: eye(T, { ...w, dist: Math.min(ctl.maxDistance, w.dist * Math.max(1, .8 / cam.aspect)) }) });
+      to({ T, C: eye(T, { ...w, dist: Math.min(ctl.maxDistance, cam.aspect < .8 && w.tall || w.dist * Math.max(1, .8 / cam.aspect)) }) });
     },
     save: now,
     restore({ C, T }) { fly = null; cam.position.copy(C); ctl.target.copy(T); ctl.update(); },

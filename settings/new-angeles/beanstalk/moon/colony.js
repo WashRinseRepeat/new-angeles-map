@@ -1,5 +1,7 @@
 // Heinlein, the colony: one file per place in land/, and the city between them (land/city.js). Every place gets its own
 // kit (kit.js) and comes back as one group. Where each stands is in layout.js; shapes are INVENTED (HEINLEIN.md).
+//
+// colony() builds Starport Kaguya alone, which is all the flight needs. fill() builds the other places.
 
 import * as THREE from 'three';
 import { POOL } from './ground.js';
@@ -15,38 +17,61 @@ export const NAMES = ['city', 'lunacent', 'harriman', 'arena', 'hbrd', 'kaguya',
 
 const PORT = [SITES.kaguya.x, SITES.kaguya.z];
 
+// Every place's code, all downloading at once from the first call on. A failed file rejects where it is awaited.
+
+let code = null;
+export function lands() {
+  if (!code) {
+    code = Object.fromEntries(NAMES.map(name => [name, import(`./land/${name}.js`)]));
+    for (const m of Object.values(code)) m.catch(() => {});
+  }
+  return code;
+}
+
 // Past FAR meters plus its radius, a place draws as its low-poly copy (far.js) and stands still.
 
-const FAR = { high: 6200, low: 4200 };
+const FAR = { high: 3350, low: 2700 };
 
-export async function colony({ at, light, quality = 'high', only = null, cut = null, wait = async () => {} }) {
-  const group = new THREE.Group(), lamps = [], places = [], holes = [], built = [];
+export async function colony({ at, light, quality = 'high', only = null, cut = null, rest = () => {} }) {
+  const group = new THREE.Group(), lamps = [], places = [], holes = [], built = [], names = only ?? NAMES, cards = names.map(() => []);
   let port = PORT, approach = 214;
   const far = farSet(light), points = lightSet(light, at), reach = quality === 'high' ? FAR.high : FAR.low;
   group.name = 'colony';
   const mat = lit(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide }), light, { look: true, key: 'kit' });
-  for (const name of only ?? NAMES) {
+
+  // Builds one place. The far batches and the cards keep the order of names.
+
+  async function place(name, rest) {
+    const slot = names.indexOf(name);
     try {
-      const m = await import(`./land/${name}.js`);
+      const m = await lands()[name];
       if (m.port) ({ port, approach = 214 } = m);
-      const K = kit({ at, light, mat, lamps, places, holes, far, points }, { ...m.site, seed: NAMES.indexOf(name) + 1 });
+      const K = kit({ at, light, mat, lamps, places: cards[slot], holes, far, points, slot, rest }, { ...m.site, seed: NAMES.indexOf(name) + 1 });
       K.quality = quality;
-      points.far(SITES[name]?.glow ?? 1);
+      points.far(SITES[name]?.glow ?? 1, slot);
       K.cut = cut;
-      const api = m.default(K) ?? {}, done = K.finish({ far: name !== 'city', glow: SITES[name]?.glow });
+      const api = await m.default(K) ?? {}, done = await K.finish({ far: name !== 'city', glow: SITES[name]?.glow });
       done.group.name = name;
+      done.group.userData.noShadow = SITES[name]?.cast === false;
       group.add(done.group, ...done.stay);
-      built.push({ ...done, api, name, r: SITES[name]?.r ?? 0 });
+      built.push({ ...done, api, name, r: SITES[name]?.r ?? 0, reach: reach * (SITES[name]?.near ?? 1) });
     } catch (e) { console.error(`colony ${name}`, e); }
-    await wait();
   }
-  for (const m of [...far.meshes(), points.mesh()]) if (m) group.add(m);
+  if (names.includes('kaguya')) await place('kaguya', rest);
   const sun = new THREE.DirectionalLight(0xfff1e2, 7.4), sky = new THREE.HemisphereLight(0x4a6694, 0x4a433c, .5);
   sun.position.copy(light.uSun.value).multiplyScalar(1e4);
   group.add(sun, sky);
 
   return {
     group, places, holes, built, sun, sky, approach, port: new THREE.Vector3(port[0], at(...port), port[1]),
+
+    // Builds the other places, then what all of them share. each(name) runs after every place.
+
+    async fill(rest = () => {}, each = () => {}) {
+      for (const name of names) { if (name !== 'kaguya') await place(name, rest); await each(built.find(b => b.name === name)); }
+      for (const m of [...await far.meshes(rest), points.mesh()]) if (m) group.add(m);
+      places.push(...cards.flat());
+    },
 
     // Shows every place whole, for the shadow map. The next update() picks near or far again.
 
@@ -78,7 +103,7 @@ export async function colony({ at, light, quality = 'high', only = null, cut = n
     update(t, dt, cam) {
       light.uTime.value = t;
       for (const b of built) {
-        const d = cam.position.distanceTo(b.center), away = b.lod >= 0 && d > reach + b.r;
+        const d = cam.position.distanceTo(b.center), away = b.lod >= 0 && d > b.reach + b.r;
         b.group.visible = !away;
         far.show(b.lod, away);
         if (away) continue;

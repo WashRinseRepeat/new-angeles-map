@@ -312,7 +312,7 @@ export function strollers(K, paths, { s = 1.5, trim = 0xffe0a0, arms = 0, glow =
 
 // ---------- the hotel ----------
 
-export default function build(K) {
+export default async function build(K) {
   const { THREE, V, HUE, P, at, rnd, ring, TAU, lerp } = K, [X, Z] = K.center, [rim] = RELIEF.craters, near = K.near(1000), glass = panes(K), G = garden(K), N = garden(K), suites = rooms(K), field = haze(K), pond = water(K);
   const cz = Z + 150, Y = at(X, cz), R = 88, LEVEL = Y + 126, WARM = 0xffc27a, GREEN = 0xc8ff9a, WHITE = { color: 0x8f8c84, kind: 4 };
   K.place({
@@ -340,6 +340,7 @@ export default function build(K) {
     band(K, THREE, X, cz, r0, r1, a0, a1, Y + .9, Y + h, { color: 0xa39b8a, win: 0 }, 14); band(K, THREE, X, cz, r0 + 1, r1 - 1, a0 + .02, a1 - .02, Y + h - .4, Y + h + .3, { color: 0x34481f, gloss: 0 }, 14);
     band(K, THREE, X, cz, r0 - .25, r0 - .05, a0, a1, Y + h - .9, Y + h - .5, { color: WARM, glow: 2, kind: 6 }, 14);
     for (let k = 0; k < (r0 > 50 ? 9 : 6); k++) { const a = lerp(a0 + .06, a1 - .06, (k + rnd() * .6) / 9 * (r0 > 50 ? 1 : 1.4)), r = lerp(r0 + 3, r1 - 5, rnd()), x = X + Math.cos(a) * r, z = cz + Math.sin(a) * r, room = Math.sqrt(Math.max(.1, 1 - (r / R) ** 2)) * R * .62; if (k % 3) G.palm(x, Y + h, z, Math.min(room * .8, 13 + rnd() * 12)); else G.tree(x, Y + h, z, Math.min(room * .8, 12 + rnd() * 7)); }
+    await K.rest();
     for (let k = 0; k < 14; k++) { const a = lerp(a0 + .05, a1 - .05, rnd()), r = lerp(r0 + 2, r1 - 2.5, rnd()); [G.bush, G.fern, G.bush, G.crown][k % 4](X + Math.cos(a) * r, Y + h, cz + Math.sin(a) * r, k % 4 === 3 ? 5 + rnd() * 4 : 1.8 + rnd() * 1.8); }
   }
   K.drum(X, Y + .6, cz, 26, 26, 1.4, { seg: 40, color: 0xa39b8a }); pond.disc(X, Y + 2.1, cz, 24.8, { tint: 0x22a09a });
@@ -407,6 +408,7 @@ const e0 = on(edge(u - s / n) + 1.4, u - s / n), e1 = on(edge(u + s / n) + 1.4, 
     if (k % 2) for (const u of [-.62, .1, .7]) { const p = on(F + 9, u * s); K.glass(p.x, p.z, 7, { y: T - .1, h: .62, ribs: 8, rings: 1, collar: 1, tint: 0x7fe8ff, glow: 1.6 }); pond.disc(p.x, T + 1, p.z, 5.9, { tint: 0x38c8d0, k: 1.3 }); }
     else for (const u of [-.76, -.34, .04, .36, .8]) { const q = (a, v) => on(F + 8.4 + v * 3.6, u * s + (a - .5) * 9, T + .5); pond.sheet(8, 4, q, { tint: 0x4fd8e8, k: 1.3 }); for (const [a, b] of [[q(0, 0), q(1, 0)], [q(1, 0), q(1, 1)], [q(1, 1), q(0, 1)], [q(0, 1), q(0, 0)]]) { K.beam(a, b, .7, 1.1, { color: 0xb9b3a6, glow: .1 }); K.beam(a.clone().setY(T + 1.1), b.clone().setY(T + 1.1), .16, .12, { color: 0x9ff0ff, glow: 1.4 }); } const c = q(.3, .5); person(K, near, c.x, T - .3, c.z, rnd() * 6, 0xc09a7c); }
   });
+  await K.rest();
   for (let i = -2; i <= 2; i++) { const p = on(front(5) - 8, i * 48); K.pool(p.x, p.z, 52, .2, [1, .76, .44]); }
 
   // The slope below: boulders left by the impact, silver shrubs in their lee, and a lamp-lit path down to the floor.
@@ -418,6 +420,7 @@ const e0 = on(edge(u - s / n) + 1.4, u - s / n), e1 = on(edge(u + s / n) + 1.4, 
     if (i % 2) for (let k = 0; k < 3; k++) { const x = p.x + (k - 1) * 2.4, z = p.z + w * .8 + 1 + rnd(); N.lunar(x, at(x, z), z, 1.8 + rnd() * 2.4); }
   }
   { const way = i => { const p = on(front(5) - 14 - i * 4.4, 44 * Math.sin(i * .62) + 20); return new V(p.x, at(p.x, p.z) + .25, p.z); };
+    await K.rest();
     for (let i = 0; i < 24; i++) { K.beam(way(i), way(i + 1), 2.6, .5, { color: 0x8b8375 }); const p = way(i), q = way(i + 1), e = i % 2 ? 1 : -1, x = p.x - (q.z - p.z) * .4 * e, z = p.z + (q.x - p.x) * .4 * e; near.bar(new V(x, p.y - .5, z), new V(x, p.y + 1.6, z), .1, { color: 0x6a665c }); K.beacon(new V(x, p.y + 1.8, z), 0xffc27a, { size: .55 }); if (i % 3 === 0) K.pool(x, z, 15, .7, [1, .76, .44]); } }
 
   // The glass pier: a round bar at its end, over the drop.
@@ -459,6 +462,8 @@ const e0 = on(edge(u - s / n) + 1.4, u - s / n), e1 = on(edge(u + s / n) + 1.4, 
     ring(24, a => { const c = Math.cos(a), s = Math.sin(a); S.beam(new V(c * D, 1.2, s * D), new V(c * (D + 5.5), 1.1, s * (D + 5.5)), .7, .6, white); S.drum(c * (D + 6.5), -.4, s * (D + 6.5), 1.2, 1.6, .7, { seg: 8, color: GREEN, glow: 1.6, kind: 6 }); });
     A.into(S);
   }));
+
+  await K.rest();
 
   // Three needles reach for the ring and stop short of it. The field between them pulses.
 
@@ -524,6 +529,8 @@ const e0 = on(edge(u - s / n) + 1.4, u - s / n), e1 = on(edge(u + s / n) + 1.4, 
   for (const e of [-1, 1]) K.pool(X + e * 90, cz - 105, 80, .9, [1, .66, .58]);
   for (let i = 0; i < 4; i++) for (const e of [-1, 1]) { const z = HZ + 28 + i * 27, x = X + e * 15; K.bar(P(x, 0, z), P(x, 5, z), .18, { color: HUE.iron }); K.beacon(P(x, 5.4, z), 0xffd9a0, { size: .7 }); if (i % 2) K.pool(x, z, 26, .8); for (let j = 0; j < 3; j++) { const px = x + e * (4 + j * 4), pz = z + 8 + rnd() * 14; N.lunar(px, at(px, pz), pz, 2.4 + rnd() * 3); } }
 
+  await K.rest();
+
   // Stray shrubs run on along the foot of the glass.
 
   for (let i = 0; i < 90; i++) { const e = rnd() < .5 ? -1 : 1, p = on(rho0 + (rnd() < .5 ? 22 + rnd() * 14 : -24 - rnd() * 8), e * lerp(70, 220, rnd())); N.lunar(p.x, at(p.x, p.z), p.z, 1.8 + rnd() * 3.4); }
@@ -534,6 +541,7 @@ const e0 = on(edge(u - s / n) + 1.4, u - s / n), e1 = on(edge(u + s / n) + 1.4, 
   for (const e of [-1, 1]) K.tube([[X + e * 104, Z - 32], [X + e * 66, Z + 66], [X + e * 60, cz - 66]], 2.4, { windows: true, bandColor: WARM });
 
   G.into(K); N.into(K, { glow: .6, gloss: .2 });
+  await K.rest();
   glass.mesh(); suites.mesh(); field.mesh(); pond.mesh();
 
   // Clone waiters walk the decks and guests stroll the pool's rim.

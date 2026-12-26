@@ -260,7 +260,7 @@ export function air(K) {
 const R = 120, DEEP = 14, FIELD = 58, ROWS = 22, TEAM = 12, N = TEAM * 2, G = 1.62;
 const HB = 0xa06cff, JIN = 0xff3b45, GOLD = 0xffc23a, WHITE = 0xf1efe8;
 
-export default function build(K) {
+export default async function build(K) {
   const { THREE, V, HUE, P, at, rnd, ring, TAU, lerp, face } = K, [X, Z] = K.center, Y = at(X, Z), near = K.near(900), F = live(K), A = air(K);
   K.place({
     name: 'Angel Arena', kicker: 'Low-gravity sports', district: site.district, at: P(X, 34, Z), // A narrow screen stands farther back, so both wings fit.
@@ -416,6 +416,7 @@ export default function build(K) {
     const b = new V(X + s * 62, Y + 14, Z - 46), yaw = face(-s * .5, 1);
     A.leaper(b, yaw, 24, c, { k: 1.5, phase: s, move: 'hop', mrate: .09, mamp: 7 }); A.beam(b.clone().add(new V(0, -4, 0)), b.clone().add(new V(0, 30, 0)), 3, 12, c, { k: .5 });
     K.drum(b.x, b.y - 6, b.z, 4.4, 3.4, 2, { seg: 16, color: HUE.basalt }); K.drum(b.x, b.y - 4.2, b.z, 3, 3, .3, { seg: 16, color: c, glow: 3 });
+    await K.rest();
     for (let i = 0; i < 2; i++) A.screen(new V(b.x + s * (i ? 15 : -17), b.y + 9, b.z + (i ? 18 : 0)), yaw, 15, 8, c, { k: .9, rate: .22, phase: i * .4 + s * .1 });
   }
 
@@ -481,6 +482,7 @@ export default function build(K) {
   for (const a of sector) {
     const x = X + Math.sin(a) * 156, z = Z + Math.cos(a) * 156;
     K.dome(x, z, 13, { type: 'rib', color: 0x8d8982, ring: 1.6, ringColor: GOLD, win: .8, ribs: 12, locks: [Math.PI / 2 - a] });
+    await K.rest();
     K.tube([[X + Math.sin(a) * 121, Z + Math.cos(a) * 121], [x, z]], 3.4, { nodes: false, windows: true });
     K.pool(x + Math.sin(a) * 18, z + Math.cos(a) * 18, 26, .42);
   }
@@ -607,6 +609,7 @@ export default function build(K) {
   const TONE = [new THREE.Color(1.1, .7, 2), new THREE.Color(2, .5, .45)];
   const p = new V(), p2 = new V(), q4 = new THREE.Quaternion(), sc = new V(), AX = new V(0, 1, 0);
   let last_ = -1, shown = -1, hb = 0, jnt = 0;
+  await K.rest();
   F.done(9000); A.done(9000);
   return {
     update(t, dt, cam, d) {

@@ -145,7 +145,7 @@ export function dish(K, S, x, z, r, { h = r * 1.05, yaw = 0, elev = .8, color = 
   return c;
 }
 
-export default function build(K) {
+export default async function build(K) {
   const { THREE, V, HUE, at, lerp, TAU, face, rnd } = K, [X, Z] = K.center, Y = at(X, Z), near = K.near(1100);
   const rail = { color: STEEL, gloss: .5 }, red = (g = 1.6) => ({ color: RED, glow: g, kind: 6 });
   K.place({
@@ -225,6 +225,7 @@ export default function build(K) {
     K.box(o[0], top - 1.2, o[1], L * .8, .4, .5, { ...red(2), yaw });
     K.beam(new V(p[0], foot - 1, p[1]), new V(A[0], top - 1.6, A[1]), 1.6, 3.6, STONE);
     if (i % 3 === 1) K.pool(...edge(a, 18), 44, .4, GLOW);
+    await K.rest();
     near.bar(new V(A[0], top + 2.4, A[1]), new V(B[0], top + 2.4, B[1]), .08, { ...rail, px: .8, seg: 4 }); near.bar(new V(A[0], top + .7, A[1]), new V(A[0], top + 2.4, A[1]), .08, { ...rail, px: .8, seg: 4 });
   }
 
@@ -351,6 +352,8 @@ export default function build(K) {
     { at: go([-6, 14], [-60, 34], [-106, 32], [-112, 6]), v: 1.7 }, { at: go([4, 16], [-40, 52], [-112, 58]), v: 1.5, phase: .8 }, { at: go([20, 14], [40, 60], [56, 118]), v: 1.6, phase: .4 },
     { at: go([60, -16], [104, -36], [150, -42], [168, 8]), v: 1.8, phase: 1.3 }, { at: go([10, 88], [-24, 92], [-60, 160]), v: 1.4, phase: .2 }, { at: go([146, 60], [120, 84], [40, 80]), v: 1.6, phase: 1.6 },
   ], { s: 2, trim: RED, arms: 1, dist: 1500, extra: S => { S.box(.5, 2.2, 1.1, .4, .6, .4, { color: RED, glow: 6 }); S.bar(new V(-.5, 1, .8), new V(-.5, 4.6, 1.2), .07, { color: STEEL }); S.box(-.5, 4.5, 1.2, 1.2, .5, .3, { color: 0xd8c9a0 }); } });
+
+  await K.rest();
 
   // The great dome steadies its mirror on a guide star, a thin beam it lights itself. INVENTED.
 

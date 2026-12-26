@@ -28,7 +28,7 @@ const GLOW = `
     return vec2(hit * exp(-a / .22), hit * exp(-a / 1.1) + .5 * max(fill, 1. - hit) + .2);
   }`;
 
-export default function build(K) {
+export default async function build(K) {
   const { THREE, V, HUE, P, at, rnd, lerp, TAU } = K, NX = -AZ, NZ = AX;
   const g0 = at(B[0], B[1]), Y0 = g0 + 7, line = s => Y0 + RISE * s;
   const X = (s, off = 0) => B[0] + AX * s + NX * off, Z = (s, off = 0) => B[1] + AZ * s + NZ * off;
@@ -169,6 +169,7 @@ export default function build(K) {
     for (let j = 1; j <= n; j++) {
       const u = (j - .45) / n, a = G(s, -w), b = G(s, w), c = T(s, -2.7, -1), d = T(s, 2.7, -1), p = a.lerp(c, u), q = b.lerp(d, u);
       K.beam(p, q, .8, .5, chalk);
+      await K.rest();
       if (j < n) K.beam(q, G(s, -w).lerp(c, (j + .55) / n), .45, .3, chalk);
     }
     bx(K, s, 1.6, line(s) - 1.65, 1.5, .6, 14, iron);
@@ -504,6 +505,7 @@ export default function build(K) {
     for (let i = 0; i < 20; i++) { const s = 66 + i * 9; S.box(X(s, -16), at(X(s, -16), Z(s, -16)) - .5, Z(s, -16), 2 + rnd() * 2, 1.4 + rnd() * 1.6, 2, { color: rnd() < .4 ? FOIL : HUE.block, yaw: YAW, win: rnd() < .2 ? 1.2 : 0 }); }
   });
 
+  await K.rest();
   works.material = skin;
   works.userData.noShadow = false;
 

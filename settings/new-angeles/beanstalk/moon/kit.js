@@ -48,6 +48,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SUNLIT, RM } from './ground.js';
+import * as solid from './solid.js';
 import { more, face } from './parts.js';
 import { glassSet } from './glass.js';
 import { signSet } from './letters.js';
@@ -267,30 +268,9 @@ export function slim(mat, light) {
 }
 export const tallOf = light => r => { guard(light).uTall.value = r.getDrawingBufferSize(_sz).y; };
 
-// Packs a merged static mesh for the graphics card: normals in bytes, color and aLook as half floats in one buffer.
-// The page drops its own copy once the card holds it, so nothing may read these shapes back.
-
-const drop = function () { this.array = null; };
-function pack(mesh) {
-  const g = mesh.geometry, { normal, color, aLook } = g.attributes, n = normal.count, N = normal.array, C = color.array, L = aLook.array;
-  const small = new Int8Array(n * 4), half = new Uint16Array(n * 8), was = new Float32Array(8).fill(NaN), now = new Uint16Array(8), H = THREE.DataUtils.toHalfFloat;
-  g.computeBoundingBox();
-  g.computeBoundingSphere();
-  for (let i = 0; i < n; i++) {
-    for (let k = 0; k < 3; k++) small[i * 4 + k] = Math.round(N[i * 3 + k] * 127);
-    for (let k = 0; k < 7; k++) { const v = k < 3 ? C[i * 3 + k] : L[i * 4 + k - 3], j = k < 3 ? k : k + 1; if (v !== was[j]) { was[j] = v; now[j] = H(v); } half[i * 8 + j] = now[j]; }
-  }
-  const both = Object.assign(new THREE.InterleavedBuffer(half, 8), { isFloat16BufferAttribute: true });
-  g.setAttribute('normal', new THREE.BufferAttribute(small, 4, true));
-  g.setAttribute('color', new THREE.InterleavedBufferAttribute(both, 3, 0));
-  g.setAttribute('aLook', new THREE.InterleavedBufferAttribute(both, 4, 4));
-  for (const a of [g.attributes.position, g.attributes.normal, g.attributes.aSlim, both]) a?.onUpload(drop);
-  return mesh;
-}
-
 // ---------- the kit ----------
 
-const _c = new THREE.Color(), _q = new THREE.Quaternion();
+const _q = new THREE.Quaternion(), _m = new THREE.Matrix4(), _a = new V(), _b = new V();
 
 // ctx: at(x, z) ground height, light, mat (the shared material), lamps, places, holes. center is the landmark's x, z.
 
@@ -301,6 +281,11 @@ export function kit(ctx, { x: cx = 0, z: cz = 0, seed = 1, accent = 0xffffff } =
   const P = (x, h, z) => new V(x, at(x, z) + h, z);
   guard(ctx.light);
   const L = ctx.points ?? lightSet(ctx.light, at), G = glassSet(ctx.light), T = signSet(ctx.light);
+
+  // Lets the page draw when a build has used up its share of the frame. Long builds await it between steps.
+
+  const rest = ctx.rest ?? (() => {});
+  const wires = g => Object.assign(new THREE.Mesh(g, slimMat(ctx.light)), { onBeforeRender: tallOf(ctx.light) });
 
   // A set of shapes that ends up as one geometry.
 
@@ -313,46 +298,49 @@ export function kit(ctx, { x: cx = 0, z: cz = 0, seed = 1, accent = 0xffffff } =
 
       add(g, o = {}) {
         const { color = HUE.iron, win = 0, glow = 0, gloss = .25, kind = 0, at: p, px = 0 } = o;
-        if (g.index) g = g.toNonIndexed();
+        if (g.index) g = solid.flat(g);
         if (!g.attributes.normal) g.computeVertexNormals();
-        if (p) g.translate(p.x ?? p[0], p.y ?? p[1], p.z ?? p[2]);
-        const n = g.attributes.position.count, look = new Float32Array(n * 4);
-        for (let i = 0; i < n; i++) look.set([win, glow, gloss, kind], i * 4);
-        g.setAttribute('aLook', new THREE.BufferAttribute(look, 4));
-        if (!g.attributes.color) {
-          _c.set(color);
-          const c = new Float32Array(n * 3);
-          for (let i = 0; i < n; i++) c.set([_c.r, _c.g, _c.b], i * 3);
-          g.setAttribute('color', new THREE.BufferAttribute(c, 3));
-        }
+        if (p) solid.shift(g, p.x ?? p[0], p.y ?? p[1], p.z ?? p[2]);
+        solid.paint(g, color, win, glow, gloss, kind);
         for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'color', 'aLook'].includes(k)) g.deleteAttribute(k);
         if (px) g.slim = [o.sr ?? .3, px, o.gone ?? 0];
         parts.push(g);
         return S;
       },
 
+      // Adds a shape from solid.js, already in its place.
+
+      put(g, o) {
+        solid.paint(g, o.color ?? HUE.iron, o.win ?? 0, o.glow ?? 0, o.gloss ?? .25, o.kind ?? 0);
+        if (o.px) g.slim = [o.sr ?? .3, o.px, o.gone ?? 0];
+        parts.push(g);
+        return S;
+      },
+
       // A box standing on y at x, z. yaw turns it, clockwise from above in radians.
 
-      box(x, y, z, w, h, d, o = {}) { const g = new THREE.BoxGeometry(w, h, d).translate(0, h / 2, 0); if (o.yaw) g.rotateY(-o.yaw); return S.add(g, { ...o, at: [x, y, z] }); },
+      box(x, y, z, w, h, d, o = {}) { return S.put(solid.box(w, h, d, h / 2, o.yaw ? _m.makeRotationY(-o.yaw) : null, x, y, z), o); },
 
       // A drum standing on y: r0 at the foot, r1 at the top.
 
-      drum(x, y, z, r0, r1, h, o = {}) { return S.add(new THREE.CylinderGeometry(r1, r0, h, o.seg ?? 24, 1, !!o.open).translate(0, h / 2, 0), { ...o, at: [x, y, z] }); },
+      drum(x, y, z, r0, r1, h, o = {}) { return S.put(solid.drum(r1, r0, h, o.seg ?? 24, !!o.open, h / 2, null, x, y, z), o); },
 
       // A round bar from a to b.
 
       bar(a, b, r, o = {}) {
-        const d = b.clone().sub(a), g = new THREE.CylinderGeometry(o.r1 ?? r, r, d.length(), o.seg ?? 6, 1, o.open ?? r < 1);
-        g.applyQuaternion(_q.setFromUnitVectors(UP, d.normalize()));
-        return S.add(g, { ...o, sr: r, at: a.clone().add(b).multiplyScalar(.5) });
+        const d = _a.copy(b).sub(a), L = d.length();
+        _m.makeRotationFromQuaternion(_q.setFromUnitVectors(UP, d.normalize()));
+        const g = solid.drum(o.r1 ?? r, r, L, o.seg ?? 6, o.open ?? r < 1, 0, _m, (a.x + b.x) * .5, (a.y + b.y) * .5, (a.z + b.z) * .5);
+        S.put(g, o);
+        if (o.px) g.slim[0] = r;
+        return S;
       },
 
       // A square beam from a to b, w wide and h high.
 
       beam(a, b, w, h = w, o = {}) {
-        const d = b.clone().sub(a), g = new THREE.BoxGeometry(w, h, d.length()), z = d.normalize(), x = new V().crossVectors(Math.abs(z.y) > .98 ? new V(1, 0, 0) : UP, z).normalize();
-        g.applyMatrix4(new THREE.Matrix4().makeBasis(x, new V().crossVectors(z, x), z));
-        return S.add(g, { ...o, at: a.clone().add(b).multiplyScalar(.5) });
+        const d = _a.copy(b).sub(a), L = d.length(), z = d.normalize(), x = _b.crossVectors(Math.abs(z.y) > .98 ? new V(1, 0, 0) : UP, z).normalize();
+        return S.put(solid.box(w, h, L, 0, _m.makeBasis(x, new V().crossVectors(z, x), z), (a.x + b.x) * .5, (a.y + b.y) * .5, (a.z + b.z) * .5), o);
       },
 
       // A spindle strut: thick in the middle, a pin at both ends. r is the middle's radius, by default 1/60 of its length.
@@ -455,11 +443,19 @@ export function kit(ctx, { x: cx = 0, z: cz = 0, seed = 1, accent = 0xffffff } =
         if (thin.length) {
           const g = mergeGeometries(thin);
           g.setAttribute('aSlim', new THREE.BufferAttribute(slimOf(thin), 3));
-          const m = new THREE.Mesh(g, slimMat(ctx.light));
-          m.onBeforeRender = tallOf(ctx.light);
-          out.push(m);
+          out.push(wires(g));
         }
         parts.length = 0;
+        return out;
+      },
+
+      // The same meshes for the graphics card only (pack in solid.js), built in short steps.
+
+      async packed() {
+        const out = [], thin = parts.filter(g => g.slim), thick = parts.filter(g => !g.slim);
+        parts.length = 0;
+        if (thick.length) out.push(new THREE.Mesh(await solid.pack(thick, rest), ctx.mat));
+        if (thin.length) out.push(wires(await solid.pack(thin, rest, slimOf(thin))));
         return out;
       },
     };
@@ -467,7 +463,7 @@ export function kit(ctx, { x: cx = 0, z: cz = 0, seed = 1, accent = 0xffffff } =
     return S;
   }
   const K = Object.assign(shapes(), {
-    THREE, V, TAU, HUE, P, at, rnd, lerp, group, light: ctx.light, mat: ctx.mat, center: [cx, cz], accent, shot, SHOT,
+    THREE, V, TAU, HUE, P, at, rnd, rest, lerp, group, light: ctx.light, mat: ctx.mat, center: [cx, cz], accent, shot, SHOT,
     ring(n, f, from = 0) { for (let i = 0; i < n; i++) f(from + i / n * TAU, i); },
 
     // Registers the landmark: its label's point, its card and the view it opens with (dist, az and pol in degrees). look is the point
@@ -489,10 +485,14 @@ export function kit(ctx, { x: cx = 0, z: cz = 0, seed = 1, accent = 0xffffff } =
 
     near(dist) { const n = shapes(); layers.push({ shapes: n, dist }); return n; },
 
-    // One moving part: fill(shapes) builds it round its own origin. It casts no shadow on the map.
+    // One moving part: fill(shapes) builds it round its own origin. It casts no shadow on the map. With an async fill it
+    // returns a promise.
 
     part(fill) {
-      const n = shapes(); fill(n);
+      const n = shapes(), done = fill(n);
+      return done?.then ? done.then(() => K.moving(n)) : K.moving(n);
+    },
+    moving(n) {
       const ms = n.meshes(), m = ms.length > 1 ? new THREE.Group().add(...ms) : ms[0];
       for (const o of ms) o.userData.noShadow = true;
       group.add(m);
@@ -528,11 +528,11 @@ export function kit(ctx, { x: cx = 0, z: cz = 0, seed = 1, accent = 0xffffff } =
     // Merges everything. Called once by colony.js. far: false keeps the landmark out of the far batches (far.js), glow
     // scales its light there. A mesh with userData.far shows at any distance and comes back in stay.
 
-    finish({ far = true, glow = 1 } = {}) {
-      const lod = far && ctx.far ? ctx.far.add(K.parts, standing, G.geos, glow) : -1, stay = [];
-      for (const m of K.meshes()) group.add(pack(m));
+    async finish({ far = true, glow = 1 } = {}) {
+      const lod = far && ctx.far ? await ctx.far.add(ctx.slot, K.parts, standing, G.geos, glow, rest) : -1, stay = [];
+      for (const m of await K.packed()) group.add(m);
       for (const l of layers) if (l.shapes?.parts.length) {
-        const ms = l.shapes.meshes().map(pack);
+        const ms = await l.shapes.packed();
         l.mesh = ms.length > 1 ? new THREE.Group().add(...ms) : ms[0];
         group.add(l.mesh);
       }

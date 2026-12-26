@@ -11,7 +11,7 @@ export const site = { ...SITES.agarum, accent: 0xdfe8f2 };
 
 const BLACK = 0x26282d, DARK = 0x3b3e44, GRAY = 0x6a6d73, COLD = 0xe4efff, RED = 0xff2d22, ICE = [.72, .86, 1.05], ALARM = [1, .22, .16];
 
-export default function build(K) {
+export default async function build(K) {
   const { THREE, V, HUE, P, at, lerp, TAU, face, rnd } = K, [X, Z] = K.center, near = K.near(2000), fog = haze(K);
   const cold = (glow = 2) => ({ color: COLD, glow }), iron = { color: DARK, kind: 2, gloss: .4 };
   K.place({
@@ -82,6 +82,7 @@ export default function build(K) {
       for (let j = 0; j < 9; j++) {
         const h = 8 + j * 15.5, use = (i * 5 + j * 3 + (s > 0 ? 2 : 0)) % 7;
         K.beam(long(s, b - w, h - 3, .5), long(s, b + w, h - 3, .5), .8, .6, iron);
+        await K.rest();
         if (use < 3) { for (let k = 0; k < 6; k++) K.beam(long(s, b - w * .85, h + k * 1.7, 1), long(s, b + w * .85, h + k * 1.7, 1), 1.8, .35, { color: GRAY, kind: 2, gloss: .4 }); for (const e of [-1, 1]) K.beam(long(s, b + e * w * .9, h - 1, .9), long(s, b + e * w * .9, h + 10, .9), 1.6, .6, iron); }
         else if (use < 5) for (const e of [-.4, .4]) K.bar(long(s, b + e * w, h - 3, 1), long(s, b + e * w, h + 12.5, 1), .7, { color: GRAY, gloss: .5, seg: 7 });
         else { K.beam(long(s, b - w, h, 1.6), long(s, b + w, h, 1.6), 3.4, .4, iron); near.bar(long(s, b - w, h + 1.5, 3), long(s, b + w, h + 1.5, 3), .1, { color: GRAY, seg: 4, px: .7 }); near.beam(long(s, b - .01, h + 4, .8), long(s, b + .01, h + 4, .8), .6, .9, cold(3)); near.beam(long(s, b - w * .3, h + .2, .5), long(s, b + w * .3, h + .2, .5), .4, 3.4, { color: BLACK }); }
@@ -178,6 +179,7 @@ export default function build(K) {
       K.add(g, { color: 0x5c5f66, kind: 2, gloss: .3, at: [c.x, c.y - 1, c.z] }); flood(K, c.y, 14, .5); K.drum(c.x, c.y + 44, c.z, 13.4, 13.4, .6, { seg: 24, ...cold(1.4) }); K.drum(c.x, c.y + 52.6, c.z, 16.9, 16.9, .9, { seg: 32, open: true, color: RED, glow: 1.6 });
       for (let k = 0; k < 12; k++) { const a = k / 12 * TAU, w = r => new V(c.x + Math.sin(a) * r, 0, c.z + Math.cos(a) * r); K.beam(w(25).setY(c.y - 1), w(18.4).setY(c.y + 14), 1.4, 2, iron); }
       for (let k = 0; k < 3; k++) fog.grid(24, 6, (u, v) => new V(c.x + Math.cos(u * TAU) * (13 + v * (16 + k * 5)), c.y + 46 + v * (46 + k * 16), c.z + Math.sin(u * TAU) * (13 + v * (16 + k * 5))), 0xa9c8ff, (u, v) => .34 * (1 - v) ** 1.6, { soft: 1, beat: [k / 3, .16, .7] });
+      await K.rest();
       K.tube([q(48, b), q(58, b)], 3.4, { color: GRAY, kind: 2, band: 0, nodes: false });
     }
     for (let i = 0; i < 14; i++) { const p = v3(q, -56, -90 + i * 14, 0); K.box(p.x, p.y - 1, p.z, 22, 17, .8, { color: 0x85888f, kind: 2, yaw }); K.box(p.x, p.y + 16, p.z, 23, .8, 1.6, { ...iron, yaw }); if (i % 3 === 0) K.box(p.x, p.y + 17, p.z, 18, .35, .4, { color: 0xff7a4a, glow: 1.2, yaw }); }
@@ -214,6 +216,7 @@ export default function build(K) {
   }
   for (let i = 0; i < 130; i++) { const [cx, cz, w] = [[-150, -70, 26], [170, -20, 30], [-170, 180, 24], [30, -220, 26], [330, -40, 34], [150, 300, 26], [-370, -80, 24]][i % 7], x = X + cx + (rnd() - .5) * 2 * w, z = Z + cz + (rnd() - .5) * 2 * w, k = 2 + rnd() * 2.4, y = at(x, z) - .2; near.box(x, y, z, k * 1.6, k, k, { color: [0x4b4e54, 0x5a4b3a, 0x3a4a44, 0x707379][i % 4], kind: 2, yaw: i % 7 }); if (i % 3 === 0) near.box(x, y + k, z, k * 1.2, k * .8, k * .9, { color: 0x595c62, kind: 2, yaw: i % 7 + .1 }); }
   for (let i = 0; i < 9; i++) { const x = X + 178 + i * 12, z = Z + 10 + i * 3; if (i !== 5) crawler(near, x, at(x, z), z, .2, { load: i % 4, lit: 0, color: i % 3 ? GRAY : 0x7a3a30 }); }
+  await K.rest();
   for (let k = 0; k < 96; k++) { const a = k / 96 * TAU, f = (b, h) => P(X + Math.sin(b) * 432, h, Z + Math.cos(b) * 432), b = (k + 1) / 96 * TAU; if (Math.abs(Math.atan2(Math.sin(a - Math.atan2(-760, -104)), Math.cos(a - Math.atan2(-760, -104)))) < .1) continue; K.beam(f(a, -.5), f(a, 6), .5, .5, iron); near.bar(f(a, 6), new V(f(a, 0).x + Math.sin(a) * 1.4, f(a, 7).y, f(a, 0).z + Math.cos(a) * 1.4), .2, iron); for (const h of [1.2, 2.6, 4, 5.6]) near.bar(f(a, h), f(b, h), .08, { color: GRAY, px: .7, seg: 3 }); if (k % 4 === 0) K.beacon(f(a, 6.5), HUE.ruby, { size: .6, mode: 'chase', rate: .2, phase: k / 24, gone: 4000 }); }
 
   const duct = (...p) => K.tube(p.map(([a, b]) => [X + a, Z + b]), 4.4, { color: GRAY, kind: 2, band: .5, bandColor: COLD, rib: 14 });
@@ -227,6 +230,8 @@ export default function build(K) {
     g.deleteAttribute('normal'); const n = g.toNonIndexed ? (g.index ? g.toNonIndexed() : g) : g; n.computeVertexNormals();
     K.add(n, { color: 0xc9ccd2, kind: 4, gloss: .2, at: [X + x, y + r * 1.12, Z + z] }); flood(K, y + r * .3, r * .7, .42);
     K.drum(X + x, y + r * .34, Z + z, r * .76, r * .76, .8, { seg: 24, open: true, ...cold(1.4) });
+
+    await K.rest();
 
     // Ribs over the panel joints, a hatch and a ring walk, and a pulsing lamp on top.
 
@@ -279,6 +284,7 @@ export default function build(K) {
     const c = q(52, G + 46), cy = at(...c); for (const e of [-1, 1]) { const f = q(52 + e * 15, G + 46); K.box(f[0], cy - 1, f[1], 1.4, 11, 1.4, { ...iron, yaw }); }
     K.box(c[0], cy + 8, c[1], 37, 11.6, 1, { ...iron, yaw }); const f = q(52, G + 46.8); K.box(f[0], cy + 8.8, f[1], 35.4, 10, .3, { color: 0xf2f5ff, glow: .55, yaw }); K.pool(...q(52, G + 62), 60, .6, [1, 1, 1]);
     K.tube([[X - 819, Z - 112], q(-44, G + 28), q(-44, G - 50)], 3.4, { color: GRAY, kind: 2, band: .7, bandColor: COLD }); const h = q(-44, G - 74); slab(K, h[0], y - 2, h[1], 44, 15, 52, yaw, 3, { color: DARK, kind: 2 }); flood(K, y, 8, .6);
+    await K.rest();
     for (const [a, b] of [[-8, 6], [9, 24], [16, 2], [-15, 22]]) { const p = q(a, G + b); figure(near, K, p[0], at(...p), p[1], yaw, { s: 1.8, color: 0x2b2d33, trim: RED, arms: 1, glow: .3 }); }
     K.pool(...q(0, G + 10), 90, 1.2, ICE);
 

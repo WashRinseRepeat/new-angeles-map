@@ -128,7 +128,7 @@ function mirror(K, { tower: [tx, ty, tz, tr, th], jets, r0, r1 }) {
   };
 }
 
-export default function build(K) {
+export default async function build(K) {
   const { THREE, V, HUE, P, at, rnd, ring, TAU, lerp, face } = K, [X, Z] = K.center, Y = at(X, Z), near = K.near(900), glass = panes(K), flats = homes(K), glowing = haze(K), G = garden(K), leaves = foliage(K), D = drops(K), F = live(K), A = air(K), cherry = grove(K, 900), N = garden(K), WARM = 0xffc27a, WHITE = 0x7f7d78, WALK = 0, wx = Math.cos(WALK), wz = Math.sin(WALK), walk = (r, side = 0) => [X + wx * r - wz * side, Z + wz * r + wx * side];
   K.place({
     name: 'Clarke Tower', kicker: 'Residence on the plain', district: site.district, at: new V(X, Y + 235, Z), view: { dist: 780, az: 4, pol: 80 },
@@ -172,8 +172,10 @@ export default function build(K) {
 
       const shy = storey * 5 % 7 === 0;
       for (let j = 0; j < SEG; j++) flats.pane(at2(j + 1, -.9), at2(j, -.9), y0, y1, storey + (shy ? 200 : 0), j);
+      await K.rest();
       const lip = (g0, g1, dy0, dy1, o, S = K) => { const p = []; for (let j = 0; j < 42; j++) { const [A, B, C, D] = [skin(u, j / 42 * TAU, g0), skin(u, (j + 1) / 42 * TAU, g0), skin(u, (j + 1) / 42 * TAU, g1), skin(u, j / 42 * TAU, g1)]; A.y = B.y = H(u) + dy0; C.y = D.y = H(u) + dy1; for (const q of [A, B, C, A, C, D]) p.push(q.x, q.y, q.z); } S.add(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(p, 3)), o); };
       lip(-1.6, 2.2, .7, .7, { color: 0x4f4b44, gloss: 0 }); lip(-1.6, 2.2, -.1, -.1, { color: 0x6a6862, kind: 6, glow: .16, gloss: 0 }); lip(2.2, 2.2, -.1, .7, { color: 0x6f6d68, kind: 6, glow: .14, gloss: 0 }); lip(2.1, 2.1, .8, 2, { color: 0x4f6474, kind: 6, glow: .5, gloss: 0 }, near); lip(2.24, 2.24, .1, .3, { color: hue, glow: .8, kind: 6 });
+      await K.rest();
       for (let k = 0; k < 9; k++) { const c = (k + storey * .37) * SEG / 9, p = at2(c, 1); p.y = H(u) + .7; if (storey % 3 === 0) G.bush(p.x, p.y, p.z, 1.1 + rnd() * .7); else if (storey % 3 === 1 && k % 2) G.palm(p.x, p.y, p.z, 5.4); else if (k % 4 === storey % 4) figure(near, K, p.x, p.y, p.z, face(p.x - X, p.z - Z), { s: 1.2, color: [0xe9e4da, 0xb04a5a, 0x3f6a9a][k % 3], glow: .3 }); else if (k % 3 === 0) near.drum(p.x, p.y, p.z, .3, .3, .5, { seg: 6, color: hue, glow: 3 }); }
     }
     for (const u of [a, b]) { sheet(1, 42, (i, j) => { const p = skin(u, j * TAU, .8); if (!i) { p.x = X; p.z = Z; } return p; }, { color: WHITE, gloss: .4 }); for (const off of [-1.4, .2]) sheet(1, 42, (i, j) => { const p = skin(u, j * TAU, 1); p.y += off + i * 1.1; return p; }, { color: WARM, glow: 2, kind: 6 }); }
@@ -200,6 +202,7 @@ export default function build(K) {
     if (kind === 'garden') continue;
     const y = H(a) + 1, top = H(b) - 1.6, r = Math.min(R(a), R(b)) - .6, tint = { lobby: 0xffc88a, bar: 0xff6a4a, pool: 0x4ad8e8 }[kind], guest = (t, q, yaw, o = {}) => figure(near, K, X + Math.cos(t) * q, y, Z + Math.sin(t) * q, yaw ?? face(Math.cos(t), Math.sin(t)), { s: 1.3, color: GUEST[Math.floor(rnd() * 5)], trim: 0xffe9b0, glow: .3, ...o });
     glass.grid(3, 42, (i, j) => skin(lerp(a, b, i), j * TAU, -.2), kind === 'pool' ? 0x9fe8ff : 0xffe0b0, 1.6);
+    await K.rest();
     for (let j = 0; j < 14; j++) { const t = j / 14 * TAU; K.bar(skin(a, t, -.1), skin(b, t, -.1), .22, { color: 0xcfc8ba, gloss: .6 }); }
     if (kind === 'lobby') {
       K.drum(X, y - .3, Z, r, r, .35, { seg: 40, color: 0xb9ad98, gloss: .7, glow: .12 }); sheet(1, 24, (i, j) => pt(5.5, j * TAU, lerp(a, b, i)), { color: 0xc89a62, glow: .4 });
@@ -242,6 +245,7 @@ export default function build(K) {
   { const y = H(1) + 1.2; K.drum(X, y, Z, 27, 27, .9, { seg: 40, color: 0x55703a }); K.drum(X, y + .5, Z, 17, 17, 1.2, { seg: 36, color: 0xece4d2 }); tide.disc(X, y + 1.4, Z, 16.2, { tint: 0x2cc0d0, k: 1.2, swell: 1.5 });
     for (let i = 0; i < 9; i++) { const r = 11 * Math.sin(Math.PI * (i + 1) / 10) + 1; K.add(new THREE.CylinderGeometry(r, r * .9, 1.6, 28, 1, true), { color: 0xffdca0, glow: 1.8, at: [X, y + 18 + i * 6, Z] }); }
     K.bar(new V(X, y + 2, Z), new V(X, y + 78, Z), .5, { color: 0xfff0d0, glow: 2, kind: 6 });
+    await K.rest();
     for (let i = 0; i < 22; i++) { const a = i / 22 * TAU, r = 21 + (i % 2) * 2.5; const h = 11 + rnd() * 7; if (i % 4 === 1) cherry.tree(X + Math.cos(a) * r, y + .9, Z + Math.sin(a) * r, h); else (i % 2 ? G.palm : bamboo)(X + Math.cos(a) * r, y + .9, Z + Math.sin(a) * r, h); }
     ring(9, a => figure(near, K, X + Math.cos(a) * 18.6, y + .9, Z + Math.sin(a) * 18.6, rnd() * TAU, { color: WHITE, trim: WARM })); }
 
@@ -263,6 +267,7 @@ export default function build(K) {
   K.glass(X, Z, SK, { h: .4, ribs: 24, rings: 2, tint: WARM, glow: 3, ribGlow: .8, collar: 3.4, win: .8, pierce: [[X, Z, 24]] });
   K.drum(X, Y - .5, Z, SK * .99, SK * .99, 1.4, { seg: 44, color: 0x3f4f2c }); K.pool(X, Z, 120, 1.6, [1, .82, .5]);
   band(K, THREE, X, Z, 30, 40, 0, TAU, Y + .4, Y + 1.4, { color: 0x5c503e, glow: .05 }, 40);
+  await K.rest();
   for (let i = 0; i < 54; i++) { const a = i * 2.39996, r = 43 + rnd() * 20, h = 28 * Math.sqrt(1 - (r / SK) ** 2) * .8, x = X + Math.cos(a) * r, z = Z + Math.sin(a) * r; if (i % 6 === 0) G.palm(x, Y + .9, z, h); else if (i % 6 === 3) cherry.tree(x, Y + .9, z, h * .85); else if (i % 3 === 1) bamboo(x, Y + .9, z, h * .8, 6); else G.bush(x, Y + .9, z, 2.6); }
   for (let i = 0; i < 170; i++) { const a = i * 2.39996 + 1, r = 42 + 24 * Math.sqrt(rnd()), x = X + Math.cos(a) * r, z = Z + Math.sin(a) * r; if (i % 3) G.bush(x, Y + .8, z, 1.5 + rnd() * 1.4); else G.fern(x, Y + .8, z, 2 + rnd()); }
   band(K, THREE, X, Z, SK + 3, 136, 0, TAU, Y - 3, Y + .9, { color: 0x0d1015, gloss: .15 }, 64);
@@ -297,6 +302,7 @@ export default function build(K) {
     K.beam(q(SK + 6, 10, 1.06), q(136, 10, 1.06), 5, .14, { color: 0x7a1f2c }); for (const e of [-2.6, 2.6]) K.beam(q(SK + 6, 10 + e, 1.1), q(136, 10 + e, 1.1), .2, .2, { color: 0xe0ad58, glow: 1 });
     for (let i = 0; i < 8; i++) for (const e of [-3.4, 3.4]) { const p = q(88 + i * 6, 10 + e, .9); near.drum(p.x, p.y, p.z, .35, .1, 1.5, { seg: 8, color: 0xe0ad58, gloss: .8, glow: .3 }); if (i) near.beam(p.clone().add(new V(0, 1.2, 0)), q(82 + i * 6, 10 + e, 2.1), .08, .14, { color: 0x7a1f2c }); }
     const m = q(86, 7.6, 1); figure(near, K, m.x, m.y, m.z, yaw, { s: 1.35, color: 0x1f2c4a, trim: 0xffd070, glow: .5 }); near.drum(m.x, m.y + 2.6, m.z, .3, .3, .5, { seg: 10, color: 0x7a1f2c });
+    await K.rest();
     const COATS = [0xe9e4da, 0xb04a5a, 0x3f6a9a, 0xd8a040, 0x2f8f78]; for (let i = 0; i < 9; i++) { const p = q(100 + i * 3.6 + rnd() * 2, 8.6 + rnd() * 3, 1); figure(near, K, p.x, p.y, p.z, yaw + Math.PI + (rnd() - .5) * 1.6, { s: 1.25, color: COATS[i % 5], trim: 0xffe9b0, glow: .3 }); if (i % 3 === 0) near.box(p.x + 1, p.y, p.z + .4, .8, 1, .4, { color: 0x5a3a2a }); }
     const [hx, hz] = walk(196, 48), T = K.pad(hx, hz, 15, { light: 'white', mark: 'ring' }); hopper(K, K, hx, T + .2, hz, yaw + 2.4, { s: 1.5, color: 0x1d2228, trim: 0xe0ad58 }); K.pool(hx, hz, 34, .8); figure(near, K, hx - 8, T + .1, hz - 5, yaw, { s: 1.35, color: 0x2b2f36, trim: 0xffd070, glow: .5 });
   }
@@ -324,6 +330,7 @@ export default function build(K) {
   // The crown carries a soft halo, so the tower reads as a torch from far off.
 
   for (const [q, k] of [[16, .16], [30, .055], [46, .03], [64, .018], [84, .011], [106, .007]]) glowing.grid(24, 14, (u, v) => new V(X + Math.cos(u * TAU) * Math.sin(v * Math.PI) * q, H(1.1) + Math.cos(v * Math.PI) * q * 1.35, Z + Math.sin(u * TAU) * Math.sin(v * Math.PI) * q), 0xffb866, () => k, { soft: 1, beat: [0, .1, .25] });
+  await K.rest();
   K.beacon(new V(X, H(1.1), Z), 0xffd090, { size: 5 });
 
   // A ring of villas under garden domes stands out on the plain, each with its own path, lamps and hopper pad.
@@ -338,6 +345,8 @@ export default function build(K) {
     for (let k = 0, n = Math.floor((d - r - 156) / 9); k < n; k++) { const q = 152 + k * 9; for (const e of [-3, 3]) { const lx = X + c * q - s * e, lz = Z + s * q + c * e; K.bar(P(lx, 0, lz), P(lx, 1.2, lz), .2, { color: 0xffd9a0, glow: 1.6, px: .8 }); } K.box(X + c * q, at(X + c * q, Z + s * q) - .3, Z + s * q, 4.4, .5, 7, { yaw, color: 0x6d6a64, kind: 2 }); }
     if (i % 2 === 0) { const e = r + 20, px = x - s * e + c * 6, pz = z + c * e + s * 6, T = K.pad(px, pz, 9, { light: i % 4 ? 'emerald' : 'white', mark: 'ring', n: 10 }); if (i % 4 === 0) hopper(K, K, px, T + .2, pz, rnd() * 6, { s: .9, color: [0xe6e2d8, 0x7a1f2c, 0x1d2228][i % 3], trim: 0xe0ad58 }); K.pool(px, pz, 22, .5); }
   });
+  await K.rest();
+
   // A drive circles the tower beyond the villas, with a lamp every few meters and low stone figures along it.
 
   const DRIVE = 352, drive = (a, r = DRIVE) => P(X + Math.cos(a) * r, 0, Z + Math.sin(a) * r);
@@ -345,6 +354,7 @@ export default function build(K) {
   for (let i = 0; i < 15; i++) { const a = (i + .5) / 15 * TAU, p = drive(a, DRIVE - 17), h = 9 + i % 3 * 3; K.drum(p.x, p.y - .5, p.z, 3.4, 3, 1.3, { seg: 16, color: 0x8f8b80, kind: 4 }); for (let k = 0; k < 9; k++) { const t = k * .5 + i, q = 1.7 * Math.sin(Math.PI * (k + 1) / 11), w = (k + 1) * .5 + i, e = 1.7 * Math.sin(Math.PI * (k + 2) / 11); for (const s of [0, Math.PI]) K.beam(new V(p.x + Math.cos(t + s) * q, p.y + .8 + k * h / 9, p.z + Math.sin(t + s) * q), new V(p.x + Math.cos(w + s) * e, p.y + .8 + (k + 1) * h / 9, p.z + Math.sin(w + s) * e), .5, .5, { color: s ? 0xd8d2c4 : 0xc99a4a, gloss: .6, kind: 6, glow: .15 }); } K.box(p.x, p.y + .8, p.z, .8, .4, .8, { color: 0xffe2b0, glow: 3 }); K.pool(p.x, p.z, 20, .6, [1, .82, .55]); }
 
   G.into(K); leaves.mesh(); cherry.done();
+  await K.rest();
   glass.mesh(); flats.mesh(); glowing.mesh(); court.mesh(); tide.mesh(); F.done(1600); A.done(2200);
   const wet = D.done();
 

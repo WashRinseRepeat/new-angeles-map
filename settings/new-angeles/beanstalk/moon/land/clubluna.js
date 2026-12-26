@@ -22,7 +22,7 @@ const RUN = [[-60, 160, 18], [36, 150, 30], [130, 208, 46], [226, 152, 32], [240
 
 const RACE = [[-120, 520, 24], [150, 640, 30], [420, 600, 60], [640, 380, 40], [600, 120, 26], [780, -120, 50], [660, -420, 34], [360, -520, 28], [120, -420, 60], [-140, -560, 34], [-470, -560, 28], [-560, -90, 26], [-690, 160, 56], [-560, 460, 34]];
 
-export default function build(K) {
+export default async function build(K) {
   const { THREE, V, HUE, P, at, rnd, ring, TAU, lerp, face } = K, [X, Z] = K.center, Y = at(X, Z), near = K.near(1000), glass = panes(K), G = garden(K), N = garden(K), CREAM = 0x9a978e, WARM = 0xffc27a, AQUA = 0x5ff0ff;
   K.place({
     name: 'Club Luna', kicker: 'Resort and racing club', district: site.district, at: new V(X + 20, Y + 18, Z + 30), look: new V(X + 30, Y + 10, Z + 210), view: { dist: 780, az: 20, pol: 66 },
@@ -58,6 +58,7 @@ export default function build(K) {
     const a = i * .5 + .3, r = 34 - i * 3.9, x = lx - 6 + Math.cos(a) * i * 2.6, z = -62 + Math.sin(a) * i * 2.6, y = Y + 1 + i * 5.4;
     disc(x, z, r - 3.4, y - .3, 5.2, { color: 0xffc880, glow: .62 }); disc(x, z, r, y + 4.6, .8, { color: CREAM, gloss: .4 });
     K.drum(X + x, y + 4.8, Z + z, r + .3, r + .3, .4, { seg: Math.max(14, Math.round(r)), open: true, color: WARM, glow: 2, kind: 6 });
+    await K.rest();
     for (let k = 0; k < 14; k++) { const b = k / 14 * TAU; K.box(X + x + Math.cos(b) * (r - 3.3), y, Z + z + Math.sin(b) * (r - 3.3), .5, 4.6, .5, { color: 0x4a3a2c, yaw: b }); if (k % 2 && i < 6) G.bush(X + x + Math.cos(b) * (r - 1.4), y + 5.4, Z + z + Math.sin(b) * (r - 1.4), 1.3); }
   }
   K.letters('CLUB LUNA', { at: new V(X + lx, Y + 13, Z + LAGOON[2] + 5), yaw: 0, size: 9, mode: 'lit', color: 0xffe9c8, track: .12 });
@@ -105,6 +106,7 @@ export default function build(K) {
   // Planting in the big dome and the bath.
 
   const wet = (x, z) => WET.some(([a, b, r]) => Math.hypot(x - a, (z - b) / .72) < r + 7) || Math.hypot(x - lx + 6, z + 62) < 38;
+  await K.rest();
   for (let i = 0, n = 0; i < 900 && n < 150; i++) { const a = rnd() * TAU, r = 118 * Math.sqrt(rnd()), x = lx + Math.cos(a) * r, z = lz + Math.sin(a) * r; if (wet(x, z)) continue; const h = Math.min(30, sky(LAGOON, x, z) * .8) * (.6 + rnd() * .4); n++; if (n % 5 < 2) G.palm(X + x, Y + 1, Z + z, h); else if (n % 5 === 2) G.tree(X + x, Y + 1, Z + z, h * .8, n % 3 ? undefined : [0xe88aa0, 0xf2b8c0]); else (n % 5 === 3 ? G.bush : G.fern)(X + x, Y + 1, Z + z, 2.4 + rnd() * 2); }
   ring(26, a => { const r = 67; G.palm(X + bx + Math.cos(a) * r, Y + 1, Z + bz + Math.sin(a) * r, 12 + rnd() * 5); });
 
@@ -114,6 +116,7 @@ export default function build(K) {
   for (let i = 0; i < STEPS; i++) {
     const u = i / STEPS, w = (i + 1) / STEPS; if (gap(u) || gap(w)) continue;
     const a = run.getPointAt(u), b = run.getPointAt(w % 1), s = side(u), t = side(w);
+    await K.rest();
     K.beam(a, b, 7, .8, { color: 0xb4bcc0, gloss: .4 }); K.beam(a.clone().add(new V(0, -1.1, 0)), b.clone().add(new V(0, -1.1, 0)), 2.2, 1.6, { color: 0x9aa3a8, gloss: .5 });
     for (const k of [-3.7, 3.7]) K.beam(a.clone().addScaledVector(s, k).add(new V(0, .5, 0)), b.clone().addScaledVector(t, k).add(new V(0, .5, 0)), .35, .7, { color: AQUA, glow: 2.6, kind: 6, px: 1.4, sr: .3 });
     if (i % 7 === 3) { const g = at(a.x, a.z); K.spindle(new V(a.x, g - 1, a.z), a.clone().add(new V(0, -1.6, 0)), 1.1, { color: CREAM, gloss: .4 }); for (const k of [-1, 1]) K.bar(new V(a.x, lerp(g, a.y, .62), a.z), a.clone().addScaledVector(s, k * 3.2).add(new V(0, -.5, 0)), .35, { color: CREAM }); K.pool(a.x, a.z, 24, .55, [.5, .95, 1]); }
@@ -164,6 +167,8 @@ export default function build(K) {
   }
 
   for (const w of waves) { for (const [v, c] of [[1, 0xdffbff], [0, AQUA]]) for (let i = 0; i < 30; i++) K.bar(w(i / 30, v, .25), w((i + 1) / 30, v, .25), v === 1 ? .4 : .22, { color: c, glow: 1.1, kind: 6, px: 1.2 }); const p = w(.5, 0); K.pool(p.x, p.z, 70, .7, [.45, .85, 1]);
+
+    await K.rest();
 
     // Foam of plascrete balls rides the lip, ribs brace the back, and lit ripples run out from the foot.
 
@@ -226,6 +231,7 @@ export default function build(K) {
   for (const way of [[[-60, 128], [-70, 250], [-105, 430]], [[-20, 128], [40, 230], [90, 290], [150, 372]], [[-105, 330], [-20, 300], [40, 240]], [[190, 200], [240, 232]]]) {
     const c = new THREE.CatmullRomCurve3(way.map(([x, z]) => new V(X + x, 0, Z + z))), L = c.getLength(), n = Math.round(L / 6);
     for (let i = 0; i < n; i++) { const a = c.getPointAt(i / n), b = c.getPointAt((i + 1) / n), t = c.getTangentAt(i / n), y = p => at(p.x, p.z) + .15; K.beam(a.clone().setY(y(a)), b.clone().setY(y(b)), 5.4, .5, { color: i % 2 ? 0x8a857a : 0x7c776d, kind: 2 });
+      await K.rest();
       const e = i % 2 ? 1 : -1, l = P(a.x - t.z * 3.6 * e, 0, a.z + t.x * 3.6 * e); if (i % 3 === 0) { near.bar(l, l.clone().add(new V(0, 3.6, 0)), .12, { color: CREAM }); K.beacon(l.clone().add(new V(0, 4, 0)), 0xffd9a0, { size: .7 }); if (i % 6 === 0) K.pool(l.x, l.z, 22, .8); } else for (let k = 0; k < 3; k++) { const x = a.x - t.z * (5 + k * 2) * e, z = a.z + t.x * (5 + k * 2) * e; N.lunar(x, at(x, z), z, 1.8 + rnd() * 2.4); }
       if (i % 9 === 4) { near.box(l.x, l.y + .5, l.z, 3, .4, 1, { color: 0xc9a878, yaw: face(t.x, t.z) + Math.PI / 2 }); near.box(l.x, l.y, l.z, 2.4, .5, .6, { color: CREAM, yaw: face(t.x, t.z) + Math.PI / 2 }); } }
   }
@@ -244,6 +250,7 @@ export default function build(K) {
 
   for (const [r0, r1, a0, a1] of [[182, 192, Math.PI + .32, Math.PI * 1.5 - .32], [140, 150, 1.95, 2.5], [140, 152, 1.0, 1.35], [138, 148, 4.5, 5.2], [164, 172, 3.05, 3.4]]) {
     band(K, THREE, X + lx, Z, r0, r1, a0, a1, Y - 5, Y + 1, { color: 0xb9b3a6, kind: 2 }, 12); const m = (r0 + r1) / 2, a = (a0 + a1) / 2; K.pool(X + lx + Math.cos(a) * m, Z + Math.sin(a) * m, 60, .8, [1, .62, .56]);
+    await K.rest();
     for (let i = 0; i < (a1 - a0) * 60; i++) { const b = lerp(a0, a1, rnd()), r = lerp(r0 + 1, r1 - 1, rnd()); N.lunar(X + lx + Math.cos(b) * r, Y + .9, Z + Math.sin(b) * r, 2.6 + rnd() * 3); }
   }
 

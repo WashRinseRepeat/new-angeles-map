@@ -9,7 +9,7 @@ export const site = { ...SITES.hbrd, accent: 0x9a5cff };
 
 const WHITE = 0xc2bfcc, PALE = 0x83818d, DARK = 0x2a2834, VIO = 0x9a5cff, LILAC = 0xcdb4ff, ICE = 0xe6e0ff;
 
-export default function build(K) {
+export default async function build(K) {
   const { THREE, V, HUE, P, at, rnd, ring, TAU, lerp, face } = K, [X, Z0] = K.center, Z = Z0 - 60, Y = at(X, Z) + 1.4, near = K.near(1000), F = live(K), A = air(K), sm = { color: WHITE, gloss: .45 }, soft = [.72, .56, 1], cool = [.86, .84, 1];
   K.place({
     name: 'Haas-Bioroid R&D Laboratories', kicker: 'The future, on display', district: site.district, at: P(X, 30, Z + 20), view: { dist: 800, az: 18, pol: 64 },
@@ -67,6 +67,7 @@ export default function build(K) {
   A.wave(new V(X, Y + 1.1, Z), R - 2, VIO, { k: 1.1, rate: PULSE });
   for (let i = 0; i < 9; i++) K.drum(X, Y - DEEP + 6 + i * 10, Z, 7.4 - i * .26, 7.4 - i * .26, 1.4, { seg: 24, ...sm });
   ring(4, a => { K.beam(o(a, PIT, 1), o(a, 6, 1), 3.4, .7, sm); for (const k of [-1, 1]) { const d = new V(Math.cos(a) * k * 1.6, 1, -Math.sin(a) * k * 1.6); K.beam(o(a, PIT, 1).add(d), o(a, 6, 1).add(d), .15, .9, { color: LILAC, glow: 1 }); } }, .4);
+  await K.rest();
   const halo = K.part(S => { for (const [r, y, t] of [[16, 0, .25], [22, 5, -.18], [28, 11, .1]]) S.add(new THREE.TorusGeometry(r, .55, 6, 56).rotateX(Math.PI / 2 + t).translate(0, y, 0), { color: t < 0 ? 0xffffff : VIO, glow: 2.2 }); });
   halo.position.set(X, Y + 22, Z);
 
@@ -87,6 +88,7 @@ export default function build(K) {
   ring(8, a => { const p = o(a, 103, 7.2); K.drum(p.x, p.y - .8, p.z, 4, 3.4, 2.6, { seg: 18, color: 0xe0d4ff, glow: 1 }); });
 
   const D = K.glass(X, Z, R, { h: .5, tint: 0xa06cff, glow: 1.7, ribs: 16, rings: 3, ribColor: 0xffffff, ribGlow: .5, collar: 6, win: .9, y: Y - .4 });
+  await K.rest();
   K.drum(X, Y - 4.4, Z, R * 1.03, R * 1.025, 4.6, { seg: 64, open: true, color: PALE, kind: 2 });
 
   // Eight petals stand off the glass. Each is a curved shell with lit edges that opens toward the crown.
@@ -147,6 +149,7 @@ export default function build(K) {
     const a = lerp(A0, A1, (i + .5) / 18); if (Math.abs(a) < .12) continue;
     const p = o(a, S1 - 9, .8); K.drum(p.x, p.y, p.z, 3, 2.7, .9, { seg: 18, ...sm }); K.drum(p.x, p.y + .25, p.z, 3.05, 3, .3, { seg: 18, open: true, color: VIO, glow: 2.4 });
     figure(K, K, p.x, p.y + .9, p.z, face(Math.sin(a), Math.cos(a)), { s: 2.4, color: [0xf6f4fc, 0xd9d3ea, 0x3a3648][i % 3], glow: i % 3 < 2 ? .25 : 0, arms: i % 3 === 1 ? 1 : 0 });
+    await K.rest();
     K.pool(o(a, S1 + 16).x, o(a, S1 + 16).z, 26, .22, cool);
   }
   const pane = new THREE.MeshStandardMaterial({ color: 0x14101c, roughness: .1, transparent: true, depthWrite: false, side: THREE.DoubleSide });
@@ -192,6 +195,7 @@ export default function build(K) {
     const p = [], u0 = j / 22, u1 = (j + .86) / 22, u2 = (j + 1) / 22;
     for (let k = 0; k < 24; k++) { const a = tp(k, u0), b = tp(k + 1, u0), c = tp(k, u1), d = tp(k + 1, u1); p.push(...a, ...c, ...b, ...b, ...c, ...d); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); K.add(g, { ...sm, win: .75, kind: 6, glow: .07 });
+    await K.rest();
     const s = []; for (let k = 0; k < 24; k++) { const q = (n, u) => tp(n, u).lerp(new V(tx + tl(u)[2], tp(0, u).y, tz), .03), a = q(k, u1), b = q(k + 1, u1), c = q(k, u2), d = q(k + 1, u2); s.push(...a, ...c, ...b, ...b, ...c, ...d); }
     const h = new THREE.BufferGeometry(); h.setAttribute('position', new THREE.Float32BufferAttribute(s, 3)); K.add(h, { color: j % 4 === 3 ? VIO : 0xbca8f0, glow: j % 4 === 3 ? 1.8 : .45 });
     for (const k of [0, 12]) K.bar(tp(k, u0), tp(k, u2), .55, { color: VIO, glow: 2.6, px: 1.3 });
@@ -292,6 +296,8 @@ export default function build(K) {
   for (let i = 0; i < 9; i++) { const x = ex - 13 + i * 3.2; figure(near, K, x, ey + .5, bz + 1 + (i % 3) * .5, Math.PI + (i % 2) * .4 - .2, { s: 1.35, color: i % 3 ? 0xf2eefa : 0x3a3450, trim: 0xffd9a0, arms: i % 2 }); if (i % 2) near.box(x, ey + .5, bz - 1.2, 2.2, 1.3, .9, { color: DARK }).box(x, ey + 1.8, bz - 1.2, 1.9, .12, .7, { color: 0x7ab0ff, glow: 1.8 }); }
   for (const place of [0, 1]) digits.push(SEG.slice(0, place ? 10 : 4).map(bits => K.part(S => [[0, 2, 1, 2], [0, 1, 0, 2], [1, 1, 1, 2], [0, 1, 1, 1], [0, 0, 0, 1], [1, 0, 1, 1], [0, 0, 1, 0]].forEach(([x0, y0, x1, y1], k) => { if (bits[k] === '1') for (const z of [-.45, .45]) { const q = (x, y) => new V(ex + (place ? .9 : -3.9) + x * 3 * 1, ey + 10.4 + y * 2.5, bz - 3 + z); S.beam(q(x0, y0), q(x1, y1), .55, .2, { color: 0xffb454, glow: 2.4 }); } }))));
 
+  await K.rest();
+
   // Two lanes of pulses carry the vaults' orders to the crew.
 
   for (const m of [-5, 0, 5]) { const q0 = o(1.16, R + 27), q1 = new V(ex - 47, 0, ez - 20), n = 16, q = u => P(lerp(q0.x, q1.x, u), .5, lerp(q0.z, q1.z, u) + m * (1 - u * .4)); for (let i = 0; i < n; i++) F.put({ fx: 'run', phase: i / n, rate: .45, amp: 3 }, S => S.beam(q(i / n), q((i + 1) / n), m ? .5 : 1.1, .3, { color: m ? LILAC : VIO, glow: 1.8 })); }
@@ -340,6 +346,7 @@ export default function build(K) {
     if (i % 4 === 0) K.pool(fp(a).x, fp(a).z, 24, .28, soft);
   }
   ring(6, a => { const p = fp(a), y = p.y; K.drum(p.x, y - 1, p.z, 5, 4, 10, { seg: 8, ...sm, kind: 2 }); K.drum(p.x, y + 9.2, p.z, 5.4, 5.4, 1.5, { seg: 8, color: 0x2a2638, win: 1.2 }); K.drum(p.x, y + 10.9, p.z, 5.8, 4, 1.6, { seg: 8, ...sm }); K.bar(new V(p.x, y + 13, p.z), new V(p.x + Math.sin(a) * 6, y + 13, p.z + Math.cos(a) * 6), .4, { color: HUE.basalt }); K.beacon(new V(p.x, y + 14.4, p.z), HUE.ruby, { size: .8, mode: 'pulse', rate: .3 }); }, .9);
+  await K.rest();
   for (const g of gates) for (const s of [-1, 1]) { const p = fp(g + s * .055); K.box(p.x, p.y - 1, p.z, 5, 9, 8, { ...sm, win: .8, yaw: -g }); K.box(p.x, p.y + 8.1, p.z, 5.6, .5, 8.6, { color: VIO, glow: 1.6, yaw: -g }); for (let k = 0; k < 2; k++) { const q = fp(g + s * (.025 + k * .012)); figure(near, K, q.x, q.y, q.z, face(Math.sin(g), Math.cos(g)), { s: 1.3, color: 0x2c2838 }); } }
 
   [[-150, -250, 22, 1.5], [-96, -286, 17, 1]].forEach(([dx, dz, r, s], i) => { const x = X + dx, z = Z + dz, t = K.pad(x, z, r, { light: 'violet', mark: i ? 'cross' : 'h', color: 0x80828c }); if (i < 2) hopper(K, K, x, t + .25, z, 2 + i, { s, color: WHITE, trim: VIO }); K.pool(x, z, r * 1.8, .8, cool); });
@@ -406,6 +413,8 @@ export default function build(K) {
 
   const M = 34, one = new THREE.Matrix4(), man = K.copies(S => { figure(S, K, 0, 0, 0, Math.PI, { s: 1.8, glow: .06, arms: 1, color: 0x9c98ac }); S.box(0, 3.9, -.3, .4, .3, .4, { color: 0xffe0b0, glow: 2.4 }); }, Array.from({ length: M }, () => one), { moving: true });
   const q4 = new THREE.Quaternion(), p = new V(), sc = new V(1, 1, 1), UP = new V(0, 1, 0), put = (i, x, y, z, dx, dz) => man.setMatrixAt(i, one.compose(p.set(x, y, z), q4.setFromAxisAngle(UP, Math.atan2(-dx, -dz)), sc));
+
+  await K.rest();
 
   // Moving parts stay inside this ball, so the renderer may skip them when it is out of view.
 

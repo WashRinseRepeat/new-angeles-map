@@ -2,6 +2,9 @@
 // flight (flight.js) and the explorer (explorer.js) both draw this group. Meters: x east, y up, z south, origin as in
 // layout.js.
 //
+// moon() builds what the flight needs before it sees the colony: the baked ground and Starport Kaguya. finish() builds
+// the rest, and the Moon must not show before it ends.
+//
 // Two light modes, switchable live: 'sun' (the low sunrise) and 'earth' (lunar night under a nearly full Earth, lit by
 // the colony's own lamps). relight() bakes the ground's shadows again for the new key light.
 
@@ -15,8 +18,8 @@ const D = Math.PI / 180;
 // The starting values for 'earth' are INVENTED and tuned by eye.
 
 const LOOK = {
-  sun: { land: [2.75, 2.58, 2.32], fill: [.1045, .1615, .266], amb: [.03, .029, .03], key: [0xfff1e2, 7.4], sky: [0x4a6694, 0x4a433c, .5], night: 0 },
-  earth: { land: [.13, .165, .23], fill: [0, 0, 0], amb: [.008, .01, .015], key: [0xc4d8ff, 2.4], sky: [0x95a8cc, 0x2a2c30, 1.3], night: 1 },
+  sun: { land: [2.75, 2.58, 2.32], fill: [.1045, .1615, .266], amb: [.03, .029, .03], bounce: [.8, .7, .58], key: [0xfff1e2, 7.4], sky: [0x4a6694, 0x4a433c, .5], night: 0 },
+  earth: { land: [.13, .165, .23], fill: [0, 0, 0], amb: [.008, .01, .015], bounce: [0, 0, 0], key: [0xc4d8ff, 2.4], sky: [0x95a8cc, 0x2a2c30, 1.3], night: 1 },
 };
 
 // What a person tunes by eye, per mode: value, min, max, step, label. setTune() applies a value. The explorer and
@@ -49,17 +52,22 @@ const TUNE = {
 
 const BLOOM = { sun: { radius: .5, threshold: .72 }, earth: { radius: .35, threshold: .95 } };
 
-export async function moon(renderer, { quality = 'high', only = null, light: mode = 'sun', wait = async () => {} } = {}) {
+export async function moon(renderer, { quality = 'high', only = null, light: mode = 'sun', rest = () => {} } = {}) {
   const low = quality === 'low' || quality === 'medium', group = new THREE.Group(), size = low ? 1024 : 2048;
   const tunes = structuredClone(TUNE), keyOf = m => (m === 'earth' ? earthKey(tunes.earth.alt.value) : SUN);
   group.name = 'moon';
-  let baked = await bake(renderer, { size, key: keyOf(mode), wait });
-  await wait();
+  let baked = await bake(renderer, { size, key: keyOf(mode), wait: rest });
+  await rest();
   const shadow = shadowMap({ size: low ? 2048 : 4096, key: keyOf(mode) }), light = lightUniforms(baked, shadow);
-  const detail = low ? .6 : 1, cut = cutaway(), at = meshHeight(baked.at, detail), town = await colony({ at, light, quality, only, cut, wait });
-  await wait();
-  light.uPools.value = town.pools(renderer);
-  const ground = land(baked, light, { detail, holes: town.holes, cut });
+
+  // An empty first draw gives the map its depth texture, so the warm-up draws can read it.
+
+  shadow.render(renderer, new THREE.Group());
+  const detail = low ? .6 : 1, cut = cutaway(), at = meshHeight(baked.at, detail), town = await colony({ at, light, quality, only, cut, rest });
+
+  // A coarse stand-in with the ground's own shaders, which take the longest to compile. The caller can warm them early.
+
+  let ground = await land(baked, light, { detail: .05, cut, rest });
   group.add(ground, town.group);
 
   // The key light, scaled for the flight's dawn: on the ground, and on the buildings and the ferry.
@@ -70,6 +78,7 @@ export async function moon(renderer, { quality = 'high', only = null, light: mod
     light.uKeyCol.value.set(...L.land).multiplyScalar(k * dawn.ground);
     light.uFillCol.value.set(...L.fill).multiplyScalar(dawn.ground);
     light.uFillAmb.value.set(...L.amb).multiplyScalar(dawn.ground);
+    light.uBounce.value.set(...L.bounce).multiplyScalar(dawn.ground);
     town.sun.intensity = L.key[1] * k * dawn.town;
     town.sky.intensity = L.sky[2] * dawn.town;
   }
@@ -91,8 +100,27 @@ export async function moon(renderer, { quality = 'high', only = null, light: mod
     town.sky.groundColor.setHex(L.sky[1]);
   }
   apply();
-  town.whole();
-  shadow.render(renderer, town.group);
+
+  // Builds the other places, the ground's mesh, the lamp pools and the buildings' shadow map. each(object) may draw a
+  // finished place early, so its buffers reach the graphics card one by one.
+
+  async function finish(rest = () => {}, each = () => {}) {
+    await town.fill(rest, b => b && each(b.group));
+    await rest();
+    const coarse = ground;
+    group.remove(coarse);
+    ground = await land(baked, light, { detail, holes: town.holes, cut, rest });
+    group.add(ground);
+    await each(ground);
+    coarse.geometry.dispose();
+    coarse.material.forEach(m => m.dispose());
+    await rest();
+    light.uPools.value = town.pools(renderer);
+    apply();
+    await rest();
+    town.whole();
+    shadow.render(renderer, town.group);
+  }
 
   // Bakes the ground's shadows and the buildings' shadow map for the current key light.
 
@@ -109,15 +137,19 @@ export async function moon(renderer, { quality = 'high', only = null, light: mod
     town.whole();
     shadow.render(renderer, town.group);
   }
-  let queue = Promise.resolve();
+  let queue, done;
+  const whole = new Promise(ok => { done = ok; });
+  queue = whole;
 
   return {
-    group, ground, town, at, port: town.port, places: town.places, uniforms: light,
+    group, get ground() { return ground; }, town, at,
+    finish: (...a) => finish(...a).then(done),
+    port: town.port, places: town.places, uniforms: light,
     get baked() { return baked; },
 
     // The explorer's bounds: how far its pivot may stray from the origin, and the camera's farthest distance.
 
-    reach: 17000, maxDistance: 45000,
+    reach: 13500, maxDistance: 56000,
 
     // The current light mode, the sun the sky should draw (below the horizon at night), and the tunable values.
 
@@ -164,7 +196,7 @@ export async function moon(renderer, { quality = 'high', only = null, light: mod
     // The home view: low over Starport Kaguya's crater, along the lines of light to Lunacent, with the whole
     // Earth between its peak and the menu bar. On a narrow screen it stands farther back, so the port's domes fit the width. out takes the camera's place and turn.
 
-    homeView: aspect => (aspect < .8 ? { tx: 2600, tz: -1900, dist: 9000 * THREE.MathUtils.clamp(.46 / aspect, .85, 1.1), az: -3 * D, pol: 84.4 * D } : { tx: 2600, tz: -700, dist: 6600, az: -5 * D, pol: 82.3 * D }),
+    homeView: aspect => (aspect < .8 ? { tx: 2100, tz: -1500, dist: 7400 * THREE.MathUtils.clamp(.46 / aspect, .85, 1.1), az: -3 * D, pol: 84.4 * D } : { tx: 2100, tz: -750, dist: 5200, az: -5 * D, pol: 82.3 * D }),
     home(aspect, out) {
       const h = this.homeView(aspect), t = new THREE.Vector3(h.tx, 60, h.tz);
       out.pos.set(Math.sin(h.pol) * Math.sin(h.az), Math.cos(h.pol), Math.sin(h.pol) * Math.cos(h.az)).multiplyScalar(h.dist).add(t);

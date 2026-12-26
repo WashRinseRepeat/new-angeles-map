@@ -52,27 +52,36 @@ export function lightSet(light, at) {
   const pos = [], col = [], b = [], d = [], e = [];
   let s = 977, share = 1;
   const rnd = () => (s = s * 16807 % 2147483647) / 2147483647;
+
+  // Places build in any order, and their lights take their chances from rnd in the order of slots, so every light keeps
+  // its phase. lists holds the lights of each slot as calls for mesh().
+
+  const lists = [[]];
+  let list = lists[0];
   const push = (x, y, z, color, size, phase, rate, mode, R = 0, H = 0, o = {}) => { _c.set(color); pos.push(x, y, z); col.push(_c.r, _c.g, _c.b); b.push(size, phase, rate, mode); d.push(R, H, 0, 0); e.push(o.gone ?? (size <= .35 ? 3000 : 0), o.far ?? share, o.px ?? 0, 0); };
   return {
 
-    // Sets the far brightness of the lights that follow, as a share of the near one. It comes in between 5 and 12 km.
+    // Sets the far brightness of the lights that follow, as a share of the near one, and their slot. It comes in between
+    // 5 and 12 km.
 
-    far(k) { share = k; },
+    far(k, slot = 0) { list = lists[slot] ??= []; list.push(() => { share = k; }); },
 
     // size is the light's width in m; rate is flashes or turns per second; phase 0 to 1 sets it apart from its row.
     // gone is the distance in m past which it goes out (3000 for lights up to .35 m wide, else never), far its own far brightness, and px its least width in pixels on
     // a screen 900 pixels high.
 
-    beacon(p, color, o = {}) { push(p.x, p.y, p.z, color, o.size ?? .8, o.phase ?? rnd(), o.rate ?? .5, MODE[o.mode ?? 'blink'] ?? 1, 0, 0, o); },
+    beacon({ x, y, z }, color, o = {}) { list.push(() => push(x, y, z, color, o.size ?? .8, o.phase ?? rnd(), o.rate ?? .5, MODE[o.mode ?? 'blink'] ?? 1, 0, 0, o)); },
 
     // n work lamps on a dome at x, z: r is its radius or a dome()'s result, H its height, y its foot.
 
     crew(x, z, r, o = {}) {
       const R = typeof r === 'object' ? r.r : r, H = o.H ?? (typeof r === 'object' ? r.H : R * .6), y = o.y ?? (typeof r === 'object' ? r.top : at(x, z));
-      for (let i = 0, n = o.n ?? 5; i < n; i++) push(x, y, z, o.color ?? (rnd() < .3 ? 0xffb15a : 0xfff0d2), o.size ?? .7, rnd(), o.rate ?? 1, 5, R, H);
+      list.push(() => { for (let i = 0, n = o.n ?? 5; i < n; i++) push(x, y, z, o.color ?? (rnd() < .3 ? 0xffb15a : 0xfff0d2), o.size ?? .7, rnd(), o.rate ?? 1, 5, R, H); });
     },
 
     mesh() {
+      for (const l of lists) for (const f of l ?? []) f();
+      lists.length = 0;
       if (!pos.length) return null;
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));

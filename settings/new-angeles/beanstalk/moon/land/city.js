@@ -3,7 +3,7 @@
 // Routes between the stations, cluster sites and all shapes are INVENTED.
 
 import * as THREE from 'three';
-import { SITES } from '../layout.js';
+import { SITES, TRACK } from '../layout.js';
 import { hopper } from './arena.js';
 import { dress, embers, figure, glows } from './melange.js';
 import { person } from './tranquility.js';
@@ -35,11 +35,11 @@ const ENDS = {
   jinEast: [...toward(S.jinteki, S.bluesun, 376), 9.4], jinSouth: [...toward(S.jinteki, S.tranquility, 401), 9.4], jinWest: [...toward(S.jinteki, S.tsuki, 376), 9.4],
   tranq: [...toward({ x: S.tranquility.x + 72, z: S.tranquility.z - 535 }, { x: S.tranquility.x + 72 + S.jinteki.x - S.tranquility.x, z: S.tranquility.z - 535 + S.jinteki.z - S.tranquility.z }, 31), 9.4],
   tsuki: [...toward(S.tsuki, S.jinteki, 283), 9.4],
-  fmEast: fmEnd(1, 4025, 1700), fmWest: fmEnd(-1, -2925, -1050),
+  fmEast: fmEnd(1, S.lunacent.x - S.framauro.x, S.lunacent.z - S.framauro.z), fmWest: fmEnd(-1, S.docklands.x - S.framauro.x, S.docklands.z - S.framauro.z),
   docksEast: dock(109.7, S.framauro), docksSouth: dock(211.4, S.sprawl),
   sprawlNorth: deck(S.sprawl, -14, -482, S.docklands), sprawlSouth: deck(S.sprawl, 52, 470, SHIELD),
   melange: [...toward({ x: polar(S.melange, 243, 676)[0], z: polar(S.melange, 243, 676)[1] }, S.hbrd, 20), 6],
-  seGate: [...toward({ x: polar(S['melange-se'], 303, 2950)[0], z: polar(S['melange-se'], 303, 2950)[1] }, { x: 4400, z: 5000 }, 19), 6],
+  seGate: [...toward({ x: polar(S['melange-se'], 303, 2950)[0], z: polar(S['melange-se'], 303, 2950)[1] }, { x: 4060, z: 3620 }, 19), 6],
 };
 { const [x, z] = turned(SHIELD.x, SHIELD.z, S.sprawl.x - SHIELD.x, S.sprawl.z - SHIELD.z, 58, 365); ENDS.shield = [...toward({ x, z }, S.sprawl, 24), 5]; }
 const E = ENDS, xz = e => [e[0], e[1]];
@@ -50,54 +50,60 @@ const foot = (d, r) => [S.monswolff.x + sin(.39) * r + cos(.39) * d, S.monswolff
 
 // Junctions, where a branch leaves a line, and the ends of the spurs.
 
-const JUNCTION = { north: [1420, -4650], sea: [4760, 5170], west: [-6260, -1870] };
-const OUT = { lovell: [9560, -4060], wolff: foot(-4, 2416), agarum: [13120, 1380], tycho: [1000, 13955], club: [10166, 10184], clarke: [-13199, -4500], stopEast: [STOP.x + 640, STOP.z + 540], stopWest: [STOP.x - 430, STOP.z + 300], xian: [-11652, 6208], leon: [-9572, -10046] };
+const JUNCTION = { north: [1300, -3150], lab: [1060, -3560], sea: [4060, 3620], west: [-3355, -1600] };
+const OUT = { lovell: [7410, -2210], wolff: foot(-4, 2416), agarum: [8920, 780], tycho: [700, 8555], club: [8866, 8334], clarke: [-7999, -2800], stopEast: [STOP.x + 640, STOP.z + 540], stopWest: [STOP.x - 430, STOP.z + 300], xian: [-6852, 3708], leon: [-5972, -6446] };
 
 // Every line: its points, the height of its two ends, cars per train, and the stretches (shares of the length) that run
-// between lit banks. dead lines are dark and broken. twin is meters between trains, more on the long spurs.
+// between lit banks. over lifts it across another line, a belt or the launch track (x, z, meters). dead lines are dark
+// and broken. twin is meters between trains, more on the long spurs.
 
 const LINES = [
-  { name: 'port', pts: [xz(E.lunaKaguya), [2595, -300], [2680, 700], xz(E.portNorth)], ends: [E.lunaKaguya[2], 7], cars: 5, twin: 900, cut: [[.3, .52]] },
-  { name: 'docks', pts: [xz(E.lunaDocks), [1180, -2010], [300, -2420], xz(E.fmEast)], ends: [4.6, 4.6], cars: 4, twin: 1100, cut: [[.56, .74]] },
-  { name: 'docks2', pts: [xz(E.fmWest), [-2350, -3620], xz(E.docksEast)], ends: [4.6, 5], cars: 4, twin: 1100 },
+  { name: 'port', pts: [xz(E.lunaKaguya), [2100, -170], [2120, 130], xz(E.portNorth)], ends: [E.lunaKaguya[2], 7], cars: 5, twin: 900, cut: [[.25, .6]] },
+  { name: 'docks', pts: [xz(E.lunaDocks), [800, -1530], [250, -1740], xz(E.fmEast)], ends: [4.6, 4.6], cars: 4, twin: 1100, cut: [[.5, .72]] },
+  { name: 'docks2', pts: [xz(E.fmWest), [-930, -2410], xz(E.docksEast)], ends: [4.6, 5], cars: 4, twin: 1100 },
   { name: 'sprawl', pts: [xz(E.docksSouth), JUNCTION.west, xz(E.sprawlNorth)], ends: [5, 5], cars: 3, twin: 1200, poor: true },
   { name: 'shield', pts: [xz(E.sprawlSouth), xz(E.shield)], ends: [5, 5], cars: 2, twin: 900, poor: true },
-  { name: 'labs', pts: [xz(E.lunaMelange), [1960, -3350], JUNCTION.north, [820, -5700], xz(E.hbSouth)], ends: [4.6, 4.4], cars: 4, twin: 1300, over: [[2245, -2360, 9]], cut: [[.62, .8]] },
-  { name: 'melange', pts: [xz(E.hbEast), [1900, -7300], [4100, -8900], xz(E.melange)], ends: [4.4, 6], cars: 4, twin: 1700, cut: [[.4, .55]] },
-  { name: 'sun', pts: [xz(E.lunaSun), [1560, -830], xz(E.sunwoods)], ends: [3.4, 5], cars: 2, twin: 900 },
-  { name: 'arena', pts: [xz(E.arena), [1640, -2110], xz(E.lunaArena)], ends: [5, 3.4], cars: 2, twin: 900 },
+  { name: 'labs', pts: [xz(E.lunaMelange), [1540, -2620], JUNCTION.north, JUNCTION.lab, xz(E.hbSouth)], ends: [4.6, 4.4], cars: 4, twin: 1300, over: [[1720, -2160, 9]] },
+  { name: 'melange', pts: [xz(E.hbEast), [1750, -4720], [2750, -5420], xz(E.melange)], ends: [4.4, 6], cars: 4, twin: 1700, cut: [[.4, .6]] },
+  { name: 'sun', pts: [xz(E.lunaSun), [1240, -860], xz(E.sunwoods)], ends: [3.4, 5], cars: 2, twin: 900 },
+  { name: 'arena', pts: [xz(E.arena), [1250, -1750], xz(E.lunaArena)], ends: [5, 3.4], cars: 2, twin: 900 },
   { name: 'power', pts: [xz(E.portWest), xz(E.sunEast)], ends: [7, 4.4], cars: 3, twin: 900 },
-  { name: 'garden', pts: [xz(E.sunWest), [-1450, 2960], [-2250, 3150], xz(E.jinEast)], ends: [4.4, 9.4], cars: 3, twin: 1100 },
-  { name: 'home', pts: [xz(E.jinSouth), [-3240, 4500], [-3230, 6000], xz(E.tranq)], ends: [9.4, 9.4], cars: 4, twin: 1100, cut: [[.4, .66]] },
-  { name: 'temple', pts: [xz(E.jinWest), [-4700, 3700], xz(E.tsuki)], ends: [9.4, 9.4], cars: 2, twin: 1200 },
-  { name: 'fields', pts: [xz(E.portEast), JUNCTION.sea, xz(E.seGate)], ends: [7, 6], cars: 3, twin: 1200, cut: [[.12, .3]] },
-  { name: 'lovell', pts: [JUNCTION.north, [2650, -5000], [3750, -5620], [5000, -5450], [7300, -4500], OUT.lovell], ends: [11, 9], cars: 2, twin: 3600, far: true },
-  { name: 'wolff', pts: [[820, -5700], [-300, -5950], [-1500, -7900], [-4300, -10700], [-4500, -12000], [-3000, -12800], foot(-560, 2490), foot(-130, 2426), OUT.wolff], ends: [11, 5], cars: 2, twin: 5200, far: true },
-  { name: 'club', pts: [OUT.stopEast, [7850, 10440], [8850, 10180], [9480, 9790], [9860, 9890], OUT.club], ends: [9, 5.6], cars: 2, twin: 3200, far: true },
-  { name: 'tycho', pts: [OUT.stopWest, [4600, 11100], [2500, 12400], [1100, 13350], OUT.tycho], ends: [9, 5.6], cars: 2, twin: 3600, far: true },
-  { name: 'clarke', pts: [JUNCTION.west, [-7900, -2500], [-10300, -3450], [-12300, -4440], OUT.clarke], ends: [11, 5.6], cars: 2, twin: 3600, far: true },
-  { name: 'agarum', pts: [JUNCTION.sea, [5700, 4000], [7600, 3150], [10000, 2650], [11900, 1700], OUT.agarum], ends: [11, 9], cars: 1, twin: 9000, far: true, guard: true },
-  { name: 'xiangong', pts: [[-6470, 4440], [-8300, 5600], [-10400, 6120], OUT.xian], ends: [5, 5], dead: true, far: true },
-  { name: 'leonovsk', pts: [[-5400, -5440], [-6900, -7600], OUT.leon], ends: [5, 5], dead: true, far: true },
-  { name: 'ruins', pts: [[-4440, 7990], [-5700, 8250], [S.ruins.x + cos(-22 * D) * 394, S.ruins.z + sin(-22 * D) * 394]], ends: [5, 6], dead: true, far: true },
+  { name: 'garden', pts: [xz(E.sunWest), [-1190, 1640], [-1400, 1720], xz(E.jinEast)], ends: [4.4, 9.4], cars: 3, twin: 1100 },
+  { name: 'home', pts: [xz(E.jinSouth), [-1830, 2800], [-1780, 3600], xz(E.tranq)], ends: [9.4, 9.4], cars: 4, twin: 1100, cut: [[.35, .66]] },
+  { name: 'temple', pts: [xz(E.jinWest), [-2920, 2260], xz(E.tsuki)], ends: [9.4, 9.4], cars: 2, twin: 1200 },
+  { name: 'fields', pts: [xz(E.portEast), JUNCTION.sea, xz(E.seGate)], ends: [7, 6], cars: 3, twin: 1200 },
+  { name: 'lovell', pts: [JUNCTION.north, [1950, -2690], [2700, -2560], [3700, -2750], [4900, -3050], [6200, -2960], [7000, -2560], OUT.lovell], ends: [11, 9], cars: 2, twin: 3600, far: true, over: [[3960, -2820, 13]] },
+  { name: 'wolff', pts: [JUNCTION.lab, [300, -3640], [-80, -4300], [-60, -5300], [-420, -6400], [-850, -7220], [-1240, -7760], foot(-560, 2490), foot(-130, 2426), OUT.wolff], ends: [11, 5], cars: 2, twin: 5200, far: true, over: [[-840, -7200, 34]] },
+  { name: 'club', pts: [OUT.stopEast, [6400, 8900], [7450, 8880], [8300, 8480], OUT.club], ends: [9, 5.6], cars: 2, twin: 3200, far: true },
+  { name: 'tycho', pts: [OUT.stopWest, [3700, 8350], [2250, 8180], [1050, 8060], OUT.tycho], ends: [9, 5.6], cars: 2, twin: 3600, far: true },
+  { name: 'clarke', pts: [JUNCTION.west, [-4700, -1650], [-6300, -1850], [-7450, -2690], OUT.clarke], ends: [11, 5.6], cars: 2, twin: 3600, far: true },
+  { name: 'agarum', pts: [JUNCTION.sea, [4420, 2900], [5300, 2330], [6600, 2230], [8000, 1700], OUT.agarum], ends: [11, 9], cars: 1, twin: 9000, far: true, guard: true, over: [[4450, 2880, 13]] },
+  { name: 'xiangong', pts: [[-4170, 2565], [-5200, 3350], [-6200, 3700], OUT.xian], ends: [5, 5], dead: true, far: true },
+  { name: 'leonovsk', pts: [[-3625, -4090], [-4750, -5200], OUT.leon], ends: [5, 5], dead: true, far: true },
+  { name: 'ruins', pts: [[-2790, 5065], [-3450, 5200], [S.ruins.x + cos(-22 * D) * 394, S.ruins.z + sin(-22 * D) * 394]], ends: [5, 6], dead: true, far: true },
 ];
 
 // Gravel groundroads and conveyor beds, from point to point. rough roads have no lamps.
 
 const ROADS = [
-  { pts: [[-3650, 3690], [-3740, 3200], [-3420, 2500], [-3340, 1300], [-1900, 1500], [-300, 1650], [700, 700], [1500, 60], [2050, -640]] },
-  { pts: [[2760, -640], [2900, 300], [2830, 1200], [2760, 1800]] },
-  { pts: [[3420, -1500], [3880, -2100], [3820, -3900], [4160, -5100], [4240, -5630]] },
-  { pts: [[4480, -6370], [5000, -7300], [5700, -8450], [5950, -8900]] },
-  { pts: [[1880, -1140], [600, -1240], [-1300, -1050], [-3300, -900], [-5200, -150], [-6380, -60]] },
-  { pts: [[-7750, 1930], [-7300, 2900], [-6500, 3700], [-6330, 4010]] },
-  { pts: [[-1560, -3480], [-2300, -3950], [-2960, -4080]] },
-  { pts: [[-4400, 8080], [-5600, 8800], [-7340, 9560]], rough: true },
-  { pts: [[STOP.x + 400, STOP.z + 440], [7600, 11050], [9300, 10900], [10010, 10900]], rough: true },
+  { pts: [[-2400, 2115], [-2470, 1700], [-2050, 1330], [-1200, 1170], [-500, 780], [100, 300], [700, 0], [1200, -290], [1525, -440]] },
+  { pts: [[2235, -440], [2340, -150], [2310, 150], [2260, 475]] },
+  { pts: [[2895, -1300], [3300, -1800], [3350, -2700], [3110, -3300], [2990, -3555]] },
+  { pts: [[3230, -4295], [3450, -4650], [3700, -5000], [3850, -5250]] },
+  { pts: [[1355, -940], [1050, -1180], [500, -1240], [-300, -1350], [-1400, -1440], [-2600, -1240], [-2950, -1150], [-3205, -1060]] },
+  { pts: [[-4250, 505], [-4330, 1050], [-4230, 1700], [-4030, 2135]] },
+  { pts: [[-560, -2505], [-850, -2720], [-1185, -2730]] },
+  { pts: [[-2750, 5155], [-3400, 5520], [-4115, 5710]], rough: true },
+  { pts: [[STOP.x + 400, STOP.z + 440], [6300, 9200], [7700, 9320], [8710, 9050]], rough: true },
 ];
-const BELTS = [[[5980, -8880], [5350, -7300], [5250, -4700], [5380, -2600], [4700, -900], [4420, 900], [4120, 2360]], [[5760, 4860], [5100, 4350], [4570, 4150]]];
+const BELTS = [[[3880, -5230], [4080, -4500], [4000, -3400], [3900, -2300], [3560, -1200], [3440, 0], [3520, 700], [3695, 1035]], [[4760, 3160], [4500, 2920], [4145, 2825]]];
 
-export default function build(K) {
+// The launch track's direction, breech to muzzle.
+
+const BED = [TRACK.to[0] - TRACK.from[0], TRACK.to[1] - TRACK.from[1]].map((d, i, a) => d / hypot(...a));
+
+export default async function build(K) {
+  await K.rest();
   const { V, HUE, P, at, rnd, group, quality, face } = K, low = quality === 'low', M4 = THREE.Matrix4;
   const span = (a, b) => a + rnd() * (b - a), pick = a => a[floor(rnd() * a.length)];
   const LINE = 0x9fdcff, WARM = [1, .72, .42], COOL = [.62, .84, 1], R = 4.8;
@@ -157,6 +163,8 @@ export default function build(K) {
     return Object.assign(p, { l });
   });
 
+  await K.rest();
+
   // One clear tube for all lines. aT holds meters along the line, the turn round the tube, and 1 on a live line.
 
   const trainsOn = p => max(1, round(p.len / p.l.twin / (low ? 1.6 : 1))), SPEED = 95;
@@ -188,6 +196,7 @@ export default function build(K) {
 
     sweep(p, [[-3.6, -2.7], [3.6, -2.7], [0, -3.9], [-3.6, -2.7]], { color: l.dead ? 0x55544f : 0x63686c, gloss: .4, kind: 0 });
     if (!l.dead) for (let i = 0; i + 1 < p.n; i++) {
+      await K.rest();
       K.bar(vec(p, i, R + .15), vec(p, i + 1, R + .15), .28, { color: l.guard ? 0xff5a4a : l.poor ? 0xffc98a : LINE, glow: l.far ? 1.1 : 1.9, kind: 0, px: l.far ? .7 : 1.15, seg: 3, open: true });
     }
     for (const [a, b] of l.cut ?? []) {
@@ -250,10 +259,11 @@ export default function build(K) {
   // ---------- ground that is taken ----------
 
   const roads = ROADS.map(r => Object.assign(path(r.pts, 21, () => 0), { r })), belts = BELTS.map(b => path(b, 30, () => 9, { reach: 200 }));
-  const walk = path([[3003, -2309], [2620, -2362], [2235, -2362], [1800, -2392], [1374, -2367]], 24, () => 2.6), taken = [];
+  await K.rest();
+  const walk = path([[2478, -2109], [2095, -2162], [1710, -2162], [1400, -2060], [1149, -1917]], 24, () => 2.6), taken = [];
   // Sites, Starshield, the Battleground and the launch track's bed.
 
-  const inSite = (x, z, m) => { for (const k in S) { const s = S[k]; if (hypot(x - s.x, z - s.z) < s.r + m) return true; } return hypot(x - SHIELD.x, z - SHIELD.z) < 480 + m || (x > -6300 - m && x < -5000 + m && z > 5350 - m && z < 6600 + m) || (abs((z + 10950) - (x - 500) * .134) < 350 + m && x > -3900 && x < 5000); };
+  const inSite = (x, z, m) => { for (const k in S) { const s = S[k]; if (hypot(x - s.x, z - s.z) < s.r + m) return true; } return hypot(x - SHIELD.x, z - SHIELD.z) < 480 + m || (x > S.armstrong.x - 2000 - m && x < S.armstrong.x - 700 + m && z > S.armstrong.z - 300 - m && z < S.armstrong.z + 950 + m) || (abs((z - TRACK.from[1]) * BED[0] - (x - TRACK.from[0]) * BED[1]) < 350 + m && x > TRACK.to[0] - 300 && x < TRACK.from[0] + 400); };
   const nearPath = (list, x, z, d, step) => list.some(p => { for (let i = 0; i < p.n; i += step) if (hypot(p.X[i] - x, p.Z[i] - z) < d) return true; return false; });
   const steep = (x, z, r) => { let a = 1e9, b = -1e9; for (let i = 0; i < 8; i++) { const h = at(x + cos(i / 8 * TAU) * r, z + sin(i / 8 * TAU) * r); a = min(a, h); b = max(b, h); } return b - a; };
   const free = (x, z, r, { line = r + 16, tilt = r * .2 } = {}) => !inSite(x, z, r + 20) && !taken.some(([a, b, q]) => hypot(a - x, b - z) < q + r) && !nearPath(lines, x, z, line, 1) && !nearPath(roads, x, z, r + 12, 2) && !nearPath(belts, x, z, r + 14, 1) && !nearPath([walk], x, z, r + 8, 1) && steep(x, z, r) < tilt;
@@ -516,7 +526,7 @@ export default function build(K) {
     for (let k = 0; k < 4; k++) { const a = k * PI / 2 + .6; sign(name, { at: [x + cos(a) * 36.6, y + 17.4, z + sin(a) * 36.6], yaw: face(cos(a), sin(a)), size: 2.8, color: 0xcfeaff, mode: 'lit', glow: .85, back: 0x15181c }); }
     K.pool(x, z, 120, .5, COOL); K.beacon(new V(x, m.apex + 2, z), HUE.white, { size: 1.6, mode: 'pulse', rate: .3 }); claim(x, z, 60); domes.push(m); halls.push({ x, z, y: m.top, apex: m.apex, k: 0 });
   }
-  junction(JUNCTION.north, 'NORTH CROSS'); junction(JUNCTION.sea, 'SEA CROSS'); junction(JUNCTION.west, 'WEST CROSS'); junction([820, -5700], 'LAB CROSS');
+  junction(JUNCTION.north, 'NORTH CROSS'); junction(JUNCTION.sea, 'SEA CROSS'); junction(JUNCTION.west, 'WEST CROSS'); junction(JUNCTION.lab, 'LAB CROSS');
 
   // The stops of the outskirts that have no stop of their own: a hall with a barrel of glass lamps, a round waiting dome and a lock toward the place.
 
@@ -527,6 +537,7 @@ export default function build(K) {
     const w = F.p(28, 22); K.dome(w.x, w.z, 15, { type: 'hex', ring: 1.6, win: 1.3, collar: 5 }); const l = F.p(0, 52); K.lock(l.x, l.z, yaw, { s: 1.6 }); K.pool(x + u[0] * 24, z + u[1] * 24, 110, 1.2, guard ? [1, .55, .45] : COOL); claim(x, z, 70);
     if (guard) for (const s of [-1, 1]) { const t = F.p(s * 40, 60); K.drum(t.x, at(t.x, t.z) - 1, t.z, 5, 3.4, 18, { seg: 8, color: 0x55585c, kind: 2 }).drum(t.x, at(t.x, t.z) + 17, t.z, 5, 5, 3, { seg: 8, color: HUE.iron, win: 1.6 }); K.beacon(P(t.x, 22, t.z), HUE.ruby, { size: 1.6 }); }
   }
+  await K.rest();
   halt(OUT.lovell, S.lovell); halt(OUT.agarum, S.agarum, true);
   halt(OUT.stopEast, STOP); halt(OUT.stopWest, STOP);
 
@@ -539,19 +550,22 @@ export default function build(K) {
 
   // Hand-set ones in the small craters, then a scatter along the lines that thins out away from Lunacent.
 
-  for (const [x, z, r, o] of [[4600, -3300, 78, {}], [-2350, 2500, 40, { poor: true, dim: .8 }], [-1500, 11000, 52, { dim: .8 }], [10500, 1500, 34, { dim: .7 }]]) cluster(x, z, r, o);
-  const heart = [2300, -1700];
+  for (const [x, z, r, o] of [[2150, -3350, 78, {}], [-1000, 2750, 40, { poor: true, dim: .8 }], [-2600, 7600, 52, { dim: .8 }], [10300, -2500, 34, { dim: .7 }]]) cluster(x, z, r, o);
+  await K.rest();
+  const heart = [1800, -1500];
   const town = lines.filter(p => !p.l.dead && !p.l.guard), plain = town.filter(p => !p.l.far);
-  const scatter = (list, most, odds) => {
+  const scatter = async (list, most, odds) => {
     for (let k = 0, made = 0; k < 9000 && made < most; k++) {
       const p = list[floor(rnd() * list.length)], i = floor(rnd() * p.n), a = rnd() * TAU, out = 90 + 420 * rnd() ** 1.6, x = p.X[i] + cos(a) * out, z = p.Z[i] + sin(a) * out, d = hypot(x - heart[0], z - heart[1]);
       if (rnd() > odds(d)) continue;
-      const r = mix(62, 26, sat(d / 9000)) * span(.55, 1.15), poor = x < -3800 && z < 3000 || (hypot(x - S.tranquility.x, z - S.tranquility.z) < 2500) || rnd() < .12;
+      const r = mix(62, 26, sat(d / 6500)) * span(.55, 1.15), poor = x < -2200 && z < 2000 || (hypot(x - S.tranquility.x, z - S.tranquility.z) < 1600) || rnd() < .12;
       if (!free(x, z, r * 1.9, { line: r * 1.35 + 14, tilt: r * .6 })) continue;
       cluster(x, z, r, { poor, dim: poor ? .75 : 1 }); made++;
+      await K.rest();
     }
   };
-  scatter(town, low ? 18 : 27, d => exp(-d / 2200)); scatter(plain, low ? 14 : 24, () => 1); scatter(town, 8, d => +(d > 5000));
+  await K.rest();
+  await scatter(town, low ? 18 : 27, d => exp(-d / 1600)); await scatter(plain, low ? 14 : 24, () => 1); await scatter(town, 8, d => +(d > 4500));
 
   // ---------- groundroads ----------
 
@@ -561,6 +575,7 @@ export default function build(K) {
   for (const p of roads) {
     const { rough } = p.r, w = rough ? 4 : 6;
     const g = sweep(p, [[-w - 3, -.7], [-w, .85], [-2.4, .5], [2.4, .5], [w, .85], [w + 3, -.7]], null, { ground: true }, null), n = g.attributes.position.count, col = new Float32Array(n * 3), look = new Float32Array(n * 4), c = new THREE.Color();
+    await K.rest();
     for (let i = 0; i < n; i++) { const band = floor(i / 6) % 5; c.set([0xa8a298, 0x918b81, 0xb0aa9f, 0x918b81, 0xa8a298][band]); col.set([c.r, c.g, c.b], i * 3); look.set([0, 0, 0, 3], i * 4); }
     g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('aLook', new THREE.BufferAttribute(look, 4)); roadG.push(g);
     if (rough) continue;
@@ -598,13 +613,14 @@ export default function build(K) {
     pads.push(new V(x, top, z));
   }
   for (let k = 0, made = 0; k < 4000 && made < 24; k++) {
-    const near = made < 14, x = near ? span(-8600, 7600) : span(-12500, 12800), z = near ? span(-8600, 9200) : span(-12500, 12500), [d] = nearLine(x, z);
+    await K.rest();
+    const near = made < 14, x = near ? span(-5400, 5400) : span(-9000, 10000), z = near ? span(-5600, 6200) : span(-10000, 10000), [d] = nearLine(x, z);
     if (d < 260 || d > (near ? 1100 : 2600) || !free(x, z, 46, { tilt: 5 })) continue;
     pad(x, z, span(17, 27), made++ % 2 ? 'emerald' : 'ruby');
   }
   for (let k = 0, made = 0; k < 2500 && made < 110; k++) {
-    const a = rnd() * TAU, d = 2500 + 12800 * sqrt(rnd()), x = 200 + cos(a) * d, z = -400 + sin(a) * d;
-    if (max(abs(x), abs(z)) > 15800 || !free(x, z, 14, { tilt: 9 })) continue;
+    const a = rnd() * TAU, d = 1700 + 9300 * sqrt(rnd()), x = 200 + cos(a) * d, z = -400 + sin(a) * d;
+    if (max(abs(x), abs(z)) > 12000 || !free(x, z, 14, { tilt: 9 })) continue;
     const h = span(8, 16), hue = made % 3 === 2 ? HUE.amber : made % 3 ? HUE.emerald : HUE.ruby;
     K.bar(P(x, -1, z), P(x, h, z), .22, { px: .8, gone: 3000, seg: 4 }); K.beacon(P(x, h + .6, z), hue, { size: 2.4, mode: 'blink', rate: span(.25, .6) });
     K.pool(x, z, 26, .5, made % 3 === 2 ? [1, .66, .3] : made % 3 ? [.2, 1, .5] : [1, .25, .3]); made++;
@@ -613,15 +629,16 @@ export default function build(K) {
   // ---------- comm masts, solar fields, old foundations ----------
 
   for (let k = 0, made = 0; k < 3000 && made < 9; k++) {
-    const x = span(-9500, 9000), z = span(-9500, 9500);
+    const x = span(-6500, 7000), z = span(-6800, 7000);
     if (!free(x, z, 40, { tilt: 8 }) || nearLine(x, z)[0] > 1500) continue;
     const h = span(85, 150), top = P(x, h, z); claim(x, z, 60); made++;
     K.lattice(P(x, -1, z), top, { w: 4.4, r: .2, px: .8 }); K.drum(x, at(x, z) - 1, z, 9, 7, 4, { seg: 6, color: HUE.crete, kind: 4, win: 1 });
+    await K.rest();
     for (let i = 0; i < 3; i++) { const a = i / 3 * TAU + k; K.bar(P(x, h * .8, z), P(x + cos(a) * h * .45, 0, z + sin(a) * h * .45), .08, { px: .5, gone: 3500, seg: 3 }); K.add(new THREE.SphereGeometry(5.5, 12, 4, 0, TAU, 0, .95).rotateX(PI / 2 + .2).rotateY(a), { color: HUE.chalk, gloss: .3, at: [x + sin(a) * -2, at(x, z) + h * (.55 + i * .13), z + cos(a) * -2] }); }
     for (const f of [.5, 1]) K.beacon(P(x, h * f + 1, z), HUE.ruby, { size: 2.6, mode: 'pulse', rate: .4, phase: 0 }); K.pool(x, z, 70, .7, [1, .4, .4]);
   }
   for (let k = 0, made = 0; k < 3000 && made < 8; k++) {
-    const x = span(-7000, 8000), z = span(-7500, 9000);
+    const x = span(-5500, 7000), z = span(-5500, 7000);
     if (!free(x, z, 130, { tilt: 14 }) || nearLine(x, z)[0] > 1300) continue;
     claim(x, z, 150); made++;
     const cols = 4 + floor(rnd() * 4), rows = 5 + floor(rnd() * 5);
@@ -633,7 +650,7 @@ export default function build(K) {
   // They are drawn within 3.5 km.
 
   for (let k = 0, made = 0; k < 3000 && made < 11; k++) {
-    const x = span(-6500, 7000), z = span(-8500, 7500);
+    const x = span(-5000, 5500), z = span(-6000, 6000);
     if (!free(x, z, 80, { tilt: 14 }) || nearLine(x, z)[0] > 900) continue;
     claim(x, z, 90); made++;
     const F = frame(x, z, rnd() * 6), old = { color: 0x7b766c, kind: 5, gloss: 0 }, q = F.p(28, 28);
@@ -656,6 +673,7 @@ export default function build(K) {
     for (const s of [-1, 1]) { const g = new THREE.BoxGeometry(1.2, 1.06, 1.6).translate(0, .47, 0), v = g.attributes.position; for (let i = 0; i < v.count; i++) v.setX(i, v.getX(i) + s * (5.2 - 2.6 * v.getY(i))); g.computeVertexNormals(); n.add(g, { color: 0x8d8f8e, kind: 2, gloss: .3 }); }
     n.box(0, .98, 0, 8.4, .02, 2, { color: HUE.iron, kind: 0, gloss: .4 });
   }, pylons.map(([x, y, z, h, yaw, torn]) => new M4().compose(new V(x, y, z), q4.setFromEuler(new THREE.Euler(torn ? .12 : 0, yaw - PI / 2, 0)), new V(1, h - 3.2, 1))));
+  await K.rest();
   const postM = K.copies(n => { n.bar(new V(0, -1, 0), new V(0, 8, 0), .2, { seg: 5, open: true }).beam(new V(0, 8, 0), new V(0, 8.4, 3), .3, .3).box(0, 8.1, 2.8, .8, .25, 1.4, { color: HUE.white, glow: 2.6 }); },
     posts.map(([x, y, z, yaw]) => new M4().compose(new V(x, y, z), q4.setFromAxisAngle(up, -yaw), one)), { moving: false });
 
@@ -790,15 +808,19 @@ export default function build(K) {
   // Sparks, frost and weld light of all clusters, one draw each.
 
   const fx = [glows(K, welds), embers(K, grains)], WALK = 40, footM = K.copies(n => figure(n, { suit: 0xc4beb0, trim: 0xd07a2a, lamp: 5 }), Array.from({ length: WALK }, () => zero), { moving: true }), doorM = many(doors.map(() => ({ cars: 1 })), n => { n.box(0, 0, 0, 2.7, 3.2, .16, { color: 0xffd9a0, glow: 1.9 }); });
+  await K.rest();
   const crownM = many(halls.map(() => ({ cars: 1 })), n => { n.drum(0, -1.6, 0, 9, 8, 1.4, { seg: 24, open: true, color: 0xffffff, glow: 1 }); }), tint = new THREE.Color();
   halls.forEach((h, i) => { crownM.setMatrixAt(i, new M4().makeTranslation(h.x, h.apex, h.z)); crownM.setColorAt(i, tint.setScalar(.2)); });
-  const near = [...cells.values()].map(({ seen, list }) => { const m = K.part(n => list.forEach(d => d.fill(n))), b = new THREE.Box2().setFromPoints(list.map(d => new THREE.Vector2(d.x, d.z))); m.traverse(o => { o.userData.noShadow = seen < 2000; }); m.visible = seen > 2000; return { m, b, seen }; });
+  const near = [];
+  await K.rest();
+  for (const { seen, list } of cells.values()) { const m = await K.part(async n => { for (const d of list) { await K.rest(); d.fill(n); } }), b = new THREE.Box2().setFromPoints(list.map(d => new THREE.Vector2(d.x, d.z))); m.traverse(o => { o.userData.noShadow = seen < 2000; }); m.visible = seen > 2000; near.push({ m, b, seen }); }
 
   // The merged shapes in four quarters, so the renderer skips what lies behind the camera.
 
   const quarters = [[], [], [], []], bulk = K.parts.splice(0);
+  await K.rest();
   for (const g of bulk) { if (g.slim) { K.parts.push(g); continue; } g.computeBoundingSphere(); const c = g.boundingSphere.center; quarters[(c.x > 1400 ? 1 : 0) + (c.z > -1500 ? 2 : 0)].push(g); }
-  for (const q of quarters) if (q.length) K.part(n => { for (const g of q) n.parts.push(g); }).userData.noShadow = false;
+  for (const q of quarters) if (q.length) await K.rest(), K.part(n => { for (const g of q) n.parts.push(g); }).userData.noShadow = false;
 
   // ---------- motion ----------
 

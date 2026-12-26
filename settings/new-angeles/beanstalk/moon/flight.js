@@ -5,6 +5,10 @@
 //   58-68   behind the Moon: no sun, no Earth, no echo, only stars
 //   68-90   Earth rises, then the sun, and the ferry comes in low over the colony and lands at Starport Kaguya
 //
+// The port then lowers the ferry into its hangar (land/kaguya.js), and that runs on under the explorer. On a flight home
+// the clock runs down: the view glides to the port, the hangar brings the ferry up, the ferry stands still, the engines
+// light (IGNITE), and it lifts off at TOUCH. It climbs on a path of its own, nose first, that joins the way in at JOIN.
+//
 // In lunar night (moon.light 'earth') the sun never rises: Earth comes up nearly full, the colony's lights spread over
 // the dark plain, and the whole Moon on the way shows its night side with Heinlein's lights on it.
 //
@@ -21,15 +25,14 @@ import * as THREE from 'three';
 import { MOON, MOON_WIDE, R as RE, SUN } from '../space.js';
 import { tether } from '../midway.js';
 import { glowMaterial } from '../castle/port/ships.js';
-import { DRIVE, ferryShip } from './ferry.js';
-import { plume as makePlume } from '../castle/port/fx.js';
+import { burn, burnLight, ferryShip } from './ferry.js';
 import { EARTH as EARTH_M, EARTH_WIDE, RM, SUN as SUN_M, bearing } from './ground.js';
 import { RK, globe as makeGlobe } from './globe.js';
 import { capped } from './kit.js';
 
 const { smoothstep: smooth, smootherstep: smoother, clamp, lerp } = THREE.MathUtils, D = Math.PI / 180, V = THREE.Vector3;
 
-export const END = 90, SWITCH = 65, LIMB = 61.5;
+export const END = 90, SWITCH = 65, LIMB = 61.5, TOUCH = 87.2, JOIN = 70, IGNITE = TOUCH + 2.8, STILL = IGNITE + 2.6, GLIDE = 5.5;
 const LIGHT = 299792.458, ALTK = 70002.55, ANCHOR = -2550;
 
 // A cubic through keys [t, value] that never overshoots.
@@ -64,10 +67,15 @@ export function flight(body, moon, far, fov) {
   const berth = c.clone().multiplyScalar(face - 46).addScaledVector(X, 54).addScaledVector(Y, -132);
   const start = at(84, 8, 6800), span = 380760e3, center = MOON.clone().multiplyScalar(span);
   const up = SUN.clone().addScaledVector(MOON, -SUN.dot(MOON)).normalize().negate();
-  const LOW = 80e3, tangent = center.clone().addScaledVector(up, RM + LOW);
-  const dir = tangent.clone().sub(start), run = dir.length();
-  dir.divideScalar(run);
-  up.addScaledVector(dir, -up.dot(dir)).normalize();
+
+  // The line from start touches the orbit at tangent, so dir and up are square to each other there and the ferry enters
+  // the orbit without a step.
+
+  const LOW = 80e3, toMoon = center.clone().sub(start), far0 = toMoon.length(), rise0 = Math.asin((RM + LOW) / far0);
+  toMoon.divideScalar(far0);
+  up.addScaledVector(toMoon, -up.dot(toMoon)).normalize();
+  const dir = toMoon.clone().multiplyScalar(Math.cos(rise0)).addScaledVector(up, Math.sin(rise0)), run = far0 * Math.cos(rise0);
+  up.multiplyScalar(Math.cos(rise0)).addScaledVector(toMoon, -Math.sin(rise0));
   const side = new V().crossVectors(dir, up);
   const curve = new THREE.CatmullRomCurve3([
     berth, berth.clone().addScaledVector(c, 90), berth.clone().addScaledVector(c, 420), at(100, 128, 3350), at(88, 92, 3900), at(82, 48, 4900), start, start.clone().addScaledVector(dir, 2600),
@@ -94,18 +102,70 @@ export function flight(body, moon, far, fov) {
     return curve.getPoint(curve.getUtoTmapping(0, s), p);
   }
 
+  // A flight home starts at home on the clock. rested is where the hangar stands then, in seconds after touchdown (20.5 is
+  // shut). The hangar needs lift seconds to bring the ferry up, and starts and stops softly.
+
+  let homeward = false, rested = 20.5, lift = 0, home = STILL;
+  function prepare() {
+    rested = Math.min(20.5, (port?.since?.() ?? 1e3) + .6);
+    lift = rested / 1.5 + 2 * Math.min(1, rested / 3);
+    home = STILL + lift + GLIDE + .2;
+  }
+  function raised(t) {
+
+    // From lift-off on the pit cools, which the port reads from a time before touchdown.
+
+    if (t <= STILL) return -.01 - 3 * (t > TOUCH ? 1 - throttle(t) : 1 - Math.exp((t - TOUCH) / 3));
+    const a = Math.min(1, (t - STILL) / lift), s = Math.min(.5, 2 / lift), ramp = x => (x < s ? x * x / (2 * s) : x - s / 2) / (1 - s);
+    return Math.max(.001, rested * (a > 1 - s ? 1 - ramp(1 - a) : ramp(a)) - .6 * Math.exp(-(home - t) / .6));
+  }
+
   // ---------- the way in, in the colony's axes ----------
 
   // From the southwest along a great circle, over ground the sun has not reached, to the pad. gap is the distance to
   // the pad along the ground and high the height over it.
 
-  const TOUCH = 87.2, port = moon.town.built.find(b => b.name === 'kaguya')?.api;
+  const port = moon.town.built.find(b => b.name === 'kaguya')?.api;
   const PAD = moon.port, FROM = bearing(moon.town.approach, 0), GO = FROM.clone().negate();
-  const a0 = 47 * D * RM, v0 = PSI * RM;
+  const REST = port?.rest ?? 108, a0 = 47 * D * RM, v0 = PSI * RM;
   const gap = keyed([[SWITCH, a0], [68, a0 - 3 * v0], [71, 7e5], [74, 2.6e5], [76.4, 8.8e4], [78.6, 2.7e4], [80.6, 8e3], [82.6, 2100], [84.4, 420], [85.8, 50], [86.6, 0]].map(([t, x]) => [t, Math.log(x + 60)]));
-  const high = keyed([[SWITCH, LOW], [70, 7.4e4], [74, 3.4e4], [76.4, 1.35e4], [78.6, 5400], [80.6, 2300], [82.6, 900], [84.4, 370], [85.8, 165], [87.2, 108]].map(([t, x]) => [t, Math.log(x)]));
+  const high = keyed([[SWITCH, LOW], [66, LOW], [70, 7.4e4], [74, 3.4e4], [76.4, 1.35e4], [78.6, 5400], [80.6, 2300], [82.6, 900], [84.4, 350], [85.8, 158], [86.7, 1.035 * REST], [TOUCH, REST]].map(([t, x]) => [t, Math.log(x)]));
+
+  // The way home, in steps of DT seconds from lift-off to JOIN: distance, height and the nose's angle over the level. The
+  // ferry climbs straight up, then pitches over, and its nose always points along the path. Two factors, one on the
+  // speed and one on the pitch, bring the path to the way in at JOIN.
+
+  const DT = .02, N = Math.round((TOUCH - JOIN) / DT), away0 = t => Math.exp(gap(t)) - 60, high0 = t => Math.exp(high(t));
+  const climb = (() => {
+    const vx = (away0(JOIN - .05) - away0(JOIN + .05)) / .1, vh = (high0(JOIN - .05) - high0(JOIN + .05)) / .1, V1 = Math.hypot(vx, vh), G1 = Math.atan2(vh, vx), T1 = TOUCH - JOIN;
+    function run(a, b) {
+      const v = keyed([[0, Math.log(4)], [1.2, Math.log(26)], [2.6, Math.log(110)], [T1 * .5, Math.log(4000) + a], [T1 * .78, Math.log(4.2e4) + a], [T1, Math.log(V1)]]), out = [];
+      let x = 0, h = REST;
+      for (let i = 0; i <= N; i++) {
+        const u = i * DT, g = lerp(Math.PI / 2, G1, smoother(u, 2.6, b)), s = (Math.exp(v(u)) - 4 * Math.exp(-u * 3)) * DT;
+        out.push([x, h, g]);
+        x += s * Math.cos(g); h += s * Math.sin(g);
+      }
+      return out;
+    }
+    const X1 = away0(JOIN), H1_ = high0(JOIN), fit2 = (f, lo, hi) => { for (let i = 0; i < 30; i++) { const m = (lo + hi) / 2; if (f(m) > 0) hi = m; else lo = m; } return (lo + hi) / 2; };
+    const push = b => fit2(a => run(a, b)[N][0] - X1, -4, 4), bend = fit2(b => run(push(b), b)[N][1] - H1_, 5, T1), out = run(push(bend), bend);
+
+    // What the search leaves over spreads along the path.
+
+    const ex = X1 / out[N][0], eh = (H1_ - REST) / (out[N][1] - REST);
+    return out.map(([x, h, g]) => [x * ex, REST + (h - REST) * eh, g]);
+  })();
+
+  // The ferry's distance from the pad, its height and, on the way home, its nose's angle.
+
+  function way(t) {
+    if (!homeward || t <= JOIN) return { x: Math.max(0, away0(t)), h: high0(t), g: null };
+    const u = clamp((TOUCH - t) / DT, 0, N - 1e-6), i = Math.floor(u), f = u - i, a = climb[i], b = climb[i + 1];
+    return { x: lerp(a[0], b[0], f), h: lerp(a[1], b[1], f), g: lerp(a[2], b[2], f) };
+  }
   function inward(t, p) {
-    const x = Math.max(0, Math.exp(gap(t)) - 60), h = Math.exp(high(t)), a = x / RM;
+    const { x, h } = way(t), a = x / RM;
     return p.copy(PAD).addScaledVector(FROM, Math.sin(a) * (RM + h)).setY(PAD.y + h * Math.cos(a) - 2 * RM * Math.sin(a / 2) ** 2);
   }
 
@@ -115,7 +175,8 @@ export function flight(body, moon, far, fov) {
 
   // ---------- the ferry ----------
 
-  const ship = new THREE.Group(), hull = new THREE.Mesh(ferryShip(THREE), glowMaterial(THREE, { roughness: .55, metalness: .12 })), jet = makePlume(THREE);
+  const ship = new THREE.Group(), hull = new THREE.Mesh(ferryShip(THREE), glowMaterial(THREE, { roughness: .55, metalness: .12 })), jet = burn(THREE);
+  ship.name = 'ferry';
 
   // The hull's sunlit white stays under the bloom's threshold. Near the Moon at night it takes half the Earthlight.
 
@@ -123,12 +184,12 @@ export function flight(body, moon, far, fov) {
   hull.material.onBeforeCompile = s => {
     paint(s);
     s.uniforms.uKeyShare = keyShare;
+    burnLight(s, jet);
     s.fragmentShader = capped(s.fragmentShader, .3, .2).replace('#include <common>', '#include <common>\nuniform float uKeyShare;')
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse *= uKeyShare;\nreflectedLight.directSpecular = min(reflectedLight.directSpecular * uKeyShare, vec3(.1));');
   };
   hull.material.customProgramCacheKey = () => 'ferry hull';
-  jet.mesh.position.set(0, 0, DRIVE.z - 3);
-  ship.add(hull, jet.mesh);
+  ship.add(hull, ...jet.meshes);
   const spark = glint([2.6, 2.3, 1.8], 15);
   const sun = new THREE.DirectionalLight(0xfff0dc, 2.6), sky = new THREE.HemisphereLight(0x33476e, 0x141414, .3), night = () => moon.light === 'earth';
 
@@ -160,18 +221,71 @@ export function flight(body, moon, far, fov) {
   }
   const fit = (s, k = 1) => s.scale.setScalar(s.userData.px * k * 2 * Math.tan(cam.fov * D / 2) / innerHeight);
 
-  // Its attitude: nose out of the berth, then along the path, then tail first for the braking burns. On a flight home
-  // it comes into the berth nose first.
+  // Its attitude at t: nose out of the berth, then along the path, then tail first for the braking burns. Every turn is an
+  // angle about one of the ship's own axes, so no turn has two shortest ways. The berth holds the ship belly up against
+  // the tether, so it rolls half a turn on the way out. On a flight home it also comes in nose first.
 
+  const _m = new THREE.Matrix4(), _x = new V(), _y = new V(), _z = new V(), _u = new V(), _n0 = new V(), _n1 = new V(), _lv = new V(), qt = new THREE.Quaternion();
+  const Y1 = new V(0, 1, 0), Z1 = new V(0, 0, 1), W = .2, WO = .7;
   const noseAlong = (z, u, q) => {
     _m.makeBasis(_x.crossVectors(u, z).normalize(), _y.crossVectors(z, _x).normalize(), z);
     return q.setFromRotationMatrix(_m);
   };
-  const _m = new THREE.Matrix4(), _x = new V(), _y = new V(), _z = new V(), _u = new V(), qa = new THREE.Quaternion(), qb = new THREE.Quaternion();
+  function attitude(t, q) {
+    if (t < SWITCH) {
+      outward(t + WO, _n1).sub(outward(Math.max(0, t - WO), _n0));
+      if (_n1.lengthSq() < 1e-6) _n1.copy(c);
+      noseAlong(_n1.normalize(), upright(t, _lv), q);
+      const roll = 1 - smoother(t, 3.5, 12.5), turn = (homeward ? 1 - smoother(t, 3.4, 11.4) : 0) + smoother(t, 47, 54);
+      return q.multiply(qt.setFromAxisAngle(Z1, Math.PI * roll)).multiply(qt.setFromAxisAngle(Y1, Math.PI * turn));
+    }
 
-  // Throttle by time: leaving, braking at the Moon, and the long burn down to the pad.
+    // Tail first down the path, with the nose rising from level to upright over the pad. On the way home the nose leads.
 
-  const throttle = t => Math.max(smooth(t, 10.2, 11.6) * (1 - smooth(t, 20, 21.4)), smooth(t, 54.4, 55.6) * (1 - smooth(t, 59.6, 60.6)), smooth(t, 72.5, 74) * (1 - smooth(t, 86.7, 87.3)));
+    const x0 = Math.exp(gap(t - W)), x1 = Math.exp(gap(t + W)), h0 = high0(t - W), h1 = high0(t + W);
+    const a = way(t).g ?? lerp(Math.atan2(Math.max(0, h0 - h1), Math.max(1e-3, x0 - x1)), Math.PI / 2, smoother(t, 77.5, 85.6));
+    inward(t, _n0);
+    upAt(_n0, _lv);
+    _n1.copy(GO).addScaledVector(_lv, -GO.dot(_lv)).normalize();
+    _z.copy(_n1).multiplyScalar(-Math.cos(a)).addScaledVector(_lv, Math.sin(a));
+    _n0.copy(_n1).multiplyScalar(Math.sin(a)).addScaledVector(_lv, Math.cos(a));
+    return noseAlong(_z, _n0, q);
+  }
+
+  // How hard the ship starts or stops a turn, about its own axes, in radians per second squared.
+
+  const q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), torque = new V();
+  function turning(t, q) {
+    const e = .12;
+    if (Math.abs(t - SWITCH) <= e) return torque.set(0, 0, 0);
+    attitude(Math.max(0, t - e), q0).invert().multiply(q);
+    attitude(t + e, q2);
+    q1.copy(q).invert().multiply(q2);
+    const a = q0.w < 0 ? -2 : 2, b = q1.w < 0 ? -2 : 2;
+    return torque.set(q1.x * b - q0.x * a, q1.y * b - q0.y * a, q1.z * b - q0.z * a).divideScalar(e * e);
+  }
+
+  // Throttle by time: leaving, braking at the Moon, and the long burn down to the pad, which eases off for the last
+  // hundreds of meters and pulses as the ferry feels for the cradle. heat is how hot the nozzle still is.
+
+  const down = keyed([[72, 0], [74, 1], [81, 1], [83.5, .72], [85, .84], [86.4, .6], [TOUCH - .25, .5], [TOUCH + .1, 0]]);
+
+  // On a flight home the drive lights on the pad: the igniters spark, three weak flashes catch, and the thrust builds with
+  // a flutter to full at lift-off.
+
+  const flash = (x, at, k) => k * Math.exp(-(((x - at) / .035) ** 2));
+  function up_(t) {
+    if (t <= TOUCH) return smooth(t, 72, 74);
+    const x = (IGNITE - t) / (IGNITE - TOUCH), k = smooth(x, .36, .96);
+    return x <= 0 ? 0 : clamp(flash(x, .16, .16) + flash(x, .25, .24) + flash(x, .33, .3) + .1 * smooth(x, .26, .4) + .9 * k * k + .12 * Math.sin(x * 70) * k * (1 - k), 0, 1);
+  }
+  const sparks = t => (homeward ? smooth(IGNITE - t, -.25, .1) * (1 - smooth(IGNITE - t, 1, 1.6)) : 0);
+  const throttle = t => Math.max(smooth(t, 10.2, 11.6) * (1 - smooth(t, 20, 21.4)), smooth(t, 54.4, 55.6) * (1 - smooth(t, 59.6, 60.6)), homeward ? up_(t) : down(t));
+  function heat(t) {
+    let k = 0;
+    for (let i = 0; i < 12; i++) k = Math.max(k, throttle(t - (homeward ? -1 : 1) * i * .4) * Math.exp(-i * .14));
+    return homeward ? k : k * (1 - smooth(t, TOUCH - .6, TOUCH));
+  }
 
   // ---------- far marks, in kilometers ----------
 
@@ -231,8 +345,8 @@ export function flight(body, moon, far, fov) {
 
   // The eye's distance from the ferry, and the ferry's place in the picture in shares of that distance: right, up.
 
-  const away = keyed([[0, 175], [4, 230], [9, 420], [14, 240], [22, 210], [30, 600], [38, 800], [44, 740], [52, 420], [58, 230], [SWITCH, 210], [72, 230], [78, 260], [82, 380], [86, 520], [90, 700]].map(([t, x]) => [t, Math.log(x)]));
-  const PLACE = { x: keyed([[0, .06], [4, .1], [14, -.16], [34, -.12], [45, .14], [58, .05], [78, -.1], [90, 0]]), y: keyed([[0, -.02], [9, -.1], [22, .13], [34, .02], [45, -.14], [62, -.2], [90, -.2]]) };
+  const away = keyed([[0, 175], [4, 230], [9, 420], [14, 240], [22, 210], [30, 600], [38, 800], [44, 740], [52, 420], [58, 230], [SWITCH, 210], [72, 230], [78, 260], [82, 360], [86, 380], [END, 370], [END + 9, 370]].map(([t, x]) => [t, Math.log(x)]));
+  const PLACE = { x: keyed([[0, .06], [4, .1], [14, -.16], [34, -.12], [45, .14], [58, .05], [78, -.1], [END, 0]]), y: keyed([[0, -.02], [9, -.1], [22, .13], [34, .02], [45, -.14], [62, -.2], [80, -.2], [86, -.08], [END, 0]]) };
   const right = new V(), over = new V(), off = new V(), eye = new V();
 
   function frameShip(t, p, look, vertical) {
@@ -253,16 +367,16 @@ export function flight(body, moon, far, fov) {
   // On the way in the view runs along the path and a little down, then left to Earth as it rises, right to the sun,
   // and last to the colony. Yaw is clockwise from the way of flight and pitch is over the local level, in degrees.
 
-  const yaw = keyed([[SWITCH, 0], [66.5, 0], [69.3, -12], [71, -9], [73.6, 16], [77, 6], [80.5, -4], [90, -6]]), pitch = keyed([[SWITCH, -8], [68, -11], [70.5, -12.5], [74, -15], [78, -17], [82, -15], [90, -12]]);
+  const yaw = keyed([[SWITCH, 0], [66.5, 0], [69.3, -12], [71, -9], [73.6, 16], [77, 6], [80.5, -4], [END, -6], [END + 9, -6]]), pitch = keyed([[SWITCH, -8], [68, -11], [70.5, -12.5], [74, -15], [78, -17], [82, -15], [END, -20], [END + 9, -20]]);
 
   // In lunar night there is no sun to turn to. The view stays between Earth and the colony, and level enough to hold
   // both, so the lights come over the horizon under a risen Earth.
 
-  const yawN = keyed([[SWITCH, 0], [66.5, 0], [69.3, -12], [72, -13], [75, -10], [79, -13], [84, -14], [90, -8]]), pitchN = keyed([[SWITCH, -8], [68, -9], [72, -9.5], [78, -10], [82, -10.5], [90, -11]]);
+  const yawN = keyed([[SWITCH, 0], [66.5, 0], [69.3, -12], [72, -13], [75, -10], [79, -13], [84, -14], [END, -8], [END + 9, -8]]), pitchN = keyed([[SWITCH, -8], [68, -9], [72, -9.5], [78, -10], [82, -11.5], [END, -19], [END + 9, -19]]);
 
   // A narrow screen cannot hold both, so there the view turns from the Earthrise to the lights.
 
-  const yawP = keyed([[SWITCH, 0], [66.5, 0], [69.6, -26], [71.8, -25], [75.2, 4], [78, -2], [82, -8], [90, -6]]);
+  const yawP = keyed([[SWITCH, 0], [66.5, 0], [69.6, -26], [71.8, -25], [75.2, 4], [78, -2], [82, -8], [END, -6], [END + 9, -6]]);
   let goal = null;
 
   function pose(t) {
@@ -285,16 +399,16 @@ export function flight(body, moon, far, fov) {
       view.copy(fwd).multiplyScalar(Math.cos(y) * Math.cos(a)).addScaledVector(rt, Math.sin(y) * Math.cos(a)).addScaledVector(lv, Math.sin(a));
       frameShip(t, _p, view, lv);
 
-      // A flight home starts at the visitor's own view and joins the ferry. A flight out ends at the port, with the
-      // ferry in its cradle and the city behind it.
+      // A flight home starts at the visitor's own view and glides to the port before the hangar opens. A flight out ends
+      // at the port, with the ferry on its way down and the city behind it.
 
-      const k = goal ? smoother(t, 85, END) : 0;
+      const k = goal ? smoother(t, home - GLIDE, home) : 0;
       if (k > 0) {
         const h = goal;
         eye.lerp(h.pos, k);
         const floor = moon.at(eye.x, eye.z) + 40;
         if (eye.y < floor) eye.y = floor;
-        cam.quaternion.slerp(h.quat, smoother(t, 85, END - .3));
+        cam.quaternion.slerp(h.quat, k);
       }
     }
     if (mode === 'out') cam.position.copy(off); else cam.position.copy(eye);
@@ -330,36 +444,15 @@ export function flight(body, moon, far, fov) {
     cam.far = out ? 2e4 : 4e6;
     cam.updateProjectionMatrix();
 
-    // The ferry's attitude and drive.
+    // The ferry's attitude and place. From touchdown on the port's own ferry stands in the cradle and this one hides.
 
-    const next = out ? outward(t + .02, _r) : inward(Math.min(t + .02, END), _r), v = _z.copy(next).sub(_p);
-    if (v.lengthSq() < 1e-6) v.copy(out ? dir : GO);
-    v.normalize();
-    const lv = out ? upright(t, _q).clone() : upAt(_p, _q).clone();
-    noseAlong(v.clone(), lv, qa);
-    if (out) {
-      noseAlong(homeward ? c.clone().negate() : c.clone(), Y.clone().negate(), qb);
-      qa.slerpQuaternions(qb, qa.clone(), homeward ? smoother(t, 4.6, 9.6) : smoother(t, 2.6, 8.4));
-      const flip = smoother(t, 49.5, 54);
-      if (flip > 0) qa.premultiply(qb.setFromAxisAngle(side, Math.PI * flip));
-    } else {
-      const rt = _x.crossVectors(GO, lv).normalize().clone(), level = noseAlong(new V(0, 1, 0), GO.clone(), new THREE.Quaternion());
-      qa.premultiply(qb.setFromAxisAngle(rt, Math.PI));
-      qa.slerp(level, smoother(t, 78.5, 84.5));
-    }
-    ship.quaternion.copy(qa);
-    if (out) ship.position.set(0, 0, 0);
-    else {
-
-      // The cradle takes the ship's weight, dips and sways.
-
-      ship.position.copy(_p);
-      const dip = port?.landing(t - TOUCH);
-      if (dip) ship.position.add(dip);
-    }
+    attitude(t, ship.quaternion);
+    if (out) ship.position.set(0, 0, 0); else ship.position.copy(_p);
+    const clear = out ? 1e6 : ship.position.y - PAD.y;
+    if (!out) port?.landing?.(homeward ? raised(t) : t - TOUCH, k, clear - REST, homeward);
+    hull.visible = t < (homeward ? STILL : TOUCH);
     const px = 110 / Math.max(1, cam.position.distanceTo(ship.position)) / (2 * Math.tan(cam.fov * D / 2)) * innerHeight;
-    jet.set(1.5 * k * (.92 + .08 * Math.sin(now * 41)));
-    jet.mesh.scale.set(DRIVE.w * .62, DRIVE.h * .9, 420 * (.5 + .5 * k));
+    jet.set(k, heat(t), sparks(t), now, hull.visible ? turning(t, ship.quaternion) : torque.set(0, 0, 0), clear);
     const blink = PINGS.find(p => t >= p.t && t < p.t + .5);
     fit(spark, 1 + 1.4 * (blink ? 1 - (t - blink.t) / .5 : 0));
     spark.position.copy(ship.position);
@@ -458,11 +551,17 @@ export function flight(body, moon, far, fov) {
 
   // The Castle's clock runs on from its explorer's. While the flight runs, the port leaves this berth empty.
 
-  let castleT = 0, homeward = false;
+  let castleT = 0;
   const ferry = body?.group.getObjectByName('port')?.userData.ferry;
   const km = n => `${Math.round(n).toLocaleString('en-US')} km`;
   return {
-    name: 'moon', bottom: 'castle', top: 'moon', scene, cam, END, TOP: END, glide: true, BEATS: [], DOWN: [], globe, curve,
+    name: 'moon', bottom: 'castle', top: 'moon', scene, cam, TOP: END, glide: true,
+
+    // A flight home starts later than a flight out ends. The hangar's state then sets how much later.
+
+    get END() { return homeward ? home : END; },
+    glideEnd() { prepare(); return home; },
+    BEATS: [], DOWN: [], globe, curve,
     heightAt: () => 0,
     pose, update,
 
@@ -473,23 +572,28 @@ export function flight(body, moon, far, fov) {
     stage(clock = 0, way = 1) {
       if (body) { castle.add(body.group); body.group.position.set(0, 0, 0); body.group.visible = true; }
       castleT = clock; homeward = way < 0;
+      if (homeward) prepare();
       ferry?.(true);
       moon.town.berth(true);
     },
 
-    leave() { marks.visible = false; moon.group.visible = true; ferry?.(false); moon.town.berth(false); goal = null; },
+    leave() { marks.visible = false; moon.group.visible = true; ferry?.(false); moon.town.berth(false); goal = null; homeward = false; },
+
+    // The explorer takes over at the port, so the leg's clock is the way out's again.
+
+    landed() { goal = null; homeward = false; },
     hold() {},
     bloom(t, o) {
       const near = 1 - smooth(t, 2, 6), end = smooth(t, 72, 82), b = moon.bloom;
       Object.assign(o, { strength: lerp(lerp(.6, .3, near), b.strength, end), radius: lerp(lerp(.5, .25, near), b.radius, end), threshold: lerp(lerp(.72, .8, near), b.threshold, end) });
     },
     hud(t, d) {
-      if (t >= TOUCH) return { big: '0 m', small: 'Landed' };
+      if (t >= TOUCH) return { big: '0 m', small: d > 0 ? 'Landed' : t < IGNITE ? 'Engines lighting' : t < STILL || rested < 6 ? 'On the pad' : 'Rising from the hangar' };
 
       // Round the Moon the readout counts the ferry's height over the port.
 
       if (t >= SWITCH) {
-        const h = Math.max(0, Math.exp(high(t)) - Math.exp(high(TOUCH)));
+        const h = Math.max(0, way(t).h - REST);
         return { big: h < 995 ? `${Math.round(h / 10) * 10} m` : h < 9950 ? `${(h / 1000).toFixed(1)} km` : km(h / 1000), small: t < 68 ? 'above the Moon · no signal' : 'above the Moon' };
       }
       const e = earthKm(t);

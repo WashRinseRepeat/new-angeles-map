@@ -11,7 +11,7 @@ export const site = { ...SITES.tsuki, accent: 0xff6a5a };
 
 const RED = 0xc8371f, TILE = [0x52606e, 0x5d6975, 0x495665, 0x63605c], WOOD = [0x5a4232, 0x473428, 0x6b5340], PLASTER = [0xcfc4ae, 0xbfb39c, 0xd8cfbd], PAPER = 0xffc27a, STONE = 0x7c786f;
 
-export default function build(K) {
+export default async function build(K) {
   const { THREE, V, HUE, at, rnd, lerp, TAU } = K, [X, Z] = K.center, Y = at(X, Z), R = 140, near = K.near(900), pick = a => a[rnd() * a.length | 0];
   const p = (x, y, z) => new V(X + x, Y + y, Z + z);
 
@@ -80,6 +80,8 @@ export default function build(K) {
     }
   });
 
+  await K.rest();
+
   // Stone stairs join the terraces. Lanterns hang on lines over the lanes.
 
   for (const a of STAIRS) for (let i = 0; i < 3; i++) {
@@ -123,6 +125,7 @@ export default function build(K) {
     for (let k = 0; k < 3; k++) { const [x, y, z] = q(-1 + k, .2, 1.17); near.drum(x, y, z, .3, .34, .3, { seg: 9, color: 0x26262a, gloss: .6 }); }
     person(K, near, ...q(0, -1, 0), turn, 0xd8d0c0); for (const o of [-.9, .6]) if (rnd() < .8) person(K, near, ...q(o, 1.7, 0), turn + Math.PI, pick([0x33445a, 0x7a3038, 0x4a5a42]), { h: .95 + rnd() * .1 });
   }); }
+  await K.rest();
   for (const [r, n] of [[124, 44], [93, 30], [67, 18]]) for (let i = 0; i < n; i++) { const a = (i + rnd() * .6) / n * TAU; if (gap(a, 6 / r)) continue; spot(r, a, (q, yaw, turn) => {
     const k = rnd(), b = (o, d, h, w, H, D, c) => near.box(...q(o, d, h), w, H, D, { yaw, ...c });
     if (k < .2) { const c = pick([0x7fd8ff, 0xffffff, 0xff8a70]); b(0, 0, 0, 1.1, 2, .8, { color: 0x30343a, gloss: .5 }); b(0, .42, .7, .95, 1.1, .05, { color: c, glow: 1.3 }); for (let j = 0; j < 3; j++) b(0, .46, .85 + j * .32, .85, .2, .04, { color: [0xe04030, 0x3a9a5a, 0xe0b030][j], glow: .5 }); }
@@ -140,6 +143,7 @@ export default function build(K) {
     K.add(leafy(K, new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(leaf, 3)), pick([0x6c9f45, 0x86b556, 0x5a8c40])), { gloss: 0, glow: .1 });
   } };
   for (const [x, h, z] of groves) bamboo(x, h, z, 8, 3.4);
+  await K.rest();
   for (let i = 0; i < 20; i++) { const a = i / 20 * TAU + .1; if (Math.abs(a - TAU / 4) > .4) bamboo(Math.cos(a) * 49, -22, Math.sin(a) * 49, 6, 2.8); }
   K.bar(p(-33, -22, 34), p(-32.4, -9, 34.4), .3, { color: 0xffe27a, glow: 2.6 }); bamboo(-33, -22, 34, 9, 4);
 
@@ -151,6 +155,7 @@ export default function build(K) {
   for (let i = 0; i < 40; i++) { const a = rnd() * TAU, r = Math.sqrt(rnd()) * 15, s = 2.5 + rnd() * 5; K.add(new THREE.IcosahedronGeometry(s, 1).scale(1, .55 + rnd() * .3, 1), { color: pick([0x6d6a63, 0x5d5a55, 0x7a766c]), at: [X + Math.cos(a) * r, Y - 21.5, Z - 14 + Math.sin(a) * r] }); }
   const trees = grove(K, 1300), boughs = [];
   for (const [x, z, h] of [[-27, 20, 13], [24, 24, 12], [38, 2, 14], [-38, 0, 12], [-20, -48, 13], [22, -47, 12], [44, -20, 11], [-45, -22, 12]]) boughs.push(...trees.tree(X + x, Y - 22, Z + z, h + 2));
+  await K.rest();
   for (const a of [.25, .9, 1.42, 2.35, 3.1, 3.9, 4.7, 5.6]) boughs.push(...trees.tree(X + Math.cos(a) * 78, Y - 16, Z + Math.sin(a) * 78, 9));
   { const S = near, c = { color: 0xb3ada0, gloss: .1 }, x = X + 14, y = Y - 21.9, z = Z + 34, ball = (dx, dy, dz, a, b, e) => S.add(new THREE.SphereGeometry(1, 12, 9).scale(a, b, e), { ...c, at: [x + dx, y + dy, z + dz] });
     S.box(x, y, z, 6, .9, 4, { color: 0x8a8376 }); ball(-1.2, 2, 0, 1, 1.25, .95); ball(-.9, 3.6, 0, .72, .68, .62); for (const o of [-.26, .26]) S.bar(new V(x - 1, y + 4, z + o), new V(x - 1.6, y + 5.6, z + o * 1.6), .2, { ...c, r1: .12, open: false }); S.drum(x + 1.4, y + .9, z, .6, .9, 1.3, c); S.bar(new V(x + 1.4, y + 2, z), new V(x + 1.1, y + 4.6, z), .16, c); S.bar(new V(x - .5, y + 2.6, z), new V(x + 1.2, y + 3.4, z), .2, c); }
@@ -237,6 +242,7 @@ export default function build(K) {
   };
   torii(X, Y - 9, Z + 95, 9);
   for (let i = 0; i < 7; i++) torii(X + 0, Y - 22, Z + 45 - i * 3.2, 5.6);
+  await K.rest();
   for (let i = 0; i < 26; i++) { const o = pick([-12, 12, -11, 11]), z = (rnd() - .5) * 22; person(K, near, X + o, Y + DECK + 1, T0 + z, rnd() * 6, pick([0x33445a, 0x7a3038, 0xc9bfa8, 0x5a6a48])); }
 
   // People climb and leave the stair, and stroll round the terraces.

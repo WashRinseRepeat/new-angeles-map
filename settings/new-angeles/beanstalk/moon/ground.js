@@ -31,23 +31,23 @@ export const earthKey = alt => bearing(7, alt), NIGHT_SUN = bearing(187, -29.5);
 // Half spans in meters. SPAN is the ground the explorer visits, outskirts included: the fine mesh and holes. The
 // buildings' shadows reach CORE. Places beyond it cast none.
 
-export const SPAN = 17600, CORE = 13500;
+export const SPAN = 14000, CORE = 12500;
 
 // The colony's sky draws Earth wider than true, so it holds its own over the mountains.
 
 export const EARTH_WIDE = 2.4;
 
-// The finest level has a quarter more texels a side than the rest, so a texel there is 14 m.
+// The finest level has a quarter more texels a side than the rest, so a texel there is 11 m.
 
-const LEVELS = [1.9e6, 3.2e5, 5.2e4, 1.8e4], FINE = 1.25;
+const LEVELS = [1.9e6, 3.2e5, 5.2e4, 1.44e4], FINE = 1.25;
 
 // Craters placed by hand: x, z, radius, depth, share of the radius that is flat floor. The first two hold Starport
 // Kaguya (Hypatia-C) and the Docklands.
 
 export const CRATERS = [
   [SITES.kaguya.x, SITES.kaguya.z, 2000, 120, .72], [SITES.docklands.x, SITES.docklands.z, 1400, 160, .55],
-  [-2350, 2500, 420, 120, .3], [-2950, 1850, 300, 90, .3], [-1750, 3150, 260, 80, .2], [4600, -3300, 620, 170, .4],
-  [11600, -7200, 700, 180, .4], [-9800, -6500, 900, 220, .45], [-1500, 11000, 650, 160, .35], [10500, 1500, 500, 140, .3], [-10600, 5200, 420, 110, .3],
+  [-1000, 2750, 420, 120, .3], [-3350, 800, 300, 90, .3], [-3050, 4150, 180, 60, .2], [2150, -3350, 480, 140, .4],
+  [8300, -5000, 600, 170, .4], [-8700, -5200, 900, 220, .45], [-2600, 7600, 650, 160, .35], [10300, -2500, 500, 140, .3], [-9700, 2600, 420, 110, .3],
   [-17e3, 14.5e3, 5200, 900, .5], [17e3, 13e3, 4200, 800, .4], [-23e3, -15e3, 7600, 1300, .5], [31e3, -24e3, 9000, 1400, .5],
   [-52e3, 47e3, 17e3, 2100, .6], [36e3, 78e3, 21e3, 2300, .6], [-110e3, 150e3, 34e3, 3000, .7], [60e3, 205e3, 26e3, 2600, .65],
   [-215e3, 260e3, 48e3, 3400, .7], [-60e3, 330e3, 30e3, 2700, .6],
@@ -86,6 +86,35 @@ const NOISE = `
       h += bowl(r, R * deep * mix(.12, 1., worn), mix(.05, .5, b.z) * (1.4 - worn));
     }
     return h;
+  }
+
+  // A massive crater at p from its center: wall terraces between a level floor and a wavy rim, an apron of ejecta rays that
+  // ends at 1.5 radii, and a peak. x is the height, y how far it replaces the plain.
+
+  vec2 basin(vec2 p, float R, float depth, float crest, float peak, float seed) {
+    float l = length(p);
+    if (l > R * 1.6) return vec2(0.);
+    vec2 u = p / max(l, 1.);
+    float wave = vn(u * 2.3 + seed) - .5, bite = vn(u * 7. + seed + 9.) - .5, r = l / (R * (1. + .09 * wave + .05 * bite));
+    float rim = crest * (1. + .7 * wave + .6 * bite);
+    if (r >= 1.) { float a = clamp((1.5 - r) / .5, 0., 1.); return vec2(rim * a * a * (1. + (1. - a) * (vn(u * 26. + seed) - .5)), 0.); }
+    float k = clamp((r - .54) / .46, 0., 1.), t = k * 4. + (1.6 * (vn(u * 4. + seed + 3.) - .5) + 1.3 * (vn(p / (R * .17) + seed) - .5)) * smoothstep(0., .15, k) * smoothstep(1., .82, k);
+    float step_ = (floor(t) + smoothstep(.2, 1., fract(t))) / 4.;
+    float y = mix(-depth, rim, clamp(mix(k * k * (3. - 2. * k), step_, .24 * smoothstep(1., .8, k)), 0., 1.));
+    vec2 w = p / (R * .24) + .5 * (vec2(vn(p / (R * .11) + seed), vn(p / (R * .11) + seed + 40.)) - .5);
+    float c = max(0., 1. - length(w * vec2(.85, 1.15)));
+    y += peak * c * (.55 + .45 * c) * (1.15 - .5 * abs(2. * vn(p / (R * .07) + seed) - 1.));
+    y += depth * .05 * (vn(p / (R * .09) + seed + 21.) - .5) * (1. - k);
+    return vec2(y, smoothstep(1., .85, r));
+  }
+
+  // A massif at p from its center with half widths w: a soft hill of a few worn summits. 0 to about 1.
+
+  float massif(vec2 p, vec2 w, float worn, float seed) {
+    vec2 q = p / w + .3 * (vec2(vn(p / 900. + seed), vn(p / 900. + seed + 40.)) - .5);
+    p += 260. * (vec2(vn(p / 410. + seed + 5.), vn(p / 410. + seed + 55.)) - .5) * step(1.01, worn);
+    float k = max(0., 1. - dot(q, q)), run = 1. - abs(2. * vn(p / max(length(p), 1.) * 3.6 + seed) - 1.), ridge = 1. - abs(2. * vn(p / 760. + seed + 11.) - 1.), fold = 1. - abs(2. * vn(p / 330. + seed + 23.) - 1.);
+    return mix(k * k * (2. - k), k * k * k * (2.2 - 1.2 * k), min(worn - 1., 1.)) * (.66 + .4 * worn * (ridge - .5) + .2 + .3 * (fold - .5) * (1.1 - k) + .35 * (worn - 1.) * (run - .5) * (1. - k));
   }`;
 
 // Ground the places claim, as x, z, radius: the sites (not the launch track) and Melange's north fields. The land
@@ -107,6 +136,9 @@ const HILLS = RELIEF.hills.map(({ x, z, h, r, top, stretch }) => `{
         h = mix(h, 0., smoothstep(1., .75, k)) + ${f1(h)} * up * (1. + cut_ * (1.1 * (g - .55) + .45 * (g2 - .55)));
       }
     }`).join('\n    ');
+const BASINS = RELIEF.basins.map(({ x, z, r, depth, rim, peak }, i) => `b = basin(p - vec2(${f1(x)}, ${f1(z)}), ${f1(r)}, ${f1(depth)}, ${f1(rim)}, ${f1(peak)}, ${f1(i * 17 + 5)}); h = mix(h, h * .12, b.y) + b.x * (1. - pad);`).join('\n    ');
+const MASSIFS = RELIEF.massifs.map(({ x, z, h, rx, rz, worn = 1 }, i) => `m = massif(p - vec2(${f1(x)}, ${f1(z)}), vec2(${f1(rx)}, ${f1(rz)}), ${f1(worn)}, ${f1(i * 29 + 3)}) * (1. - pad); h = h * (1. - .95 * smoothstep(0., .2, m)) + ${f1(h)} * m;`).join('\n    ');
+const BOUNCE = RELIEF.basins.map(({ x, z, r }) => `pit = max(pit, smoothstep(${f1(r)}, ${f1(r * .8)}, length(vP - vec2(${f1(x)}, ${f1(z)}))));`).join('\n          ');
 const TERRACES = RELIEF.craters.flatMap(c => Object.values(SITES).filter(s => s.district === 'outskirts' && Math.hypot(s.x - c.x, s.z - c.z) < c.r + s.r)
   .map(s => `h = mix(h, ${f1(c.depth * .18)}, smoothstep(${f1(s.r * 1.6)}, ${f1(s.r * .8)}, length(p - vec2(${f1(s.x)}, ${f1(s.z)}))));`)).join('\n    ');
 const TL = Math.hypot(TRACK.to[0] - TRACK.from[0], TRACK.to[1] - TRACK.from[1]);
@@ -143,6 +175,9 @@ const HEIGHT = `
     float pad = 0.;
     ${PADS.map(([x, z, r]) => `pad = max(pad, smoothstep(${f1(r * 1.3)}, ${f1(r * .85)}, length(p - vec2(${f1(x)}, ${f1(z)}))));`).join('\n    ')}
     h *= 1. - .8 * pad;
+    vec2 b; float m;
+    ${BASINS}
+    ${MASSIFS}
     ${HILLS}
     for (int i = 0; i < ${CRATERS.length}; i++) {
       vec4 c = uCraters[i];
@@ -208,21 +243,31 @@ export async function bake(renderer, { size = 2048, key = SUN, back: readBack = 
   });
 
   // The shade map: the sun's height over the slope (square root, for fine steps in the dark), the slope east and
-  // south, and how much sky the ground sees.
+  // south, and how much sky the ground sees. Earthlight stands high and flattens the land, so it falls on slopes drawn
+  // steeper than they are, and uWrap lets it reach round them, so no slope goes black. Level ground keeps its light. A
+  // shadow's edge blurs over about a texel, wider than the sun's disk makes it, so the texels do not show as teeth.
 
   const mN = new THREE.ShaderMaterial({
-    uniforms: { uT: { value: null }, uHalf: { value: 1 }, uN: { value: size }, uSun: { value: key } },
+    uniforms: { uT: { value: null }, uHalf: { value: 1 }, uN: { value: size }, uSun: { value: key }, uSteep: { value: key.y > .2 ? 1.7 : 1 }, uWrap: { value: key.y > .2 ? .4 : 0 } },
     vertexShader: QUAD,
-    fragmentShader: `varying vec2 vUv; uniform sampler2D uT; uniform float uHalf, uN; uniform vec3 uSun; ${LOCAL}
+    fragmentShader: `varying vec2 vUv; uniform sampler2D uT; uniform float uHalf, uN, uSteep, uWrap; uniform vec3 uSun; ${LOCAL}
       float H(vec2 o) { return texture2D(uT, vUv + o / uN).r; }
       void main() {
         float t = 2. * uHalf / uN, h = H(vec2(0.));
         vec2 g = vec2(H(vec2(1, 0)) - H(vec2(-1, 0)), H(vec2(0, 1)) - H(vec2(0, -1))) / (2. * t);
         float ao = 0.;
         for (int i = 0; i < 12; i++) { float a = float(i) * .5236, r = mod(float(i), 3.) * 5. + 3.; ao += clamp((H(r * vec2(cos(a), sin(a))) - h) / (r * t), 0., 1.); }
-        vec3 n = normalize(vec3(-g.x, 1., -g.y));
-        float S = texture2D(uT, vUv).g, lit = 1. - smoothstep(.02, .02 + .16 * t, S - h);
-        gl_FragColor = vec4(sqrt(max(dot(n, local(uSun, (vUv * 2. - 1.) * uHalf)), 0.)) * lit, clamp(g * .5 + .5, 0., 1.), 1. - clamp(ao / 6., 0., .8));
+        vec3 n = normalize(vec3(-g.x, 1. / uSteep, -g.y));
+        float lit = 0.;
+        for (int i = 0; i < 9; i++) {
+          float a = float(i) * .7854;
+          vec2 hs = texture2D(uT, vUv + (i < 8 ? 1.2 * vec2(cos(a), sin(a)) : vec2(0.)) / uN).rg;
+          lit += (1. - smoothstep(.02, .02 + .24 * t, hs.g - hs.r)) / 9.;
+        }
+        vec3 sun = local(uSun, (vUv * 2. - 1.) * uHalf);
+        float mu = max(dot(n, sun) + uWrap, uWrap * .45) * sun.y / (sun.y + uWrap);
+        if (uWrap == 0.) mu = max(dot(n, sun), 0.);
+        gl_FragColor = vec4(sqrt(mu) * lit, clamp(g * .5 + .5, 0., 1.), 1. - clamp(ao / 6., 0., .8));
       }`,
   });
 
@@ -322,9 +367,10 @@ export function shadowMap({ half = CORE, size = 4096, key = SUN } = {}) {
 //   uWin    window brightness, 1 is the kit's own
 //   uGlass  glow of transplas glass, 1 is the kit's own
 //   uPoolK  strength of the lamp pools, already in poolLight()
-// The land alone reads uKeyCol (the key's color on the dust), uFillCol (Earth's fill) and uFillAmb (flat fill).
+// The land alone reads uKeyCol (the key's color on the dust), uFillCol (Earth's fill), uFillAmb (flat fill) and
+// uBounce (light the sunlit west wall of a massive crater throws on its floor).
 
-export const POOL = 16000;
+export const POOL = 14000;
 export function lightUniforms(land, shadow, pools = null) {
   const [, , c, d] = land.levels;
   return {
@@ -332,6 +378,7 @@ export function lightUniforms(land, shadow, pools = null) {
     uSM: { value: shadow.texture }, uSMat: { value: shadow.matrix }, uSun: { value: SUN.clone() }, uEarth: { value: EARTH }, uPools: { value: pools }, uTime: { value: 0 },
     uNight: { value: 0 }, uWin: { value: 1 }, uGlass: { value: 1 }, uPoolK: { value: 1 },
     uKeyCol: { value: new THREE.Vector3(2.75, 2.58, 2.32) }, uFillCol: { value: new THREE.Vector3(.1045, .1615, .266) }, uFillAmb: { value: new THREE.Vector3(.03, .029, .03) },
+    uBounce: { value: new THREE.Vector3() },
   };
 }
 export const SUNLIT = `
@@ -448,7 +495,7 @@ export function meshHeight(at, detail = 1) {
     return m < IN ? tri(x, z, IN, g) : m < SPAN ? tri(x, z, SPAN, G) : at(x, z);
   };
 }
-export function land(baked, light, { detail = 1, holes = [], cut = cutaway() } = {}) {
+export async function land(baked, light, { detail = 1, holes = [], cut = cutaway(), rest = () => {} } = {}) {
   const n = cells(detail), pos = [], idx = [];
 
   // An even grid of N cells a side over ±half, without the cells inside ±gap. Its rim drops every other point, so it
@@ -467,7 +514,9 @@ export function land(baked, light, { detail = 1, holes = [], cut = cutaway() } =
   };
   const N = Math.round(SPAN / IN * n / 2);
   grid(n, IN);
+  await rest();
   grid(N, SPAN, IN);
+  await rest();
   const inner = idx.length, side = N / 2, ring = side * 4, grow = 1 + .034 / detail, base = pos.length / 3;
   let rings = 0;
   for (let s = SPAN; ; s = Math.min(s * grow, 1.7e6), rings++) {
@@ -489,12 +538,14 @@ export function land(baked, light, { detail = 1, holes = [], cut = cutaway() } =
   const boxes = [...holes.slice(0, HOLES).map(([x, z, a, b]) => [x, z, a, b || a]), ...(cut.b.w ? [[cut.a.x, cut.a.y, cut.b.w, cut.b.w]] : [])];
   const fans = [...new Map(FIELDS.map(f => [`${f.x} ${f.z}`, [f.x, f.z, f.r1 + 60]])).values()], parts = [[], [], [], []];
   for (let t = 0; t < idx.length; t += 3) {
+    if (t % 30000 === 0) await rest();
     const [a, b, c] = [idx[t] * 3, idx[t + 1] * 3, idx[t + 2] * 3];
     const x0 = Math.min(pos[a], pos[b], pos[c]), x1 = Math.max(pos[a], pos[b], pos[c]), z0 = Math.min(pos[a + 2], pos[b + 2], pos[c + 2]), z1 = Math.max(pos[a + 2], pos[b + 2], pos[c + 2]);
     const near = (x, z) => Math.hypot(Math.max(x0 - x, x - x1, 0), Math.max(z0 - z, z - z1, 0));
     const part = t >= inner ? 3 : boxes.some(([x, z, w, d]) => x1 > x - w && x0 < x + w && z1 > z - d && z0 < z + d) ? 2 : fans.some(([x, z, r]) => near(x, z) < r) ? 1 : 0;
     parts[part].push(idx[t], idx[t + 1], idx[t + 2]);
   }
+  await rest();
   const g = new THREE.BufferGeometry(), order = new Uint32Array(idx.length);
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   let from = 0;
@@ -539,7 +590,7 @@ export function land(baked, light, { detail = 1, holes = [], cut = cutaway() } =
     fragmentShader: `
       uniform sampler2D uA, uB, uC, uD;
       uniform float uHalfA, uHalfB, uTone, uFill;
-      uniform vec3 uSun, uEarth, uKeyCol, uFillCol, uFillAmb;
+      uniform vec3 uSun, uEarth, uKeyCol, uFillCol, uFillAmb, uBounce;
       uniform vec4 uHoles[${HOLES}], uCut, uCutDir, uField[${FIELDS.length}];
       uniform vec2 uFieldA[${FIELDS.length}];
       uniform int uHoleN, uPitBake;
@@ -656,6 +707,11 @@ export function land(baked, light, { detail = 1, holes = [], cut = cutaway() } =
         // Earth's blue light fills the shadows a little, and lit ground nearby warms them.
 
         col += alb * uFill * s.a * (uFillCol * max(dot(n, local(uEarth, vP)), 0.) + uFillAmb);
+        #ifndef RINGS
+          float pit = 0.;
+          ${BOUNCE}
+          if (pit > 0.) col += alb * s.a * uBounce * pit * (.08 + .92 * pow(max(dot(n, vec3(-.894, .447, 0.)), 0.), 1.5));
+        #endif
         col += alb * poolLight(vP) * 2.2;
         gl_FragColor = vec4(col, 1.);
       }`,

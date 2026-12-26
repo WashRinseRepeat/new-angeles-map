@@ -12,7 +12,7 @@ export const site = { ...SITES.lovell, accent: 0xffcf7a };
 
 const GOLD = 0xe0ad58, CREAM = 0xcdc4b0, COPPER = 0x6fa798, NIGHT = 0x20283c, WARM = 0xffc271, BLUE = 0x86b4ff, SOFT = [1, .74, .42];
 
-export default function build(K) {
+export default async function build(K) {
   const { THREE, V, at, lerp, TAU, face, ring, rnd } = K, [X, Z] = K.center, Y = at(X, Z), near = K.near(1300), N = garden(K), air = haze(K), gold = (glow = .1) => ({ color: GOLD, gloss: .8, glow });
   K.place({
     name: 'Lovell Overlook', kicker: 'Champagne and spectrographs', district: site.district, at: new V(X, Y + 34, Z + 50), view: { dist: 640, az: 26, pol: 66 },
@@ -67,6 +67,8 @@ export default function build(K) {
   }
 
   const domes = observatories(K, eyes, { ...copper, kind: 0, elev: .8, period: 32, turn: .9 });
+
+  await K.rest();
 
   // The court: a star chart in gold on dark stone. The brightest stars are lamps.
 
@@ -169,6 +171,8 @@ export default function build(K) {
       }
     });
 
+    await K.rest();
+
     // A glass balustrade closes each step's edge between the stairs.
 
     const cuts = [-A, -.75, -.25, .25, .75, A], half = 6.4 / r1;
@@ -195,6 +199,7 @@ export default function build(K) {
   for (let k = 0; k < 11; k++) {
     const a = lerp(-.95, .95, k / 10), x = X + Math.sin(a) * 206, z = HZ + Math.cos(a) * 206;
     K.glass(x, z, 7.5, { h: .85, y: Y + 1.7, tint: BLUE, glow: .5, ribs: 8, rings: 1, ribColor: GOLD, ribGlow: .5, collar: 1.4, win: 0 });
+    await K.rest();
     near.box(x, Y + 3, z, 6, .9, 5, { color: 0x7a2f3c, glow: .25, yaw: -a }); near.box(x - Math.sin(a) * 2.6, Y + 3.9, z - Math.cos(a) * 2.6, 6, 1.6, .9, { color: 0x7a2f3c, glow: .25, yaw: -a });
     if (k % 3) figure(near, K, x, Y + 3.4, z, -a, { s: 1.2, color: GOWN[k % 6], trim: GOLD, glow: .4 });
     K.pool(x, z, 24, .2, [.45, .62, 1]); spots.push(new THREE.Matrix4().makeTranslation(x, Y + 3, z));

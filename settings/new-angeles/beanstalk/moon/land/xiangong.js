@@ -300,7 +300,7 @@ export function war(K, { mid = 1700, close = 800 } = {}) {
   // profile over the distance to the nearest trench, so joints run open. cut(i) names legs a shell filled in. kit adds
   // duckboards, revetments, sandbags, ladders and stores.
 
-  function trenches(list, { kit = false, dist = 640 } = {}) {
+  async function trenches(list, { kit = false, dist = 640 } = {}) {
     const runs = list.map(({ line, w = 3, h = 2.8, cut = () => false }) => {
       let p = [], f = []; line.slice(1).forEach((b, i) => { const a = line[i], m = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / 3)); for (let k = 0; k < m; k++) { p.push([lerp(a[0], b[0], k / m), lerp(a[1], b[1], k / m)]); f.push(cut(i) ? 1 : 0); } }); p.push(line.at(-1)); f.push(f.at(-1));
       for (let k = 0; k < 3; k++) { const s = (l, i, g) => i && i < l.length - 1 ? g(l[i - 1], l[i], l[i + 1]) : l[i]; p = p.map((_, i) => s(p, i, (a, b, c) => [(a[0] + 2 * b[0] + c[0]) / 4, (a[1] + 2 * b[1] + c[1]) / 4])); f = f.map((_, i) => s(f, i, (a, b, c) => (a + b + c) / 3)); }
@@ -310,14 +310,17 @@ export function war(K, { mid = 1700, close = 800 } = {}) {
     const COL = [-4.4, -3.3, -2.6, -2.05, -1.7, -1.4, -1.15, -.95, 0, .95, 1.15, 1.4, 1.7, 2.05, 2.6, 3.3, 4.4], pos = [], col = [], nor = [], bits = { duck: [], wall: [], bags: [] }, M = COL.length;
     for (const r of runs) {
       const n = r.p.length, dir = r.p.map((_, i) => { const a = r.p[Math.max(0, i - 1)], b = r.p[Math.min(n - 1, i + 1)], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / L, (b[1] - a[1]) / L]; });
-      const rows = r.p.map((p, i) => COL.map(c => {
+      const rows = [];
+      for (const [i, p] of r.p.entries()) { if (i % 4 === 0) await K.rest(); rows.push(COL.map(c => {
         const x = p[0] - dir[i][1] * c * r.w, z = p[1] + dir[i][0] * c * r.w, [d, q, j] = near2(x, z), f = q.f[j], end = Math.min(1, (Math.min(j, q.p.length - 1 - j) + 1) / 4), up = step(d, .96, 1.62) * (1 - step(d, 1.7, 4.2)), b = bumps(x, z), hh = q.h * (1 - .55 * f) * (.4 + .6 * end) * (1 + .26 * b), fill = f * q.h * .32 * (1 + .5 * b) * (1 - step(d, .8, 2));
         return { v: P(x, .16 + up * hh + fill - .06 * step(d, 3.5, 4.4), z), a: 1 - step(d, 2.7, 4.2), t: lerp(.4 + .25 * f, 1, step(d, .9, 1.75)) * (1 + .05 * b) };
-      }));
+      })); }
+      await K.rest();
       const N = rows.map((row, i) => row.map((_, j) => { const q = rows[Math.min(n - 1, i + 1)][j].v.clone().sub(rows[Math.max(0, i - 1)][j].v).cross(row[Math.min(M - 1, j + 1)].v.clone().sub(row[Math.max(0, j - 1)].v)).normalize(); return q.y < 0 ? q.negate() : q; }));
       for (let i = 0; i < n - 1; i++) for (let j = 0; j < M - 1; j++) for (const [a, b] of [[i, j], [i, j + 1], [i + 1, j + 1], [i, j], [i + 1, j + 1], [i + 1, j]]) { const q = rows[a][b], m = N[a][b]; pos.push(q.v.x, q.v.y, q.v.z); nor.push(m.x, m.y, m.z); _c.set(WAR.soil).multiplyScalar(q.t); col.push(_c.r, _c.g, _c.b, q.a); }
       if (!kit) continue;
       for (let i = 1; i < n - 1; i++) {
+        if (i % 8 === 0) await K.rest();
         const p = r.p[i], [dx, dz] = dir[i], yaw = Math.atan2(-dx, dz), y = at(...p), put = (l, c, h, turn, s = 1, tilt = 0) => l.push(new THREE.Matrix4().compose(new V(p[0] - dz * c, y + h, p[1] + dx * c), new THREE.Quaternion().setFromEuler(new THREE.Euler(tilt, -yaw + turn, 0, 'YXZ')), new V(1, s, 1)));
         if (r.f[i] > .3) { if (rnd() < .5) rubble(...p, r.w * 1.6, 4, { s0: .5, s1: 1.8, colors: [WAR.torn, 0x4d4a46, WAR.rust], S: fine }); continue; }
         if (rnd() < .86) put(bits.duck, span(-.2, .2), .3, span(-.04, .04));
@@ -335,8 +338,10 @@ export function war(K, { mid = 1700, close = 800 } = {}) {
         if (i < n - 2) { const q = r.p[i + 1], c = r.w * .98; fine.bar(new V(p[0] - dz * c, y + 1.9 - (i % 2 ? .25 : 0), p[1] + dx * c), new V(q[0] - dir[i + 1][1] * c, at(...q) + 1.9 - (i % 2 ? 0 : .25), q[1] + dir[i + 1][0] * c), .05, { color: 0x1d1d1f, seg: 3 }); }
       }
     }
+    await K.rest();
     soil(pos, col, nor);
     if (!kit) return;
+    await K.rest();
 
     // Shapes that repeat by the hundred, without the faces nobody sees.
 
@@ -549,7 +554,7 @@ export function war(K, { mid = 1700, close = 800 } = {}) {
 
 // ---------- the city ----------
 
-export default function build(K) {
+export default async function build(K) {
   const { THREE, V, P, at, rnd, lerp, TAU } = K, [X, Z] = K.center, W = war(K, { mid: 1500, close: 900 }), { span, pick, wrap, local, frame, near, fine } = W, D = Math.PI / 180;
   const sign = W.signs(), JADE = 0x8fa598, WALL = 0x9b9284, VERMILION = 0x9a3b2c, DARK = 0x141518, GOLD = 0xb08a3c;
 
@@ -576,6 +581,8 @@ export default function build(K) {
     ribsTo: a => { const h = hurt(a); return h < .55 ? .04 + .1 * rnd() : h < 1.15 ? span(.1, .34) : h < 1.75 ? span(.28, .62) : Math.min(1, .62 + .2 * (h - 1.6) + .22 * W.noise(a * 3, 1)); },
     gate: a => hurt(a) < .3 ? .2 : hurt(a) < .62 ? .6 : Math.abs(wrap(a - Math.PI / 2)) < .07 ? 0 : 1,
   });
+
+  await K.rest();
 
   // The avenue's portal through the wall: a frame, a blast door stuck half open and hazard stripes.
 
@@ -615,6 +622,8 @@ export default function build(K) {
     n.box(0, 12, 45.6, 14, 15, 1, { color: DARK }); n.box(0, 27, 46, 18, 2, 2.4, { color: GOLD }); for (const s of [-1, 1]) n.box(s * 8, 12, 46, 1.6, 15, 2, { color: VERMILION });
     for (let i = 0; i < 10; i++) tier(f, i, 11 + i * TH, i === 9);
 
+    await K.rest();
+
     // The break: a crown of torn columns and floor plates above the last tier, with cables that hang down the front.
 
     const y = 11 + 10 * TH - 3;
@@ -634,14 +643,18 @@ export default function build(K) {
     for (let k = 0; k < 9; k++) g.box(span(-.5, .5) * wide(i0), -span(2, 5), span(-.5, .5) * wide(i0), span(3, 12), span(3, 6), span(.6, 1.2), { color: pick([0x7a6a4a, 0x5d6a66, 0x8c6f5c, 0x77736b]), kind: 5 });
     return f;
   };
+  await K.rest();
   const lean = lay(82, 82, -.56, 10, 3), bridge = lay(226, 24, -.07, 13, 3, 6);
+  await K.rest();
   { const f = lay(350, 19, -.07, 16, 2, -14), y = 2 * TH;
     f.drum(0, y, 0, 17, 5, 15, { color: JADE, seg: 8, gloss: .3 }); f.bar([0, y + 14, 0], [0, y + 62, 0], 1.6, { r1: .5, color: GOLD, gloss: .8, seg: 8 });
     for (let k = 0; k < 6; k++) f.drum(0, y + 20 + k * 5, 0, 5.4 - k * .6, 5.4 - k * .6, 1.3, { color: GOLD, gloss: .8, seg: 10 }); }
 
   // The furrow the crown plowed.
 
-  W.trenches([{ line: [262, 300, 340, 384, 428, 466].map((d, i) => { const k = -8 + (i % 2 ? 5 : -4); return [T[0] + u[0] * d - u[1] * k, T[1] + u[1] * d + u[0] * k]; }), w: 10, h: 5 }]);
+  await K.rest();
+  await W.trenches([{ line: [262, 300, 340, 384, 428, 466].map((d, i) => { const k = -8 + (i % 2 ? 5 : -4); return [T[0] + u[0] * d - u[1] * k, T[1] + u[1] * d + u[0] * k]; }), w: 10, h: 5 }]);
+  await K.rest();
   W.rubble(T[0] + u[0] * 230, T[1] + u[1] * 230, 170, 170, { s0: 1.5, s1: 6.5, colors: [0x4d4a46, WALL, JADE, 0x625e57] });
 
   // ---------- blocks under the dome ----------
@@ -679,6 +692,8 @@ export default function build(K) {
   const spots = [[-150, -210, 40, 26, 17], [-60, -250, 34, 24, 12], [80, -240, 44, 24, 22], [170, -170, 34, 28, 25], [235, -90, 36, 24, 14], [205, 20, 42, 26, 19], [130, 110, 34, 24, 11], [-240, -120, 34, 26, 10], [70, 190, 30, 24, 8], [-90, 190, 30, 22, 9], [-150, 140, 34, 22, 6]];
   spots.forEach(([x, z, w, d, n], i) => { const f = husk(C[0] + x, C[1] + z, w, d, n, Math.atan2(z, x) + Math.PI / 2, i === 3 ? { rz: .16, rx: .03 } : {}); if (i % 2 === 0) sign.add(['月光饭店', '人民医院', '第三区', '电影院', '氧气', '银行'][i / 2 % 6], { M: f.M.clone().multiply(new THREE.Matrix4().makeTranslation(w * .3, Math.min(n * 3.6, 60), d * .56 + 3)), size: 8, color: '#c4452f', down: true, plate: 0x2a2f30 }); });
 
+  await K.rest();
+
   // Low houses on the city's grid: roofless walls round a dark floor, with doors, sills, a coping and what stood inside.
 
   for (let gx = -8; gx <= 8; gx++) for (let gz = -8; gz <= 8; gz++) {
@@ -689,7 +704,9 @@ export default function build(K) {
     for (const [a, b] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) if (rnd() < .86) {
       const L = a ? d - 1.6 : w + 1.2, k = h * span(.35, 1.05), e = f.sub(a * w / 2, 0, b * d / 2, { ry: K.face(a, b) }), v = e.to(fine); e.box(0, -1, 0, L, k, 1.4, { color: c, kind: 5 });
       if (k < 5) continue;
+      await K.rest();
       v.box(0, k - 1.2, 0, L + .4, .5, 2, { color: 0xa79f90 }); const door = span(-.25, .25) * L; v.box(door, 1.4, .65, 2, 3, .3, { color: DARK }); v.box(door, 4.4, .9, 2.8, .3, 1, { color: VERMILION });
+      await K.rest();
       for (const q of [-.36, .36]) if (Math.abs(q * L - door) > 3) { v.box(q * L, 2.4, .65, 2.4, 1.8, .3, { color: DARK, gloss: .5 }); v.box(q * L, 2.1, .9, 3, .3, .8, { color: 0xb3a994 }); v.box(q * L, 2.4, .85, .16, 1.8, .16, { color: 0x6f7472 }); }
     }
     if (rnd() < .5) g.box(span(-.2, .2) * w, 1, 0, .6, h * .4, d * .8, { color: pick([0x7d5a4a, 0x5c7470, 0x8a7f58]), kind: 5 });
@@ -708,6 +725,7 @@ export default function build(K) {
     const a = (i + .5) / 8 * TAU, x = X + Math.cos(a) * Q, z = Z - 40 + Math.sin(a) * Q * .92, r = [86, 64, 78, 92, 60, 82, 70, 96][i], hit = [2.6, 1.2, .9, 2, 1.7, 5.2, 1, .4][i];
     ring.push([x, z, r]);
     W.wreck(x, z, r, { fate: FATE[i], hit, bad: [1.5, 1.9, 1.1, 2.7, .8, 2.2, 3, 1.6][i], use: USES[i], lit: [.7, .6, 0, 0, .5, 0, .6, 0][i], h: [.72, .8, .6, .7, .78, .66, .7, .74][i], out: [WAR.crete, 0x8e9a93, 0xa3917c][i % 3], rib: 0x5c5955 });
+    await K.rest();
     const b = Math.PI / 2 - .5; if (i % 2 || i === 2) sign.add('一二三四五六七八'[i] + '号穹顶', { at: new V(x + Math.cos(b) * (r + 11), at(x, z) + 5, z + Math.sin(b) * (r + 11)), yaw: -.5, size: 6.4, color: '#7c2a20', plate: 0xb3a994, posts: 5 });
   }
 
@@ -716,6 +734,8 @@ export default function build(K) {
   const collar = (x, z, a) => { const f = local(x, at(x, z) + 3.4, z, { ry: a, S: near }); f.add(new THREE.TorusGeometry(5.3, .7, 5, 16), { color: 0x5b6062 }); for (let k = 0; k < 9; k++) { const b = rnd() * TAU; f.bar([Math.cos(b) * 5, Math.sin(b) * 5, 0], [Math.cos(b) * span(3, 6.4), Math.sin(b) * span(3, 6), span(1, 3.4)], .3, { r1: .08, color: WAR.torn, seg: 4 }); } f.add(new THREE.CircleGeometry(4.8, 14).translate(0, 0, .1), { color: 0x0c0d0f }); };
   const tubes = (a, b, r0, r1, n, open = () => true) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]), e = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], p = q => [a[0] + e[0] * q, a[1] + e[1] * q]; let q = r0; for (let i = 0; i < n && q < L - r1; i++) { let l = Math.min(L - r1, q + span(34, 90)); const hit = [q, (q + l) / 2, l].some(v => !open(...p(v))); if (hit) while (l > q && !open(...p(l))) l -= 4; if (l - q > 10 && open(...p(q))) { K.tube([p(q), p(l)], 5, { band: 0, nodes: false, color: 0x8d8b85, kind: 5 }); if (l < L - r1 - 1) collar(...p(l), K.face(...e)); if (q > r0) collar(...p(q), K.face(-e[0], -e[1])); if (rnd() < .6) W.rubble(...p(l + 8), 18, 8, { s1: 2.6 }); } q = Math.max(l, q + 10) + (hit ? 4 : span(5, 34)); } };
   ring.forEach((a, i) => { tubes(a, ring[(i + 1) % 8], a[2] + 4, ring[(i + 1) % 8][2] + 4, i < 2 ? 40 : 9, i === 1 ? x => Math.abs(x - X) > 78 : i ? undefined : (x, z) => Math.hypot(x - X - 372, z - Z - 352) > 66); const r = [C[0], C[1], R]; if (i !== 3) tubes(a, r, a[2] + 4, R + 6, 5); });
+
+  await K.rest();
 
   // ---------- the gate and the avenue ----------
 
@@ -766,6 +786,7 @@ export default function build(K) {
     // Cloud scrolls cut into the flanks, the crack, chips, and dust on every upward face.
 
     for (const s of [-1, 1]) for (const [y, q, r] of [[24, 2, 3.4], [16, 6, 2.8], [18, -5, 3]]) for (const w of [1, .55]) n.add(new THREE.TorusGeometry(r * w, .28, 4, 14, 4.9).rotateY(s * Math.PI / 2).translate(s * (y > 20 ? 12.6 : 14.4 + (q > 0 ? .6 : -2)), y, q), cut);
+    await K.rest();
     let c = [-4, 49, 6]; for (const e of [[-2.6, 46, 9.6], [-3.4, 42.6, 12.6], [-6.6, 40, 11.8], [-6, 36, 10.4], [-7.6, 30, 11], [-6, 25, 13.4], [-8.4, 20, 10.6]]) { f.bar(c, e, .26, { color: 0x1a211d, seg: 4 }); c = e; }
     f.add(new THREE.SphereGeometry(1, 12, 4, 0, TAU, 0, 1).scale(6.6, 8.5, 7.4).translate(.6, 41.1, 3), dust); for (const s of [-1, 1]) f.add(new THREE.SphereGeometry(1, 9, 3, 0, TAU, 0, .8).scale(5.4, 8.6, 9.4).translate(s * 10, 11.3, 4), dust);
 
@@ -798,6 +819,7 @@ export default function build(K) {
       W.rubble(ax + 14, az, 18, 14, { s0: .6, s1: 2.6, colors: [0x8a867c, WAR.steel, 0xa0623a] }); continue;
     }
     const f = local(top.x, top.y, top.z, { ry: dirT, rx: -Math.atan2(end.y - top.y, L) }); rails(f, L); for (let z = 3; z < L; z += 6) yoke((z % 12 < 4 ? f : f.to(near)).sub(0, 0, z), rnd() < .2);
+    await K.rest();
     if (i === 2) { const c = f.sub(.3, 3.4, 17, { rz: .5, ry: .06 }); c.bar([0, 0, -6], [0, 0, 6], 2.5, { color: 0x9aa09c, kind: 2, seg: 14, open: false }); c.bar([0, 0, 6], [0, 0, 8.6], 2.5, { r1: 1, color: 0xc8962a, seg: 14, open: false }); for (const z of [-5, 0, 5]) c.to(near).bar([0, 0, z - .4], [0, 0, z + .4], 2.7, { color: 0x4c5052, seg: 14, open: false }); }
   }
 
@@ -818,6 +840,8 @@ export default function build(K) {
   { const x = X + 462, z = Z + 424, f = local(x, at(x, z) - 1, z, { ry: .5 }), n = f.to(near); f.box(0, 0, 0, 30, 3, 64, { color: 0x6b665e, kind: 5 }); for (let k = 0; k <= 8; k++) { const z0 = -32 + k * 8, whole = k < 3 || k === 7; f.add(new THREE.TorusGeometry(15, .7, 5, 14, whole ? Math.PI : span(.8, 2)).translate(0, 3, z0), { color: 0x9b9284 }); if (whole && k < 8) f.add(new THREE.CylinderGeometry(15.2, 15.2, 7.8, 14, 1, true, 0, k === 7 ? 1.6 : 3).rotateZ(Math.PI / 2).rotateY(Math.PI / 2).translate(0, 3, z0 + 4), { color: 0xa39a88, kind: 5 }); }
     for (const s of [-1, 1]) for (let k = 0; k < 16; k++) if (rnd() < .7) n.box(s * 14.6, 3, -30 + k * 4, .4, span(2, 6), 3.2, { color: 0x2b3133, gloss: .6 }); for (let k = 0; k < 7; k++) for (const s of [-1, 1]) if (rnd() < .8) { n.box(s * 5, 3, -26 + k * 8, 1.4, .9, 6, { color: 0x5a80a0 }); n.box(s * 5.8, 3.9, -26 + k * 8, .3, 1, 6, { color: 0x5a80a0 }); } n.box(0, 3, -29, 14, 2, 2, { color: 0x7d5a4a }); n.box(0, 10, -30, 16, 5, .6, { color: 0x101417, gloss: .7 }); for (let k = 0; k < 5; k++) n.box(-1, 11 + k * .8, -29.6, 11, .3, .1, { color: k === 2 ? 0xffb561 : 0x3a4040, glow: k === 2 ? .9 : 0 });
     const t = local(x - 34, at(x - 34, z + 30) + 4, z + 30, { ry: 1.9, rx: 1.5 }), tn = t.to(near); t.drum(0, 0, 0, 5, 4, 52, { color: 0xa39a88, kind: 5, seg: 10 }); t.drum(0, 50, 0, 5, 9, 5, { color: 0x857c70, kind: 5, seg: 10 }); t.drum(0, 55, 0, 9, 10, 5, { color: 0x15181b, gloss: .8, seg: 10 }); t.drum(0, 60, 0, 10.6, 8, 2, { color: JADE, seg: 10 }); t.bar([0, 62, 0], [1, 76, 1], .4, { color: WAR.rust }); for (let k = 0; k < 10; k++) { const a = k / 10 * TAU; tn.bar([Math.sin(a) * 9.1, 55, Math.cos(a) * 9.1], [Math.sin(a) * 10.1, 60, Math.cos(a) * 10.1], .35, { color: 0x857c70, seg: 4 }); tn.box(Math.sin(a) * 4.7, 6 + k * 4.2, Math.cos(a) * 4.7, 1, 1.6, 1, { color: DARK }); } W.rubble(x - 34, z + 30, 26, 24, { s1: 3 }); }
+
+  await K.rest();
 
   // ---------- ground ----------
 
@@ -846,6 +870,7 @@ export default function build(K) {
     // Shelves of cups, jars, the kettle on its red element, and steam that freezes on the pipe.
 
     f.box(0, .6, -4, 14, 5.8, .4, { color: 0x453328 }); for (const h of [2, 3.4, 4.8]) { n.box(0, h, -3.5, 13, .16, 1, { color: 0x8a6440 }); for (let k = 0; k < 13; k++) if (rnd() < .85) n.drum(-6 + k, h + .16, -3.4, .22, .34, span(.4, .8), { color: pick([0xe6e2d6, 0x7fa6b8, 0xb8483a, 0x4a7a64, 0xd8b25a]), seg: 7, gloss: .6 }); }
+    await K.rest();
     n.drum(-2.4, 3.2, 2.6, .8, .8, .14, { color: 0xff4a20, glow: 3, seg: 12 }); n.ball(-2.4, 4, 2.6, .72, { color: 0xc8cccc, gloss: .9, seg: 12 }); n.bar([-1.9, 4, 2.6], [-1.2, 4.5, 2.6], .13, { r1: .08, color: 0xc8cccc }); n.add(new THREE.TorusGeometry(.6, .07, 5, 10, Math.PI).translate(-2.4, 4.5, 2.6), { color: 0x2a2320 }); for (let k = 0; k < 6; k++) n.drum(1 + k * .8, 3.2, 2.8 + (k % 2) * .5, .18, .28, .36, { color: k % 2 ? 0xe6e2d6 : 0x7fa6b8, seg: 7 }); n.drum(5.4, 3.2, 2.4, .5, .5, 1, { color: 0x3f7a66, seg: 8 });
     n.drum(8.8, 0, -3, .9, .9, 3, { color: 0x9aa09c, seg: 10, gloss: .5 }); n.bar([8.8, 3, -3], [7, 4.4, -3.4], .1, { color: 0x77736b });
     for (const [a, b] of [[-4, 7.6], [-1.4, 8.2], [3.4, 7.4], [9, 13], [12, 15], [-9, 14]]) n.box(a, 0, b, 1.2, .95, 1.2, { color: pick([0x7a5a3a, 0x59636a, 0x8a6a2f]) }); n.drum(10.6, 0, 13.4, 1.5, 1.5, .2, { color: 0x8a6440 }); n.drum(10.6, .2, 13.4, .2, .2, 1.4, { color: wood }); n.drum(10.6, 1.6, 13.4, 1.6, 1.6, .16, { color: 0x8a6440, seg: 12 });
@@ -883,6 +908,8 @@ export default function build(K) {
       for (let i = 0; i < 2 + k % 2; i++) { const a = r() * TAU, d = 2.6 + r() * 2, p = f.pt(Math.cos(a) * d, 0, Math.sin(a) * d); W.person(p.x, p.z, Math.atan2(p.x - x, p.z - z) + Math.PI, { n: k % 5, pose: ['stand', 'kneel', 'sit', 'carry'][(k + i) % 4] }); }
       K.beacon(f.pt(-3, 10.4, 2.8), hex, { size: 1.1, mode: k % 6 === 5 ? 'flicker' : 'steady' }); K.pool(x, z, 58 + r() * 26, .7, rgb);
     });
+
+    await K.rest();
 
     // Signs that still draw current, on the towers' faces toward the avenue and on posts in the streets.
 

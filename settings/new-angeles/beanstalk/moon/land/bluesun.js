@@ -21,7 +21,7 @@ const NOISE = `
   float noise(vec2 p, float n) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); float a = mod(i.y, n), b = mod(i.y + 1., n); return mix(mix(hash(vec2(i.x, a)), hash(vec2(i.x + 1., a)), f.x), mix(hash(vec2(i.x, b)), hash(vec2(i.x + 1., b)), f.x), f.y); }`;
 const FLOW = `float open(float t0, float id) { float c = mod(t0 - id * ${TURN}., ${N * TURN}.); return step(${OFF}., c); }`;
 
-export default function build(K) {
+export default async function build(K) {
   const { THREE, V, HUE, P, at, rnd, lerp, ring, face, TAU } = K, [X, Z] = K.center, Y = at(X, Z), D = Math.PI / 180;
 
   // Points by angle (degrees from east toward south) and distance from the reactor.
@@ -174,6 +174,7 @@ export default function build(K) {
     const f = c(r0 + len + 24, 0, 0); K.pool(f.x, f.z, 52, .5);
     for (const k of [-1, 1]) for (const u of [.25, .75]) { const q = c(r0 + len * u, k * 30, 0); K.pool(q.x, q.z, 40, .4, [.35, .6, 1]); }
   });
+  await K.rest();
   const blades = K.copies(S => { for (let k = 0; k < 9; k++) S.add(new THREE.BoxGeometry(1.5, 6.2, .35).rotateY(.5).translate(0, 3.9, 0).rotateZ(k / 9 * TAU), { color: 0x10161f, gloss: .7 }); S.add(new THREE.CylinderGeometry(1.5, 1.5, .8, 14).rotateX(Math.PI / 2), { color: STEEL }); }, rotors.map(() => new THREE.Matrix4()), { moving: true });
 
   // ---------- curtains ----------
@@ -431,6 +432,7 @@ export default function build(K) {
   {
     const x = X + 258, z = Z + 128, y = K.pad(x, z, 27, { mark: 'h', light: 'blue' });
     K.can(new V(x - 9, y + 5, z), new V(x + 8, y + 5, z), { r: 3, color: HUE.crete });
+    await K.rest();
     K.add(new THREE.SphereGeometry(3.2, 14, 8), { color: NAVY, gloss: .8, at: [x + 9, y + 5, z] });
     for (const [a, b] of [[-8, -5], [-8, 5], [6, -5], [6, 5]]) K.bar(new V(x + a, y + 4, z + b * .5), new V(x + a, y, z + b), .35);
     K.pool(x, z, 46, .8, [.6, .78, 1]);

@@ -459,7 +459,7 @@ function backed(K, S) {
   });
 }
 
-export default function build(base) {
+export default async function build(base) {
   const wood = base.near(1100), K = backed(base, wood);
   const { THREE, V, HUE, P, at, rnd, lerp, ring, TAU, face } = K, [X, Z] = K.center;
   const pick = a => a[Math.floor(rnd() * a.length)], span = (a, b) => a + (b - a) * rnd(), up = (p, h) => new V(p.x, p.y + h, p.z);
@@ -535,6 +535,7 @@ export default function build(base) {
     }
     for (let i = 0; i < 56; i++) { const t = i / 56 * TAU, u = (i + 1) / 56 * TAU; if (Math.abs(t - Math.PI / 2 - .12) < .2) continue; for (const [a, b] of [[t, u], [u, t]]) K.bar(shell(a, .985, -1), shell(b, .95, 12.6), .4, { color: 0x9a9fa4, seg: 4, px: .8 }); K.beam(shell(t, .9, 5), shell(t + .08, .9, 5), 1, 2.2, { color: HUE.amber, glow: span(.3, 1.1) }); }
     for (let i = 0; i < 20; i++) {
+      await K.rest();
       const t = (i + .5) / 20 * TAU, c = shell(t, .935, 20.4), yaw = face(Math.cos(t) * D * L.r.x + Math.sin(t) * A * L.f.x, Math.cos(t) * D * L.r.z + Math.sin(t) * A * L.f.z), put = (g, o, d = 0) => K.add(g.rotateY(-yaw), { ...o, at: c.clone().add(new V(-Math.sin(yaw) * d, 0, Math.cos(yaw) * d)) });
       put(new THREE.TorusGeometry(4.6, .8, 6, 22), { color: HUE.rib, gloss: .5 }); put(new THREE.CircleGeometry(4.4, 22), { color: 0xff9a4a, glow: i % 4 ? .28 : .9 }, -.3); for (const e of [0, 1]) put(new THREE.BoxGeometry(e ? 8.6 : .5, e ? .5 : 8.6, .5), { color: SOOT }, .1);
       put(new THREE.CylinderGeometry(1.6, 1.6, .7, 12).rotateX(Math.PI / 2), { color: 0x2a2c30, gloss: .6 }, .2);
@@ -591,6 +592,7 @@ export default function build(base) {
 
     const F = 118, s0 = L.p(22, F, 84);
     L.box(22, F - 5, 0, 13, 72, 11, { color: 0x3c4046, kind: 2, win: .6 }); for (const s of [-1, 1]) for (const e of [-1, 1]) L.box(22 + s * 6.7, F - 5 + e * 5.7, 0, 1.2, 73, 1.2, { color: HUE.rib, gloss: .5 }); for (let h = 8; h < 70; h += 8.4) L.box(22, F - 5, h, 14, .7, 12, { color: 0x8d949c });
+    await K.rest();
     L.box(22, F + .7, 30, 11, 11, .5, { color: 0xc6ff3a, glow: .7 }); L.box(22, F + .8, 41.6, 11, 4, .5, { color: 0xffd23a, glow: .7 }); L.box(29, F - 5, 50, .5, 18, 9, { color: 0x3a8cff, glow: .7 }); K.letters('AIR', { at: L.p(22, F + 1.1, 35.5), yaw, size: 5, mode: 'lit', color: 0x16220a, glow: 0 });
     K.bar(L.p(22, F - 3, 84), L.p(22, F + .6, 84), 17, { color: 0xe8e4dc, glow: .22, seg: 36, open: false });
     K.bar(L.p(22, F - 2, 84), L.p(22, F + 1.1, 84), 15, { color: 0xf01e50, glow: .75, seg: 36, open: false });
@@ -731,6 +733,7 @@ export default function build(base) {
 
     for (const a of [-92, 12]) for (let b = -100; b < 144; b += 12) { const q = L.p(a, b); K.box(q.x, at(q.x, q.z) + .1, q.z, 1.2, .3, 9, { color: BLUE, glow: .8, yaw: L.yaw }); }
     for (const [a, b, txt] of [[-84, 118, 'LANE 1'], [22, 118, 'LANE 2'], [-108, 40, 'A1'], [-108, -44, 'A2'], [-108, -104, 'A3'], [22, 60, 'B1'], [22, -20, 'B2'], [100, 34, 'C4'], [0, 150, 'KEEP CLEAR']]) { const q = L.p(a, b); K.letters(txt, { at: P(q.x, .35, q.z), yaw: L.yaw, size: 6.5, flat: true, color: 0xd6dde2, glow: .25 }); }
+    await K.rest();
     for (let a = -204; a <= -114; a += 15) for (const [b, d] of [[80, 44], [-10, 44], [-78, 44]]) { const q = L.p(a, b); K.box(q.x, at(q.x, q.z) + .05, q.z, .5, .25, d, { color: 0xd6dde2, yaw: L.yaw }); }
     stacks(K, L, 32, -98, 4, 5, 4, CARGO); stacks(K, L, 34, -30, 3, 11, 4, CARGO); stacks(K, L, -92, 128, 4, 8, 4, CARGO); stacks(K, L, 32, 30, 1, 14, 3, CARGO); stacks(K, L, 142, 60, 4, 6, 3, CARGO);
 
@@ -791,6 +794,7 @@ export default function build(base) {
 
     const lap = path(K, [[-89, -70], [-90, 20], [-88, 108], [-60, 118], [-10, 118], [9, 106], [10, 20], [9, -70], [-10, -84], [-60, -84]].map(([a, b]) => L.p(a, b)), { ride: .2, bend: .35 });
     for (let i = 0; i < 5; i++) rolling.push({ path: lap, T: 96, ph: i / 5 + .03 * (i % 2), color: pick([0x5f86b8, 0xb8c4cc, 0x3f6496]), s: 1.15 });
+    await K.rest();
     for (const [a, b, t] of [[-108, 70, 0], [-108, -56, 0], [60, 62, 1.57]]) { const Q = L.turn(a, b, t), Y = 0xe0b030; for (const s of [-1, 1]) { for (const e of [-1, 1]) Q.box(s * 2.6, e * 4.6, .6, .7, 12, .7, { color: Y }); Q.box(s * 2.6, 0, .3, 1, 1.3, 11, { color: Y }); Q.box(s * 2.6, 0, 12, .8, 1, 11, { color: Y }); for (const e of [-4.4, -1.6, 1.6, 4.4]) K.bar(Q.p(s * 2.1, e, .7), Q.p(s * 3.1, e, .7), .7, { color: 0x1b1b1c, seg: 8, open: false }); } for (const e of [-4.6, 0, 4.6]) Q.box(0, e, 12.4, 6, .8, .8, { color: Y }); Q.box(0, 0, 5.4, 2.6, 2.7, 12.2, { color: 0x3a5f8c, kind: 2 }); Q.box(0, 0, 8.3, 2, .6, 9, { color: 0x3c444c }); Q.box(2.8, 5.8, 9, 2.4, 2.8, 2.4, { color: Y, win: 0 }); Q.box(2.8, 7.05, 9.9, 2, 1.4, .2, { color: 0xffe2b8, glow: 1.6 }); K.beacon(Q.p(0, 0, 14), 0xffa64a, { size: 1.4, rate: 1 }); }
     for (let i = 0; i < 26; i++) { const a = pick([-104, -104, 24, 24, 60, 104]), p = L.p(a + span(-4, 4), span(-100, 130)); people.add(P(p.x, 0, p.z), rnd() * TAU, { color: pick([0xffa23a, 0x5f86b8, 0xd8d2c4]), sway: 1 }); }
     stacks(K, L, 110, -128, 5, 8, 4, CARGO);
@@ -884,6 +888,7 @@ export default function build(base) {
     for (let i = 0, n = Math.round(R / 4.5); i < n; i++) {
       const t = rnd() * TAU, d = R * span(.15, .82), L = spot(K, x + Math.cos(t) * d, z + Math.sin(t) * d, rnd() * TAU);
       if (i % 3) stacks(K, L, 0, 0, 1, 2, 3, PAINT, { lit: .6 }); else K.dome(L.x, L.z, span(7, 13), { poor: true, win: .8, ring: rnd() < .5 ? 1 : 0, ringColor: pick(NEON) });
+      await K.rest();
       if (i % 4 === 0) K.pool(L.x, L.z, span(40, 70), .55, rgb(pick([NEON[0], NEON[2], HUE.amber, HUE.amber, NEON[1]])));
     }
   }
@@ -907,6 +912,7 @@ export default function build(base) {
     const away = { 0: 358, 3: 128, 6: 272, 2: 0, 10: 0 }[i];
     if (away !== undefined) flying.push({ path: route(deg, r, T, away), T: 64 + i * 3, ph: i * .23, s: 1.5, tint: pick([0xc9c0b0, 0xb07a5a, 0x8fa0a8]), pad: [x, T, z, R] });
     else if (i % 3 !== 1) hopper(K, L, 0, 0, 0, { s: span(1.1, 1.7), color: pick([0x9a9488, 0x7a4a34, 0x5c6a70]), trim: pick(PAINT) });
+    await K.rest();
     K.pool(x, z, R * 2, .7, light === 'ruby' ? [1, .3, .3] : [.3, 1, .55]); L.box(R + 5, 0, -T + at(x, z) - 1, 7, T - at(x, z) + 5, 9, { color: pick(GRIME), kind: 2, win: 1.2 });
   }
   for (const [deg, r0, r1, lift, w] of RAMPS) {
@@ -950,6 +956,7 @@ export default function build(base) {
   {
     const [x, z] = B(108, 905), L = spot(K, x, z, face(X - x, Z - z));
     keep(x, z, 62);
+    await K.rest();
     for (const [a, b] of [[-36, 0], [-12, 0], [12, 0], [36, 0], [-24, -21], [0, -21], [24, -21]]) { const q = L.p(a, b), y = at(q.x, q.z); K.add(new THREE.IcosahedronGeometry(9.5, 3), { color: 0xc4bca8, kind: 5, at: [q.x, y + 13, q.z] }); ring(5, t => K.bar(new V(q.x + Math.cos(t) * 8, y - 1, q.z + Math.sin(t) * 8), new V(q.x + Math.cos(t) * 8.4, y + 11, q.z + Math.sin(t) * 8.4), .4, { color: RUST })); K.add(new THREE.TorusGeometry(9.7, .3, 4, 24).rotateX(Math.PI / 2), { color: 0xff7a1e, glow: 1.3, at: [q.x, y + 13, q.z] }); }
     K.letters('FUEL', { at: L.p(0, 14, 28), yaw: L.yaw, size: 9, mode: 'lit', color: 0xff7a1e, glow: 2.4, back: 0x1c1613 }); for (const s of [-1, 1]) K.bar(L.p(s * 11, 13.6, -2), L.p(s * 11, 13.6, 24), .5); K.pool(x, z, 95, .7, [1, .5, .2]);
   }
@@ -1023,6 +1030,7 @@ export default function build(base) {
     if (onWay(x, z) || !free(x, z, R * .74)) { R = 17; if (onWay(x, z) || !free(x, z, R)) { last = null; continue; } }
     const L = spot(K, x, z, face(Math.sin(deg * D2R), -Math.cos(deg * D2R)) + span(-.2, .2), undefined, .085), g = B(deg + 360 / n * .5, q);
     if (R < 20) { if (rnd() < .5) hab(L, 34); else stacks(K, L, -4, -5, 1, 4, 4, [...PAINT, ...GRIME], { lit: .5 }); } else clump(L, R, out > .2);
+    await K.rest();
     built.push([x, z, R < 20 ? 14 : R * 1.04]);
 
     // A pipe bridge over the lane to the last clump, a lamp in the lane, and light on the ground.
@@ -1039,6 +1047,8 @@ export default function build(base) {
 
   const web = cableWeb(K, { WEB, near, pick, span, up, string });
 
+  await K.rest();
+
   // The street round the club: food stalls in rows, cable drums, parked hoppers, vents that steam, and lamps on wires overhead.
 
   const steam = haze(K), plaza = [];
@@ -1046,6 +1056,7 @@ export default function build(base) {
     let seed = 77; const r = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }, some = a => a[r() * a.length | 0], [cx, cz] = CLUB, L0 = spot(K, cx, cz, face(.55, .83)), put = [], room = (q, m) => !onWay(q.x, q.z) && put.every(([x, z, e]) => Math.hypot(x - q.x, z - q.z) > e + m) && taken.every(([x, z, e]) => (x === cx && z === cz) || Math.hypot(x - q.x, z - q.z) > e * .66 + m), dim = c => new THREE.Color(c).multiplyScalar(.7);
     const door = t => Math.abs(t - Math.PI / 2 - .1) < .34;
     for (let i = 0; i < 2400 && put.length < 190; i++) {
+      await K.rest();
       const t = r() * TAU, k = r(), q = L0.p(Math.cos(t) * lerp(200, 292, k), Math.sin(t) * lerp(168, 262, k)), kind = put.length % 15 < 9 ? 0 : [1, 1, 2, 3, 3, 4][put.length % 15 - 9], m = [4, 3, 11, 2.6, 5][kind];
       if (door(t) || !room(q, m)) continue;
       put.push([q.x, q.z, m]); plaza.push([q.x, q.z, m]);
@@ -1062,6 +1073,8 @@ export default function build(base) {
         people.add(Q.p(0, -.2), Q.yaw, { color: some(SUITS), sway: 1 }); for (let j = 0; j < 1 + r() * 2.4; j++) people.add(Q.p(-2 + j * 1.6 + r(), 3.4 + r() * 1.6), Q.yaw + Math.PI + r() - .5, { color: some(SUITS), sway: 1 });
         K.pool(q.x, q.z, 17, .5, rgb(r() < .7 ? HUE.amber : c));
       } else if (kind === 1) {
+
+        await K.rest();
 
         // Cable drums, one on its side and one that serves as a table.
 
@@ -1092,6 +1105,7 @@ export default function build(base) {
 
     for (let i = 0, n = 0; i < 1600 && n < 560; i++) {
       const t = r() * TAU, k = r(), q = L0.p(Math.cos(t) * lerp(166, 296, k), Math.sin(t) * lerp(130, 266, k)); if ((door(t) && k < .5) || put.some(([x, z, e]) => Math.hypot(x - q.x, z - q.z) < e + .4) || taken.some(([x, z, e]) => !(x === cx && z === cz) && Math.hypot(x - q.x, z - q.z) < e * .6)) continue;
+      await K.rest();
       const y = at(q.x, q.z) - .1, yaw = r() * TAU, j = onWay(q.x, q.z) ? n++ % 2 : n++ % 6;
       if (j < 2) people.add(new V(q.x, y, q.z), yaw, { color: some(SUITS), sway: 1 });
       else if (j === 2) for (let e = 0; e < 3; e++) near.box(q.x + r() * 2.4, y + (e === 2 ? 1.1 : 0), q.z + r() * 2.4, 1 + r(), 1.1, 1 + r(), { color: some(PAINT), kind: 2, yaw: yaw + e, glow: .06 });
@@ -1167,6 +1181,7 @@ export default function build(base) {
     for (let i = 0, n = 0; i < 3000 && n < 3; i++) { const [x, z] = B(r() * 360, 300 + r() * 330); if (clear(x, z, 14) && street(x, z) < 70 && put.every(([a, b]) => Math.hypot(a - x, b - z) > 300)) { drop(x, z, 14, brawl); n++; } }
     const [lx, lz] = [X - 296, Z + 392];
     for (let i = 0; i < 26000 && put.length < 520; i++) {
+      await K.rest();
       const deep = i < 5000, [x, z] = deep ? [lx + (r() - .5) * 330, lz + (r() - .5) * 330] : B(r() * 360, 250 + 600 * Math.sqrt(r())), k = put.length % 9;
       if (clear(x, z, 7.4) && (deep || street(x, z) < 48 || edge(x, z) < 22 || r() < .12)) drop(x, z, 7.4, make[k < 3 ? 0 : k < 5 ? 1 : k < 6 ? 2 : k < 7 ? 3 : k < 8 ? 4 : 2]);
     }
@@ -1178,18 +1193,21 @@ export default function build(base) {
     // Tire marks run beside the streets and cross the open ground.
 
     const marks = [];
+    await K.rest();
     for (let i = 0; i < 130; i++) { let [x, z] = i < 34 ? [lx + (r() - .5) * 260, lz + (r() - .5) * 260] : B(r() * 360, 260 + 560 * Math.sqrt(r())), a = r() * TAU, bend = (r() - .5) * .16; const pts = []; for (let k = 0; k < 13; k++) { if (built.some(([p, q, e]) => Math.hypot(p - x, q - z) < e) || taken.some(([p, q, e], n) => n !== 1 && n !== 0 && Math.hypot(p - x, q - z) < e * .9)) break; pts.push([x, z, a]); x += Math.sin(a) * 6; z += Math.cos(a) * 6; a += bend; } if (pts.length > 4) marks.push(pts); }
     for (const pts of marks) { const [x, z] = pts[pts.length >> 1], k = `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`; if (cells.has(k)) cells.get(k).push([x, z, (Q, S) => { for (let i = 1; i < pts.length; i++) for (const e of [-1.3, 1.3]) { const [ax, az, a] = pts[i - 1], [bx, bz, b] = pts[i]; S.beam(P(ax + Math.cos(a) * e, .04, az - Math.sin(a) * e), P(bx + Math.cos(b) * e, .04, bz - Math.sin(b) * e), .5, .08, { color: 0x514a41 }); } }, 0]); }
-    for (const [k, list] of cells) { const [i, j] = k.split(',').map(Number), x = (i + .5) * CELL, z = (j + .5) * CELL; detail(P(x, 0, z), 620, S => { for (const [a, b, fill, yaw] of list) fill(spot(K, a, b, yaw), S); }); }
+    await K.rest();
+    for (const [k, list] of cells) { await K.rest(); const [i, j] = k.split(',').map(Number), x = (i + .5) * CELL, z = (j + .5) * CELL; detail(P(x, 0, z), 620, S => { for (const [a, b, fill, yaw] of list) fill(spot(K, a, b, yaw), S); }); }
 
     // Walkers go from stall to stall.
 
     const stops = put.filter(([, , m]) => m < 10);
-    for (let i = 0; i < 60 && i < stops.length; i++) { const [x, z] = stops[i * 37 % stops.length], next = stops.filter(([a, b]) => { const d = Math.hypot(a - x, b - z); return d > 18 && d < 75; }), to = next.length ? next[i % next.length] : null; if (!to) continue; const d = Math.hypot(to[0] - x, to[1] - z), sx = -(to[1] - z) / d * 8, sz = (to[0] - x) / d * 8; walks.push({ a: P(x + sx, 0, z + sz), b: P(to[0] + sx, 0, to[1] + sz), d, ph: r() * 2, id: people.add(P(x, 0, z), 0, { color: some(SUITS) }) }); }
+    for (let i = 0; i < 60 && i < stops.length; i++) { if (i % 10 === 0) await K.rest(); const [x, z] = stops[i * 37 % stops.length], next = stops.filter(([a, b]) => { const d = Math.hypot(a - x, b - z); return d > 18 && d < 75; }), to = next.length ? next[i % next.length] : null; if (!to) continue; const d = Math.hypot(to[0] - x, to[1] - z), sx = -(to[1] - z) / d * 8, sz = (to[0] - x) / d * 8; walks.push({ a: P(x + sx, 0, z + sz), b: P(to[0] + sx, 0, to[1] + sz), d, ph: r() * 2, id: people.add(P(x, 0, z), 0, { color: some(SUITS) }) }); }
   }
 
   // The freeport's scan gates stand over the carriers' lane. A sheet of blue light sweeps through each one.
 
+  await K.rest();
   const sweep = live(K);
   for (const [a, b, t] of [[-90, 52, 0], [-89, -34, 0], [10, 62, 0], [9.5, -30, 0], [-34, 118, Math.PI / 2]]) {
     const Q = pl.turn(a, b, t), o = { move: 'shuttle', to: new V(Q.f.x * 13, 0, Q.f.z * 13), mphase: (a + b) * .01, mrate: .11 };
@@ -1198,12 +1216,17 @@ export default function build(base) {
     sweep.put(o, S => { const g = Q.turn(0, -6.5); S.beam(g.p(-5.4, 0, .5), g.p(5.4, 0, .5), .4, .12, { color: 0x9ad0ff, glow: 3 }); for (const e of [-5.4, 5.4]) S.beam(g.p(e, 0, .5), g.p(e, 0, 8.4), .2, .2, { color: 0x9ad0ff, glow: 3 }); });
     const p = Q.p(0, 0); K.pool(p.x, p.z, 26, .3, [.2, .5, 1]);
   }
+  await K.rest();
   sweep.done(1500);
+  await K.rest();
   steam.mesh();
 
   // ---------- everything that moves ----------
 
+  await K.rest();
   people.build();
+
+  await K.rest();
 
   // Guard drones patrol the freeport with a search cone each.
 

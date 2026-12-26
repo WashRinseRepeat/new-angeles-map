@@ -21,7 +21,7 @@ const ROAD = [[103, 117, 150, 297], [117, 247, 283, 297], [233, 247, 297, 470]],
 
 const BG = { x: -1330, z: 330, half: 560, turn: -8 * Math.PI / 180 };
 
-export default function build(K) {
+export default async function build(K) {
   const { THREE, V, HUE, P, at, rnd, lerp, ring, TAU } = K, [X, Z] = K.center, UP = new V(0, 1, 0);
   const near = K.near(1900), G = (x, z) => at(X + x, Z + z), W = (x, h, z) => new V(X + x, G(x, z) + h, Z + z);
   const pool = (x, z, r, k = 1, rgb = COOL) => K.pool(X + x, Z + z, r, k, rgb), red = (p, o = {}) => K.beacon(p, HUE.red, { size: 1.1, mode: 'pulse', rate: .35, ...o });
@@ -147,6 +147,8 @@ export default function build(K) {
   Y += .5;
   const palm = mass(rect(-128, 60, -122, 112, 22), Y, [10, 10, [3.8, 1], 12, 12, [3, 1], 8], { batter: .18, ledge: .6, wash: 1.35, reach: 36, fit: 1 });
 
+  await K.rest();
+
   // Four knuckles, each folded: a lower joint that stands out east, and a taller one set back over it.
 
   const tops = [];
@@ -169,6 +171,8 @@ export default function build(K) {
     for (const k of [-10, 10]) { K.box(X + 139, lo + 1, Z + z + k, 9, 3.4, 5, { color: 0x3a3c40, kind: 2, gloss: .4 }); K.bar(new V(X + 143, lo + 2.8, Z + z + k), new V(X + 155, lo + 3.2, Z + z + k), .8, { color: STEEL, gloss: .7, seg: 8, open: false }); }
     K.box(X + 60, hi, Z + z - 5, 16, 3.2, 11, { color: 0x46484c, kind: 2, gloss: .3 }).box(X + 34, hi, Z + z + 4, 9, 2, 9, { color: 0x3a3c40, kind: 2 });
   });
+
+  await K.rest();
 
   // Stenciled numbers on the noses, readable from the parade ground.
 
@@ -334,6 +338,7 @@ export default function build(K) {
   const parked = [];
   for (let i = 0; i < 22; i++) { const x = 20 + (i % 11) * 7.4 - (i > 10 ? 6 : 0), z = 318 + Math.floor(i / 11) * 17; parked.push(new THREE.Matrix4().compose(W(x, 0, z), new THREE.Quaternion().setFromAxisAngle(UP, 1.35), one)); }
   each(rover, parked);
+  await K.rest();
   pool(20, 326, 40, .5); pool(72, 326, 40, .6);
   for (let i = 0; i < 7; i++) { const x = 226 + (i % 4) * 15, z = 110 + Math.floor(i / 4) * 17 + i * 3, y = G(x, z); K.drum(X + x, y - 1, Z + z, 6, 6, 11, { seg: 16, color: 0x8d8f91, kind: 2, gloss: .35 }).drum(X + x, y + 10, Z + z, 6, 2, 3, { seg: 16, color: 0x7d8083, gloss: .35 }); }
   K.tube([[X + 190, Z + 128], [X + 214, Z + 118]], 2, { color: 0x8a8c8e, kind: 2, nodes: false, band: 0 });
@@ -569,6 +574,7 @@ export default function build(K) {
   for (const [u, v] of [[-13, -8], [13, -8], [-13, 8], [13, 8]]) { const a = new V(X + wx + u, WY - .3, Z + wz + v), b = a.clone().add(new V(0, 9, 0)); K.bar(a, b, .16, { color: HUE.hazard, px: 1 }); K.box(b.x, b.y, b.z, 1.8, 1, 1.8, { color: HUE.white, glow: 2.2 }); }
   K.pool(X + wx, Z + wz, 34, .6, [1, .95, .85]);
   for (const v of [-6.4, 6.4]) { for (let u = -9; u <= 9; u += 3) K.bar(new V(X + wx + u, WY, Z + wz + v), new V(X + wx + u, WY + 5.4, Z + wz + v), .1, { color: 0xb8a060, px: .7, gone: 900 }); for (const h of [2.6, 5.2]) K.box(X + wx, WY + h, Z + wz + v, 19, .16, 1.6, { color: 0x8a6a44 }); }
+  await K.rest();
   for (const [u, v, h, a] of [[-5, 6.4, 2.76, Math.PI], [3, -6.4, 5.36, 0], [7, 6.4, 5.36, Math.PI], [-10, 0, 0, 1.57]]) { person(K, K, X + wx + u, WY + h, Z + wz + v, a, 0xd8803a, { head: 0xe8e0d0, h: 1.05 }); const d = new V(Math.sin(a), 0, Math.cos(a)), q = new V(X + wx + u, WY + h + 1.2, Z + wz + v); K.bar(q, q.clone().addScaledVector(d, 1.2), .07, { color: DARK }); for (let i = 0; i < 4; i++) K.beacon(q.clone().addScaledVector(d, 1.5 + i * .5), 0x5a7a94, { size: .4 + i * .22, mode: 'flicker', phase: i * .23, gone: 3000 }); }
   for (let i = 0; i < 7; i++) K.drum(X + wx + 17 + (i % 3) * 1.9, WY - .1, Z + wz - 3 + (i / 3 | 0) * 1.9, .8, .8, 2.2, { seg: 10, color: i % 2 ? 0x3a7ab0 : 0xc8c8c4, gloss: .5 });
   for (const [x, z, k] of tarps) {
@@ -608,6 +614,7 @@ export default function build(K) {
     },
   };
   const CLOSE = 64, SIZE = { t: [8, 6.1, 5], c: [7.6, 7.4, 3.1], h: [6.6, 8.4, 6.4] }, closeUp = Object.keys(fine).map(k => { const m = K.copies(fine[k], Array.from({ length: CLOSE }, () => m4), { moving: true }); m.material = filmMat; m.count = 0; return { k, m, from: lots[k], a: m.instanceMatrix.array }; });
+  await K.rest();
   const shellGeo = () => {
     const pr = [[1.42, .004], [1.2, .012], [1.06, .05], [1.02, .2], [.98, .42], [.84, .62], [.58, .84], [.3, .97], [0, 1]], p = [], n = 28, at3 = (i, j) => { const a = i / n * TAU, f = q => Math.sign(q) * Math.abs(q) ** .62, w = j < 2 ? 1 + .09 * Math.sin(a * 3 + 1) + .07 * Math.sin(a * 7) : 1 + (j < 6 ? .035 * Math.max(0, Math.sin(a * 11)) : 0); return [f(Math.cos(a)) * pr[j][0] * w, pr[j][1], f(Math.sin(a)) * pr[j][0] * w]; };
     for (let j = 0; j < pr.length - 1; j++) for (let i = 0; i < n; i++) p.push(...at3(i, j), ...at3(i, j + 1), ...at3(i + 1, j), ...at3(i + 1, j), ...at3(i, j + 1), ...at3(i + 1, j + 1));

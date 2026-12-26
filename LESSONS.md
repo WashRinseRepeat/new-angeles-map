@@ -50,6 +50,7 @@ Read `MODULES.md` (files and tools) and `SETTINGS.md` (every pack field) alongsi
 - A full build after a refactor catches dropped exports. Splitting Emberford's house helpers into `parts()` silently dropped `footing()`. [266a3cc]
 - `gen/network-check.mjs` also after a change to the frame loop or to what gets hidden, not only after track changes. It reads which objects draw. [d0e9a6c: left out, and a check failed unseen]
 - A sweep of many camera poses for NaN pixels after changing a ray-marched shader. [15f637b: 1,200 poses]
+- Syntax-check a browser module with `node --input-type=module --check < file.js`. Plain `node --check file.js` passes these files without parsing them as modules, so it missed a name declared twice that stopped the Moon from loading. [d1239dd]
 
 ## 2. Architecture
 

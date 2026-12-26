@@ -44,13 +44,15 @@ function harvester(S, V, HUE) {
   S.box(-22.3, 8.6, 0, .5, 1, 9, { color: HUE.red, glow: 2.6 });
 }
 
-// parked are matrices of harvesters that stand still. Returns the function that moves the fleet.
+// parked are matrices of harvesters that stand still. Resolves to the function that moves the fleet.
 
-export function fleet(K, runs, parked = []) {
+export async function fleet(K, runs, parked = []) {
   const { THREE, V, HUE, at, rnd } = K, M4 = () => new THREE.Matrix4(), n = runs.length;
   const cars = K.copies(S => { S.Octa = THREE.OctahedronGeometry; harvester(S, V, HUE); }, [...runs.map(M4), ...parked], { moving: true });
   const wave = e => { const c = ((e + LEAD) % (2 * LEG) + 2 * LEG) % (2 * LEG), back = c >= LEG, l = back ? c - LEG : c, p = Math.min(l / CROSS, 1); return { w: (back ? 1 : -1) * Math.cos(Math.PI * p), dir: back ? -1 : 1, turn: Math.max(0, (l - CROSS) / REST) }; };
   const spot = (o, w) => { const b = o.mid + o.amp / o.r * w; return [o.x + Math.sin(b) * o.r, o.z - Math.cos(b) * o.r, b]; };
+
+  await K.rest();
 
   // Soil: a ribbon and loose grains for each harvester. A grain keeps the speed its harvester had when it left. aC: fan
   // center, radius, foot height. The thrower swings from side to side, so the stream snakes as it flies.
@@ -103,6 +105,8 @@ export function fleet(K, runs, parked = []) {
       }`,
   }));
 
+  await K.rest();
+
   // The scraped band behind each harvester, dark where the drum has just passed and paler as it ages. aB: place along the
   // stroke from -1 to 1, place across it, lag. A point is passed once on the way out and once on the way back.
 
@@ -125,6 +129,8 @@ export function fleet(K, runs, parked = []) {
         gl_FragColor = vec4(vec3(.012, .011, .01), edge * end * (.18 + .7 * exp(-age / 40.)) * (.8 + .3 * groove));
       }`,
   }));
+
+  await K.rest();
 
   // Dust the drum kicks up: soft puffs that leave the nose on low arcs and fall behind. aD: age share, seed.
 
@@ -152,6 +158,8 @@ export function fleet(K, runs, parked = []) {
         gl_FragColor = vec4(mix(vec3(.62, .59, .53) * (.05 + sun * .7), vec3(.2, .18, .17), uNight), a * a * vK * mix(mix(.12, .5, sun), .4, uNight));
       }`,
   }));
+
+  await K.rest();
 
   // The light each harvester throws on the ground: a round pool with a bright fan ahead of the drum.
 
@@ -517,7 +525,7 @@ export function dock(K, x0, z0, r, b, n, stand = null) {
   return new THREE.Matrix4().makeRotationY(Math.PI / 2 - a).setPosition(i, at(i, j), j);
 }
 
-export default function build(K) {
+export default async function build(K) {
   const { THREE, V, HUE, P, at, rnd, lerp, ring, TAU } = K, [X, Z] = K.center, gy = at(X, Z);
   const N = K.near(1500), YEL = OCHRE, FOIL = HUE.foil, IRON = HUE.iron, DARK = HUE.basalt;
   const polar = (b, r) => [X + Math.sin(b) * r, Z - Math.cos(b) * r], A2 = (b, r) => P(polar(b * DEG, r)[0], 0, polar(b * DEG, r)[1]);
@@ -641,13 +649,16 @@ export default function build(K) {
     for (let k = 0; k < 60; k++) { const b = rnd() * TAU, v = 2 + rnd() * 7; embers_.push({ p: o(8, 0, 6), v: [Math.cos(b) * v, 3 + rnd() * 7, Math.sin(b) * v], period: 12, phase: phase - rnd() * 3, life: 1.6 + rnd() * 3.4, size: .34, rgb: [3.4, 1.5, .3] }); }
     return { a, p: o(0, 0, 25), q: o(7, 0, 5.4), phase };
   });
+  await K.rest();
   ring(3, (_, i) => { const a = (i * 3 + 1) / 9 * TAU, o = (sd, f, h) => at3(a, 62 + f, h).add(new V(-Math.sin(a) * sd, 0, Math.cos(a) * sd)); for (const e of [-11, 11]) { spoke(K, a, 62, e, 0, 13, 7, 2.6, { color: IRON, kind: 2 }); K.drum(o(e, 0, 0).x, HF + 7, o(e, 0, 0).z, 1.4, 1.4, 2, { color: YEL }); } spoke(K, a, 62, 21, 0, 9, 13, 7, { color: GRIME, kind: 2, win: .6 }); spoke(K, a, 62, -20, 0, 14, 1.2, 9, { color: 0x6d6456, kind: 3 }); K.beam(o(-15, 0, 10), o(-24, 0, 2), 5, .8, { color: YEL }); });
   const heR = 187; for (let i = 0; i < 27; i++) { const a = (i + .5) / 27 * TAU, x = X + Math.cos(a) * heR, z = Z + Math.sin(a) * heR; if (i % 3 === 2) { spoke(K, a, heR, 0, 0, 9, 9, 15, { color: GRIME, kind: 2 }); spoke(K, a, heR - 4.7, 0, 4, .4, 3.4, 13, { color: 0x9fd8ff, glow: .9 }); spoke(K, a, heR, 0, 9, 10, .8, 16, { color: YEL }); for (const e of [-4, 1, 5]) spoke(K, a, heR - 5, e, 3.4, .3, 2.2, 1, { color: DARK }); continue; }
     K.drum(x, HF, z, 4, 3.6, 3, { seg: 14, color: IRON, kind: 2 }).drum(x, HF + 3, z, 2.6, 2.6, 17, { seg: 14, color: 0x4fb8ff, glow: .85 }).drum(x, HF + 20, z, 3.4, 2, 4, { seg: 14, color: IRON }); for (const h of [6, 11, 16]) K.drum(x, HF + h, z, 3.1, 3.1, .8, { seg: 14, color: 0x6b655a }); if (i % 3 === 0) lights_.push({ p: at3(a, heR - 6, 11), r: 19, rgb: [.12, .42, .85], mode: 'breathe', period: 5, phase: i }); K.bar(new V(x, HF + 23, z), at3(a, 168, 40), .5, { color: 0x4fb8ff, glow: .5, seg: 6 }); }
   lift(K, dark0, .16);
+  await K.rest();
   const ladles = casts.map(({ a, p }) => { const m = K.part(S => { S.drum(0, -10, 0, 4.6, 6, 11, { seg: 16, color: 0x3a3631, kind: 2 }).drum(0, .4, 0, 5.4, 5.4, .6, { seg: 16, color: 0xff8a2a, glow: 3 }).drum(0, -4.6, 0, 6, 6, 1.4, { seg: 16, color: YEL }); S.box(5.4, .2, 0, 3.4, 1, 3, { color: 0x3a3631 }); for (const e of [-1, 1]) S.box(0, -1, e * 7.4, 1.6, 9, 1.4, { color: IRON }); }), g = new THREE.Group(); K.group.add(g); g.add(m); g.position.copy(p); g.rotation.y = -a; return m; });
   const streams = K.copies(S => S.drum(0, 0, 0, 1.2, .7, 1, { seg: 8, color: 0xffa23a, glow: 4.5 }), casts.map(() => new THREE.Matrix4()), { moving: true });
   const trommel = K.copies(S => { S.add(new THREE.CylinderGeometry(6.6, 6.6, 22, 16, 1, true).rotateX(Math.PI / 2), { color: 0x8d8272, kind: 2, gloss: .5 }); for (const z of [-10, -5, 0, 5, 10]) S.add(new THREE.CylinderGeometry(7.1, 7.1, .9, 16, 1, true).rotateX(Math.PI / 2), { color: YEL, at: [0, 0, z] }); for (let k = 0; k < 6; k++) { const b = k / 6 * TAU; S.box(Math.cos(b) * 6.9, Math.sin(b) * 6.9 - .5, 0, 1, 1, 21, { color: k % 2 ? 0xff9a3a : DARK, glow: k % 2 ? 1.4 : 0 }); } }, [0, 1, 2].map(() => new THREE.Matrix4()), { moving: true });
+  await K.rest();
   const crane = K.part(S => {
     for (const e of [-4, 4]) S.box(85, 0, e, 104, 4, 1.8, { color: YEL, kind: 2 });
     for (let i = 0; i < 9; i++) S.box(36 + i * 12, 3.8, 0, 1, .8, 9, { color: IRON });
@@ -669,6 +680,7 @@ export default function build(K) {
 
   // Seventy Henry clones in orange suits walk the lanes and the catwalks, and the belts carry their ore in.
 
+  await K.rest();
   const loop = (r, h, n = 60) => Array.from({ length: n + 1 }, (_, i) => at3(i / n * TAU, r, h));
   const feed = train(K, S => { S.add(new THREE.IcosahedronGeometry(1.5, 0).scale(1.2, .7, 1), { color: 0x8d8272, kind: 3 }); S.add(new THREE.IcosahedronGeometry(1, 0), { color: 0x6d6456, at: [1.4, .1, 1.6] }); S.add(new THREE.IcosahedronGeometry(.8, 0), { color: 0xa09480, at: [-1.3, 0, -1.7] }); }, feeds);
 
@@ -823,6 +835,7 @@ export default function build(K) {
     pool(u0, 34, 100, .62, [1, .46, .18]); pool(u0, -46, 60, .4);
   };
   for (let i = 0; i < 4; i++) tower((i - 1.5) * PITCH, i + 1);
+  await K.rest();
   for (const [c, , h, tilt, id] of signs) K.letters(String(id), { at: c, yaw: YAW, size: h * .85, color: HUE.chalk, back: 0x17181a });
   const END = 1.5 * PITCH;
   for (const s of [-1, 1]) for (const w of [-24, 24]) K.tie(Q(s * (END + 21), G0(s * END, w) + 201, w * .88), wx(s * (END + 96), w * 1.6), wz(s * (END + 96), w * 1.6), .6, .8);
@@ -877,7 +890,8 @@ export default function build(K) {
     tank(p, r, b) { for (let i = 0; i < 6; i++) { const c = p((i % 3 - 1) * r * .42, (i / 3 | 0 ? 1 : -1) * r * .26), q = r * .16; K.add(new THREE.SphereGeometry(q, 16, 10), { color: i % 2 ? 0xa39c8c : DUST, kind: 2, gloss: .3, at: [c.x, c.y + q + 3, c.z] }); K.drum(c.x, c.y + q + 2.6, c.z, q * 1.04, q * 1.04, .8, { seg: 16, open: true, color: 0x7dffb0, glow: 1 }).drum(c.x, c.y, c.z, q * .7, q * .8, 5, { seg: 12, color: IRON }); } for (const e of [-1, 1]) b(0, e * r * .26, r * .36, r * 1.1, 1.2, 1.2, { color: FOIL }); },
     rig(p, r, b) { for (let i = 0; i < 6; i++) { const u = (i % 3 - 1) * r * .42, w = (i / 3 | 0 ? 1 : -1) * r * .3; b(u, w, 1.6, 7, 4, 12, { color: YEL, kind: 2 }); b(u, w, 0, 9, 2.4, 13, { color: DARK }); b(u, w + 3, 5.6, 5, 2.6, 4, { color: FOIL, win: 1.6 }); for (const e of [-2.4, 2.4]) b(u + e, w + 6.2, 3, 1, 1, .4, { color: HUE.white, glow: 3 }); } b(0, 0, r * .34, r * 1.2, 1.6, 2, { color: YEL }); b(r * .2, 0, r * .28, 4, 3, 4, { color: IRON, win: 1.4 }); },
   };
-  KIN.forEach(([dx, dz, r, to, style, name], i) => {
+  for (const [i, [dx, dz, r, to, style, name]] of KIN.entries()) {
+    await K.rest();
     const x = X + dx, z = Z + dz, y = at(x, z) - .4, dead = i === 7 || i === 13, collar = r * (style === 2 ? .3 : .16), face = K.face(dx * .4 + 60, 300);
     if (style === 2) {
       K.dome(x, z, r, { type: 'geo', h: .55, poor: true, color: 0x7d7568, collar, locks: 1, ring: dead ? 0 : 1.1, win: dead ? 0 : .7 });
@@ -894,6 +908,7 @@ export default function build(K) {
 
       const cf = Math.cos(face), sf = Math.sin(face), p = (u, w) => new V(x + cf * u - sf * w, y + collar - 1, z + sf * u + cf * w);
       K.drum(x, y + collar - 2, z, r * .98, r * .98, 1, { seg: 30, color: dead ? 0x24221e : 0x5a5246, kind: 2, glow: dead ? 0 : .12 });
+      await K.rest();
       if (!dead) { inside[TRADE[i]]?.(p, r, (u, w, h, a, b, d, o) => { const q = p(u, w); K.box(q.x, q.y + h, q.z, a, b, d, { yaw: face, ...o }); }); for (let k = 0; k < 6; k++) { const a = k / 6 * TAU, q = p(Math.cos(a) * r * .8, Math.sin(a) * r * .8); K.box(q.x, q.y, q.z, .4, 6, .4, { color: IRON }).box(q.x, q.y + 6, q.z, 2, .5, 2, { color: HUE.white, glow: 2.4 }); } }
     }
 
@@ -906,6 +921,8 @@ export default function build(K) {
       K.letters(name, { at: dir(0, rr + .5, y0 + hh / 2), yaw: face, size: hh * .56, color: 0xb3a994, glow: .12, around: rr + .5 });
       for (let k = 0; k <= 6; k++) { const a = (k / 3 - 1) * half; K.beam(dir(a, rr - .4, y0 + hh), dir(a, rr - hh * .7, y0 + 1), .8, .8, { color: IRON }); if (k % 2) { const q = dir(a, rr + 2.4, y0 + hh + 1.6); K.beam(dir(a, rr, y0 + hh), q, .3, .3, { color: IRON }); K.box(q.x, q.y, q.z, 2, .5, 1, { color: HUE.white, glow: dead ? 0 : 2.4, yaw: face + a }); } }
     }
+
+    await K.rest();
 
     // Dust drifts against the foot, an ochre band runs round the wall, and stencils number the bays.
 
@@ -923,7 +940,7 @@ export default function build(K) {
     if (d > or + r) { const e = a => [x + (ox - x) * a / d, z + (oz - z) * a / d]; K.tube([e(r * .97), e(d - or * .98)], 4.2, { color: 0x9d9484, kind: 5, windows: !dead, nodes: false, band: dead ? 0 : 1 }); }
     if (!dead) K.pool(x + dx / 14, z + r * .7, r * 1.7, .75, [1, .7, .4]);
     if (i % 3 === 0) K.crew(x, z, { x, z, y, top: y + collar, apex: y + collar + r * .5, r, H: r * .5 }, { n: 4 });
-  });
+  }
 
   // ---------- refinery stacks ----------
 
@@ -949,6 +966,7 @@ export default function build(K) {
   for (const [b, rs] of [[22.5, [900, 1900, 3380]], [77.5, [1100, 2300, 3380]], [-42.5, [1300, 2500, 3380]], [133, [1500, 3380]]]) for (const r of rs) {
     const p = A2(b, r), yaw = b * DEG;
     K.box(p.x, p.y - 1, p.z, 24, 34, 30, { color: GRIME, kind: 2, win: 1, yaw }).box(p.x, p.y + 33, p.z, 27, 2.4, 33, { color: YEL, yaw }).box(p.x, p.y - 1, p.z, 34, 8, 44, { color: DUST, kind: 5, yaw });
+    await K.rest();
     K.beacon(new V(p.x, p.y + 40, p.z), HUE.emerald, { size: 2, mode: 'pulse', phase: r / 900 }); K.pool(p.x, p.z, 130, .9, [1, .74, .46]);
     if (r > 3000) heap(K, ...polar(b * DEG + .03, r - 30), 52); else heap(K, ...polar(b * DEG + 62 / r, r + 20), 40);
   }
@@ -1015,6 +1033,7 @@ export default function build(K) {
     }));
   }
   smoked(K, smoke);
+  await K.rest();
   ore(K, lines);
   haze(K, [
     ...[-156, -52, 52, 156].flatMap(u => [[wx(u, 30), wz(u, 30), 26, 60, .55, .8], [wx(u, -40), wz(u, -40), 60, 85, .3, .3]]),
@@ -1023,7 +1042,7 @@ export default function build(K) {
     [X - 180, Z + 330, 18, 90, .28, .25], [X + 60, Z + 390, 18, 100, .28, .25], [X + 260, Z + 330, 16, 90, .25, .2], [X - 400, Z + 230, 18, 90, .28, .2],
     [X - 60, Z + 40, 60, 80, .2, .7], [X + 80, Z - 50, 56, 80, .2, .7], [X + 30, Z + 90, 40, 70, .2, .7],
   ]);
-  const drive = fleet(K, [
+  const drive = await fleet(K, [
     ...echelon(X, Z, 1010, -12, 2, { amp: 200, lag: 20 }), ...echelon(X, Z, 1560, 8, 2, { amp: 240, lag: 130 }), ...echelon(X, Z, 2500, -20, 2, { lag: 260 }), ...echelon(X, Z, 3380, 2, 2, { lag: 60 }),
     ...echelon(X, Z, 1080, 50, 2, { amp: 230, lag: 90 }), ...echelon(X, Z, 2000, 42, 2, { lag: 310 }), ...echelon(X, Z, 3380, 58, 2, { lag: 170 }),
     ...echelon(X, Z, 980, 104, 2, { amp: 220, lag: 210 }), ...echelon(X, Z, 1700, 112, 2, { lag: 30 }), ...echelon(X, Z, 3380, 104, 2, { lag: 120 }),

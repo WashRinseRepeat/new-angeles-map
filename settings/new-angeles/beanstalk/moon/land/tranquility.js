@@ -58,7 +58,7 @@ export function folk(K, n, { dist = 1100, suit = false, own = 0, tones = [0x5a73
   };
 }
 
-export default function build(K) {
+export default async function build(K) {
   const { THREE, V, HUE, P, at, rnd, lerp, TAU } = K, [X, Z] = K.center, pick = a => a[rnd() * a.length | 0];
   const DX = X - 110, DZ = Z - 40, DR = 190, DY = at(DX, DZ), MX = X + 345, MZ = Z + 70, MY = at(MX, MZ);
   const near = K.near(1300);
@@ -97,6 +97,7 @@ export default function build(K) {
   };
   const blocks = [];
   for (const [r0, r1, n] of [[48, 66, 14], [76, 98, 20], [110, 132, 26], [144, 162, 34], [170, 185, 44]]) for (let i = 0; i < n; i++) {
+    await K.rest();
     const a = (i + .5) / n * TAU, r = (r0 + r1) / 2, [x, z] = polar(r, a), w = TAU * r / n - 3.4 - rnd() * 2, d = r1 - r0 - rnd() * 4;
     const st = a / TAU * 8, street = Math.abs(st - Math.round(st)) * TAU / 8 * r < 5 + w * .25;
     if (open(x, z, w * .5) || (street && r < 165)) continue;
@@ -129,6 +130,8 @@ export default function build(K) {
     if (rnd() < .4) { const o = w * .36 * (rnd() < .5 ? 1 : -1), hh = Math.min(h * .4, 14), c0 = q(d / 2 + 1.7, o, h * .3 + hh / 2), col = pick(NEON); wins.sign(c0, f, 1, hh / 2, col, rnd()); wins.sign(c0, [-f[0], -f[1]], 1, hh / 2, col, rnd()); const b = q(d / 2 + .8, o, h * .3 + hh * .8); near.box(b.x, b.y, b.z, .15, .15, 2, { yaw, color: HUE.iron }); }
     if (rnd() < .5) { const e = q(d / 2 + 1.2, (rnd() - .5) * w * .4, 2.9); near.beam(e.clone().add(new V(-s[0] * 2, 0, -s[1] * 2)), e.clone().add(new V(s[0] * 2, 0, s[1] * 2)), 1.9, .12, { color: pick([0xa83a30, 0x2f6a74, 0xc09040, 0x5a4a80]), glow: .15 }); const k = q(d / 2 + 1.2, (rnd() - .5) * w * .5, 0); near.box(k.x, k.y, k.z, 2.6, 1, 1, { yaw, color: pick(POD) }); near.box(k.x, k.y + 1, k.z, 2.3, .35, .8, { yaw, color: pick([0xc84a30, 0x5a9a4a, 0xd8a84a]), glow: .1 }); }
   });
+
+  await K.rest();
 
   // The first dome of the old station stands at the middle, kept white.
 
@@ -208,14 +211,16 @@ export default function build(K) {
     if (best) kids.push(best);
   }
   const GLASS = { 4: [0x9dff9a, .9], 9: [0xffb070, 1.1], 14: [0x9dff9a, .8] };
-  kids.slice(1).forEach((k, i) => {
+  for (const [i, k] of kids.slice(1).entries()) {
+    await K.rest();
     const { x, z, r } = k, g = GLASS[i], y = at(x, z);
     if (g) {
       Object.assign(k, K.glass(x, z, r, { h: .5, collar: 6, win: 1, tint: g[0], glow: g[1], ribs: 12, rings: 2, ribColor: 0xa8a298 }));
+      await K.rest();
       K.drum(x, y, z, r - 1, r - 1, .8, { color: 0x34322e });
       if (g[0] === 0x9dff9a) for (let j = -4; j <= 4; j++) { const w = Math.sqrt(Math.max(0, 1 - (j / 4.8) ** 2)) * (r - 5); K.box(x, y + .8, z + j * r / 5, w * 2, 2.4, r / 9, { color: 0x3f7a3c, kind: 3 }); K.box(x, y + 6 + r * .18, z + j * r / 5, w * 1.7, .3, .6, { color: 0xffd0f0, glow: 1.3 }); }
       else for (let j = 0; j < 16; j++) { const a = rnd() * TAU, q = Math.sqrt(rnd()) * (r - 9); K.box(x + Math.cos(a) * q, y + .5, z + Math.sin(a) * q, 5 + rnd() * 6, 5 + rnd() * r * .3 * (1.2 - q / r), 5 + rnd() * 6, { yaw: a, color: pick(POD), win: 1.4 }); }
-      return;
+      continue;
     }
     const type = r < 22 ? (rnd() < .5 ? 'hex' : 'geo') : rnd() < .72 ? 'geo' : 'rib', dead = rnd() < .16;
     const d = Object.assign(k, K.dome(x, z, r, { type, h: type === 'hex' ? .42 : .46 + rnd() * .2, poor: rnd() < .72, color: pick(STAIN), kind: rnd() < .75 ? 5 : 4, collar: 4 + rnd() * 9, win: dead ? .2 : .9 + rnd() * .5, ring: dead ? 0 : 1.6, ringColor: rnd() < .7 ? HUE.amber : COOL, ribColor: 0x97907f }));
@@ -234,6 +239,7 @@ export default function build(K) {
       const a = rnd() * TAU, b = .18 + rnd() * .85, da = plate * (.5 + rnd() * .8), db = plate * (.6 + rnd() * .8), P0 = patch(K, a, b, da, db, .42, { color: pick([0x8a5a3a, 0x6c6e70, 0xc9c2b2, 0x5f5a50, 0xa8863e]), kind: 2, gloss: .3 });
       for (const [u0, w0, u1, w1] of [[0, 0, 3, 0], [3, 0, 3, 3], [3, 3, 0, 3], [0, 3, 0, 0]]) for (let k = 0; k < 3; k++) near.beam(P0(lerp(u0, u1, k / 3), lerp(w0, w1, k / 3)), P0(lerp(u0, u1, (k + 1) / 3), lerp(w0, w1, (k + 1) / 3)), .22, .22, { color: 0x4a4640, gloss: .3 });
     }
+    await K.rest();
     for (let j = 0, m = 3 + r / 9 | 0; j < m; j++) {
       const a = rnd() * TAU, b = .5 + rnd() * .55, [v, n] = on(a, b, .3), rust = rnd() < .55 ? 0x6a3a20 : 0x4a453d;
       near.bar(v.clone().addScaledVector(n, -.4), v.clone().addScaledVector(n, .7), .55, { color: 0x3a3a3a, seg: 8, open: false }); patch(near, a, b - .19 - rnd() * .05, .035 + rnd() * .03, .34, .3, { color: rust, gloss: 0, kind: 3 }); patch(near, a + .05, b - .13, .02, .2, .32, { color: rust, gloss: 0, kind: 3 });
@@ -252,7 +258,10 @@ export default function build(K) {
 
     for (let j = 0, m = form === 0 ? 4 : 1; j < m; j++) { const a = rnd() * TAU, bend = (rnd() - .5) * .5, col = pick([0x7a4a30, 0x6c6e70, 0x9a8f7c]); for (let k = 0; k < 7; k++) near.bar(on(a + bend * k / 7, k * .16, .6)[0], on(a + bend * (k + 1) / 7, (k + 1) * .16, .6)[0], .28, { color: col, kind: 2, seg: 6 }); }
     { const a = rnd() * TAU; for (const o of [-.6, .6]) for (let k = 0; k < 8; k++) near.bar(on(a + o / r, k * .15, .8)[0], on(a + o / r, (k + 1) * .15, .8)[0], .06, { color: 0xb08a3c, seg: 3 }); for (let k = 0; k < r * .9; k++) near.bar(on(a - .6 / r, k / (r * .9) * 1.2, .8)[0], on(a + .6 / r, k / (r * .9) * 1.2, .8)[0], .05, { color: 0xb08a3c, seg: 3 }); }
+    await K.rest();
     if (r > 19) for (const o of [.35, 2.6]) { const a = away + o; if (kids.every(e => e === k || Math.hypot(e.x - x - Math.cos(a) * (r + 3), e.z - z - Math.sin(a) * (r + 3)) > e.r)) K.letters(`${'ABCDEFGH'[i % 8]}${i + 1}`, { at: new V(x + Math.cos(a) * r * 1.05, y + Math.max(1.4, (d.top - y) * .25), z + Math.sin(a) * r * 1.05), yaw: K.face(Math.cos(a), Math.sin(a)), size: 2.6, color: 0xc89a3a }); }
+
+    await K.rest();
 
     // Awnings in laundry colors, with washing lines, along the collar.
 
@@ -263,9 +272,11 @@ export default function build(K) {
       // Pod floors behind glass on the side that faces out: lit rooms between slabs and posts.
 
       const arc = 2.1, rows = Math.max(3, d.H * .8 / 3.4 | 0), cols = arc * r / 3 | 0, top = 1.02;
+      await K.rest();
       for (let v = 0; v < rows; v++) { const b0 = .06 + (v + .12) / rows * top, b1 = .06 + (v + .88) / rows * top; for (let u = 0; u < cols; u++) { const a0 = away + ((u + .08) / cols - .5) * arc, a1 = away + ((u + .92) / cols - .5) * arc, A = on(a0, b0, .28)[0], B = on(a1, b0, .28)[0], C = on(a1, b1, .28)[0], E = on(a0, b1, .28)[0], l = rnd(), g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([A, C, B, A, E, C].flatMap(q => [q.x, q.y, q.z]), 3)); K.add(g, { color: l < .22 ? 0x23232a : l < .8 ? pick([0xffb870, 0xffd09a, 0xff9a5a]) : COOL, glow: l < .22 ? 0 : dead ? .1 : .35 + rnd() * .75, gloss: .8 }); if (l > .5) { const s = A.clone().lerp(B, .3 + rnd() * .4); near.beam(s, s.clone().lerp(E.clone().lerp(C, .5), .55), .7, .3, { color: 0x2a2422 }); } } for (let u = 0; u < 12; u++) K.beam(on(away + (u / 12 - .5) * arc, b0 - .02, .5)[0], on(away + ((u + 1) / 12 - .5) * arc, b0 - .02, .5)[0], .5, .7, { color: 0x6a655b, kind: 2 }); }
       for (let u = 0; u <= 8; u++) for (let v = 0; v < 6; v++) K.beam(on(away + (u / 8 - .5) * arc, .04 + v / 6 * (top + .06), .55)[0], on(away + (u / 8 - .5) * arc, .04 + (v + 1) / 6 * (top + .06), .55)[0], .55, .6, { color: 0x8d8778, kind: 2 });
     }
+    await K.rest();
     if (form === 3) {
 
       // A lean-to storey of pods stacked against the collar and up the shell, with stairs, tanks and roof gardens.
@@ -278,6 +289,7 @@ export default function build(K) {
         for (let q = 0; q < 3; q++) if (rnd() < .5) near.box(e.x + c[0] * 4.2 + Math.cos(yaw) * (q - 1) * 1.1, e.y + .1, e.z + c[1] * 4.2 + Math.sin(yaw) * (q - 1) * 1.1, .7, .7, .05, { yaw, color: pick([0xd8d0c0, 0xb8463a, 0x3a6a9a, 0xd8a84a]), glow: .1 });
       }
     }
+    await K.rest();
     if (form === 4) {
 
       // Bare ribs where the skin is off, warm light inside, and a scaffold with crews and welding sparks.
@@ -296,7 +308,7 @@ export default function build(K) {
     for (let j = 0, m = r > 26 ? 4 : 2; j < m; j++) { const a = rnd() * TAU, c = [x + Math.cos(a) * (r + 1), z + Math.sin(a) * (r + 1)]; if (kids.every(o => o === k || Math.hypot(o.x - c[0], o.z - c[1]) > o.r + 3)) K.beacon(new V(c[0] + Math.cos(a) * 1.2, y + 4, c[1] + Math.sin(a) * 1.2), dead ? HUE.red : HUE.amber, { size: .6, mode: rnd() < .3 ? 'flicker' : 'steady', phase: rnd() }); }
     if (r > 40) K.crew(x, z, d, { n: 5 });
     K.pool(x, z, r * 1.5 + 12, dead ? .3 : .75);
-  });
+  }
 
   // Inside the large plascrete domes: homes in terraces round the wall, washing lines between them and a market on the floor.
 
@@ -304,9 +316,11 @@ export default function build(K) {
 
   const halls = [], MARKET = [];
   let ri = 7; const rin = () => { ri = (ri * 16807) % 2147483647; return ri / 2147483647; }, pin = a => a[rin() * a.length | 0];
-  kids.slice(1).forEach((k, n) => {
-    const { x, z, r } = k; if (r < 40 || GLASS[n]) return;
-    halls.push([K.part(inside => {
+  for (const [n, k] of kids.slice(1).entries()) {
+    await K.rest();
+    const { x, z, r } = k; if (r < 40 || GLASS[n]) continue;
+    halls.push([await K.part(async inside => {
+    await K.rest();
     const y = Math.max(...[0, 1, 2, 3, 4, 5, 6, 7].map(i => at(x + Math.cos(i * TAU / 8) * r * .5, z + Math.sin(i * TAU / 8) * r * .5)), at(x, z)) + .3, wall = k.top - y;
     const c = (q, a, h) => new V(x + Math.cos(a) * q, y + h, z + Math.sin(a) * q), reach = h => r * Math.sqrt(Math.max(0, 1 - (Math.max(0, h - wall) / k.H) ** 2)) - 2.4;
     inside.drum(x, y - 2, z, r - 1.6, r - 1.6, 2, { seg: 48, color: 0x6f675b, kind: 2, gloss: .15, glow: .1 });
@@ -316,6 +330,7 @@ export default function build(K) {
 
     const tiers = Math.min(6, k.H * .72 / 3.6 | 0);
     for (let v = 0; v < tiers; v++) {
+      await K.rest();
       const h = v * 3.6, R = Math.min(reach(h + 3.8), r - 5) - 1.5, m = R * TAU / 6.4 | 0;
       for (let u = 0; u < m; u++) {
         const a = (u + (v % 2) * .3) / m * TAU, yaw = K.face(-Math.cos(a), -Math.sin(a)); if (Math.abs(Math.sin(a * 2 + n)) < .07) continue;
@@ -344,7 +359,7 @@ export default function build(K) {
     inside.drum(x, y, z, 3.4, 3.4, 1, { seg: 12, color: 0x8d877b, kind: 2, glow: .15 }).drum(x, y + 1, z, 1, .8, 9, { seg: 10, color: HUE.iron, kind: 2 }).drum(x, y + 10, z, 2.6, 1.4, 1.2, { seg: 12, color: HUE.amber, glow: 1.5 });
     K.pool(x, z, r * .9, .5, [1, .74, .46]);
     }), x, z, r + 8, k.apex + 6]);
-  });
+  }
   const buyers = folk(K, MARKET.length, { dist: 620, own: MARKET.length }); MARKET.forEach(([x, y, z, a], i) => buyers.set(i, x, y, z, a)); buyers.done();
 
   // Patched modules, tanks and tubes fill the gaps between the domes.
@@ -437,6 +452,7 @@ export default function build(K) {
   K.beam(m(90, Math.PI, 22.6).add(new V(-.4, 0, -22)), m(90, Math.PI, 22.6).add(new V(-.4, 0, 46)), .4, .4, { color: HUE.iron });
 
   const film = gallery(K, m), craft = spacecraft(K, MX, MZ), glow = wins.done();
+  await K.rest();
   const mid = new V(MX, MY, MZ), ca = Math.cos(GA), sa = Math.sin(GA);
   return {
     update(t, dt, cam, dd) {

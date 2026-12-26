@@ -39,6 +39,10 @@ const smooth = THREE.MathUtils.smoothstep, smoother = THREE.MathUtils.smootherst
 const $ = id => document.getElementById(id);
 const FADE = .7, FLY = 2.4;
 
+// The flight's last moment before the colony may show (SWITCH in moon/flight.js).
+
+const DARK = 64.9;
+
 // Bloom on the ride, in the dock bay, where bright walls fill the view, and at the stops. The glide from the bay
 // blends into Midway's, so the orbit takes over with no step.
 
@@ -199,18 +203,33 @@ function upperStub(far, mw, fov) {
 
 // S.ex holds the explorers by stop, S.legs the legs by name. Both stops build before the rides wake, so no ride
 // frame ever waits for a build step. castle() starts first, so the rock's worker runs while Midway builds. Once the
-// worker is done, castle() seats its districts step by step. Each heavy step waits for an idle moment, so the map
+// worker is done, castle() seats its districts step by step. The steps share the page with the map (idle), so the map
 // keeps drawing between them. castle() takes the same wait as its idle option.
 
 // bs:* performance marks time each build step, as the city's na:* marks do.
 
 const mark = n => performance.mark('bs:' + n);
-const idle = () => new Promise(done => (window.requestIdleCallback ? requestIdleCallback(done, { timeout: 300 }) : setTimeout(done, 30)));
+
+// Goes straight on until SLICE ms are used up since the last pause, then lets the page draw a frame. During a ride a
+// slice is short. It is long while a link such as ?beanstalk=moon waits for its stop, because the city builds at the same
+// time. A hidden tab draws no frames, so there a timer runs the longest slices. The same timer takes over when a tab hides
+// while it waits for a frame.
+
+const SLICE = { free: 20, link: 60, ride: 6, hidden: 400 };
+let since = 0;
+const frameDone = () => new Promise(done => {
+  const go = () => { since = performance.now(); done(); };
+  if (document.hidden) return setTimeout(go);
+  setTimeout(go, 300);
+  requestAnimationFrame(() => { const c = new MessageChannel(); c.port1.onmessage = go; c.port2.postMessage(0); });
+});
+const idle = () => (performance.now() - since < SLICE[document.hidden ? 'hidden' : riding() ? 'ride' : DEV && !trip ? 'link' : 'free'] ? undefined : frameDone());
 
 // The Castle builds while the visitor may already ride to Midway. Its build waits out each ride, so the ride keeps
-// its frame rate.
+// its frame rate. The rest of the Moon builds on during a trip to the Moon (still), in short slices.
 
 const calm = async () => { while (riding()) await new Promise(done => setTimeout(done, 250)); await idle(); };
+const still = async () => { while (riding() && (trip.route?.final !== 'moon' || trip.phase === 'city')) await new Promise(done => setTimeout(done, 250)); await idle(); };
 
 // Frames draw into a composer's targets, and three keeps a separate shader for drawing to a target, so a compile
 // binds one first. The dissolve and the cloud deck draw to the screen and compile without it.
@@ -325,7 +344,10 @@ async function build() {
   const made = makeCastle(new Promise(done => { shown = done; }));
   cloudTune();
   rideTune();
-  await new Promise(r => setTimeout(r, 30));
+
+  // The rock takes the longest, so its worker starts before Midway fills the page.
+
+  await Promise.race([rockStarts, new Promise(r => setTimeout(r, 400))]);
   const far = space();
   mark('space');
   const mw = await midway(idle);
@@ -389,9 +411,10 @@ async function build() {
   mark('midway-ready');
   shown();
   S.castleReady = made.then(body => body && buildCastle(body));
+  const port = moonPort();
+  port.catch(() => {});
   await S.castleReady;
-  S.moonReady = buildMoon();
-  await S.moonReady;
+  await buildMoon(port);
 }
 
 // Each texture of a scene uploads in its own idle moment, so the first frame that draws the scene does not upload
@@ -439,13 +462,17 @@ function fadeIn(pod, cam, into) {
 // for midway, the promise that Midway is ready, so Midway's ride comes first. Returns null if the Castle fails, which
 // leaves its rides off.
 
-let castleT0 = 0, castleFailed = false, midwayFailed = false, moonFailed = false;
+let rockOn;
+const rockStarts = new Promise(done => { rockOn = done; });
+let castleT0 = 0, seating = false, castleFailed = false, midwayFailed = false, moonFailed = false;
 async function makeCastle(midway) {
   try {
     castleT0 = performance.now();
     const { castle } = await import('./castle/castle.js');
     mark('castle-import');
-    return await castle({ quality: castleQuality(), idle: () => midway.then(calm) });
+    const body = castle({ quality: castleQuality(), idle: () => { seating = true; return midway.then(calm); } });
+    rockOn();
+    return await body;
   } catch (e) {
     unavailable(e);
     return null;
@@ -560,41 +587,132 @@ function moonTune(body) {
   moonTab();
 }
 
-// The Moon builds last, in quiet moments: its ground, the colony, the globe and the flight.
+// The Moon builds in three parts. Its ground and Starport Kaguya build while the Castle waits for its rock, and give way
+// once the Castle seats its districts. Then come the ferry and the globe, which are all the flight shows before it goes
+// dark behind the Moon, so the trip opens. buildColony() builds the rest, and the flight stays in the dark until the
+// colony stands (DARK).
 
-async function buildMoon() {
+async function moonPort() {
+  const code = await Promise.all(['moon', 'flight', 'explorer', 'colony'].map(f => import(`./moon/${f}.js`)));
+  code[3].lands();
+  const rest = async () => { if (seating) await S.castleReady; await calm(); };
+  await rest();
+  const body = await code[0].moon(renderer, { quality: castleQuality(), light: moonlight(), rest });
+  const warmUp = warmer(body.group);
+  await warmUp(body.ground, rest);
+  mark('moon-port');
+  return { body, warmUp, flight: code[1].flight, roam: code[2].explore };
+}
+
+async function buildMoon(port) {
   if (!S.castle) return;
   try {
-    await calm();
-    const [{ moon }, { flight }, { explore: roam }] = await Promise.all(['moon', 'flight', 'explorer'].map(f => import(`./moon/${f}.js`)));
-    const body = await moon(renderer, { quality: castleQuality(), light: moonlight(), wait: calm }), leg = flight(S.castle, body, S.far, camera.fov), ex = roam(body, S.far, renderer.domElement, camera.fov);
+    const { body, warmUp, flight, roam } = await port, leg = flight(S.castle, body, S.far, camera.fov);
     await leg.globe.bake(renderer, calm);
 
-    // The flight's scene has the ferry's lights as well, so the colony's materials compile once for each scene.
+    // The colony's lights count only once it shows, so the ferry's materials compile for both.
 
-    for (const [scn, cam] of [[leg.scene, leg.cam], [ex.scene, ex.cam]]) {
-      scn.add(body.group);
-      body.group.visible = true;
-      await compile(scn, cam);
-      const { pos, quat } = body.home(innerWidth / innerHeight, { pos: new THREE.Vector3(), quat: new THREE.Quaternion() });
-      cam.position.copy(pos); cam.quaternion.copy(quat);
-      await draws(scn, cam, body.group.children.flatMap(o => (o.name === 'colony' ? o.children : o)).filter(o => !o.isLight), true);
+    const town = body.town.group, kaguya = town.children.filter(o => !o.isLight);
+    town.remove(...kaguya);
+    leg.scene.add(body.group);
+    body.group.visible = false;
+    const first = compile(leg.scene, leg.cam);
+    body.group.visible = true;
+    await Promise.all([first, compile(leg.scene, leg.cam)]);
+    for (const on of [true, false]) {
+      await calm();
+      body.group.visible = on;
+      await draws(leg.scene, leg.cam, leg.scene.children.filter(o => !o.isLight && o !== body.group && !lit(o)), true);
     }
+    town.add(...kaguya);
     leg.leave();
     S.legs.moon = leg;
-    S.ex.moon = ex;
+    ready();
+    mark('moon-ready');
+    S.moonReady = buildColony(body, warmUp, roam);
+  } catch (e) { noMoon(e); }
+}
+
+function noMoon(e) {
+  console.error('moon', e);
+  moonFailed = true;
+  delete S.legs.moon;
+  ready();
+}
+
+// The rest of the Moon, its explorer and its atlas.
+
+async function buildColony(body, warmUp, roam) {
+  try {
+    await body.finish(still, warmUp);
+    mark('moon-built');
+    await warmUp(body.group);
+    const ex = roam(body, S.far, renderer.domElement, camera.fov);
+    await compile(ex.scene, ex.cam);
+    await still();
     S.moon = body;
     body.views = Object.entries(PLAN).map(([district, d]) => ({ district, ...d.view }));
     await lend(body.places, 'moon');
     atlas('moon', body, ex);
     moonTune(body);
+    S.ex.moon = ex;
     ready();
-    mark('moon-ready');
-  } catch (e) {
-    console.error('moon', e);
-    moonFailed = true;
-    ready();
+    mark('moon-done');
+  } catch (e) { noMoon(e); }
+}
+
+// Compiles and uploads parts of the Moon before they show. It draws in the flight's lights and in the explorer's, so its
+// materials compile once for each. Then every mesh draws once by itself, which uploads it. During a ride a frame passes
+// between two new materials.
+
+function warmer(group) {
+  const cam = new THREE.PerspectiveCamera(), flown = new THREE.Scene(), roamed = new THREE.Scene(), done = new Set();
+  flown.add(new THREE.DirectionalLight(0, 0), new THREE.HemisphereLight(0, 0, 0));
+  return async (top, rest = still) => {
+    const list = [], ready = [];
+    top.traverse(o => { if (o.geometry && !done.has(o)) { list.push(o); done.add(o); } });
+    for (const o of list) {
+      const keys = [o.material].flat().map(m => `${m.uuid} ${!!o.isInstancedMesh} ${!!o.instanceColor}`);
+      if (keys.every(k => done.has(k))) continue;
+      keys.forEach(k => done.add(k));
+      for (const scn of [flown, roamed]) {
+        ready.push(aside(scn, group, () => compile(o, cam, scn)));
+        await (riding() ? frameDone() : rest());
+      }
+    }
+    await Promise.all(ready);
+    for (const o of list) for (const scn of [flown, roamed]) { await rest(); alone(scn, cam, group, o); }
+  };
+}
+
+// Runs f with the Moon in another scene, then puts the Moon back, so a flight that draws meanwhile never shows it.
+
+function aside(scn, group, f) {
+  const { parent, visible } = group;
+  scn.add(group);
+  group.visible = true;
+  try { return f(); } finally {
+    group.visible = visible;
+    if (parent) parent.add(group); else group.removeFromParent();
   }
+}
+
+// Draws one mesh of the Moon by itself into a small target of the trip's own format, wherever the camera looks.
+
+let tiny = null;
+function alone(scn, cam, group, mesh) {
+  if (!tiny) { tiny = S.composer.renderTarget1.clone(); tiny.setSize(16, 16); }
+  const shown = [], was = renderer.getRenderTarget(), culled = mesh.frustumCulled;
+  aside(scn, group, () => {
+    group.traverse(o => { if (!o.isLight) { shown.push(o, o.visible); o.visible = !o.geometry; } });
+    for (let o = mesh; o; o = o.parent) o.visible = true;
+    mesh.frustumCulled = false;
+    renderer.setRenderTarget(tiny);
+    renderer.render(scn, cam);
+    renderer.setRenderTarget(was);
+    for (let i = 0; i < shown.length; i += 2) shown[i].visible = shown[i + 1];
+    mesh.frustumCulled = culled;
+  });
 }
 
 // Small draws from a stop's home upload its buffers and textures, so the first frame that shows it does not wait
@@ -710,8 +828,8 @@ function ready() {
   };
   wake('bsGo', !!S?.midwayReady, midwayFailed);
   for (const id of ['bsGoCastle', 'bsUp']) wake(id, !!S?.ex.castle && !castleFailed, castleFailed);
-  for (const id of ['bsGoMoon', 'bsToMoon']) wake(id, !!S?.ex.moon, castleFailed || moonFailed);
-  if (S?.ex.moon) $('bsToMoon').textContent = 'Fly to the Moon';
+  for (const id of ['bsGoMoon', 'bsToMoon']) wake(id, !!S?.legs.moon, castleFailed || moonFailed);
+  if (S?.legs.moon) $('bsToMoon').textContent = 'Fly to the Moon';
 }
 
 // The seconds of each ride up from the Root, once both legs are built. The Castle's ride is the lower leg to the dock,
@@ -1158,7 +1276,7 @@ function depart(final) {
 function enterStop(stop, pose = null, saved = null) {
   const ex = S.ex[stop];
   unpass(S.now);
-  if (stop !== 'moon') S.legs.moon?.leave();
+  S.legs.moon?.[stop === 'moon' ? 'landed' : 'leave']();
   if (stop === 'castle' && !(trip.leg?.name === 'upper' && trip.dir > 0)) S.castleEpoch = S.now;
   Object.assign(trip, { phase: stop, route: null, leg: null, say: null, status: null, skipWhenReady: false });
   S.stopAt = S.now;
@@ -1305,9 +1423,26 @@ function frame(dt, now) {
   }
   S.now = now;
   if (trip.phase === 'city' && trip.board) { trip.board.s += dt; trip.t = trip.board.t(); }
-  else if (trip.phase === 'city' || trip.phase === 'space') trip.t = clamp(trip.t + dt * trip.dir * rate, 0, trip.leg.END);
+  else if (trip.phase === 'city' || trip.phase === 'space') {
+    trip.t = clamp(trip.t + dt * trip.dir * rate, 0, trip.leg.END);
+
+    // The flight waits in the dark for the colony.
+
+    if (trip.leg.name === 'moon') {
+      const held = !S.ex.moon && trip.t >= DARK;
+      if (held) { trip.t = DARK; trip.status = 'Preparing the Moon…'; }
+      else if (!trip.skipWhenReady) trip.status = null;
+    }
+  }
   trip.fade += dt;
   if (trip.skipWhenReady && S.ex[trip.route?.final]) { trip.skipWhenReady = false; trip.status = null; skip(); }
+
+  // If the Moon fails to build, a ride on its way up ends at the Castle and a flight turns back.
+
+  if (moonFailed && trip.route?.final === 'moon' && !trip.sw) {
+    if (trip.leg?.name === 'moon') cancel();
+    else Object.assign(trip.route, { final: 'castle', legs: trip.route.legs.slice(0, -1) });
+  }
   if (trip.phase === 'arrive') return false;
   if (trip.phase === 'city') {
     const b = trip.board;
@@ -1337,7 +1472,7 @@ function frame(dt, now) {
     if (leg.name === 'moon') tune(TUNE.flight);
     if (change) {
       if (next[0] === 'moon' && !S.legs.moon) trip.status = 'Preparing the Moon…';
-      else dissolve(() => { leg.hold(false, S.now); r.i++; const to = S.legs[next[0]]; to.glideTo(); trip.status = null; startLeg(to, next[1], next[1] > 0 ? 0 : to.TOP); });
+      else dissolve(() => { leg.hold(false, S.now); const to = S.legs[next[0]]; if (!to) return enterStop('castle'); r.i++; to.glideTo(); trip.status = null; startLeg(to, next[1], next[1] > 0 ? 0 : to.TOP); });
     } else if (trip.dir > 0 && !last && trip.t >= leg.TOP) transfer();
     else if (trip.dir < 0 && !last && leg.name === 'lower' && trip.t <= leg.TOP) { trip.dir = 1; transfer(); }
     else if (trip.dir > 0 && trip.t >= leg.END) {

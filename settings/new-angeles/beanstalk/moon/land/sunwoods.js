@@ -72,7 +72,7 @@ export function drops(K) {
   };
 }
 
-export default function build(K) {
+export default async function build(K) {
   const { THREE, V, HUE, P, at, rnd, ring, TAU, lerp, face } = K, [X, Z] = K.center, Y = at(X, Z), near = K.near(1100), F = live(K), A = air(K), leaves = foliage(K), D = drops(K), lamps = haze(K), clamp = THREE.MathUtils.clamp, smooth = THREE.MathUtils.smoothstep;
   K.place({
     name: 'Sunwoods Golf Course', kicker: 'Golf under glass', district: site.district, at: P(X, 12, Z), view: { get dist() { return innerWidth < innerHeight ? 700 : 640; }, get az() { return innerWidth < innerHeight ? 74 : 14; }, pol: 63 },
@@ -104,6 +104,7 @@ export default function build(K) {
 
   const free = (s, t) => { if (Math.abs(t) > wide(s) - 7 || lake(s, t) < 1.35 || SAND.some(e => inEll(e, s, t) < 1.6)) return false; for (const [a, b, c] of HOLES) for (let i = 0; i <= 14; i++) { const u = i / 14, k = 1 - u; if (Math.hypot(k * k * a[0] + 2 * k * u * b[0] + u * u * c[0] - s, k * k * a[1] + 2 * k * u * b[1] + u * u * c[1] - t) < 19) return false; } return !(s > -62 && s < 62 && t > 62); };
   const spot = [], TREES = K.quality === 'low' ? 150 : 330;
+  await K.rest();
   for (let i = 0; i < 9000 && spot.length < TREES; i++) { const s = lerp(-FULL, FULL, rnd()), t = lerp(-W, W, rnd()); if (free(s, t) && Math.sin(s * .05 + 2) + Math.cos(t * .11 + s * .02) + rnd() * 1.6 > .6) spot.push([s, t]); }
 
   // The turf is painted: rough, mown fairways, collars, greens, sand and paths. Alpha 0 marks water.
@@ -112,6 +113,7 @@ export default function build(K) {
   cv.width = ov.width = TURF[0]; cv.height = ov.height = TURF[1];
   const kx = TURF[0] / (2 * FULL), ky = TURF[1] / (2 * W), run = (c, q, w, col) => { c.strokeStyle = col; c.lineWidth = w * kx; c.lineCap = 'round'; c.beginPath(); c.moveTo((q[0][0] + FULL) * kx, (q[0][1] + W) * ky); c.quadraticCurveTo((q[1][0] + FULL) * kx, (q[1][1] + W) * ky, (q[2][0] + FULL) * kx, (q[2][1] + W) * ky); c.stroke(); };
   const oval = (c, [x, y, a, b, r], col, e = 0) => { c.fillStyle = col; c.beginPath(); c.ellipse((x + FULL) * kx, (y + W) * ky, (a + e) * kx, (b + e) * ky, r, 0, TAU); c.fill(); };
+  await K.rest();
   g.fillStyle = '#29472a'; g.fillRect(0, 0, ...TURF);
   for (let i = 0; i < 5200; i++) { g.fillStyle = `rgba(${[['20,58,18', '74,104,34', '42,86,30'][i % 3]]},${.1 + rnd() * .22})`; g.beginPath(); g.ellipse(rnd() * TURF[0], rnd() * TURF[1], 4 + rnd() * 26, 3 + rnd() * 12, rnd() * 3, 0, TAU); g.fill(); }
   for (const [i, q] of HOLES.entries()) {
@@ -125,6 +127,7 @@ export default function build(K) {
     oval(g, [...e, 15, 10.5, .3 * i], '#dcf7a4'); oval(g, [...t0, 8, 5, 0], '#b8e07c');
   }
   g.setLineDash([]); g.lineWidth = 9; g.strokeStyle = '#dccda6';
+  await K.rest();
   for (const y of [-86, 86]) { g.beginPath(); for (let s = -300; s <= 300; s += 10) g.lineTo((s + FULL) * kx, (y + 4 * Math.sin(s * .04) + W) * ky); g.stroke(); }
   for (const [s, t] of spot) { oval(g, [s + 1, t + 1, 4.6, 4, 0], 'rgba(6,20,8,.22)'); oval(g, [s + .6, t + .6, 2.6, 2.3, 0], 'rgba(6,20,8,.3)'); }
   for (const e of SAND) { oval(g, e, '#3c5f2c', 1.8); oval(g, e, '#fff3cf'); }
@@ -136,6 +139,7 @@ export default function build(K) {
   const NS = 150, NT = 34, pos = [], uv = [], idx = [], es = i => { const u = i / NS * 2 - 1, c = .76; return Math.abs(u) < c ? u / c * HALF : Math.sign(u) * (HALF + W * .998 * Math.sin((Math.abs(u) - c) / (1 - c) * Math.PI / 2)); };
   for (let i = 0; i <= NS; i++) for (let j = 0; j <= NT; j++) {
     const s = es(i), t = (j / NT * 2 - 1) * wide(s), p = pt(s, t, lake(s, t) < 1 ? WATER : Math.max(land(s, t), WATER + .02));
+    await K.rest();
     pos.push(p.x, p.y, p.z); uv.push((s + FULL) / (2 * FULL), 1 - (t + W) / (2 * W));
     if (i < NS && j < NT) { const a = i * (NT + 1) + j, b = a + NT + 1; idx.push(a, a + 1, b, b, a + 1, b + 1); }
   }
@@ -165,6 +169,8 @@ export default function build(K) {
   // Its long axis bows like the course. Lamps light the dust along the wall, and buttresses brace the collar.
 
   const VG = K.glass(X, Z, W, { h: H / W, long: HALF, bow: BOW, ribs: 22, rings: 3, tint: 0xa6f08a, glow: .8, y: Y - .4, collar: 4.4, ribGlow: .5, ribColor: 0xe4e8e6, collarColor: 0xc9c5ba, collarGlow: 1.8, win: .5, birds: .6 }), foot = 4;
+
+  await K.rest();
 
   // Light slides over the outside of the glass, and mist lies inside along the wall. One mesh: aSkin is 0 on the glass and
   // the mist's strength in it.
@@ -295,6 +301,7 @@ export default function build(K) {
   K.letters('SUNWOODS', { at: C(8, 144.7, 10.4), yaw: 0, size: 4.3, mode: 'lit', color: 0xe9ffcf, glow: 1.3 });
   slab(8, 131, .6, 9, 5, .5, { color: 0xfff0cc, glow: .9 });
   slab(8, 156, -2.2, 116, 2.5, 22, { color: 0x5f5b55, kind: 2 });
+  await K.rest();
   for (let i = 0; i < 12; i++) { const x = -46 + i * 9.8; if (Math.abs(x - 8) < 15) continue; const p = C(x, 148, .3); K.drum(p.x, p.y, p.z, 1.5, 1.8, 1.4, { seg: 8, color: STONE }); K.glass(p.x, p.z, 2.2, { y: p.y + .9, h: 1.25, ribs: 6, rings: 1, tint: 0xb8ffa0, glow: 1, collar: .5, ribGlow: .3 }); K.add(new THREE.IcosahedronGeometry(1.3, 0).scale(1, 1.4, 1), { color: LEAF[i % 3], glow: .25, at: [p.x, p.y + 2.8, p.z] }); K.box(p.x + 4.8, p.y, p.z, .5, 1.2, .5, { color: WARM, glow: 2.6 }); }
   for (const [x, t, c] of [[-20, 156, 0x1f3a28], [30, 158, 0xd8d0c0], [44, 157, 0x5a1f2a]]) { const p = C(x, t, .4); rover(K, K, p.x, p.y, p.z, Math.PI / 2, { s: 1.15, color: c, load: c }); }
   for (let i = 0; i < 7; i++) { const p = C(-6 + i * 5, 150 + (i % 3), .4); figure(near, K, p.x, p.y, p.z, rnd() * TAU, { color: [0x2f3b55, 0xe9e2d4, 0x7a2f3a][i % 3], trim: WARM }); }
@@ -393,6 +400,7 @@ export default function build(K) {
 
   for (const x of [-.55, .55]) lamps.grid(12, 5, (u, v) => new V(x + Math.cos(u * TAU) * (.15 + v * 2.2), 1.1 - v * .5 + Math.sin(u * TAU) * (.12 + v * .9), 1.7 + v * 15), 0xffe9b8, (u, v) => .34 * (1 - v) ** 1.5, { soft: 1 });
   const cones = lamps.mesh(K.group, PARTY.length), blank = new THREE.Color(), rings = K.copies(S => { S.add(new THREE.TorusGeometry(1, .035, 4, 44).rotateX(Math.PI / 2), { color: 0xffffff, glow: 2.4 }); S.add(new THREE.TorusGeometry(.55, .03, 4, 36).rotateX(Math.PI / 2), { color: 0xffffff, glow: 1.6 }); }, SHOTS.map(() => m4), { moving: true });
+  await K.rest();
   const ride = ([h, side, T, ph], t, o) => { const [a, b, c] = HOLES[h], f = (t / T + ph) % 1, u = f < .5 ? smooth(f * 2, 0, 1) : smooth(2 - f * 2, 0, 1), k = 1 - u, m = (f < .5 ? 1 : -1) * (side || 13), s = k * k * a[0] + 2 * k * u * b[0] + u * u * c[0], q = k * k * a[1] + 2 * k * u * b[1] + u * u * c[1] + m * Math.min(1, u * 8, k * 8); return o.copy(pt(s, q, Math.max(land(s, q), WATER + .3) + .1)); };
   const c0 = new V(), c1 = new V(), cq = new THREE.Quaternion(), YU = new V(0, 1, 0), one1 = new V(1, 1, 1), heads = PARTY.map(() => 0);
   const lift = f => { const x = f < DOWN ? 1 - f / DOWN : f > UPAT ? (f - UPAT) / (TURN - UPAT) : 0; return x * x * (3 - 2 * x); };

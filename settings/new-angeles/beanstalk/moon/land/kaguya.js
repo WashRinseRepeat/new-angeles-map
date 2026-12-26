@@ -21,10 +21,13 @@ export const port = [site.x + Math.sin(approach * D) * OUT, site.z - Math.cos(ap
 // The turn of the berths, the height of a cradle's deck when it is up and when it is down, the ferry's middle over the
 // deck, and what each berth holds: u up, d down, m moving, s a ship.
 
-const YAW = (approach - 180) * D, HIGH = 52.4, LOW = 22.4, RIDE = 55.6;
+// The landing berth stands over a shaft. DEEP is the deck's height down in the hangar, SHAFT the half width and half depth
+// of the opening and of the two doors that shut it.
+
+const YAW = (approach - 180) * D, HIGH = 52.4, LOW = 22.4, DEEP = -112, RIDE = 55.6, SHAFT = [41, 27];
 const STATE = ['ms', 'ms', 'ds'], LANDING = 1, WORKING = 0, PITCH = 216;
 
-export default function build(K) {
+export default async function build(K) {
   const { THREE, V, HUE, P, at, rnd, lerp, ring, TAU, face } = K, [X, Z] = K.center, ORANGE = K.accent;
   const CHALK = 0xaeaaa0, FOIL = 0x84847f, WARM = 0xffc27a, COOL = 0xcfe4ff, GLASS = 0x20262e, PINK = 0xff6fae, SHEET = 0xa8a59d, CRETE = 0x9a958b;
   const c = Math.cos(YAW), s = Math.sin(YAW), v3 = (x, y, z) => new V(x, y, z), UP = v3(0, 1, 0);
@@ -34,8 +37,8 @@ export default function build(K) {
   // Shapes that show only within dist meters of a point of the port.
 
   function local([x, z], dist) {
-    const S = K.near(6000), make = S.meshes, item = { x, z, dist, ms: [] };
-    S.meshes = () => (item.ms = make());
+    const S = K.near(6000), make = S.packed, item = { x, z, dist, ms: [] };
+    S.packed = async () => (item.ms = await make());
     locals.push(item);
     return S;
   }
@@ -73,9 +76,8 @@ export default function build(K) {
 
   const frame = (S, x, z, yaw, fill, y = at(x, z)) => {
     const m = new THREE.Matrix4().makeRotationY(-yaw).setPosition(x, y, z), n = S.parts.length;
-    fill(S);
-    for (let j = n; j < S.parts.length; j++) S.parts[j].applyMatrix4(m);
-    return p => p.clone().applyMatrix4(m);
+    const done = fill(S), turn = () => { for (let j = n; j < S.parts.length; j++) S.parts[j].applyMatrix4(m); return p => p.clone().applyMatrix4(m); };
+    return done?.then ? done.then(turn) : turn();
   };
   const lathe = (S, pts, seg, o) => S.add(new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(...p)), seg), o);
   const lamp = (S, x, y, z, r, color, glow) => S.add(new THREE.OctahedronGeometry(r, 0), { color, glow, at: [x, y, z] });
@@ -210,6 +212,8 @@ export default function build(K) {
       for (const b of GORES) shell(K, skin(2, 13), 8, look, 2, .13, Math.PI - (b + 45) * D, 30 * D);
     });
 
+    await K.rest();
+
     // Raised plates on the plascrete between the windows.
 
     lighted(K, ups, () => { for (const b of GORES) for (let j = 2; j < 12; j++) for (let i = 0; i < 4; i++) if (rnd() < .42) {
@@ -268,6 +272,7 @@ export default function build(K) {
       near.box(px, py, pz, .25, 4.4, .25, { color: HUE.iron }); lamp(near, px, py + 4.8, pz, .5, 0xfff0d2, 3);
     });
     ring(144, (a, i) => { const b = a + TAU / 144; for (const r of [292.5, 242]) { const p = (t, h) => v3(X + Math.sin(t) * r, roof(r > 290 ? 289 : r) + h - (r > 290 ? .8 : 0), Z - Math.cos(t) * r); near.beam(p(a, 1.3), p(b, 1.3), .12, .12, { color: ORANGE }); if (i % 2) near.beam(p(a, 0), p(a, 1.3), .12, .12, { color: ORANGE }); } });
+    await K.rest();
     for (let i = 0; i < 22; i++) { const a = rnd() * TAU, r = 244 + rnd() * 3; figure(near, X + Math.sin(a) * r, roof(r), Z - Math.cos(a) * r); }
 
     // Twelve numbered gates: a canopy with a lit ceiling, a bright doorway, a queue with its bags and a waiting bus.
@@ -302,6 +307,7 @@ export default function build(K) {
 
     for (const b of GORES) for (const e of [-15, 15]) for (let j = 2; j < 13; j++) {
       const a = (b + e) * D, p = j / 16 * Math.PI / 2, q = (j + 1) / 16 * Math.PI / 2;
+      await K.rest();
       K.beam(on(a, p, 1.008), on(a, q, 1.008), 5, 4.4, { color: 0x6b665e, kind: 2, gloss: .3 }).beam(on(a, p, 1.021), on(a, q, 1.021), 1.1, .7, { color: ORANGE, glow: 1.5 });
     }
     for (const b of GORES) for (let j = 0; j < 9; j++) K.beacon(on((b + 30) * D, .24 + j * .12, 1.014), 0xfff0dc, { size: 2.2, mode: 'chase', phase: -j / 9, rate: .5 });
@@ -355,6 +361,7 @@ export default function build(K) {
     K.add(new THREE.CylinderGeometry(44, 46, 2.4, 48, 1, true), { color: 0xb8ad9c, glow: .2, at: [X, F + 1.2, Z] });
     K.add(new THREE.CircleGeometry(44, 48).rotateX(-Math.PI / 2), { color: 0x2f4a2a, glow: .16, at: [X, F + 2.3, Z] });
     for (let i = 0; i < 26; i++) {
+      await K.rest();
       const a = i * 2.4, r = 9 + Math.sqrt(i / 26) * 31, h = 9 + rnd() * 9, x = X + Math.sin(a) * r, z = Z + Math.cos(a) * r;
       K.beam(v3(x, F + 2, z), v3(x, F + 2 + h, z), .7, .7, { color: 0x5a4030 });
       for (let j = 0; j < 6; j++) K.add(new THREE.IcosahedronGeometry(1.8 + rnd() * 1.5, 0), { color: i % 3 ? 0xf0a0b8 : 0x5f9a4a, glow: .32, at: [x + (rnd() - .5) * 6, F + 1 + h + j * .9, z + (rnd() - .5) * 6] });
@@ -453,6 +460,8 @@ export default function build(K) {
   K.copies(petal, fixed);
   const swing = K.copies(petal, moving.flatMap(b => Array.from({ length: PETALS }, (_, k) => petalAt(b, k, b.open).clone())), { moving: true });
 
+  await K.rest();
+
   // The ribbed glass dome beside the terminal, with its red crown.
 
   {
@@ -532,14 +541,47 @@ export default function build(K) {
     S.beam(v3(-Math.sin(n) * .9, y - Math.cos(n) * .9, z + .65), v3(Math.sin(n) * 3.2, y + Math.cos(n) * 3.2, z + .65), .4, .2, { color: ORANGE, glow: .5 });
   }
 
+  // The hangar under the landing berth: a shaft with lit landings and guide rails, a square of deck plates round its
+  // mouth, and the tracks the two doors run on. INVENTED.
+
+  function hangar(b) {
+    const [W, Q] = SHAFT, BOTTOM = DEEP - 12, dark = { color: 0x2b2a2c, gloss: .25 };
+    inBerth(K, b, S => {
+      const plate = new THREE.Shape(), mouth = new THREE.Path();
+      plate.absarc(0, 0, 51.5, 0, TAU);
+      mouth.moveTo(-W, -Q).lineTo(-W, Q).lineTo(W, Q).lineTo(W, -Q).closePath();
+      plate.holes.push(mouth);
+      S.add(new THREE.ExtrudeGeometry(plate, { depth: 5.8, bevelEnabled: false, curveSegments: 40 }).rotateX(-Math.PI / 2).translate(0, -5, 0), { color: 0x5a5751, kind: 4 });
+      for (const a of [-1, 1]) {
+        S.box(0, .8, a * (Q + .7), 2 * W + 3, .5, 1.1, { color: ORANGE, glow: .25 });
+        for (const w of [-1, 1]) S.beam(v3(a * (W + 1), .9, w * (Q - 4)), v3(a * (2 * W + 3), .9, w * (Q - 4)), 1.4, .7, { color: HUE.iron, gloss: .7 }).box(a * (1.55 * W + 6), -4, w * (Q - 4), W + 1, 4.6, 4, { color: HUE.basalt });
+        for (let j = 0; j < 7; j++) lamp(S, (j - 3) * 13, 1.7, a * (Q + 2.6), .5, 0xfff0d8, 3);
+      }
+    });
+    inBerth(near, b, S => {
+      for (const a of [-1, 1]) {
+        S.box(a * (W + .8), BOTTOM, 0, 1.4, -BOTTOM - 1, 2 * Q + 3, dark).box(0, BOTTOM, a * (Q + .8), 2 * W, -BOTTOM - 1, 1.4, dark);
+        for (const w of [-1, 1]) S.box(a * 35, BOTTOM, w * (Q - .6), 3, -BOTTOM - 2, 1.2, { color: HUE.iron, gloss: .8 });
+        for (let h = -10; h > BOTTOM; h -= 14) {
+          S.box(a * (W - .2), h, 0, .8, .9, 2 * Q - 4, { color: h % 28 ? WARM : COOL, glow: 1.5 }).box(0, h, a * (Q - .2), 58, .9, .8, { color: WARM, glow: 1.3 });
+          S.box(a * (W - 1.2), h - 3, 0, 2.6, .5, 2 * Q - 2, { color: HUE.block }).box(a * (W - 2.4), h - 1.6, 0, .2, .2, 2 * Q - 2, { color: ORANGE });
+        }
+      }
+      S.box(0, BOTTOM - 1, 0, 2 * W, 1, 2 * Q, dark);
+    }, []);
+  }
+
   const TIE = { color: HUE.tie, gloss: .1, seg: 6 };
   for (const b of berths) {
+    await K.rest();
     const { i, state } = b, down = state[0] === 'd';
 
-    // The pit: a curb, an orange line, glazed basalt walls and a wedge that splits the jet.
+    // The pit: a curb, an orange line, glazed basalt walls and a wedge that splits the jet. The landing berth has the
+    // hangar shaft in its place.
 
-    K.hole(b.x, b.z, 35);
-    inBerth(K, b, S => {
+    K.hole(b.x, b.z, i === LANDING ? 50 : 35);
+    if (i === LANDING) hangar(b);
+    else inBerth(K, b, S => {
       lathe(S, [[41.5, -4], [39.6, 1.6], [38.4, 2.4], [34.2, 2.4], [33.9, -2]], 32, { color: HUE.basalt, gloss: .3 });
       lathe(S, [[37.4, 2.6], [36.2, 2.6]], 32, { color: ORANGE, glow: .3 });
       lathe(S, [[33.9, -2], [34, -12]], 32, { color: 0x191b20, gloss: .95 });
@@ -584,7 +626,7 @@ export default function build(K) {
 
       // Four dock posts take the cradle's outriggers when it is down.
 
-      for (const a of [-1, 1]) for (const w of [-1, 1]) {
+      if (i !== LANDING) for (const a of [-1, 1]) for (const w of [-1, 1]) {
         S.box(a * 35, -3, w * 23, 7, 5, 7, { color: HUE.basalt }).drum(a * 35, 1.8, w * 23, 2, 1.5, LOW - 8.2, { color: HUE.iron, seg: 7, gloss: .5 }).drum(a * 35, LOW - 6.6, w * 23, 1.4, 2.6, 1.2, { color: ORANGE, seg: 7 });
       }
 
@@ -636,8 +678,10 @@ export default function build(K) {
     // Numbers on the boarding tower's foot wall and on the ground in front, and the crews.
 
     { const f = v3(-s, 0, c), p = world(b, 0, 7, -64.6), q = world(b, 0, .3, 112); K.letters(`C${i + 1}`, { at: p, yaw: YAW, size: 5, color: HUE.chalk, mode: 'lit', glow: 1 }); K.letters(`C${i + 1}`, { at: q, yaw: face(f.x, f.z), size: 16, color: 0xf0b92a, flat: true }); }
-    inBerth(dock, b, S => { for (let j = 0; j < 9; j++) figure(S, -16 + j * 4 + rnd() * 2, 0, -60 + rnd() * 5); for (let j = 0; j < 4; j++) figure(S, -8 + j * 5, 2.5, 36.4); });
+    inBerth(dock, b, S => { for (let j = 0; j < 9; j++) figure(S, -16 + j * 4 + rnd() * 2, 0, -60 + rnd() * 5); for (let j = 0; j < 4; j++) figure(S, -8 + j * 5, b.i === LANDING ? .9 : 2.5, 36.4); });
   }
+
+  await K.rest();
 
   // Lamps on posts mark the way in, and strobes run toward the pit.
 
@@ -776,6 +820,8 @@ export default function build(K) {
     pane(new THREE.CylinderGeometry(1.6, 13, 37, 28, 1, true), 3, 0, null, turned(TX, TGY + 24, TZ, 0));
     pane(new THREE.CircleGeometry(13.4, 32).rotateX(-Math.PI / 2), 1, .4, () => [.5, .5], turned(TX, TGY + 5.2, TZ, 0));
 
+    await K.rest();
+
     // Names run round the floor in inlaid light, behind a low rail.
 
     for (const [r, id] of [[37.1, 0], [48, 1], [51.4, 2], [54.8, 3]]) { const g = new THREE.RingGeometry(r - 1.1, r + 1.1, 96).rotateX(-Math.PI / 2); pane(g, 8, id, (px, py, pz) => [Math.atan2(px, pz) * r, Math.hypot(px, pz) - r + 1.1], turned(TX, TGY + (id ? .72 : 1.72), TZ, 0)); }
@@ -816,12 +862,14 @@ export default function build(K) {
 
       K.add(new THREE.RingGeometry(r - .4, r + 3.4, 64).rotateX(-Math.PI / 2), { color: 0x4a4640, glow: .1, at: [x, y + 4.2, z] }).add(new THREE.CylinderGeometry(r + 3.4, r + 3.4, .4, 64, 1, true), { color: k % 2 ? 0xffb46a : 0xff8ac2, glow: .9, at: [x, y + 4.1, z] });
       for (let f = 0; f < 2; f++) for (let i = 0; i < n; i++) {
+        await K.rest();
         const a = (i + f * .5) / n * TAU, hue = SHOPS[Math.floor(rnd() * SHOPS.length)], q = p(a, r + .1, f * 4.25 + .25), shut = rnd() < .07;
         if (shut) { mall.box(q.x, q.y, q.z, W * .9, 3.4, .3, { yaw: a, color: 0x4a4844, kind: 2 }); continue; }
         roomy(5, q.x, q.y, q.z, W * .94, 3.7, a + Math.PI);
         if (rnd() < .8) { const t = p(a, r + .8, f * 4.25 + 3.1); K.box(t.x, t.y, t.z, W * (.35 + rnd() * .4), .7, .3, { yaw: a, color: hue, glow: 1.7 }); }
         const m = p(a + TAU / n / 2, r + .3, f * 4.25); mall.box(m.x, m.y, m.z, .5, 4, .9, { yaw: a, color: 0x5a544a, gloss: .5 });
         if (rnd() < .4) mall.beam(p(a, r + .5, f * 4.25 + 2.9), p(a, r + 2.3, f * 4.25 + 2.4), W * .8, .12, { color: hue, glow: .35 });
+        await K.rest();
         if (rnd() < (f ? .12 : .3)) { const s_ = p(a, r + 1.7, f * 4.25 + 1.2); mall.beam(s_, s_.clone().add(v3(0, 1.8, 0)), .16, 1.4, { color: hue, glow: 1.4 }); }
         if (rnd() < .28) { const w = p(a + rnd() * .04, r + 1.4 + rnd() * (f ? 1.4 : 3.6), f * 4.25 + (f ? .04 : .05)); figure(mall, w.x, w.y, w.z, [0xd94f8a, 0x4f9ad9, 0xd8d3c4, 0xe0a52c, 0x5a3f8a][i % 5], { suit: false, yaw: a + (rnd() < .5 ? 0 : 1.6) }); }
         if (!f && i % 9 === 4) mall.drum(...p(a, r + 4.4, 0).toArray(), .9, 1, .8, { seg: 8, color: 0x3a3733 }).add(new THREE.IcosahedronGeometry(1.2, 0), { color: 0x5f8f42, glow: .3, at: p(a, r + 4.4, 1.7).toArray() });
@@ -882,6 +930,7 @@ export default function build(K) {
     ring(10, a => K.pool(SX + Math.sin(a) * 180, SZ - Math.cos(a) * 180, 60, .7, [1, .72, .6]));
     for (let i = 0; i < 70; i++) { const a = rnd() * TAU, r = 168 + rnd() * 22; figure(mall, SX + Math.sin(a) * r, SY + .7, SZ - Math.cos(a) * r, [0xd94f8a, 0x4f9ad9, HUE.chalk, 0xe0a52c][i % 4]); }
     ring(28, a => { const x = SX + Math.sin(a) * 187, z = SZ - Math.cos(a) * 187; mall.box(x, SY, z, .3, 6, .3, { color: HUE.iron }).box(x, SY + 6, z, 2.4, .4, .8, { yaw: a, color: 0xffe0ae, glow: 2 }).box(SX + Math.sin(a + .1) * 178, SY + .6, SZ - Math.cos(a + .1) * 178, 5, .7, 1.6, { yaw: a, color: 0x4a4844 }); });
+    await K.rest();
     for (let i = 0; i < 26; i++) { const a = rnd() * TAU, b = a + (rnd() - .5) * .9, r = 172 + rnd() * 14; hikes.push({ a: v3(SX + Math.sin(a) * r, SY + .7, SZ - Math.cos(a) * r), b: v3(SX + Math.sin(b) * r, SY + .7, SZ - Math.cos(b) * r), sp: 1.1, ph: rnd() * 2 }); }
     pipe([G(88, 286), G(86, 500)], 8, { rib: 24, windows: 1.6, nodes: false });
   }
@@ -952,15 +1001,17 @@ export default function build(K) {
       for (let i = 0; i <= 14; i++) { const z = -HL / 2 + i / 14 * HL; for (let j = 0; j < 12; j++) { const a = j / 12 * Math.PI, b = (j + 1) / 12 * Math.PI; S.beam(v3(Math.cos(a) * R, Math.sin(a) * R * .8, z), v3(Math.cos(b) * R, Math.sin(b) * R * .8, z), .6, .6, { color: HUE.rib, kind: 6, glow: .35 }); } }
       for (const j of [2, 4, 6, 8, 10]) { const a = j / 12 * Math.PI; S.beam(v3(Math.cos(a) * R, Math.sin(a) * R * .8, -HL / 2), v3(Math.cos(a) * R, Math.sin(a) * R * .8, HL / 2), .45, .45, { color: HUE.rib, kind: 6, glow: .35 }); }
     });
+    await K.rest();
     pane(new THREE.CylinderGeometry(R, R, HL, 24, 6, true, 0, Math.PI).rotateZ(Math.PI / 2).rotateY(Math.PI / 2).scale(1, .8, 1), 0, 1, null, new THREE.Matrix4().makeRotationY(-HYAW).setPosition(HA[0], at(...HA), HA[1]));
     for (const [x, y, z, w, h, e, on] of panel) { if (!on) continue; const p = m(v3(x, y, z)); roomy(7, p.x, p.y, p.z, w, h, HYAW - e * Math.PI / 2, on === 2 ? 500 : Math.floor(rnd() * 400)); }
-    frame(lane, HA[0], HA[1], HYAW, S => {
+    await frame(lane, HA[0], HA[1], HYAW, async S => {
       const n0 = S.parts.length;
       for (const [x, y, z, w, h, d] of lace) S.box(x, y, z, w, h, d, { color: WOOD });
 
       // At each door: a split curtain, a step, a bench, a sign on a post, sake casks or a potted pine.
 
       for (const e of [-1, 1]) for (let i = 0; i < 11; i++) {
+        await K.rest();
         const z = -HL / 2 + 13 + i * 16.4, x = e * 8.2, hue = [0x8a2430, 0x274a78, 0x3a6a4a, 0x8a5a24][(i + (e > 0 ? 2 : 0)) % 4];
         S.box(e * 8.2, .9, z + 3.6, 1.6, .5, 4.4, { color: 0x6d6a64 }).box(e * 8.35, 1.3, z + 3.6, .3, 3.2, 3.8, { color: 0xffcf90, glow: .9 });
         for (const k of [-1.35, 0, 1.35]) S.box(x - e * .25, 2.7, z + 3.6 + k, .1, 1.9, 1.2, { color: hue, glow: .35 }).box(x - e * .34, 3.4, z + 3.6 + k, .1, .6, .6, { color: 0xf0e6d0, glow: .5 });
@@ -982,11 +1033,13 @@ export default function build(K) {
 
       // The lanterns get rims, ribs and tassels.
 
+      await K.rest();
       for (let i = 0; i < 24; i++) for (let j = -3; j <= 3; j++) { const x = j * 2.9, y = 12.8 + j * j * .32, z = -HL / 2 + 6 + i * 7.8; for (const h of [-.95, .85]) S.drum(x, y + h, z, .46, .46, .14, { seg: 7, color: 0x1c1210 }); for (const h of [-.45, 0, .42]) S.add(new THREE.CylinderGeometry(.68, .68, .07, 7, 1, true), { color: 0x7a1c14, glow: .4, at: [x, y + h, z] }); S.box(x, y - 1.7, z, .08, .75, .08, { color: 0xd9a441, glow: .5 }).box(x, y + .9, z, .06, 16.4 - y - .9, .06, { color: WOOD }); }
 
       // Cherry trees in tubs: forked branches under a cloud of small blossoms, and petals on the paving.
 
       for (let i = 0; i < 9; i++) {
+        await K.rest();
         const z = -HL / 2 + 22 + i * 18.4, x = i % 2 ? 4.4 : -4.4, top = v3(x * .92, 5, z);
         S.drum(x, 1, z, 1.2, 1.4, 1, { seg: 8, color: HUE.basalt }).add(new THREE.CylinderGeometry(1.42, 1.42, .16, 8, 1, true), { color: 0xffd49a, glow: 1.2, at: [x, 1.2, z] }).bar(v3(x, 1.6, z), top, .3, { r1: .2, seg: 6, color: 0x3a2a24 });
         for (let b = 0; b < 6; b++) {
@@ -1023,8 +1076,9 @@ export default function build(K) {
       for (const e of [-1, 1]) for (let j = 0; j < 3; j++) { const z = HL / 2 + 8 + j * 8; S.box(e * 17, .8, z, .9, 3.4, .9, { color: 0x77736b }).box(e * 17, 4.2, z, 1.3, 1.6, 1.3, { color: 0xffb070, glow: 1.6 }).add(new THREE.ConeGeometry(1.6, .9, 4), { color: TILE, at: [e * 17, 6.2, z] }); }
       for (let j = 0; j < 3; j++) { const x = 21 + j * 2.2, z = HL / 2 + 14 + j * 2; for (const e of [-.7, .7]) S.add(new THREE.TorusGeometry(.8, .09, 4, 12).rotateY(Math.PI / 2), { color: 0x1c1c1e, at: [x + e, 1.7, z] }); S.box(x, 1.7, z, 1.1, .8, 1.2, { color: 0x8a2430, glow: .2 }).beam(v3(x, 2.4, z - .6), v3(x, 3.4, z + .3), 1.3, .12, { color: 0x1c1210 }); }
       for (let i = 0; i < 40; i++) figure(S, (rnd() - .5) * 11, i % 5 ? 1.15 : .82, i % 5 ? (rnd() - .5) * HL * .95 : HL / 2 + 6 + rnd() * 20, [0xd94f6a, 0x4a5fa8, 0xd8d3c4, 0x3a3a44, 0xe0a52c][i % 5], { suit: false });
-      for (let j = n0; j < S.parts.length; j++) flood(S.parts[j], LANTERNS.map(([x, y, z, k, r]) => [x, y, z, k * .7, r]));
+      for (let j = n0; j < S.parts.length; j++, j % 16 || await K.rest()) flood(S.parts[j], LANTERNS.map(([x, y, z, k, r]) => [x, y, z, k * .7, r]));
     });
+    await K.rest();
     const g = m(v3(0, 22.4, HL / 2 + 10)), stroll = (a, b, z0, z1, sp) => walks.push({ a: m(v3(a, 1.15, z0)), b: m(v3(b, 1.15, z1)), sp, ph: rnd() * 2 });
     for (let i = 0; i < 46; i++) stroll((rnd() - .5) * 9, (rnd() - .5) * 9, (rnd() - .5) * HL * .95, (rnd() - .5) * HL * .95, .8 + rnd() * .5);
     for (let i = 0; i < 5; i++) walks.push({ a: m(v3(-7 + i * 3.5, 2.2, -HL / 2 - 2.6 - (i % 2) * 1.6)), ph: i * .4, spin: 1.1, k: 1.15 });
@@ -1179,23 +1233,26 @@ export default function build(K) {
   }
   const link = (a, b, r = 4, o = {}) => { const L = Math.hypot(b.x - a.x, b.z - a.z), ux = (b.x - a.x) / L, uz = (b.z - a.z) / L; if (L > a.r + b.r + 4) pipe([[a.x + ux * a.r * .9, a.z + uz * a.r * .9], [b.x - ux * b.r * .9, b.z - uz * b.r * .9]], r, { rib: 52, band: 1.2, nodes: false, ...o }); };
   const arena = [[62, 1160], [88, 1330], [32, 1200], [133, 1250], [158, 1200]].map(([b, r]) => G(b, r)).find(([x, z]) => freeAt(x, z, 66)), bowl = arena && hexDome(...arena, 66, 7);
-  HOTELS.forEach(([b, kind], h) => {
+  for (const [h, [b, kind]] of HOTELS.entries()) {
+    await K.rest();
     const poor = b === 257 || b === 277;
     tint = TINTS[h];
     let last = null, bend = (rnd() - .5) * 14;
     for (let j = 0; j < 7; j++) {
+      await K.rest();
       const r = 800 + j * 178, k = j / 6, [x, z] = G(b + bend * Math.sin(k * Math.PI) + (rnd() - .5) * 5, r), size = 30 + rnd() * 24 + (j === 2 ? 14 : 0), what = poor ? (j === 4 ? 6 : -1) : [0, 5, 0, 2, 0, 3, 4][(j + h * 2) % 7], d = hexDome(x, z, size, what);
       if (!d) continue;
       if (last) link(last, d); else { const hub = b === 146 ? { x: GATE[0], z: GATE[1], r: 8 } : b === 257 ? { x: QX - 120, z: QZ + 200, r: 32 } : b === 277 ? { x: QX + 40, z: QZ - 170, r: 34 } : [...BUDS.map(b => ({ x: b.x, z: b.z, r: 72 })), { x: SX, z: SZ, r: 180 }].sort((p, q) => Math.hypot(p.x - d.x, p.z - d.z) - Math.hypot(q.x - d.x, q.z - d.z))[0]; link(hub, d, 5); }
       last = d;
       for (const e of [-1, 1]) if (rnd() < .62 && r < 1600) {
         const n = hexDome(x + Math.cos(b * D) * e * (100 + rnd() * 50), z + Math.sin(b * D) * e * (100 + rnd() * 50), 18 + rnd() * 22, poor ? -1 : [0, 4, 0, 3, 5, 2, 0, 6][Math.floor(rnd() * 8)]);
+        await K.rest();
         if (n) { link(d, n, 3); if (rnd() < .55) { const m = hexDome(n.x + Math.cos(b * D + e * .6) * e * 82, n.z + Math.sin(b * D + e * .6) * e * 82, 16 + rnd() * 12, poor ? -1 : 0); if (m) link(n, m, 2.6); } }
       }
     }
     const [hx, hz] = G(b, 2012);
     if (last) link(last, { x: hx, z: hz, r: 20 });
-  });
+  }
   if (bowl) link(domes.filter(d => d !== bowl).sort((p, q) => Math.hypot(p.x - bowl.x, p.z - bowl.z) - Math.hypot(q.x - bowl.x, q.z - bowl.z))[0], bowl, 4);
 
   // ---------- the hotels on the rim ----------
@@ -1253,6 +1310,7 @@ export default function build(K) {
         for (let j = -6; j <= 6; j++) S.box(j * 2.7, -3, -98.8, .4, 9, .5, { color: 0x3a332c });
         for (const e of [-1, 1]) S.bar(v3(e * 22, -6, -114), v3(e * 22, 8.6, -114), 1, { seg: 8, color: CRETE });
       });
+      await K.rest();
       pane(new THREE.CircleGeometry(44, 40).rotateX(-Math.PI / 2), 1, .7, () => [.5, .5], turned(...spot(0, 14.6, 96).toArray(), yaw));
       pane(new THREE.CylinderGeometry(57, 57, 6, 48, 1, true), 0, 0, null, turned(...spot(0, 18, 96).toArray(), yaw));
       for (let i = 0; i < 20; i++) { const a = i * 1.7, r = 22 + (i * 7) % 24, p = spot(Math.sin(a) * r, 15.1, 96 + Math.cos(a) * r); walks.push(i % 3 ? { a: p, ph: i * .4, spin: .12, k: 1.3 } : { a: p, b: spot(Math.sin(a + .7) * r, 15.1, 96 + Math.cos(a + .7) * r), sp: .8, ph: i * .3, k: 1.3 }); }
@@ -1323,6 +1381,7 @@ export default function build(K) {
         }
         deck(S, 26, 54, -4, L.color); deck(S, 30, 8, 54, L.color);
       });
+      await K.rest();
       K.beacon(spot(0, 66, -4), HUE.ruby, { size: 1.4, mode: 'pulse' });
     } else {
       // A tall hexagonal dome with a balcony of decks.
@@ -1423,6 +1482,7 @@ export default function build(K) {
       for (const e of [-1, 1]) for (const f of [20, 24]) S.bar(v3(-34 + e * 1.6, 1, f), v3(-34 + e * 2.2, 1, f), 1, { seg: 9, color: 0x1c1c1e });
       S.box(-28, .8, -30, 4, 2.4, 7, { color: 0x3f7fc4, kind: 2 }).bar(v3(-28, 4.6, -33), v3(-28, 4.6, -27), 1.5, { seg: 10, open: false, color: 0xc9c4b8 });
       { let a = v3(-26, 3, -31); for (const b of [v3(-22, .6, -33), v3(-16, .5, -30), v3(-13, 2, -36), v3(-8, ax - 4, -40)]) { S.bar(a, b, .35, { seg: 5, color: 0x1c1c1e }); a = b; } }
+      await K.rest();
       for (let i = 0; i < 12; i++) { const [px, pz] = [[-22, 14], [-29, 17], [-31, 3], [-24, -28], [-20, -34], [-30, 28], [-12, 34], [-36, 12], [-18, 9], [-40, 20], [-27, -24], [-15, 40]][i]; figure(S, px, px > -26 && i < 1 ? 2.6 : .2, pz, i % 3 ? ORANGE : 0xc9c5bb, { up: i % 4 === 1 }); }
 
       // A gantry leans over the hull, its lamps on.
@@ -1482,37 +1542,71 @@ export default function build(K) {
   const fliers = K.copies(S => shuttle(S, HUE.bluesun), FLIGHTS.map(() => new THREE.Matrix4()), { moving: true });
 
   const ship = ferryShip(THREE), lampOf = ship.userData.lamp, glow = ship.attributes.glow, look = new Float32Array(glow.count * 4);
+  await K.rest();
   for (let i = 0; i < glow.count; i++) look.set([0, glow.getX(i), .3, 0], i * 4);
   ship.setAttribute('aLook', new THREE.BufferAttribute(look, 4));
   if (lampOf) flood(ship, [[-58, -40, -66, .7, 48], [52, -46, -74, .4, 46], [-40, 40, -66, .4, 46], [44, 36, -66, .4, 46]], 0, lampOf);
   ship.deleteAttribute('glow');
   const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = v3(0, 0, 0), _a = v3(0, 0, 0), _b = v3(0, 0, 0), _s = v3(1, 1, 1), _one = v3(1, 1, 1), _e = new THREE.Euler();
   const RIGHT = v3(c, 0, s), BACK = v3(s, 0, -c), shipAt = (b, h, m) => m.makeBasis(RIGHT, BACK, UP).setPosition(b.x, b.y + h + RIDE, b.z);
-  const fleet = list => { const m = new THREE.InstancedMesh(ship, K.mat, list.length); m.frustumCulled = false; list.forEach((b, i) => m.setMatrixAt(i, shipAt(b, b.state[0] === 'd' ? LOW : HIGH, _m))); K.group.add(m); return m; };
-  fleet(berths.filter(b => b.state === 'ds'));
+
+  // The flight's ferry is number 27. The other two wear numbers of their own. INVENTED.
+
+  function numbered(n) {
+    const g = ship.clone(), o = ferryShip(THREE, n);
+    for (const k of ['position', 'color']) g.setAttribute(k, o.attributes[k]);
+    return g;
+  }
+  const fleet = (list, geo) => { const m = new THREE.InstancedMesh(geo, K.mat, list.length); m.frustumCulled = false; list.forEach((b, i) => m.setMatrixAt(i, shipAt(b, b.state[0] === 'd' ? LOW : HIGH, _m))); K.group.add(m); return m; };
+  fleet(berths.filter(b => b.state === 'ds'), numbered(31));
+  await K.rest();
 
   // Two cradles move with their ferries: the one at work, and the one where the flight lands.
 
-  const movers = [berths[WORKING], berths[LANDING]], ferries = fleet(movers);
-  ferries.userData.noShadow = true;
+  const movers = [berths[WORKING], berths[LANDING]], ferries = movers.map((b, i) => fleet([b], i ? ship : numbered(14)));
+  for (const f of ferries) f.userData.noShadow = true;
   const cradles = K.copies(S => { cradle(S, true); for (const g of S.parts) flood(g, FLOODS, HIGH); }, movers.map(b => b.m.clone()), { moving: true });
+  await K.rest();
   const ties = K.copies(S => S.bar(v3(0, 0, 0), v3(0, 1, 0), 1, { ...TIE, open: true }), Array.from({ length: 16 }, () => new THREE.Matrix4()), { moving: true });
   const sway = new THREE.Matrix4();
 
-  // Hangs mover k with its deck at height h, swung by du and dv meters.
+  // The hangar's two doors, and the four posts that carry the cradle down its rails.
 
-  function hang(k, h, du, dv) {
+  const pit = berths[LANDING], doors = K.copies(S => {
+    const [W, Q] = SHAFT;
+    S.box(W / 2, 1.7, 0, W, 1.5, 2 * Q + 1, { color: 0x55534e, kind: 4, gloss: .15 });
+    for (let j = 0; j < 5; j++) S.box(4.6 + j * 8, 3.2, 0, 1.1, .8, 2 * Q - 2, { color: HUE.iron });
+    for (let j = 0; j < 9; j++) S.box(1.3, 3.2, (j - 4) * 6, 2.6, .35, 3.4, { color: j % 2 ? 0x1c1a18 : ORANGE, glow: j % 2 ? 0 : .5 });
+    for (const w of [-1, 1]) { S.box(W / 2, 3.2, w * (Q - .4), W - 2, .3, 1, { color: ORANGE }); for (let j = 0; j < 4; j++) lamp(S, 5 + j * 11, 3.7, w * (Q - 2), .45, 0xffc27a, 3); }
+    for (const g of S.parts) flood(g, FLOODS);
+  }, [0, 1].map(() => new THREE.Matrix4()), { moving: true });
+  const posts = K.copies(S => {
+    for (const a of [-1, 1]) for (const w of [-1, 1]) S.drum(a * 35, -34, w * 23, 2, 1.7, 26, { color: HUE.iron, seg: 7, gloss: .5 }).drum(a * 35, -8, w * 23, 1.6, 2.6, 1.4, { color: ORANGE, seg: 7 });
+    for (const g of S.parts) flood(g, FLOODS, LOW);
+  }, [new THREE.Matrix4()], { moving: true });
+  const slide = [-1, 1].map(() => new THREE.Matrix4());
+  function shut(open, h) {
+    for (const i of [0, 1]) doors.setMatrixAt(i, _m.multiplyMatrices(pit.m, slide[i].makeRotationY(i * Math.PI).setPosition((i ? -1 : 1) * open * (SHAFT[0] + .6), 0, 0)));
+    posts.setMatrixAt(0, _m.makeTranslation(0, Math.min(h, LOW), 0).premultiply(pit.m));
+    doors.instanceMatrix.needsUpdate = posts.instanceMatrix.needsUpdate = true;
+  }
+
+  // Hangs mover k with its deck at height h, swung by du and dv meters. free is how far its ties are cast off and reeled in.
+
+  function hang(k, h, du, dv, free = 0) {
     const b = movers[k];
     _e.set(dv * .008, 0, -du * .008);
     sway.compose(_p.set(du, h, dv), _q.setFromEuler(_e), _one);
     cradles.setMatrixAt(k, _m.multiplyMatrices(b.m, sway));
     for (let j = 0; j < 8; j++) {
       _a.copy(SOCKETS[j]).applyMatrix4(sway).applyMatrix4(b.m);
-      _b.copy(HEADS[j]).applyMatrix4(b.m).sub(_a);
+      _b.copy(HEADS[j]).applyMatrix4(b.m);
+      if (free) _a.lerp(_b, free * .94);
+      _b.sub(_a);
       const L = _b.length();
       ties.setMatrixAt(k * 8 + j, _m.compose(_a, _q.setFromUnitVectors(UP, _b.divideScalar(L)), _s.set(.32, L, .32)));
     }
-    ferries.setMatrixAt(k, shipAt(b, h, _m).setPosition(b.x + du * c - dv * s, b.y + h + RIDE, b.z + du * s + dv * c));
+    ferries[k].setMatrixAt(0, shipAt(b, h, _m).setPosition(b.x + du * c - dv * s, b.y + h + RIDE, b.z + du * s + dv * c));
   }
 
   // ---------- crowds ----------
@@ -1540,7 +1634,7 @@ export default function build(K) {
 
   // ---------- glass, screens and the pits' heat ----------
 
-  const heat = { value: 0 };
+  const heat = { value: 0 }, jet = { value: 0 }, dust = { value: 0 }, warn = { value: 0 };
   {
     const count = panes.reduce((n, g) => n + g.attributes.position.count, 0), g = new THREE.BufferGeometry();
     for (const [name, size] of [['position', 3], ['normal', 3], ['aPane', 4]]) { const all = new Float32Array(count * size); let o = 0; for (const p of panes) { all.set(p.attributes[name].array, o); o += p.attributes[name].array.length; } g.setAttribute(name, new THREE.BufferAttribute(all, size)); }
@@ -1697,10 +1791,18 @@ export default function build(K) {
       fx.push(kind === 1 ? g.toNonIndexed() : g.toNonIndexed().applyMatrix4(b.m));
     };
     for (const b of berths) {
-      glowPart(new THREE.CylinderGeometry(33, 30.4, 42, 36, 3, true).translate(0, -23, 0), b, 0, (x, y, z, u) => [u * 20 - 5, y]);
+      if (b.i !== LANDING) glowPart(new THREE.CylinderGeometry(33, 30.4, 42, 36, 3, true).translate(0, -23, 0), b, 0, (x, y, z, u) => [u * 20 - 5, y]);
+      else for (let j = 0; j < 4; j++) { const [w, q] = j % 2 ? [SHAFT[1], SHAFT[0]] : SHAFT; glowPart(new THREE.PlaneGeometry(2 * w, 108, 1, 6).translate(0, -56, -q + .3).rotateY(j * Math.PI / 2), b, 0, (x, y, z, u) => [u * w / 5, y]); }
       glowPart(new THREE.PlaneGeometry(70, 11, 6, 1).translate(0, 6.4, -61.3), b, 2, (x, y) => [x, y]);
       if (b.i !== LANDING) continue;
-      glowPart(new THREE.RingGeometry(3, 30, 28, 4).rotateX(-Math.PI / 2).translate(0, -44, 0), b, 3, (x, y, z) => [x, z]);
+      glowPart(new THREE.RingGeometry(3, 26, 28, 4).rotateX(-Math.PI / 2).translate(0, DEEP - 11, 0), b, 3, (x, y, z) => [x, z]);
+
+      // The jet's light and the dust it drives off the pad, and the lamps that flash while the doors move.
+
+      glowPart(new THREE.RingGeometry(.12, 1, 48, 8).rotateX(-Math.PI / 2).scale(210, 1, 210).translate(0, 2.2, 0), b, 12, (x, y, z) => [x / 210, z / 210]);
+      { const n = K.quality === 'low' ? 18 : 36, a = new Float32Array(n * 6 * 4), g = new THREE.BufferGeometry(), p = world(b, 0, 2, 0); for (let i = 0; i < n * 6; i++) a.set([14 + i % 6 / 10, Math.floor(i / 6) / n * TAU, rnd(), 1], i * 4); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 18).map((_, i) => p.getComponent(i % 3)), 3)); g.setAttribute('aFx', new THREE.BufferAttribute(a, 4)); fx.push(g); }
+      for (const a of [-1, 1]) for (const w of [-1, 1]) glowPart(new THREE.PlaneGeometry(1, 1), b, 13, (x, y) => [x * 2, y * 2]), fx.at(-1).attributes.position.array.set(Array.from({ length: 6 }, () => world(b, a * 44, 4.4, w * 31).toArray()).flat());
+
 
       // The dust sheets lie as fans in front of the hoods.
 
@@ -1731,14 +1833,25 @@ export default function build(K) {
     const total = fx.reduce((n, g) => n + g.attributes.position.count, 0), merged = new THREE.BufferGeometry();
     for (const [name, size] of [['position', 3], ['aFx', 4]]) { const all = new Float32Array(total * size); let o = 0; for (const g of fx) { all.set(g.attributes[name].array, o); o += g.attributes[name].array.length; } merged.setAttribute(name, new THREE.BufferAttribute(all, size)); }
     const haze = new THREE.Mesh(merged, new THREE.ShaderMaterial({
-      uniforms: { uHeat: heat, uTime: K.light.uTime, uFly: { value: fly }, uGround: { value: ground }, uBud: { value: buds }, uTower: { value: v3(TW[0], TY + CAB + 40, TW[1]) } }, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+      uniforms: { uHeat: heat, uJet: jet, uDust: dust, uWarn: warn, uTime: K.light.uTime, uFly: { value: fly }, uGround: { value: ground }, uBud: { value: buds }, uTower: { value: v3(TW[0], TY + CAB + 40, TW[1]) } }, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
       vertexShader: `attribute vec4 aFx; varying vec4 vF; varying float vK;
-        uniform vec4 uFly[${FLIGHTS.length}], uBud[${BUDS.length}]; uniform float uGround[${FLIGHTS.length}], uTime; uniform vec3 uTower;
+        uniform vec4 uFly[${FLIGHTS.length}], uBud[${BUDS.length}]; uniform float uGround[${FLIGHTS.length}], uTime, uWarn, uDust; uniform vec3 uTower;
         vec2 turn(vec2 xz, float a) { float c = cos(a), s = sin(a); return vec2(xz.x * c + xz.y * s, xz.y * c - xz.x * s); }
         void main() {
           vF = aFx; vK = 0.;
           vec3 p = position; vec2 flat_ = vec2(0.); int i = int(aFx.w + .5);
-          if (aFx.x > 3.5) {
+          if (aFx.x > 13.5) {
+
+            // A sheet of soft puffs fans out from the pad and stays low. Each lives about a second.
+
+            float c = floor(fract(aFx.x) * 10. + .5), k = fract(uTime * (.8 + .4 * aFx.z) + aFx.z * 7.), a = aFx.y + aFx.z * .3;
+            vec2 q = vec2(c == 1. || c == 2. || c == 4. ? 1. : -1., c > 1.5 && c < 4.5 && c != 3. || c == 5. ? 1. : -1.);
+            float r = 34. + 190. * (1. - (1. - k) * (1. - k));
+            p += vec3(cos(a) * r, 2. + 9. * k * (.4 + aFx.z), sin(a) * r);
+            flat_ = q * vec2(1.5, .55) * (9. + 26. * k);
+            vF.yz = q; vK = uDust * smoothstep(0., .12, k) * (1. - k) * (1. - k);
+          } else if (aFx.x > 12.5) flat_ = aFx.yz * 9. * uWarn;
+          else if (aFx.x > 3.5) {
             if (aFx.x < 4.5) { vK = uFly[i].w; p.y = 2.6 + p.y * (.25 + vK); p += uFly[i].xyz; }
             else if (aFx.x < 5.5) { vK = uFly[i].w; p = uFly[i].xyz; flat_ = aFx.yz * 46. * sqrt(vK); }
             else if (aFx.x < 6.5) vK = uGround[i];
@@ -1749,17 +1862,27 @@ export default function build(K) {
           vec4 v = modelViewMatrix * vec4(p, 1.); v.xy += flat_; v.z += length(flat_) > 0. ? 6. : 0.;
           gl_Position = projectionMatrix * v;
         }`,
-      fragmentShader: `varying vec4 vF; varying float vK; uniform float uHeat, uTime;
+      fragmentShader: `varying vec4 vF; varying float vK; uniform float uHeat, uJet, uDust, uWarn, uTime;
         float coin(float n) { return fract(sin(n * 91.3) * 43758.5453); }
+        float mesh2(vec2 i) { return fract(sin(dot(i, vec2(12.99, 78.23))) * 43758.5453); }
+
+        // Streaks: noise long along the radius. x counts around the pad and wraps at n.
+
+        float streak(float x, float y, float n) { float i = floor(x), j = floor(y), f = x - i, g = y - j; f *= f * (3. - 2. * f); g *= g * (3. - 2. * g); return mix(mix(mesh2(vec2(mod(i, n), j)), mesh2(vec2(mod(i + 1., n), j)), f), mix(mesh2(vec2(mod(i, n), j + 1.)), mesh2(vec2(mod(i + 1., n), j + 1.)), f), g); }
         void main() {
           vec3 col = vec3(0.);
-          if (vF.x < .5) {
+          if (vF.x > 13.5) { float k = max(0., 1. - dot(vF.yz, vF.yz)); col = vec3(.82, .78, .7) * .3 * vK * k * k; }
+          else if (vF.x > 12.5) { float r = length(vF.yz); col = vec3(1., .5, .1) * uWarn * exp(-r * r * 9.) * max(0., 1. - r) * 3. * pow(.5 + .5 * sin(uTime * 7.), 3.); }
+          else if (vF.x > 11.5) {
+            float r = length(vF.yz), a = atan(vF.z, vF.y) / 6.28319 + .5, run = streak(a * 70., r * 2.6 - uTime * 4.2, 70.) * .65 + streak(a * 160. + 9., r * 4. - uTime * 6.5, 160.) * .35;
+            col = (vec3(.55, .74, 1.) * .55 * uJet * exp(-r * r * 22.) + vec3(.9, .84, .74) * .42 * uDust * (.12 + smoothstep(.35, .85, run)) * smoothstep(.16, .34, r) * pow(max(0., 1. - r), 1.5)) * step(r, 1.);
+          } else if (vF.x < .5) {
             float d = max(-4.4 - vF.z, 0.), cone = .55 + .45 * cos(vF.y * 6.2832);
             col = vec3(1., .86, .66) * (.3 * exp(-d / 3.2) * cone + .035 * exp(-d / 14.)) * step(vF.z, -3.);
             col += vec3(1., .34, .07) * uHeat * vF.w * (.05 + .5 * smoothstep(-12., -44., vF.z));
           } else if (vF.x < 1.5) {
             float f = (1. - vF.y * vF.y) * (1. - vF.z), run = .6 + .4 * sin(vF.y * 23. + sin(vF.z * 9. - uTime * 5.) * 1.6);
-            col = vec3(1., .82, .62) * f * f * run * uHeat * vF.w * .8;
+            col = vec3(1., .82, .62) * f * f * run * max(uJet, uHeat * .25) * vF.w * .8;
           } else if (vF.x > 3.5) {
             float r = length(vF.yz);
 
@@ -1829,13 +1952,27 @@ export default function build(K) {
 
   // ---------- each frame ----------
 
-  let away = false, landed = -1, fresh = false, now = 0, before = 1e3;
-  const drift = v3(0, 0, 0), spin = new THREE.Matrix4();
+  // since is the time from touchdown while a flight runs, which calls landing() every frame, and null otherwise. landed is
+  // the clock at the last touchdown. With no landing the ferry rests in its hangar.
+
+  let landed = -1e3, since = null, now = 0, cold = false;
+  const RESTING = 60, scorch = new THREE.Color(), spin = new THREE.Matrix4();
 
   // How far the landing cradle hangs from its rest, a seconds after touchdown: du, height, dv.
 
   const dip = (a, out) => { const calm = Math.exp(-a / 26); return out.set(1.6 * calm * Math.sin(a * TAU / 44), -2.4 * Math.exp(-a / 8) * Math.sin(a * 1.1), .9 * calm * Math.sin(a * TAU / 44)); };
   const CYCLE = 260;
+
+  // The landing berth a seconds after touchdown. The cradle takes the weight, comes down on its ties to the posts, casts
+  // the ties off and rides the rails into the hangar, and the doors shut over it. A flight home runs this backwards.
+
+  function lower(a) {
+    const o = dip(Math.min(Math.max(a, 0), RESTING), _s), calm = 1 - smooth(1.4, 5, a), ease = x => x * x * x * (x * (x * 6 - 15) + 10);
+    const down = smooth(1.4, 5.4, a), sink = ease(Math.min(1, Math.max(0, (a - 6.2) / 8.8))), h = lerp(lerp(HIGH, LOW, down), DEEP, sink) + o.y * calm, close = smooth(14, 19, a);
+    hang(1, h, o.x * calm, o.z * calm, smooth(5.2, 6.8, a));
+    shut(1 - close, h);
+    warn.value = smooth(5, 6, a) * (1 - smooth(19, 20.5, a));
+  }
 
   // A flight's share of its way up, 0 on the pad: it leaves in the first part of its period and is back near the end.
 
@@ -1846,19 +1983,22 @@ export default function build(K) {
 
     update(t, dt, cam, d) {
       now = t;
-      if (fresh) { landed = t; fresh = false; }
+      let a = Math.min(RESTING, t - landed);
+      if (since !== null) { a = since; landed = a < 0 ? -1e3 : t - a; since = null; } else { jet.value = 0; ferries[1].visible = true; }
 
-      // The landing cradle dips and sways until its dampers calm it, and the pit cools.
+      // The dust follows the jet, and settles about a second after it.
 
-      const a = landed < 0 ? 1e3 : t - landed, o = dip(a, _s), ox = o.x, oy = o.y, oz = o.z;
-      heat.value = before < 0 ? smooth(-3, 0, before) : Math.exp(-a / 4.5);
-      hang(1, HIGH + oy, ox, oz);
+      dust.value += (jet.value - dust.value) * (1 - Math.exp(-dt / (jet.value > dust.value ? .15 : .5)));
+      heat.value = a < 0 ? smooth(-3, 0, a) : cold ? 0 : Math.exp(-a / 4.5);
+      lower(a);
+      cradles.setColorAt(1, scorch.setRGB(1 + .5 * jet.value, 1 + .9 * jet.value, 1 + 1.5 * jet.value));
+      cradles.instanceColor.needsUpdate = true;
 
       // The working berth lowers its ferry to the dock, unloads it and hauls it up again.
 
       const w = t % CYCLE, up = 1 - smooth(20, 60, w) + smooth(190, 230, w), h = lerp(LOW, HIGH, up), k = up * up;
       hang(0, h, 1.3 * k * Math.sin(t * TAU / 44), .6 * k * Math.sin(t * TAU / 44 + 1));
-      cradles.instanceMatrix.needsUpdate = ties.instanceMatrix.needsUpdate = ferries.instanceMatrix.needsUpdate = true;
+      cradles.instanceMatrix.needsUpdate = ties.instanceMatrix.needsUpdate = ferries[0].instanceMatrix.needsUpdate = ferries[1].instanceMatrix.needsUpdate = true;
       for (const l of locals) { const on = Math.hypot(cam.position.x - l.x, cam.position.z - l.z, cam.position.y - Y0) < l.dist; for (const m of l.ms) m.visible = on; }
       if (strollers.visible = indoors.some(p => p.distanceToSquared(cam.position) < 9e5)) march(walks, strollers, t);
       if (hikers.visible = d < 1300) march(hikes, hikers, t);
@@ -1890,25 +2030,22 @@ export default function build(K) {
       wheel.matrixWorldNeedsUpdate = true;
     },
 
-    // Empties the landing cradle while the flight runs.
+    // Empties the landing cradle before a flight's first frame here.
 
-    berth(on) {
-      if (away && !on && landed < 0) fresh = true;
-      if (on) landed = -1;
-      before = 1e3;
-      away = on;
-      ferries.count = on ? 1 : 2;
-    },
+    berth(on) { ferries[1].visible = !on; },
 
-    // The flight calls this each frame of the approach with the seconds since touchdown, negative before it. The jet
-    // heats the pit and the cradle takes the ship. Returns the cradle's offset in world axes for the flying ship.
+    // The height of a landed ferry's middle over the ground, and the seconds since the last touchdown.
 
-    landing(since) {
-      before = since;
-      landed = since < 0 ? -1 : now - since;
-      if (since < 0) return drift.set(0, 0, 0);
-      dip(since, drift);
-      return drift.set(drift.x * c - drift.z * s, drift.y, drift.x * s + drift.z * c);
+    rest: HIGH + RIDE,
+    since: () => Math.min(RESTING, now - landed),
+
+    // The flight calls this each frame before update() with the seconds since touchdown, negative before it, its throttle
+    // k and the ferry's height over the cradle. home marks a flight home, whose pit is still cold. The port's own ferry shows from touchdown on.
+
+    landing(a, k = 0, high = 0, home = false) {
+      since = a; cold = home;
+      ferries[1].visible = a >= 0;
+      jet.value = k * Math.max(0, 1 - Math.max(0, high) / 260) ** 2;
     },
   };
 }

@@ -205,7 +205,7 @@ export function slides(K, list, { solid = false } = {}) {
   return m;
 }
 
-export default function build(K) {
+export default async function build(K) {
   const { THREE, V, HUE, at, rnd, lerp, TAU } = K, [X, Z] = K.center, R = 132, CZ = Z + 60, Y = at(X, CZ), near = K.near(1100);
   const white = { color: WHITE, kind: 4, gloss: .4 }, P = (x, h, z) => new V(x, at(x, z) + h, z);
 
@@ -249,7 +249,9 @@ export default function build(K) {
     }
   };
   const gate = a => Math.abs(Math.atan2(Math.sin(a - Math.PI / 2), Math.cos(a - Math.PI / 2)));
+  await K.rest();
   for (let i = 0; i < 12; i++) { const a = (i + .5) / 12 * TAU + Math.PI / 2; const o = Math.max(0, 1 - gate(a) / 1.5); petal(a, R + 4, 33, [[0, 0], [16 + 6 * o, 14 - 7 * o], [25 + 13 * o, 36 - 22 * o], [22 + 34 * o, 62 - 36 * o]], Y - 1, WHITE, RED); }
+  await K.rest();
   for (let i = 0; i < 12; i++) { const a = i / 12 * TAU + Math.PI / 2; if (gate(a) < .1) continue; petal(a, R + 14, 36, [[0, 0], [24, 8], [50, 15], [74, 32]], Y - 1.5, 0xb5b1a8, RED); K.pool(X + Math.cos(a) * (R + 52), CZ + Math.sin(a) * (R + 52), 62, .55, [1, .4, .42]); }
   {
     const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pulse.pos, 3)).setAttribute('uv', new THREE.Float32BufferAttribute(pulse.uv, 2));
@@ -280,15 +282,19 @@ export default function build(K) {
   for (const [x, z, r] of [[78, -8, 21], [-88, -6, 19]]) { disc(X + x, CZ + z, r, F + .3, { color: 0xcfc8b8, gloss: 0 }, 1.1); for (let k = 1; k < 5; k++) near.add(new THREE.TorusGeometry(r * k / 5.4, .16, 4, 40).rotateX(Math.PI / 2), { color: 0x9e978a, at: [X + x, F + .34, CZ + z] }); for (let k = 0; k < 3; k++) K.add(new THREE.IcosahedronGeometry(2 + rnd() * 2.4, 1).scale(1, 1.5, .8), { color: 0x55534f, at: [X + x + (rnd() - .5) * 14, F + 1, CZ + z + (rnd() - .5) * 12] }); }
   for (const [px, pz, len] of [[-46, 22, 78], [38, 40, 70]]) {
     const b = k => new V(X + px + (k - .5) * len, F + .4 + Math.sin(k * Math.PI) * 6.4, CZ + pz);
+    await K.rest();
     for (let i = 0; i < 14; i++) { K.beam(b(i / 14), b((i + 1.05) / 14), 4.2, .5, { color: 0xa82a2c, gloss: .5 }); for (const o of [-2, 2]) { const d = new V(0, 1.7, o); K.beam(b(i / 14).add(d), b((i + 1) / 14).add(d), .28, .28, { color: RED, gloss: .5, glow: .25 }); K.bar(b(i / 14).add(new V(0, 0, o)), b(i / 14).add(new V(0, 2.1, o)), .14, { color: RED }); } }
   }
+  await K.rest();
   for (let i = 0, n = 0; i < 900 && n < 84; i++) { const a = rnd() * TAU, r = Math.sqrt(rnd()) * (R - 12), x = Math.cos(a) * r, z = Math.sin(a) * r; if (inPond(x, z, 6) || line.some(p => Math.hypot(p.x - X - x, p.z - CZ - z) < 7) || Math.hypot(x, z + 96) < 30 || Math.hypot(x - 78, z + 8) < 25 || Math.hypot(x + 88, z + 6) < 23) continue; n++; const b = trees.tree(X + x, F, CZ + z, 9 + rnd() * 12 * (1.15 - r / R)); if (n % 2) boughs.push(...b); }
+  await K.rest();
   for (let i = 0; i < 30; i++) { const p = line[i * 1.45 | 0], o = i % 2 ? 5 : -5, x = p.x + o, z = p.z; near.box(x, F, z, .7, 1.7, .7, { color: 0x8b877d }); near.box(x, F + 1.7, z, 1.1, .8, 1.1, { color: 0xffc98a, glow: 2.4 }); near.box(x, F + 2.55, z, 1.7, .35, 1.7, { color: 0x6d6a62 }); if (i % 3 == 0) K.pool(x, z, 26, .6, [1, .75, .55]); }
   for (const p of beds) K.pool(p.x, p.z, 52, .75, [1, .8, .74]);
 
   // Benches and red parasols beside the path, flower beds, and visitors who sit or stand.
 
   for (let i = 0; i < 22; i++) {
+    await K.rest();
     const p = line[3 + i * 1.8 | 0], s = i % 2 ? 1 : -1, x = p.x + s * (6.6 + rnd() * 2), z = p.z + rnd() * 2; if (inPond(x - X, z - CZ, 2.5)) continue;
     const turn = s > 0 ? -TAU / 4 : TAU / 4;
     near.box(x, F + .45, z, .6, .12, 2.6, { color: 0x9a7452 }); for (const o of [-1, 1]) near.box(x, F, z + o, .5, .45, .14, { color: 0x3a3032 });
@@ -346,6 +352,7 @@ export default function build(K) {
   const N = CZ - R;
   K.tube([[X, N - 22], [X, N - 112]], 5, { nodes: false, color: WHITE, bandColor: HUE.white, windows: true });
   for (const [x, z, len, w, h, yaw] of [[-64, -42, 92, 22, 12, Math.PI / 2 + .18], [64, -42, 92, 22, 12, Math.PI / 2 - .18], [-72, -84, 104, 24, 15, Math.PI / 2 + .1], [72, -84, 104, 24, 15, Math.PI / 2 - .1]]) hall(X + x, N + z, len, w, h, yaw);
+  await K.rest();
   const lab = K.dome(X, N - 142, 46, { type: 'rib', h: .55, color: 0x827f78, collar: 9, win: 0, ring: 1.1, ringColor: 0xe8f0ff, ribs: 18, ribColor: RED, locks: 0 });
   K.drum(X, lab.apex - 1.5, N - 142, 9, 8, 4, { seg: 24, color: 0xe8f0ff, glow: 1.6 }); K.drum(X, lab.apex + 2.7, N - 142, 10.5, 4, 2, { seg: 24, color: 0xb0ada6, kind: 2 });
   const LZ = N - 142;
@@ -414,7 +421,9 @@ export default function build(K) {
   };
   for (const g of [-1, 1]) {
     const seat = g < 0 ? [47, 60.4, 73.8, 87.2] : [44.5, 57.4, 71, 84.4], turn = d => -Math.PI / 2 + g * d * Math.PI / 180, rows = [238, 279].map((r, j) => seat.map(d => wing(turn(d + (j ? -.6 : 0)), r)));
+    await K.rest();
     for (const row of rows) for (let i = 0; i < 3; i++) link(row[i].q(g * (HL / 2 + HW - 1), 0, 4), row[i + 1].q(-g * (HL / 2 + HW - 1), 0, 4));
+    await K.rest();
     for (const i of [0, 1, 3]) link(rows[0][i].q(4, HW - 1, 4), rows[1][i].q(4, -HW + 1, 4));
     for (let i = 0; i < 40; i++) { const f = d => { const a = turn(lerp(41, 91, d)), r = 258.5; return new V(X + Math.cos(a) * r, at(X + Math.cos(a) * r, CZ + Math.sin(a) * r) + .2, CZ + Math.sin(a) * r); }; K.beam(f(i / 40), f((i + 1) / 40), 5, .4, { color: 0x77746f, kind: 2 }); if (i % 4 === 2) { const c = f((i + .5) / 40); near.box(c.x, c.y + .2, c.z, 4.4, .1, .4, { yaw: turn(lerp(41, 91, i / 40)), color: 0xe8f0ff, glow: .8 }); } }
   }

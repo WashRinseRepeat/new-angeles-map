@@ -8,7 +8,7 @@ import { haze } from './tycho.js';
 
 export const site = { ...SITES.beachhead, accent: 0x9fb0a0 };
 
-export default function build(K) {
+export default async function build(K) {
   const { THREE, V, HUE, P, at, rnd, lerp, TAU } = K, [X, Z] = K.center, W = war(K, { mid: 1300, close: 640 }), { span, pick, wrap, local, noise, near, fine, frame } = W;
   const OLIVE = 0x5d6153, GRAY = 0x5c5d58, BURNT = 0x2b2a29, DARK = 0x121315, STEEL = 0x6d6a66, on = (x, z, o) => local(X + x, at(X + x, Z + z), Z + z, o);
 
@@ -34,6 +34,7 @@ export default function build(K) {
     for (let k = 0; k < 7; k++) { const a = hit + span(-1, 1), q = r + span(10, 60), s = span(8, 17); on(x + Math.cos(a) * q, z + Math.sin(a) * q, { ry: rnd() * 6, rx: span(-.5, .5), rz: span(-.4, .4), S: near }).add(W.curl(s, s * 1.3, 1.6, -s * .14), { color: 0x9c988d, kind: 5 }); }
     for (let k = 0; k < 40; k++) { const a = k / 40 * TAU, q = r + 9; if (Math.abs(wrap(a - hit)) < .5 || rnd() < .3) continue; for (let m = 0; m < 5; m++) on(x + Math.cos(a) * q, z + Math.sin(a) * q, { ry: a - Math.PI / 2, S: near }).box(-2.6 + (m % 3) * 2 + (m > 2 ? 1 : 0), m > 2 ? 1 : -.1, 0, 1.9, 1.1, 1.3, { color: pick([0x8a8272, 0x7d7667, 0x918977]) }); }
   });
+  await K.rest();
   for (const l of [[[-104, -222], [-150, -206]], [[46, -232], [62, -226]], [[72, -222], [82, -220]]]) K.tube(l.map(([x, z]) => [X + x, Z + z]), 4, { band: 0, nodes: false, color: 0x85827a, kind: 5 });
 
   // ---------- trenches ----------
@@ -50,7 +51,9 @@ export default function build(K) {
     { line: zig([-350, 196], [330, 178], 23, 11, -26), w: 3, h: 3.1, cut: hits([4, 15]) },
     { line: zig([-120, 166], [-84, 52], 8, 8), w: 2.4, h: 2.4 }, { line: zig([150, 148], [196, 40], 8, 8), w: 2.4, h: 2.4, cut: hits([5]) },
   ];
-  W.trenches(LINES, { kit: true });
+  await W.trenches(LINES, { kit: true });
+
+  await K.rest();
 
   // Boards and foil along the crest of each bank catch the Earthlight, so the zigzags read at night.
 
@@ -98,6 +101,7 @@ export default function build(K) {
     for (const [s, y, r] of [[1, -9, 8], [-1, -24, 6.4]]) { f.add(new THREE.SphereGeometry(r, 16, 5, 0, TAU, 0, .95).rotateX(-1.9 * s).translate(s * 5, h + y, s * 10), { color: 0x9a968c, kind: 5 }); f.bar([0, h + y, 0], [s * 5, h + y, s * 8], .8, { color: STEEL }); }
     for (const y of [-14, -34]) f.bar([-10, h + y, 0], [10, h + y, 0], .5, { color: STEEL, px: 1 });
   };
+  await K.rest();
   const S1 = on(-286, -206, { rz: -.12, rx: .05, ry: .3 }); tower(S1, 132, { w: 11 }); K.beacon(S1.pt(0, 156, 0), 0xff3a2a, { size: 1.6, mode: 'flicker' });
   tower(on(50, -330, { ry: .5 }), 82, { top: .5, w: 11 }); on(66, -300, { ry: .7, rx: 1.36 }).bar([0, 0, 0], [3, 44, 0], .8, { color: STEEL, px: 1.2 });
   { const f = on(238, -196, { ry: -.9, rx: 1.5 }); f.M.setPosition(X + 238, at(X + 238, Z - 196) + 9, Z - 196); tower(f, 120, { w: 10 }); W.scorch(X + 238, Z - 196, 30); }
@@ -192,6 +196,8 @@ export default function build(K) {
   };
   for (const [x, z, ry, o] of [[-268, 116, .2, { gun: 1 }], [-214, 74, -.1, { c: BURNT, gun: 2 }], [-160, 122, .1, {}], [-134, 28, .3, { c: BURNT }], [-46, 104, -.1, { gun: 1 }], [-30, 44, .5, { c: BURNT, tip: 1.5 }], [22, 124, 0, {}], [48, 62, -.25, { gun: 2, c: BURNT }], [104, 98, .15, { gun: 1 }], [118, 30, .9, { c: BURNT }], [232, 110, -.2, {}], [246, 44, .1, { gun: 1, c: BURNT }], [300, 86, -.5, { tip: 1.6 }], [-330, 60, .5, { c: BURNT }], [-6, 16, 2, { c: BURNT, gun: 2 }], [180, -70, 1.2, { c: 0x6c5a48, gun: 1 }], [-60, -150, 2.4, { c: 0x6c5a48 }], [90, 232, 0, {}], [-160, 236, .06, {}]]) carrier(x, z, ry, o);
 
+  await K.rest();
+
   // Fittings that all carriers share, on wheels and on tracks: hatches, stowage, lamps, tow hooks, hubs, road wheels.
 
   const both = f => { for (const s of [-1, 1]) { f.bar([s * 4.55, 5.5, -9], [s * 4.55, 5.5, 9], .13, RIM); f.bar([s * 3, 8.15, -4], [s * 3, 8.15, 6], .13, RIM); f.bar([-4.5, 5.5, s * 9], [4.5, 5.5, s * 9], .13, RIM); f.box(s * 4.6, 3, 2, .3, 1.8, 3, { color: 0x4a4c42 }); f.box(s * 4.9, 4.3, -4.4, 1, 1.2, 3.4, { color: 0x6b6a52, kind: 2 }); f.box(s * 3.2, 3.8, -9.6, 1, .8, .5, { color: 0x23262a, gloss: .8 }); f.box(s * 3.4, 2.4, 9.1, .8, .8, .3, { color: 0x5a1c16 }); f.box(s * 2, 2.2, -9.6, .5, .7, 1, { color: STEEL }); f.bar([s * 3.8, 5.6, 6], [s * 3.8, 5.6, 8.8], .5, { color: 0x6b4a38, seg: 8, open: false }); f.box(s * 4.4, 5.35, 0, .5, .3, 17, { color: 0x4a4c42 }); } f.box(0, 8.1, 4.4, 2.4, .3, 2, { color: 0x4a4c42 }); f.box(0, 5.4, 7.4, 5, 1.1, 2.4, { color: 0x6f6448 }); for (let k = 0; k < 5; k++) f.box(-2 + k, 3, 9.05, .4, 1.6, .2, { color: DARK }); f.bar([3, 7, 5], [3.6, 14, 6], .06, { color: STEEL }); };
@@ -234,6 +240,8 @@ export default function build(K) {
     for (let i = 0; i < n; i++) { line.getPointAt(i / n, p); line.getTangentAt(i / n, q); const s = i % 2 ? 1 : -1; W.print(p.x - q.z * s * .5, p.z + q.x * s * .5, Math.atan2(q.z, q.x) + s * .1, 1.15, .8); if (i % 4 === 0) pts.push([p.x, p.z]); }
     W.strip(pts, 3, .22); line.getPointAt(1, p); for (let k = 0; k < 9; k++) W.print(p.x + Math.cos(k * .7) * 1.3, p.z + Math.sin(k * .7) * 1.3, k * .7 + 1.7, 1.15, .8); W.scorch(p.x, p.z, 4.6, .5); }
 
+  await K.rest();
+
   // Every minute and a half an old flare goes up over the trenches. It burns red, hangs, and drifts down in front of the
   // domes, and the banks throw its light back.
 
@@ -269,6 +277,7 @@ export default function build(K) {
 
   const CR = [[-84, -120, 15], [10, -168, 13], [-250, -140, 17], [92, -152, 12], [196, -120, 18], [-130, -270, 20], [40, -290, 16], [-300, 24, 14], [-240, 28, 19], [-186, 48, 11], [-172, 90, 13], [-66, 78, 16], [-14, 78, 9], [30, 28, 13], [78, 92, 9], [84, 40, 17], [160, 78, 15], [146, 122, 9], [206, 84, 11], [270, 12, 20], [290, 134, 13], [-116, 92, 8], [-300, 156, 12], [-22, 158, 14], [66, 170, 10], [212, 200, 15], [-280, 236, 13], [134, 262, 12], [-20, 350, 18], [140, 400, 22], [-330, 330, 19], [-160, 400, 12], [410, 60, 22], [-440, -30, 24], [440, -170, 17], [-420, 170, 16], [330, 260, 18], [10, -400, 24], [-230, -350, 18], [270, -330, 21], [560, 180, 26], [-580, 100, 28], [-520, -230, 20]];
   CR.forEach(([x, z, r], i) => { if (i % 2) W.scorch(X + x, Z + z, r * 2.7); W.crater(X + x, Z + z, r); });
+  await K.rest();
   W.rubble(X, Z + 40, 340, 130, { s0: .5, s1: 2.6, colors: [0x4d4a46, OLIVE, 0x625e57, BURNT] });
 
   // Wheel tracks from the ramps to where the wrecks stand.

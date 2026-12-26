@@ -20,7 +20,12 @@ export const DRIVE = { z: -51, w: 27, h: 6.5 };
 
 const WORK = [[-34, -26, -44, 1.1, 30], [30, -30, -20, .5, 30], [0, -24, 34, .6, 20]];
 
-export function ferryShip(THREE) {
+// number is the two digits on the belly. Ships of every number have the same parts in the same order.
+
+const DIGITS = ['abcdef', 'bc', 'abdeg', 'abcdg', 'bcfg', 'acdfg', 'acdefg', 'abc', 'abcdefg', 'abcdfg'];
+const SEGMENTS = { a: [0, 18.4, 4.4, 1.2], b: [1.6, 17.2, 1.2, 2.8], c: [1.6, 14.4, 1.2, 3], d: [0, 11.4, 4.4, 1.2], e: [-1.6, 13.8, 1.2, 2.4], f: [-1.6, 17.2, 1.2, 2.2], g: [-.6, 15, 3.2, 1.2] };
+
+export function ferryShip(THREE, number = 27) {
   const b = builder(THREE), T = (...a) => tube(THREE, ...a), box = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
 
   function section(z) {
@@ -91,7 +96,7 @@ export function ferryShip(THREE) {
   }
   for (const [r, h, c] of [[3.1, .5, ORANGE], [2.7, .75, SLATE], [1.6, .95, HEAT[0]]]) b.add(new THREE.CylinderGeometry(r, r, h, 18).rotateX(-.12).translate(0, keel(0, 25) - h / 2 + .3, 25), c);
   for (const s of [-1, 1]) for (const [x, z] of [[8.6, 16.6], [12, -43]]) { under(z, z - 3.4, s * x - 1.7, s * x + 1.7, 1, 1, .12, SLATE); for (const k of [.4, 1.9]) under(z - k, z - k - 1.1, s * x - 1.1, s * x + 1.1, 1, 1, .2, [.03, .03, .035]); }
-  for (const [x, z, w, h] of [[-3.2, 18.4, 4.4, 1.2], [-1.6, 17.2, 1.2, 2.2], [-3.2, 15, 4.4, 1.2], [-4.8, 13.8, 1.2, 2.4], [-3.2, 11.4, 4.4, 1.2], [3.2, 18.4, 4.4, 1.2], [4.8, 17.2, 1.2, 7]]) under(z, z - h, x - w / 2, x + w / 2, 1, 1, .12, CHALK);
+  for (const [cx, n] of [[-3.2, Math.floor(number / 10)], [3.2, number % 10]]) for (const [k, [dx, z, w, h]] of Object.entries(SEGMENTS)) { const on = DIGITS[n].includes(k); under(z, z - h, cx + dx - w / 2, cx + dx + w / 2, 1, 1, on ? .12 : .05, on ? CHALK : BELLY); }
 
   // The glazed bow: a dark band round the nose with lit bays, the flight deck over it, and two window decks aft.
 
@@ -168,4 +173,129 @@ export function ferryShip(THREE) {
     glow.setX(i, e);
   }
   return g;
+}
+
+// ---------- the burn ----------
+
+// The drive's fire and the attitude thrusters, in two draws. The plume is a volume marched inside a box: a white core, a
+// blue cone that frays to violet and shock diamonds in a hard burn. The other draw holds the flare on the nozzle and a puff
+// for each thruster. Colors and shapes are INVENTED.
+
+const JETS = [[27, 13.9, 3.4], [-40, 18.4, 3]], LONG = 250, WIDE = 34, TALL = 26;
+
+export function burn(THREE) {
+  const uniforms = { uK: { value: 0 }, uHeat: { value: 0 }, uSpark: { value: 0 }, uT: { value: 0 }, uEye: { value: new THREE.Vector3() }, uTurn: { value: new THREE.Vector3() }, uFloor: { value: 1e6 }, uPx: { value: 0 } };
+  const opts = { uniforms, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending };
+  const zone = new THREE.BoxGeometry(2 * WIDE, 2 * TALL, LONG).translate(0, 0, DRIVE.z - 2 - LONG / 2);
+  const plume = new THREE.Mesh(zone, new THREE.ShaderMaterial({
+    ...opts,
+    vertexShader: 'varying vec3 vP; void main() { vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+    fragmentShader: `varying vec3 vP; uniform float uK, uT, uFloor; uniform vec3 uEye;
+      const vec3 HALF = vec3(${WIDE.toFixed(1)}, ${TALL.toFixed(1)}, ${(LONG / 2).toFixed(1)});
+      const float Z0 = ${(DRIVE.z - 2).toFixed(1)};
+      void main() {
+        vec3 d = normalize(vP - uEye), inv = 1. / (d + vec3(1e-5)), far_ = max((HALF - vP + vec3(0., 0., Z0 - HALF.z)) * inv, (-HALF - vP + vec3(0., 0., Z0 - HALF.z)) * inv);
+        float run = max(min(min(far_.x, far_.y), far_.z), 0.), dl = run / 24., jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
+        float len = 34. + 96. * uK, hard = smoothstep(.62, .95, uK), beat = 15. + 9. * uK;
+        vec3 sum = vec3(0.);
+        for (int i = 0; i < 24; i++) {
+          vec3 p = vP + d * dl * (float(i) + jit);
+          float s = Z0 - p.z, fray = s / len;
+          p.x += sin(s * .061 - uT * 17.) * fray * 1.6; p.y += sin(s * .083 - uT * 21. + 2.) * fray * 1.3;
+
+          // The slot's flat jet grows round as it goes. Every shock cell pinches it.
+
+          float cell = fract(s / beat), pinch = 1. - .2 * hard * exp(-s / 80.) * cos(6.2832 * cell);
+          vec2 q = p.xy / (vec2(${(DRIVE.w * .47).toFixed(2)} + s * .035, ${(DRIVE.h * .46).toFixed(2)} + s * .062) * pinch);
+          float r = dot(q, q), curl = .58 + .42 * sin(s * .19 - uT * 41. + q.x * 2.6) * sin(s * .07 - uT * 26. + q.y * 2.1 + q.x), end = smoothstep(uFloor + 2., uFloor - 12., s) * smoothstep(${(LONG * .98).toFixed(1)}, ${(LONG * .3).toFixed(1)}, s);
+          float core = exp(-r * 7. - s / (len * .26)), cone = exp(-r * 1.5 - fray) * curl, edge = exp(-r * .55 - fray * .8) * curl * curl;
+          float gem = hard * exp(-pow((cell - .5) * 4.6, 2.) - r * 5. - s / 85.) * smoothstep(2., 9., s);
+          sum += (vec3(1., .96, .9) * (core * .8 + gem * 2.2) + vec3(.12, .36, 1.) * cone * .26 + vec3(.42, .16, .95) * edge * .06) * end;
+        }
+        vec3 c = sum * dl * .13 * uK;
+        gl_FragColor = vec4(2.4 * (1. - exp(-c / 2.4)), 1.);
+      }`,
+  }));
+
+  // One quad for the flare, then a puff for each side and direction of the four thruster blocks. aAt is the nozzle, aWay
+  // the jet's direction and aTwist the turn that jet gives the ship.
+
+  const at = [], way = [], twist = [], uv = [], index = [], quad = (p, w, t) => {
+    const k = at.length / 3;
+    for (const [x, y] of [[-1, 0], [1, 0], [1, 1], [-1, 1]]) { at.push(...p); way.push(...w); twist.push(...t); uv.push(x, y); }
+    index.push(k, k + 1, k + 2, k, k + 2, k + 3);
+  };
+  quad([0, 0, DRIVE.z - 5], [0, 0, 0], [0, 0, 0]);
+  for (const [z, x, y] of JETS) for (const s of [-1, 1]) for (const w of [[s, 0, 0], [0, 1, 0], [0, -1, 0]]) {
+    const p = new THREE.Vector3(s * x, y, z), t = p.clone().cross(new THREE.Vector3(...w).negate()).divideScalar(40);
+    quad([s * x, y + w[1] * 1.4, z], w, t.toArray());
+  }
+  const g = new THREE.BufferGeometry();
+  for (const [name, list, n] of [['position', at, 3], ['aWay', way, 3], ['aTwist', twist, 3], ['aUv', uv, 2]]) g.setAttribute(name, new THREE.Float32BufferAttribute(list, n));
+  g.setIndex(index);
+  const puffs = new THREE.Mesh(g, new THREE.ShaderMaterial({
+    ...opts, side: THREE.DoubleSide,
+    vertexShader: `attribute vec3 aWay, aTwist; attribute vec2 aUv; varying vec3 vF; uniform vec3 uTurn; uniform float uK, uHeat, uSpark, uT, uPx;
+      void main() {
+        vec4 v = modelViewMatrix * vec4(position, 1.);
+        if (dot(aWay, aWay) < .5) {
+          vec2 q = vec2(aUv.x, aUv.y * 2. - 1.);
+          v.xy += q * (16. + 30. * uK + 8. * uSpark); v.z += 4. + 24. * uSpark;
+          vF = vec3(q, -1.);
+        } else {
+          float seed = dot(position, vec3(1.3, 3.1, .7)) + dot(aWay, vec3(2., 5., 1.)), push = clamp(dot(aTwist, uTurn) * 3.4 - .1, 0., 1.) * step(.3, fract(uT * 7. + seed));
+          vec3 w = (modelViewMatrix * vec4(aWay, 0.)).xyz, side = normalize(cross(w, v.xyz) + vec3(1e-4));
+          float long_ = 9. + 15. * push;
+          v.xyz += w * aUv.y * long_ + side * aUv.x * max(1.1 + aUv.y * 4., -v.z * uPx);
+          vF = vec3(aUv, push);
+        }
+        gl_Position = projectionMatrix * v;
+        if (vF.z == 0.) gl_Position = vec4(0., 0., 2., 1.);
+      }`,
+    fragmentShader: `varying vec3 vF; uniform float uK, uHeat, uSpark, uT;
+      float coin(float n) { return fract(sin(n * 91.3) * 43758.5453); }
+      void main() {
+        vec3 c;
+        if (vF.z < 0.) { float r = length(vF.xy), rim = max(0., 1. - r); c = (vec3(.42, .62, 1.) * (exp(-r * r * 26.) * .6 + rim * rim * .09) + vec3(.7, .85, 1.) * exp(-abs(vF.y) * 46.) * rim * rim * .35) * uK + vec3(1., .3, .07) * exp(-r * r * 22.) * .3 * uHeat * (1. - uK);
+
+          // The igniters throw short orange sparks, a new set 24 times a second.
+
+          if (uSpark > 0.) {
+            float a = atan(vF.y, vF.x) * 7., id = floor(a) + 50. * floor(uT * 24.), at_ = .1 + .6 * coin(id + 7.), on = step(.45, coin(id));
+            c += uSpark * vec3(7., 3.4, 1.1) * (on * smoothstep(.5, .1, abs(fract(a) - .5)) * smoothstep(.16, 0., abs(r - at_)) + 1.4 * exp(-r * r * 60.) * step(.35, coin(floor(uT * 24.)))) * rim;
+          } }
+        else c = vec3(.8, .9, 1.) * vF.z * pow(1. - vF.y, 1.6) * pow(max(0., 1. - vF.x * vF.x), 1.5) * 1.5;
+        gl_FragColor = vec4(c, 1.);
+      }`,
+  }));
+  plume.name = 'burn'; puffs.name = 'puffs';
+  for (const m of [plume, puffs]) { m.frustumCulled = false; m.renderOrder = 4; }
+  plume.onBeforeRender = (r, s, cam) => { plume.worldToLocal(uniforms.uEye.value.setFromMatrixPosition(cam.matrixWorld)); };
+  return {
+    meshes: [plume, puffs], uniforms,
+
+    // k is the throttle, heat the nozzle's, t the clock in seconds, turn the ship's angular push about its own axes and
+    // clear the height of the ship's middle over the ground. spark is the igniters' share.
+
+    set(k, heat, spark, t, turn, clear) {
+      const live = k * (1 + .035 * Math.sin(t * 5.3) + .03 * Math.sin(t * 13.1 + 1) + .025 * Math.sin(t * 47));
+      uniforms.uK.value = live; uniforms.uHeat.value = heat; uniforms.uSpark.value = spark; uniforms.uT.value = t % 1000;
+      uniforms.uTurn.value.copy(turn);
+      uniforms.uFloor.value = clear + DRIVE.z;
+      uniforms.uPx.value = .0012;
+      plume.visible = k > .004;
+    },
+  };
+}
+
+// Throws the burn's light on the hull, and heats the lips of the nozzle from dull red to orange. Runs inside the hull
+// material's onBeforeCompile.
+
+export function burnLight(s, { uniforms }) {
+  s.uniforms.uK = uniforms.uK; s.uniforms.uHeat = uniforms.uHeat;
+  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uK, uHeat;\nvarying vec3 vBurn;').replace('#include <begin_vertex>', `#include <begin_vertex>
+    vec3 toFire = vec3(clamp(position.x, -11., 11.), 0., ${(DRIVE.z - 20).toFixed(1)}) - position; float fireD = length(toFire);
+    vBurn = vec3(.5, .7, 1.) * uK * 2.2 * max(0., .12 + .88 * dot(objectNormal, toFire / fireD)) / (1. + fireD * fireD / 420.);
+    vBurn += vec3(1., .24, .05) * uHeat * uHeat * 1.5 * smoothstep(-44., -55., position.z) * step(abs(position.x), 17.) * step(abs(position.y), 6.);`);
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vBurn;').replace('#include <opaque_fragment>', 'outgoingLight += vBurn;\n#include <opaque_fragment>');
 }

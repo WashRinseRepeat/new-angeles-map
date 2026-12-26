@@ -173,7 +173,7 @@ const BELOW_F = `
     gl_FragColor = vec4(c, 1.);
   }`;
 
-export default function build(K) {
+export default async function build(K) {
   const { THREE, V, HUE, P, at, rnd, lerp, ring, TAU, face } = K, [X, Z] = K.center, F = live(K), Air = air(K), D2 = air(K);
   let Y = -1e9;
   ring(24, a => { Y = Math.max(Y, at(X + Math.cos(a) * 46, Z + Math.sin(a) * 46)); });
@@ -296,6 +296,7 @@ export default function build(K) {
   const D = K.dome(X, Z, 37.5, { type: 'geo', h: .62, yaw: .3, collar: 5, y: Y - .4, ring: 1.8, win: 1.2, color: 0xb4b0a6 });
   net(X, Z, D.top - .3, 37.5, D.H, 4, .3, .34, { color: 0x7c8084, kind: 6, glow: .5, gloss: .3 });
   for (const [a, r, R] of [[.5, 34, 13], [1.75, 35, 15], [2.95, 33, 12], [-2.1, 35, 14], [-.85, 34, 15]]) {
+    await K.rest();
     const p = pol(a, r, 0), d = K.dome(p.x, p.z, R, { type: 'geo', h: .8, yaw: a, collar: 4, y: Y - .4, ring: 1.4, win: 1, color: 0xaca89f });
     net(p.x, p.z, d.top - .3, R, d.H, 2, a, .26, { color: 0x7c8084, kind: 6, glow: .4, gloss: .3 });
   }
@@ -366,10 +367,12 @@ export default function build(K) {
       const w = (2.4 + rnd() * 4.5) / deck, m = a + w / 2, [px, pz] = P2(m, r - .75), what = rnd();
       if (what < .62) {
         K.box(px, top, pz, deck * w, .75, 1.1, { color: 0x3f342c, yaw: m - Math.PI / 2 });
+        await K.rest();
         for (let k = 0, c = Math.ceil(deck * w / 1.1); k < c; k++) { const [x, z] = P2(a + w * (k + .5) / c, r - .75 + (rnd() - .5) * .5), h = .55 + rnd() * .7; K.add(new THREE.IcosahedronGeometry(1, 0).scale(.75, h, .7).rotateY(rnd() * 6), { color: [0x2f6a35, 0x4a8a3c, 0x6d9a3a, 0x2a5a48, 0xb04a72, 0xd8894a][Math.floor(rnd() * 6)], glow: .1, at: [x, top + .7 + h * .6, z] }); }
       } else if (what < .8 && i < 4) {
         const [x, z] = P2(m, r - 2.6), h = 3.2 + rnd() * 1.6; K.bar(new V(x, top, z), new V(x + .3, top + h, z), .16, { color: 0x6a5238, seg: 5 }); for (let k = 0; k < 6; k++) { const b = k / 6 * TAU + a; K.add(new THREE.ConeGeometry(.42, 2.3, 3).rotateX(1.95).rotateY(b).translate(Math.sin(b) * 1, 0, Math.cos(b) * 1), { color: 0x4a8a44, glow: .1, at: [x + .3, top + h, z] }); }
       } else {
+        await K.rest();
         const [x, z] = P2(m, r - 2.7), c = [0xb8483a, 0xe0c890, 0x3d6a7c][Math.floor(rnd() * 3)]; crowd.drum(x, top, z, .6, .6, .75, { seg: 8, color: 0x8a6a4a }); crowd.bar(new V(x, top, z), new V(x, top + 2.4, z), .06, { color: 0xc9a878 }); K.add(new THREE.ConeGeometry(1.5, .6, 8), { color: c, glow: .12, at: [x, top + 2.5, z] }); crowd.box(x, top + .8, z, .25, .3, .25, { color: 0xffc070, glow: 1.6 });
         for (const e of [-1, 1]) { const [fx, fz] = P2(m + e * 1.3 / deck, r - 2.7); figure(crowd, K, fx, top, fz, m + e, { color: [0xd8c8a8, 0x2f3b55, 0x9a2f4a][Math.floor(rnd() * 3)], trim: 0xffe0a0 }); }
       }
@@ -517,6 +520,7 @@ export default function build(K) {
   let num = 11;
   for (const [deg, r, R, t, poor] of [[222, 74, 10, 'geo', 0], [168, 78, 12, 'geo', 1], [192, 138, 12, 'geo', 1], [146, 92, 11, 'hex', 1], [212, 124, 9, 'rib', 0], [118, 118, 13, 'geo', 0], [-72, 112, 9, 'hex', 1], [-88, 86, 11, 'geo', 0]]) {
     const [x, z] = w(deg, r), yaw = rnd() * 6, d = K.dome(x, z, R, { type: t, poor: !!poor, locks: 1, yaw, ring: rnd() < .6 ? 1.3 : 0, ringColor: [HUE.amber, 0x9fd4ff, HUE.amber][Math.floor(rnd() * 3)], win: .7 });
+    await K.rest();
     wear(d, deg > 200 || deg < 0 ? 2.6 : .2, num++, { hex: t === 'hex', yaw, paint: poor ? 0x8a2f20 : 0x20333c });
     K.pool(x, z, R * 2.5, .28, rnd() < .3 ? [.6, .8, 1] : [1, .72, .42]);
   }
@@ -576,6 +580,7 @@ export default function build(K) {
     K.add(new THREE.RingGeometry(8.3, 9.9, 40).rotateX(-Math.PI / 2), { color: 0xe0c898, glow: .14, at: [x, y + .08, z] });
     K.bar(q(0, 0), q(0, 0, 4.4), .5, { r1: .3, color: 0x6a4a30 });
     for (let i = 0; i < 12; i++) { const a = i * 2.4, r = .06 + (i % 4) * .06; K.add(new THREE.IcosahedronGeometry(1.7 - (i % 3) * .3, 1), { color: [0x3f9a48, 0x58b84a, 0x2f7f48][i % 3], glow: .14, at: q(a, r * 1.2, 4.6 + (i % 5) * .7) }); if (i % 2) K.add(new THREE.SphereGeometry(.24, 6, 5), { color: 0xff5a3a, glow: 1, at: q(a, r * 1.2 + .13, 4.2 + (i % 5) * .7) }); }
+    await K.rest();
     for (let i = 0; i < 9; i++) { const p = q(i / 9 * TAU + .2, .82), yw = i / 9 * TAU + .2; K.box(p.x, p.y, p.z, 5, .7, 1.7, { color: 0xa8743e, yaw: -yw }); for (let k = -2; k <= 2; k++) K.add(new THREE.IcosahedronGeometry(.55, 0), { color: [0xff6a8a, 0xffd23a, 0x6ad04a, 0xb07aff][(i + k + 2) % 4], glow: .4, at: [p.x + Math.cos(yw) * k, p.y + 1, p.z - Math.sin(yw) * k] }); }
     for (let i = 0; i < 9; i++) F.put({ move: 'spin', to: new V(x, 0, z), mrate: .055, mamp: .5 }, S => { const p = q(i * .38, .61); figure(S, K, p.x, p.y, p.z, face(Math.cos(i * .38), -Math.sin(i * .38)), { s: .72, color: [0xffc23a, 0xe0503a, 0x3a9ae0, 0xf4f0e4][i % 4], trim: 0xffffff }); });
     { const a = q(1.2, .4, 3), b = q(1.75, .56, .3); K.beam(a, b, 1.2, .2, { color: 0xff4a3a, glow: .4 }); K.bar(a.clone().setY(y), a, .2, { color: 0xffd23a }); }
@@ -588,7 +593,7 @@ export default function build(K) {
   [[[136, 112], [139, 205], 0xd8a83a], [[159, 152], [163, 208], 0x3f5a70], [[210, 196], [194, 196], 0x8a3a2e], [[180, 205], [178, 158], 0x6f8a62], [[216, 196], [206, 148], 0xb23a28]].forEach(([a, b, c], i) => { const p = P(...[w(...a)[0], .1, w(...a)[1]]), e = P(...[w(...b)[0], .1, w(...b)[1]]); F.put({ move: 'shuttle', to: e.clone().sub(p), mphase: i * .31, mrate: .012 }, S => rover(S, K, p.x, p.y, p.z, face(e.x - p.x, e.z - p.z), { s: 1.35, load: c })); });
   const solid = [[222, 74, 10], [168, 78, 12], [192, 138, 12], [146, 92, 11], [212, 124, 9], [203, 92, 15], [160, 118, 18], [150, 168, 13], [172, 176, 15]].map(([g, r, R]) => [...w(g, r), ...w(g, r), R + 4]);
   for (const [p, q] of [[[182, 46], [186, 76]], [[186, 76], [203, 92]], [[203, 92], [212, 124]], [[186, 76], [160, 118]], [[160, 118], [150, 168]], [[222, 46], [222, 74]], [[160, 118], [172, 176]]]) solid.push([...w(...p), ...w(...q), 5]);
-  for (const [tx, tz] of [[2625, -1500], [1125, -2375]]) { const L = Math.hypot(tx - X, tz - Z), e = r => [X + (tx - X) / L * r, Z + (tz - Z) / L * r]; solid.push([...e(40), ...e(200), 7], [...e(206), ...e(240), 14]); }
+  for (const [tx, tz] of [[SITES.lunacent.x, SITES.lunacent.z], [SITES.arena.x, SITES.arena.z]]) { const L = Math.hypot(tx - X, tz - Z), e = r => [X + (tx - X) / L * r, Z + (tz - Z) / L * r]; solid.push([...e(40), ...e(200), 7], [...e(206), ...e(240), 14]); }
   const free = (x, z) => solid.every(([a, b, c, d, r]) => { const u = Math.max(0, Math.min(1, ((x - a) * (c - a) + (z - b) * (d - b)) / ((c - a) ** 2 + (d - b) ** 2 || 1))); return Math.hypot(x - lerp(a, c, u), z - lerp(b, d, u)) > r; });
   for (let i = 0, tries = 0; i < 40 && tries < 900; i++, tries++) {
     const [x, z] = w(138 + rnd() * 84, 58 + rnd() * 128), y = at(x, z), a = rnd() * TAU, way = [0, .25, .5, .75, 1].map(k => [x - Math.sin(a) * 22 * k, z + Math.cos(a) * 22 * k]);
@@ -610,7 +615,7 @@ export default function build(K) {
   // The two stations at the edge: southwest to Lunacent, west to the arena. Each has a platform under a barrel of glass
   // lamps and a lock that faces the next site.
 
-  for (const [tx, tz, r0, name] of [[2625, -1500, 47, 'LUNACENT'], [1125, -2375, 47, 'ANGEL ARENA']]) {
+  for (const [tx, tz, r0, name] of [[SITES.lunacent.x, SITES.lunacent.z, 47, 'LUNACENT'], [SITES.arena.x, SITES.arena.z, 47, 'ANGEL ARENA']]) {
     const L = Math.hypot(tx - X, tz - Z), ux = (tx - X) / L, uz = (tz - Z) / L, q = r => [X + ux * r, Z + uz * r], yaw = face(ux, uz), sx = Math.cos(yaw), sz = Math.sin(yaw);
     K.tube([q(r0), q(110), q(172), q(206)], 3.6, { windows: true, bandColor: 0x9fd4ff });
     const [x, z] = q(221), y = at(x, z);
@@ -682,7 +687,7 @@ export default function build(K) {
     for (let i = 0; i < n; i++) { const a = from + i / n * TAU; if (off(a) < gap) continue; const p = pol(a, 11, y), q = pol(a, R - wide + .5, y); S.beam(p, q, 2.6, 2.6, { color, kind: 1, win: .8 }); S.beam(p.clone().setY(p.y + 1.5), q.clone().setY(q.y + 1.5), .4, .3, { color: c, glow: 1.4 }); }
   };
 
-  const CLUB = [], deep = K.part(S => {
+  const CLUB = [], deep = await K.part(async S => {
     // The cavern, the two faces of the cut and the ramp in front.
 
     const END = WEDGE[3] + .6, cavern = [], faces = [[], []], floor = [];
@@ -741,6 +746,8 @@ export default function build(K) {
       for (let y = y0 - 5; y > y1; y -= 9) S.bar(pol(a, r, y), pol(a, r, y - 1), 1.6, { color: STEEL, seg: 8, open: false });
     });
 
+    await K.rest();
+
     // 1 Air. Scrubber drums with lit intakes, and banks of fins.
 
     let [y, R] = LEVELS[0];
@@ -778,6 +785,8 @@ export default function build(K) {
     };
     ring(18, a => { if (off(a) > GAP) petal(a, 22, R, y, 2.7); }); ring(12, a => { if (off(a) > GAP) petal(a, 14, 30, y + 9, 2.1); }, .1);
     arc(S, R + 1, R + 3, y - 1, y + .6, GAP - .06, TAU - GAP + .06, 60, { color: STEEL, under: true }); arc(S, R + 3, R + 3.3, y - .5, y, GAP - .06, TAU - GAP + .06, 60, { color: 0x9aff7a, glow: 1.2 });
+
+    await K.rest();
 
     // 4 Harvest. Fish tanks stand round the rim, and halls sort and press what the tanks give.
 
@@ -824,6 +833,8 @@ export default function build(K) {
     S.add(new THREE.IcosahedronGeometry(10, 2), { color: 0xd890b8, kind: 1, win: 1.2, at: sb });
     ring(12, (a, i) => { const f = dir(-.62), s = new V(-f.z, 0, f.x), e = r => sb.clone().addScaledVector(f, Math.sqrt(Math.max(0, 108 - r * r))).addScaledVector(s, Math.cos(a) * r).add(new V(0, Math.sin(a) * r, 0)); for (let k = 0; k < 4; k++) S.beam(e(2 + k * 1.9), e(3.9 + k * 1.9), .45, .45, { color: i % 2 ? star : 0xffd060, glow: 2.2, kind: 11, gloss: k / 4 }); });
     S.drum(sb.x, Y + y - 6, sb.z, 4, 6, 7, { seg: 12, color: CLAY }); S.drum(sb.x, Y + y, sb.z, 11.4, 11.4, .8, { seg: 24, color: star, glow: 1.3, kind: 6 });
+
+    await K.rest();
 
     // A garden bubble opposite the club, and the rings that carry the maglev round the plaza.
 
@@ -880,6 +891,8 @@ export default function build(K) {
       else { box(u, v + d * .2, T + .4, wd * .7, .6, 1.6, { color: 0x6a4a34 }); box(u, v + d * .2, T + 1, wd * .64, .9, 1.2, { color: 0x5a9a4a, glow: .3 }); }
     }
 
+    await K.rest();
+
     // Round hubs with a fan of ribbed modules, as in the cutaway: a workshop, a school, a clinic and a market.
 
     for (const { o: b, c } of HUBS) {
@@ -908,6 +921,8 @@ export default function build(K) {
     }
     neon([2.6, 18.4, 53.5], [5.4, 18.4, 53.5], PINK, .9); neon([2.6, 18.4, 53.5], [4, 16.8, 53.5], PINK, .7); neon([5.4, 18.4, 53.5], [4, 16.8, 53.5], PINK, .7);
 
+    await K.rest();
+
     // A patron: clothes in odd colors, ears or a crest, often a tail. beat 0 stands still.
 
     const patron = (x, h, f, i, beat = 0, yaw_ = rnd() * TAU) => {
@@ -932,6 +947,8 @@ export default function build(K) {
     cb(20, 0, 15, 14, .3, 5, { color: 0x4a4058 }); cb(30, -.6, 66, 11, .6, 24, { color: 0x4a4058 });
     for (const [a, b] of [[[25.4, 0], [25.4, 9]], [[25.4, 9], [30, 12]], [[30, 12], [34.6, 9]], [[34.6, 9], [34.6, 0]]]) { neon([...a, 61], [...b, 61], PINK, .9, 2.6); neon([a[0] * .94 + 1.8, a[1] * .94, 61.4], [b[0] * .94 + 1.8, b[1] * .94, 61.4], LIME, .4, 2); }
     patron(24, 0, 63, 5, 0, .4); patron(30, 0, 65, 11, 0, 0); for (let i = 0; i < 4; i++) patron(28.6 + (i % 2) * 2.8, 0, 58 - i * 3.2, 8 + i * 3, 0, 0);
+
+    await K.rest();
 
     // Booths, a lounge pit and boulders at the front edge.
 
@@ -961,6 +978,7 @@ export default function build(K) {
 
     for (const [a, y0] of [[HALF + .5, -104], [-HALF - .6, -138], [2.4, -186], [-2.5, -74]]) { const r0 = 30, r1 = cave(y0) + 6; S.bar(pol(a, r0, y0), pol(a, r1, y0), 4, { color: STEEL, seg: 14 }); for (let r = r0; r < r1; r += 5) S.bar(pol(a, r, y0), pol(a, r + .8, y0), 4.4, { color: PALE, seg: 14, open: false }); }
   });
+  await K.rest();
   const below = new THREE.ShaderMaterial({
     vertexColors: true, side: THREE.DoubleSide, vertexShader: BELOW_V, fragmentShader: BELOW_F,
     uniforms: { uAt: { value: new V(X, Y, Z) }, uAxis: { value: new THREE.Vector2(WEDGE[0], WEDGE[1]) }, uClub: { value: new THREE.Vector2(Math.cos(PHI), Math.sin(PHI)).multiplyScalar(80) }, uTime: K.light.uTime },

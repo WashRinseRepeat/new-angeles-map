@@ -6,7 +6,7 @@ import { figure as person, rover, live, air } from './arena.js';
 
 export const site = { ...SITES.framauro, accent: 0x9fd4ff };
 
-export default function build(K) {
+export default async function build(K) {
   const { THREE, V, HUE, at, rnd, lerp, ring, TAU, face, P } = K, [X, Z] = K.center, F = live(K), A = air(K);
 
   // The arcade runs from the Lunacent side (k = 1) to the Docklands side (k = -1) and bends on the way. spot(k, v)
@@ -72,6 +72,7 @@ export default function build(K) {
       if (t === 1) { const p = out(8, 5.6); K.drum(p.x, p.y, p.z, 1.3, 1.3, 2.4, { seg: 10, color: HUE.patch, kind: 5 }); K.drum(p.x, p.y + 2.4, p.z, 1.4, .3, .7, { seg: 10, color: HUE.iron }); }
       if (t === 2) { bx(10.3, 1.2, 0, 3.4, 2, 1.2, { color: HUE.foil, kind: 2 }); bx(10.95, 1.5, 0, 2.6, 1.3, .1, { color: 0x24262a }); }
       if (t % 2) { bx(11.3, 3.2, 1.4, .3, 2.6, 2.8, { color: 0x1c1816 }); F.put({ fx: t === 3 ? 'fail' : 'breathe', phase: i * .137 + s * .3, rate: .6, amp: t === 3 ? .55 : .4 }, S => { bx(11.3, 3.5, 1.4, .5, 2, 2.2, { color: c, glow: 2 }, S); }); }
+      await K.rest();
       if (t === 4) { bx(7, 6.6, 0, .3, 3.4, L * .8, { color: 0x1c1816, yaw: yaw + Math.PI / 2 }); F.put({ fx: i % 4 ? 'breathe' : 'fail', phase: i * .21, rate: .5, amp: .5 }, S => { for (let b = 0; b < 3; b++) bx(7 + .25, 7 + b * .95, 0, L * (.7 - b * .16), .5, .3, { color: c, glow: 1.9 }, S); }); }
     }
     for (const b of [.25, .5, .75]) K.bar(q(k0, b * Math.PI), q(k1, b * Math.PI), .1, { px: .8, color: HUE.rib });
@@ -239,6 +240,8 @@ export default function build(K) {
     gallery(g0, g1, tone);
   });
 
+  await K.rest();
+
   // ---------- Eliza's Toolbox ----------
 
   // A small smooth dome at the end of its own gallery. A bay window shows two figures in evening dress, and a brass
@@ -282,7 +285,7 @@ export default function build(K) {
 
   // One platform at each end of the arcade. Its lock faces the next site on the line.
 
-  for (const [k, dx, dz, name] of [[1, 4025, 1700, 'LUNACENT'], [-1, -2925, -1050, 'DOCKLANDS']]) {
+  for (const [k, dx, dz, name] of [[1, SITES.lunacent.x - site.x, SITES.lunacent.z - site.z, 'LUNACENT'], [-1, SITES.docklands.x - site.x, SITES.docklands.z - site.z, 'DOCKLANDS']]) {
     const e = mid(k), L = Math.hypot(dx, dz), ux = dx / L, uz = dz / L, yaw = face(ux, uz), q = r => [e.x + ux * r, e.z + uz * r], [x, z] = q(30), y = at(x, z), side = Math.sign(sf.x * Math.cos(yaw) + sf.z * Math.sin(yaw)) || 1, n = new V(Math.cos(yaw) * side, 0, Math.sin(yaw) * side);
     K.tube([q(-3), q(14)], 4, { windows: true, nodes: false }); K.box(x, y - .8, z, 24, 2.6, 34, { color: HUE.block, kind: 4, yaw }); K.box(x, y + 1.8, z, 13, 6.4, 30, { color: 0x4a4650, win: 1.6, yaw }); K.box(x, y + 8.6, z, 20, .9, 35, { color: HUE.crete, kind: 4, yaw }); K.box(x, y + 9.7, z, 1.2, .5, 34, { color: site.accent, glow: 1.6, yaw });
     for (const u of [-14, -5, 5, 14]) for (const s of [-1, 1]) { const p = new V(x + ux * u + Math.cos(yaw) * 9 * s, y + 1.5, z + uz * u + Math.sin(yaw) * 9 * s); K.bar(p, p.clone().setY(y + 8.8), .3, { color: 0xbfd8ff, glow: .5, kind: 6 }); }
@@ -334,6 +337,8 @@ export default function build(K) {
   let asked = false;
   const load = () => { asked = true; for (const [k, f] of [['uDay', 'earth-day-4096'], ['uNightMap', 'earth-night-4096'], ['uCloud', 'earth-clouds-2048']]) { const im = new Image(); im.onload = () => { const t = maps[k].value; t.image.getContext('2d').drawImage(im, 0, 0, 1024, 512); t.needsUpdate = true; }; im.src = new URL(`../../${f}.jpg`, import.meta.url).href; } };
 
+
+  await K.rest();
 
   // Moving parts stay inside this ball, so the renderer may skip them when it is out of view.
 

@@ -11,7 +11,7 @@ const GIVEN = 'A B C D E F G H I J K L M N O P R S T V W Y'.split(' ');
 const FAMILY = 'ABARA ADEYEMI ALVARADO AMARU ANDRADE BAKKER BALOGUN BANERJEE BASTOS BELTRAN BOATENG CAICEDO CARDOSO CHAVEZ CHEN CISSE CORDOVA DELGADO DIALLO DUARTE ESPINOZA FARAH FERREIRA FLORES GALARZA GARZON GUAMAN GUTIERREZ HADDAD HERRERA HOANG IBARRA IDOWU IVANOV JAIN KAMARA KIM KOVAC KUMAR LAGOS LARA LIMA LOZANO LUNA MACIAS MAMANI MARTIN MENSAH MOLINA MORALES MOREIRA NAVARRO NGUYEN NOWAK OBI OCAMPO OKAFOR ORTIZ PARK PATEL PENA PEREIRA PETROV QUISPE RAMOS REYES RIOS ROMERO SAID SALAZAR SANTOS SATO SILVA SINGH SOSA SUAREZ TANAKA TAPIA TORRES TRAN VARGAS VEGA VERA WALSH YAMADA YEPEZ ZAMORA ZHANG'.split(' ');
 const CONCRETE = 0x8a857b, BRONZE = 0x3a332b, SCORCH = 0x141314, TORN = 0xc4beb2, IRON = 0x55504a, RUST = 0x744f3a, WARM = [1, .78, .5];
 
-export default function build(K) {
+export default async function build(K) {
   const { THREE, V, HUE, P, at, rnd, lerp, face, ring, TAU } = K, [X, Z] = K.center, D = Math.PI / 180, UP = new V(0, 1, 0);
   const near = K.near(900), span = (a, b) => lerp(a, b, rnd()), [BX, BZ] = [X + 14, Z + 34], pt = (a, r) => [BX + Math.cos(a * D) * r, BZ + Math.sin(a * D) * r];
 
@@ -117,6 +117,7 @@ export default function build(K) {
     g.computeVertexNormals(); K.add(g, { color: c, glow: .3, at: [HX + dx, FY + 13.4, HZ - 23] });
     K.letters(t, { at: new V(HX + dx, FY + 12.2 - (i % 2 ? 1 : 0), HZ - 22.4), yaw: 0, size: 2, color: i % 2 ? 0x2a2320 : 0xf2e6cc, glow: .4 });
   });
+  await K.rest();
   for (let i = 0; i < 40; i++) near.add(new THREE.SphereGeometry(.42, 8, 6, 0, TAU, 0, 1.8), { color: [0xd8a12c, 0xe6e2d8, 0xb8452e][i % 3], gloss: .4, at: [HX + span(-70, 70), FY + .3, HZ + span(-16, 12)] });
   lift(near, n0, .1);
 
@@ -276,6 +277,8 @@ blades.push([new V(x - o[0] * 2.75, y + 1, z - o[1] * 2.75), new V(x - o[0] * 1.
       for (const h of [2.7, 1.4]) K.sag(P(x, h, z), P(u, h, w), .09, .07, 3, { color: 0x8d857a, px: .7, gone: 1500 });
     }
   });
+
+  await K.rest();
 
   // ---------- the old depot yard ----------
 

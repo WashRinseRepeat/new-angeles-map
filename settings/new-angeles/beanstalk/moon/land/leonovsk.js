@@ -8,7 +8,7 @@ import { war, WAR } from './xiangong.js';
 
 export const site = { ...SITES.leonovsk, accent: 0xd06a50 };
 
-export default function build(K) {
+export default async function build(K) {
   const { THREE, V, HUE, P, at, rnd, lerp, TAU } = K, [X, Z] = K.center, W = war(K, { mid: 1300, close: 640 }), { span, pick, wrap, local, noise, near, fine, frame } = W;
   const sign = W.signs(), IRON = 0x6a5b50, RED = 0x8c3429, CON = 0x8d8a82, DARK = 0x131416, ORE = 0x3a3634, FILL = .11, WARM = [1, .68, .36], COLD = [.62, .85, 1.1], RIM = { color: 0xa9c8ff, kind: 6, glow: .85, px: 1 };
 
@@ -24,9 +24,10 @@ export default function build(K) {
   // Lamps that light the walls round them. bake() gives every wall that faces a lamp a share of its color, so ribs and
   // frames in front of a lit wall read as silhouettes.
 
-  const lamps = [], light = (p, r, rgb, k = 1) => lamps.push({ p, r, rgb, k }), bake = S => {
+  const lamps = [], light = (p, r, rgb, k = 1) => lamps.push({ p, r, rgb, k }), bake = async S => {
     const v = new V(), n = new V();
     for (const g of S.parts) {
+      await K.rest();
       const q = g.attributes.position, m = g.attributes.normal, l = g.attributes.aLook, c = g.attributes.color, kind = l.getW(0), facing = kind === 5 ? v => v : Math.abs;
       if (kind === 3 || kind === 6 || kind === 10) continue;
       for (let i = 0; i < q.count; i++) {
@@ -118,6 +119,7 @@ export default function build(K) {
     if (open) { for (let k = 0; k < 5; k++) f.bar([-w / 2, h - 1, z - d / 2 + k * d / 4], [w / 2 - 6, h + span(-4, 4), z - d / 2 + k * d / 4], .7, { color: WAR.steel }); f.box(0, h - 1.2, z, w - 3, .5, d - 3, { color: DARK }); }
     else for (const s of [-1, 1]) f.add(new THREE.BoxGeometry(w * .56, 1.2, d * 1.1).rotateZ(-s * .3).translate(s * w * .26, h + 2.4, z), { color: 0x57534d, kind: 2 });
   };
+  await K.rest();
   house(A0, 100, 46, 26, 19); house(local(B[0], at(...B), B[1], { ry: -.5 }), 82, 38, 24, 16, true);
   for (const x of [-5, 5]) K.sag(A0.pt(x, 158, 4), A0.pt(x, 14, 90), .3, .015, 5, { px: 1.1, color: 0x2c2c2c });
   K.sag(B0.pt(-5, 104, 4), P(B[0] + 40, 1, B[1] + 58), .3, .16, 8, { px: 1, color: 0x2c2c2c });
@@ -233,7 +235,9 @@ export default function build(K) {
     return f;
   };
   const headed = s => { const a = on(s - 3), b = on(s + 3); return [on(s, 1), Math.atan2(-(b.x - a.x), b.z - a.z)]; };
+  await K.rest();
   for (let i = 0; i < 9; i++) { const [p, y] = headed(i < 3 ? 176 + i * 16.4 : GAP[0] - 14 - (8 - i) * 16.4); car(p, y, i === 8 ? [.2, .05] : [0, 0]); }
+  await K.rest();
   { const g = on(GAP[0] + 22), h = on(GAP[0] + 46); car(P(g.x + 3, .5, g.z), 1.9, [.1, 1.25]); car(P(h.x - 9, 1, h.z + 5), .3, [.66, .3]); W.rubble(g.x, g.z, 34, 50, { s1: 3.6, colors: [ORE, 0x4a4542, WAR.frost] }); W.scorch(g.x, g.z, 30); }
 
   // A salvage crew cuts at two cars behind the gap. Their lamp stands on the deck, and the sparks fall past the rails.
@@ -266,6 +270,8 @@ export default function build(K) {
     sign.add(['КУПОЛ А', 'КУПОЛ Б', 'КУПОЛ В'][i], { at: new V(x - Math.sin(-.3) * (r + 10), at(x, z) + 5, z + Math.cos(-.3) * (r + 10)), yaw: -.3, size: 5.2, color: '#8c2f22', plate: 0xb3a994, posts: 5 });
   });
 
+  await K.rest();
+
   // Lamps burn inside the shells: warm where the scavengers sleep, cold where they work. The ribs stand black against them.
 
   for (const [i, x, y, z, r, rgb, k, c] of [[0, 0, 16, 0, 96, WARM, 2.8, 0xffb468], [0, 30, 7, 26, 34, WARM, 1.2, 0xffc890], [1, 0, 13, 0, 78, COLD, 2.8, 0xbfe0ff], [2, 6, 9, 4, 60, [1, .52, .24], 2.4, 0xff9a4a], [2, -22, 7, -16, 34, COLD, 1.1, 0xcfe6ff]]) {
@@ -288,6 +294,7 @@ export default function build(K) {
         const Y = y * FH + 1.4, blown = rnd() < .16; g.box(a + k, Y + (blown ? .3 : 1), s * 5.86, blown ? 3.6 : 2.6, blown ? 3.4 : 2.3, .12, { color: DARK, gloss: blown ? 0 : .7 });
         if (blown) { for (let m = 0; m < 3; m++) v.bar([a + k + span(-1.7, 1.7), Y + span(0, 3), s * 5.9], [a + k + span(-1.7, 1.7), Y + span(0, 3), s * 7.2], .06, { color: WAR.rust, seg: 3 }); continue; }
         g.box(a + k, Y + .8, s * 6.2, 3, .25, 1, { color: 0xb3afa4 }); v.box(a + k, Y + 1, s * 5.95, .14, 2.3, .14, { color: 0xc9c5b8 }); if (rnd() < .4) v.box(a + k + span(-.7, .7), Y + 1.1, s * 5.94, span(.6, 1.3), span(1.2, 2.1), .05, { color: pick(PAPER) });
+        await K.rest();
         if (rnd() < .4) { g.box(a + k, Y, s * 7.2, 3.8, .3, 2.6, { color: 0x7d7972 }); g.box(a + k, Y + .3, s * 8.4, 3.8, 1.3, .2, { color: pick([0x5f7f88, 0x8a5a40, 0x96928a]), kind: 2 }); if (rnd() < .5) v.box(a + k + 1, Y + .3, s * 7.4, .9, 1.1, .9, { color: pick([0x7a5a3a, 0x59636a]) }); if (rnd() < .4) v.bar([a + k - 1.8, Y + 2.8, s * 8.3], [a + k + 1.8, Y + 2.7, s * 8.3], .04, { color: 0x232323, seg: 3 }); }
       }
       if (stair) { f.box(a - 2.45, 0, 7.6, 4.2, h + 2.4, 3.6, { color: 0x7d7972, kind: 5 }); for (let y = 0; y < lv; y++) g.box(a - 2.45, y * FH + 2.8, 9.45, 1.2, 2.6, .12, { color: DARK, gloss: .8 }); g.box(a - 2.45, 0, 9.5, 2.2, 2.8, .2, { color: 0x4c3a30 }); g.box(a - 2.45, 3, 10.2, 3.2, .3, 1.8, { color: 0x5f5b55 }); }
@@ -310,6 +317,8 @@ export default function build(K) {
   for (const [x, z, r, h] of [[78, -78, 17, 32], [122, -92, 17, 32], [42, -108, 12, 42]]) { K.drum(X + x, at(X + x, Z + z) - 1, Z + z, r, r, h, { color: 0x8a8b88, kind: 5, seg: 20 }); K.add(new THREE.SphereGeometry(r, 18, 5, 0, TAU, 0, Math.PI / 2).scale(1, .34, 1), { color: 0x74756f, kind: 2, at: [X + x, at(X + x, Z + z) + h - 1.2, Z + z] }); K.drum(X + x, at(X + x, Z + z) + h * .6, Z + z, r + .3, r + .3, 1.2, { color: RED, seg: 20, open: true }); }
   W.frost(X + 176, Z + 44, .5, 52, 60, 14); W.frost(X + 80, Z - 88, 1.3, 26, 30, 9);
   sign.add('ОПАСНО', { at: new V(X + 122, at(X + 122, Z - 92) + 8, Z - 74.4), yaw: 0, size: 5, color: '#1c1a19' });
+
+  await K.rest();
 
   // ---------- ground ----------
 
@@ -350,7 +359,8 @@ export default function build(K) {
         }` }));
     neon.userData.noShadow = true; neon.renderOrder = 3; K.group.add(neon);
   }
-  for (const S of [K, near, fine]) bake(S);
+  for (const S of [K, near, fine]) await bake(S);
+  await K.rest();
   W.ground();
   const tick = W.live();
   return { update(t, dt, cam, d) { tick(t, d); } };

@@ -7,7 +7,7 @@ The Moon layer shows Heinlein, the twelfth district of New Angeles, on the Sea o
 | Topic | Decision |
 |---|---|
 | Light | Two modes, switchable live: `sun` (the low sunrise, as built) and `earth` (lunar night under a nearly full Earth). Nic picks one later. Every landmark must read in both. |
-| Layout | The colony map in Shadow of the Beanstalk p. 208, shrunk to about 25 km. Page up is north. |
+| Layout | The colony map in Shadow of the Beanstalk p. 208, shrunk to about 16 km, with the empty ground between places cut to about half (Nic, 2026-12-26). Page up is north. |
 | Domes | Great domes are clear transplas: you see the lit city inside, and the glass fades as the camera flies in. Small domes are white plascrete with seams and stains. |
 | Extras | Launch track (from Stillwater), Haas-Bioroid R&D dome, Docklands cable web (from Stillwater). Every named place near Heinlein, and nine far places moved to the outskirts (Beyond Heinlein). |
 | Names | Canon names on cards and in the atlas. Card text in our own words, never copied from the books. |
@@ -72,7 +72,7 @@ Additions to the places above:
 
 ### Beyond Heinlein (outskirts)
 
-The books put these places hundreds to thousands of kilometers away. Here they stand on the outskirts, 10 to 16 km out (placement INVENTED, style over accuracy). Atlas district: Beyond Heinlein.
+The books put these places hundreds to thousands of kilometers away. Here they stand on the outskirts, 8 to 13 km out (placement INVENTED, style over accuracy). Atlas district: Beyond Heinlein.
 
 | Place | Character | Signature | Sources |
 |---|---|---|---|
@@ -88,38 +88,51 @@ The books put these places hundreds to thousands of kilometers away. Here they s
 
 ## Layout
 
-World meters: x east, z south, origin as below. From the colony map (`colony-map-sotb.jpg`, 922 px wide): world = (px − (385, 600)) × 25.
+World meters: x east, z south, origin as below. From the colony map (`colony-map-sotb.jpg`). Each place keeps its direction from its neighbors and its size. The gaps between them are about half of what the map gives at 25 m a pixel.
 
 | Site (file) | x | z | Footprint radius |
 |---|---|---|---|
-| Lunacent (`lunacent`) | 2625 | −1500 | 800 |
-| Harriman Dome (`harriman`) | 3250 | −2300 | 250 |
-| Angel Arena (`arena`) | 1125 | −2375 | 250 |
-| Haas-Bioroid R&D (`hbrd`) | 375 | −6750 | 450 |
-| Starport Kaguya (`kaguya`) | 2550 | 3800 | 2000 (crater) |
-| Blue Sun plant (`bluesun`) | −625 | 2650 | 500 |
-| Melange Main Facilities (`melange`) | 6125 | −9625 | 700, fields 3500 |
-| Melange southeast fan and subsidiary station (`melange-se`) | 7800 | 7250 | fan 3000; station at 6125, 9625 |
-| Launch track (`track`) | north of Melange, about 8–10 km | — | breech near Melange |
-| The Docklands (`docklands`) | −4325 | −4250 | 1400 (crater) |
-| Surface Sprawl and Starshield (`sprawl`) | −6875 / −7925 | −75 / 1425 | 500 each |
-| Tsuki-no-Miyako (`tsuki`) | −6200 | 4325 | 300 |
-| Jinteki Development Complex (`jinteki`) | −3250 | 3450 | 400 |
-| Armstrong Base (`armstrong`) | −4300 | 5650 | 600, Battleground beside it |
-| Tranquility Home (`tranquility`) | −3825 | 7800 | 600 |
-| Abandoned subsidiary station (`ruins`) | −7750 | 9375 | 400 |
-| Sunwoods Golf Course (`sunwoods`) | 800 | −500 | 450 |
-| Fra Mauro (`framauro`) | −1400 | −3200 | 300 |
-| Prosperity Mining Depot (`depot`) | 4300 | −6000 | 350 |
-| Lovell Overlook (`lovell`) | 10000 | −4000 | 400, on a rise |
-| Mons Wolff Observatory (`monswolff`) | −1500 | −15500 | 300, on a peak |
-| Promontorium Agarum (`agarum`) | 14000 | 1500 | 800, on a low headland |
-| L'Hôtel Tycho (`tycho`) | 1000 | 14300 | 350, on a crater's north rim |
-| Club Luna (`clubluna`) | 10500 | 10500 | 450 |
-| Clarke Tower (`clarke`) | −13500 | −4500 | 300 |
-| Xiangong City ruins (`xiangong`) | −12500 | 6500 | 900 |
-| Leonovsk Station ruins (`leonovsk`) | −10000 | −10500 | 600 |
-| Serenity Beachhead (`beachhead`) | 4000 | −14500 | 1200 |
+| Lunacent (`lunacent`) | 2100 | −1300 | 800 |
+| Harriman Dome (`harriman`) | 2725 | −2100 | 250 |
+| Angel Arena (`arena`) | 900 | −1925 | 250 |
+| Haas-Bioroid R&D (`hbrd`) | 725 | −4275 | 450 |
+| Starport Kaguya (`kaguya`) | 2125 | 2475 | 2000 (crater) |
+| Blue Sun plant (`bluesun`) | −475 | 1375 | 500 |
+| Melange Main Facilities (`melange`) | 4025 | −5975 | 700, fields 3400 |
+| Melange southeast fan and subsidiary station (`melange-se`) | 6800 | 5550 | fan 3000; station at 5125, 7925 |
+| Launch track (`track`) | 2500 to −5700 | −6750 to −7850 | breech near Melange |
+| The Docklands (`docklands`) | −2550 | −2900 | 1400 (crater) |
+| Surface Sprawl and Starshield (`sprawl`) | −3700 / −4425 | −1075 / 0 | 500 each |
+| Tsuki-no-Miyako (`tsuki`) | −3900 | 2450 | 300 |
+| Jinteki Development Complex (`jinteki`) | −2000 | 1875 | 400 |
+| Armstrong Base (`armstrong`) | −2575 | 3350 | 600, Battleground beside it |
+| Tranquility Home (`tranquility`) | −2175 | 4875 | 600 |
+| Abandoned subsidiary station (`ruins`) | −4525 | 5525 | 400 |
+| Sunwoods Golf Course (`sunwoods`) | 680 | −620 | 450 |
+| Fra Mauro (`framauro`) | −400 | −2225 | 300 |
+| Prosperity Mining Depot (`depot`) | 3050 | −3925 | 350 |
+| Lovell Overlook (`lovell`) | 7850 | −2150 | 400, on a rise at the great crater's rim |
+| Mons Wolff Observatory (`monswolff`) | −1500 | −10600 | 300, on a peak |
+| Promontorium Agarum (`agarum`) | 9800 | 900 | 800, on a low headland |
+| L'Hôtel Tycho (`tycho`) | 700 | 8900 | 350, on a crater's north rim |
+| Club Luna (`clubluna`) | 9200 | 8650 | 450 |
+| Clarke Tower (`clarke`) | −8300 | −2800 | 300 |
+| Xiangong City ruins (`xiangong`) | −7700 | 4000 | 900 |
+| Leonovsk Station ruins (`leonovsk`) | −6400 | −6900 | 600 |
+| Serenity Beachhead (`beachhead`) | 4000 | −10900 | 1200 |
+
+Relief (`RELIEF` in layout.js, shapes in ground.js, INVENTED). It bakes into the height maps, so it costs no frame time.
+
+| Feature | x | z | Size |
+|---|---|---|---|
+| Great crater, terraced, with a central peak | 6150 | −400 | 4.6 km across, 200 m deep |
+| West crater, terraced | −1750 | −150 | 2.3 km across, 115 m deep |
+| South crater, terraced, with a low peak | −100 | 6400 | 2.6 km across, 135 m deep |
+| North massif | −2300 | −5700 | 480 m high |
+| West massif | −6950 | 1350 | 360 m high |
+
+- The sun stands 4.6 degrees high, so a height throws a shadow 12 times its length to the west. Check that no place lies in it before you raise a rim or a hill.
+- `near` in `layout.js` keeps a site whole farther than the others. `cast: false` keeps its own shadows off the ground.
 
 Connections (city.js), following the map's drawn tubes and SotB p. 210:
 - Tube corridors: Lunacent – Harriman – Angel Arena, and the ring of small domes round Lunacent.
@@ -139,6 +152,20 @@ Connections (city.js), following the map's drawn tubes and SotB p. 210:
 
 Use the kit (`kit.js`). It merges a landmark into one mesh plus a few layers. The kit gains domes, transplas glass, tube corridors, pads, beacons, lattices, letters and plascrete stains; read the header of `kit.js` for the calls. Never copy a helper into a landmark file; ask the orchestrator to add it to the kit.
 
+## Loading
+
+| Step | Mark | Builds | Where |
+|---|---|---|---|
+| 1 | `bs:moon-port` | Ground bake, ground shaders, Starport Kaguya, while the Castle waits for its rock | `moonPort()`, `moon()` |
+| 2 | `bs:moon-ready` | Globe and ferry. The trip opens. | `buildMoon()` |
+| 3 | `bs:moon-built` | The other places, land, lamp pools, shadow map, in short slices, also during a flight to the Moon | `body.finish()`, `town.fill()` |
+| 4 | `bs:moon-done` | Explorer and atlas. A flight waits in the dark (`DARK`) until this. | `buildColony()` |
+
+- `build(K)` is async. Put `await K.rest()` between steps, so no stretch runs longer than about 20 ms on a desktop. It costs nothing while the slice has time left.
+- `K.rest()` works only in `build()` itself, in an async function it awaits, or in an async fill for `K.part()`.
+- `solid.js` makes the kit's boxes, drums and bars. Its numbers match three.js exactly, so keep the order of its roundings.
+- Kaguya builds first. The far batches, cards and lights keep the order of `NAMES` through each place's slot.
+
 ## Rules for builders
 
 - Own files only: your `land/<name>.js` (and its comments). Never edit `kit.js`, `ground.js`, `colony.js`, `layout.js`, `city.js` or another landmark. Ask the orchestrator in your report for anything shared.
@@ -146,7 +173,7 @@ Use the kit (`kit.js`). It merges a landmark into one mesh plus a few layers. Th
 - Port the best ideas of the Stillwater counterpart. The old files stay in `land/` until the end; read them there (or `git show f72db54:<path>`).
 - Silhouette that reads from 2 km, depth and rhythm up close, surroundings that join the ground (pads, tubes, dust, foundations). No plain boxes, no bare square compounds.
 - Cards: `K.place({ name, kicker, district, at, view, text: [what the place is and what you see, how people use it], pri })`. Write in New Angeles' guidebook register, modeled on `content/fusion.json` and `content/golden-spire.json` in `settings/new-angeles`. The first sentence says plainly what the place is. Use 60-130 words for a small place and up to 180 for a major one, which may take a third paragraph. No riddle openers, punchline closers or lists of every modeled part. Canon facts in your own words. No campaign secrets, no book sentences. Cards need no invented marks; code comments mark invented shapes and names as INVENTED.
-- Detail bar: as intricate and alive as the best models in New Angeles, at Midway and at the Castle (layered facades, trims, lit signs, animated parts, glows, people and vehicles, effects where they fit). Budget at a place's card view: up to 20 draw calls and 400k triangles for a major place (Lunacent, Kaguya, Harriman, Melange, the Docklands up to 600k), 12 calls and 250k for a small one. Detail that only shows within about 1.5 km goes into near layers (K.near), so far views stay cheap. The whole frame stays under 3 M triangles. Past 6 km a place draws as a low-poly copy of its big kit shapes (`far.js`). Set `mesh.userData.far = true` on a mesh of your own that must stay visible beyond that, such as a wide floor or a line of light. `glow` in `layout.js` sets a site's far brightness.
+- Detail bar: as intricate and alive as the best models in New Angeles, at Midway and at the Castle (layered facades, trims, lit signs, animated parts, glows, people and vehicles, effects where they fit). Budget at a place's card view: up to 20 draw calls and 400k triangles for a major place (Lunacent, Kaguya, Harriman, Melange, the Docklands up to 600k), 12 calls and 250k for a small one. Detail that only shows within about 1.5 km goes into near layers (K.near), so far views stay cheap. The whole frame stays under 3 M triangles. Past about 3.4 km plus its radius a place draws as a low-poly copy of its big kit shapes (`far.js`). Set `mesh.userData.far = true` on a mesh of your own that must stay visible beyond that, such as a wide floor or a line of light. `glow` in `layout.js` sets a site's far brightness.
 - Render rounds: at least three. Each round renders near (card view), mid (about 1.5 km) and far (about 5 km), in both lights, at 640×400, as one contact sheet. Name what still looks plain and fix it. Use `node moon/shot.mjs ... --only=<name>,city` in the foreground. It holds at most three browsers at once by itself.
 - The drawn Earth stands 8.5 degrees over the horizon (`EARTH` in `ground.js`). The key light of `earth` mode comes from higher, 40 degrees by default.
 - Ground holes and mining fields draw with their own land materials (`ground.js`), and the build sorts the land into them. A new hole or field goes through the same lists.
@@ -156,6 +183,13 @@ Use the kit (`kit.js`). It merges a landmark into one mesh plus a few layers. Th
 - A card's `look` and its `view` values may be getters that answer for a narrow screen (see `tranquility.js`).
 - Close every browser and server you start. Report which are still running.
 - Report: what you built, card names, draw calls and triangles per view, open defects, and requests for shared parts.
+
+## Ferry at Kaguya
+
+- `flight.js` runs the ferry until touchdown (`TOUCH`). Then `land/kaguya.js` lowers its own ferry into the hangar, also after the explorer takes over.
+- `landing(a, k, high, home)` takes the seconds since touchdown, the throttle, the height over the cradle and whether this is a flight home. `since()` gives the seconds since touchdown and `rest` the height of a landed ferry.
+- On a flight home the clock runs down through four steps: the view glides to the port, the hangar lifts the ferry, the ferry stands still, the engines light. It lifts off at `TOUCH`. A flight soon after a landing starts from the hangar's current state, so it is shorter.
+- The way home has its own path (`climb`) down to `JOIN`, and the nose follows it. The way in is flown tail first.
 
 ## Stillwater to Heinlein
 

@@ -10,7 +10,7 @@ export const site = { ...SITES.ruins, accent: 0x8fa9b8 };
 
 const CRETE = 0xa49d90, INNER = 0x5d5a55, SCORCH = 0x19181a, TORN = 0xc9c6be, FROST = 0xc6dbe8, RUST = 0x6b4a38, BAND = 0x4c6f7c;
 
-export default function build(K) {
+export default async function build(K) {
   const { THREE, V, HUE, P, at, rnd, lerp, face, TAU } = K, [X, Z] = K.center, D = Math.PI / 180, UP = new V(0, 1, 0);
   const near = K.near(1300), span = (a, b) => lerp(a, b, rnd()), wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -85,6 +85,7 @@ export default function build(K) {
     if (w < .92 + k * .06 || r1 - r0 < 12 || rnd() < .05 * k) continue;
     const o = new V(Math.cos(a), 0, Math.sin(a)), mid = (r0 + r1) / 2, yaw = a - Math.PI / 2, W = r => TAU * r / 40, tilt = rnd() < .14 ? span(-3, -1) : 0;
     K.beam(new V(X + o.x * r0, h + tilt, Z + o.z * r0), new V(X + o.x * r1, h, Z + o.z * r1), W(mid) * 1.03, .9, { color: 0x6a665f, kind: 2, glow: .24 });
+    await K.rest();
     K.box(X + o.x * (r0 + 16), h + .5, Z + o.z * (r0 + 16), W(r0 + 16) * 1.02, 8, .8, { color: [0x57707c, 0x6b7a7c, 0x7a7568][(i + k) % 3], glow: .17, yaw });
     if (rnd() < .7) K.box(X + o.x * (r0 + 15.4), h + .6, Z + o.z * (r0 + 15.4), 2.2, 4, .4, { color: 0x0b0c0e, yaw });
     if (i % 2) K.beam(new V(X + o.x * (r0 + 2), h + 4.3, Z + o.z * (r0 + 2)), new V(X + o.x * (r0 + 15), h + 4.3, Z + o.z * (r0 + 15)), .6, 8, { color: 0x5e6d74, glow: .22 });
@@ -130,6 +131,7 @@ export default function build(K) {
     const inside = i % 3 === 0, [x, z] = inside ? fan(span(25, 105), 1.6) : fan(R + span(4, 120) * (i % 5 ? 1 : 1.5), .75), s = span(4, 11), y = at(x, z);
     K.add(new THREE.BoxGeometry(s, .9, s * span(.4, 1.1)).rotateX(span(-.5, .5)).rotateZ(span(-.6, .6)).rotateY(rnd() * 6), { color: i % 4 ? CRETE : INNER, kind: i % 4 ? 9 : 2, glow: i % 4 ? .16 : 0, at: [x, y + span(.2, 2), z] });
   });
+  await K.rest();
   for (let i = 0; i < 170; i++) { const [x, z] = fan(span(70, 330), .62 + .1 * Math.sin(i)), s = span(.6, 3.4); K.add(new THREE.TetrahedronGeometry(s, 0).rotateY(rnd() * 6), { color: rnd() < .3 ? TORN : 0x4d4a46, at: [x, at(x, z) + s * .2, z] }); }
   for (let i = 0; i < 9; i++) streak(X, Z, BREACH + (rnd() + rnd() - 1) * .7, R + span(2, 40), R + span(50, 130), span(5, 14));
 
@@ -172,6 +174,7 @@ export default function build(K) {
   const zig = (a0, a1, r0, r1, n, amp) => Array.from({ length: n + 1 }, (_, i) => { const a = lerp(a0, a1, (i + span(-.22, .22)) / n) * D, r = lerp(r0, r1, i / n) + (i % 2 ? amp : -amp) * span(.45, 1.25); return [X + Math.cos(a) * r, Z + Math.sin(a) * r]; });
   const FRONT = zig(-14, 128, 268, 236, 17, 15);
   trench(FRONT);
+  await K.rest();
   trench(zig(24, 84, 334, 322, 9, 16));
   trench(zig(168, 236, 262, 280, 9, 14));
 

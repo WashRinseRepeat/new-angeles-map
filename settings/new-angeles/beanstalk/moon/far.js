@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { glassMat } from './glass.js';
 import { lit } from './kit.js';
+import { sphere } from './solid.js';
 
 const _v = new THREE.Vector3(), _s = new THREE.Vector3();
 
@@ -16,9 +17,10 @@ const SMALL = 13, WIRE = 45;
 // shape. Triangles that collapse or repeat go. Pushes the kept vertices' values into out[name].
 
 function thin(g, names, cell, out, m4 = null) {
-  const p = g.attributes.position, idx = g.index?.array, n = idx ? idx.length : p.count, first = new Map(), kept = [], seen = new Set(), id = [0, 0, 0], v = [0, 0, 0], c = g.boundingSphere.center;
+  const p = g.attributes.position, idx = g.index?.array, n = idx ? idx.length : p.count, P = p.array, few = n <= 96, cells = [], first = few ? null : new Map(), kept = [], seen = new Set(), id = [0, 0, 0], v = [0, 0, 0], c = g.boundingSphere.center;
   const slot = i => {
-    const key = (Math.round((p.getX(i) - c.x) / cell) + 4096) * 67108864 + (Math.round((p.getY(i) - c.y) / cell) + 4096) * 8192 + Math.round((p.getZ(i) - c.z) / cell) + 4096;
+    const key = (Math.round((P[i * 3] - c.x) / cell) + 4096) * 67108864 + (Math.round((P[i * 3 + 1] - c.y) / cell) + 4096) * 8192 + Math.round((P[i * 3 + 2] - c.z) / cell) + 4096;
+    if (few) { const s = cells.indexOf(key); if (s >= 0) return s; cells.push(key); return kept.push(i) - 1; }
     let s = first.get(key);
     if (s === undefined) { first.set(key, s = kept.length); kept.push(i); }
     return s;
@@ -43,7 +45,7 @@ const LOOK = ['position', 'normal', 'color', 'aLook'], GLASS = ['position', 'nor
 const RAMP = 'mix(1., aFar, smoothstep(7000., 13000., length((modelViewMatrix * vec4(position, 1.)).xyz)))';
 const blank = names => Object.fromEntries(names.map(k => [k, []]));
 const pack = out => { const g = new THREE.BufferGeometry(); for (const [k, a] of Object.entries(out)) g.setAttribute(k, new THREE.Float32BufferAttribute(a, SIZE[k] ?? 3)); return g; };
-const radius = g => { if (!g.boundingSphere) g.computeBoundingSphere(); return g.boundingSphere.radius; };
+const radius = g => (g.boundingSphere ?? sphere(g)).radius;
 const cellOf = r => Math.min(26, Math.max(6, r * .14));
 
 export function farSet(light) {
@@ -52,11 +54,12 @@ export function farSet(light) {
   return {
 
     // Takes a landmark's merged-to-be shapes, its standing copies ({ g, places }) and its glass. glow scales its
-    // windows, lamps and glass from far off, so the change from near to far shows no jump. Returns its number.
+    // windows, lamps and glass from far off, so the change from near to far shows no jump. slot is its number, which add returns.
 
-    add(parts, copies, glass, glow = 1) {
+    async add(slot, parts, copies, glass, glow = 1, rest = () => {}) {
       const a = blank(LOOK), w = { ...blank(LOOK), aSlim: [] }, p = blank(GLASS);
       for (const g of parts) {
+        await rest();
         const r = radius(g);
         if (!g.slim) { if (r * 2 > SMALL) thin(g, LOOK, cellOf(r), a); continue; }
         if (r * 2 < WIRE || g.slim[2]) continue;
@@ -65,32 +68,35 @@ export function farSet(light) {
         for (let i = from; i < w.position.length / 3; i++) w.aSlim.push(...g.slim);
       }
       for (const { g, places } of copies) for (const m of places) {
+        await rest();
         const r = radius(g) * _s.setFromMatrixScale(m).x;
         if (r * 2 > SMALL) thin(g, LOOK, cellOf(r) * radius(g) / r, a, m);
       }
       for (const g of glass) thin(g, GLASS, Math.max(8, radius(g) * .13), p);
       for (const o of [a, w, p]) o.aFar = new Array(o.position.length / 3).fill(glow);
-      solid.push(pack(a)); wires.push(pack(w)); panes.push(pack(p));
-      return solid.length - 1;
+      solid[slot] = pack(a); wires[slot] = pack(w); panes[slot] = pack(p);
+      return slot;
     },
 
     // The three batches. They cast no shadow.
 
-    meshes() {
+    async meshes(rest = () => {}) {
       const std = slim => {
         const m = lit(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide }), light, { look: true, slim, key: 'kit far' }), was = m.onBeforeCompile;
         m.onBeforeCompile = s => { was(s); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aFar;').replace('vLook = aLook;', `vLook = aLook; vLook.xy *= ${RAMP};`); };
         return m;
       }, glassy = glassMat(light);
       glassy.vertexShader = `attribute float aFar;\n${glassy.vertexShader.replace(/}\s*$/, `  vShape.y *= ${RAMP};\n}`)}`;
-      batches = [[solid, std(false)], [wires, std(true)], [panes, glassy]].map(([gs, mat]) => {
-        const real = gs.map(g => (g.attributes.position.count ? g : null)), n = real.reduce((s, g) => s + (g ? g.attributes.position.count : 0), 0);
-        if (!n) return null;
-        const m = new THREE.BatchedMesh(gs.length, n, 0, mat), ids = real.map(g => (g ? m.addGeometry(g) : -1));
+      batches = [];
+      for (const [gs, mat] of [[solid, std(false)], [wires, std(true)], [panes, glassy]]) {
+        const real = Array.from(gs, g => (g?.attributes.position.count ? g : null)), n = real.reduce((s, g) => s + (g ? g.attributes.position.count : 0), 0);
+        if (!n) continue;
+        const m = new THREE.BatchedMesh(gs.length, n, 0, mat), ids = [];
+        for (const g of real) { await rest(); ids.push(g ? m.addGeometry(g) : -1); }
         m.userData.noShadow = true;
         m.frustumCulled = false;
-        return { m, ids };
-      }).filter(Boolean);
+        batches.push({ m, ids });
+      }
       solid.length = wires.length = panes.length = 0;
       const last = batches.at(-1)?.m;
       if (last?.material.transparent) last.renderOrder = 2;
