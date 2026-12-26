@@ -103,11 +103,16 @@ export function explore(body, far, canvas, fov) {
     down = null;
   };
 
-  // A press or a wheel on a label goes on to the canvas, so a drag, a pinch or a zoom can start there. The canvas then
-  // holds the pointer and the label gets no click, so lift() picks the label.
+  // A press or a wheel on a label goes on to the canvas, so a drag, a pinch or a zoom can start there. The canvas takes
+  // the pointer first, so the controls see its moves and its lift even when another finger is already down. The label
+  // gets no click, so lift() picks it.
 
   let hit = null;
-  layer.addEventListener('pointerdown', e => { hit = labels.find(l => l.el === e.target && e.button === 0); canvas.dispatchEvent(new PointerEvent('pointerdown', e)); });
+  layer.addEventListener('pointerdown', e => {
+    hit = labels.find(l => l.el === e.target && e.button === 0);
+    try { canvas.setPointerCapture(e.pointerId); } catch {}
+    canvas.dispatchEvent(new PointerEvent('pointerdown', e));
+  });
   layer.addEventListener('wheel', e => { e.preventDefault(); canvas.dispatchEvent(new WheelEvent('wheel', e)); }, { passive: false });
   layer.addEventListener('contextmenu', e => e.preventDefault());
   const keys = e => { if (e.key === 'Escape' && chosen && !e.target.closest?.('input, textarea, select')) select(null, true); }, wheel = () => { fly = null; };

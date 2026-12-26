@@ -77,15 +77,18 @@ for (const e of list) {
   const c = e.context, live = e._dir === LIVE;
   console.log(`## ${e.id}  [${e.status}]  ${live ? 'live' : 'dev'}  ${e.created}`);
   if (e.text) console.log(e.text.split('\n').map(l => `> ${l}`).join('\n'));
-  for (const j of e.json ?? []) console.log(`pasted values: ${JSON.stringify(j)}`);
+  for (const j of e.json ?? []) {
+    const t = JSON.stringify(j);
+    console.log(`pasted values: ${t.length > 1200 ? `${t.slice(0, 600)}… (${Math.round(t.length / 1024)} KB, the whole entry is ${join(e._dir, e.id + '.json')})` : t}`);
+  }
   if (c.path) console.log(`path: ${c.path.kind} "${c.path.name}" at ${c.path.at} s (${fmt(c.path.at)} of ${fmt(c.path.len)})${c.path.where ? ` · ${c.path.where}` : ''}`);
   console.log(`page: ${c.page} · layer ${c.layer}${c.hour != null ? ` · ${hhmm(c.hour)}` : ''}${c.card ? ` · card "${c.card.title}"` : ''}`);
   console.log(`view: ${c.view}`);
-  console.log(`graphics: ${Object.entries(c.graphics).map(([k, v]) => `${k}=${v}`).join(' ')} · window ${c.window.join('x')}`);
+  if (c.graphics) console.log(`graphics: ${Object.entries(c.graphics).map(([k, v]) => `${k}=${v}`).join(' ')}${c.window ? ` · window ${c.window.join('x')}` : ''}`);
   if (Object.keys(c.tuning ?? {}).length) console.log(`tuning (changed from defaults): ${JSON.stringify(c.tuning)}`);
   for (const p of e.pictures ?? []) console.log(`picture: ${join(e._dir, p)}`);
-  console.log(`replay: ${e.replay}`);
-  if (live) console.log(`replay on the dev server: ${local(e)}`);
+  if (e.replay) console.log(`replay: ${e.replay}`);
+  if (live && e.replay) console.log(`replay on the dev server: ${local(e)}`);
   if (e.resolved) console.log(`resolved ${e.resolved.date}: ${e.resolved.note}`);
   console.log('');
 }
