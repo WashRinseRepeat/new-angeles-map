@@ -16,6 +16,16 @@ import { CLOCK } from './setting.js';
 
 const CLOUD_STEPS = { high: 20, medium: 12, low: 6 };
 
+// A cloud the camera is inside turns clear, so the view never washes out. Each frame a layer checks whether the
+// camera stands in a cluster, or within REACH of one, and eases its uInside toward that: in over EASE_IN seconds,
+// back over EASE_OUT. uInside widens the clear space round the camera from the layer's near to CLEAR, past the 700 m
+// a ray marches, so the cluster the camera is in vanishes while other layers stay. CLOUD_CLEAR.on switches it live;
+// ?cloudclear=0 starts with it off.
+
+const CLEAR = 760, REACH = [150, 80], EASE_IN = .25, EASE_OUT = .6;
+export const CLOUD_CLEAR = { on: typeof location === 'undefined' || new URLSearchParams(location.search).get('cloudclear') !== '0' };
+const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
 // Tileable value noise: seeded random bytes on a wrapped 64³ grid, smoothed by trilinear filtering.
 // The seed keeps the same sky on every visit.
 
@@ -91,14 +101,14 @@ export function cloudLayer(H, { y0, y1, cell, tile, cover, glow = [0, 0, 0], dom
   geo ??= new THREE.PlaneGeometry(2 * extent, 2 * extent, 1, 1).rotateX(-Math.PI / 2).translate(CX, (y0 + y1) / 2, CZ);
   const m = new THREE.Mesh(geo, new THREE.ShaderMaterial({
     uniforms: { ...H.U, uOpen: { value: null }, ...uniforms, uCentre: { value: new THREE.Vector2(CX, CZ) }, uNoise: { value: cloudNoise(H) },
-      uWeather: { value: cloudWeather(H) }, uSteps, ...CLOUD_U },
+      uWeather: { value: cloudWeather(H) }, uSteps, uInside: { value: 0 }, ...CLOUD_U },
     transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide,
     vertexShader: `varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
     fragmentShader: `
       precision highp sampler3D;
       #include <packing>
       uniform sampler2D uDepth; uniform vec2 uLowRes; uniform float uNear, uFar;
-      uniform float uTime, uSteps; uniform vec2 uCentre; uniform sampler3D uNoise; uniform sampler2D uWeather, uOpen; varying vec3 vW;
+      uniform float uTime, uSteps, uInside; uniform vec2 uCentre; uniform sampler3D uNoise; uniform sampler2D uWeather, uOpen; varying vec3 vW;
       ${CLOCK ? 'uniform vec3 uCloudLit, uLightDir; uniform float uCloudGlow, uCloudSun;' : ''}
       ${H.FOG_GLSL}
       ${glsl}
@@ -166,12 +176,12 @@ export function cloudLayer(H, { y0, y1, cell, tile, cover, glow = [0, 0, 0], dom
         float L = t1 - t0, n = clamp(ceil(L / STEP), 4., uSteps), dt = L / n, j = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
         vec3 lit = mix(uFog * 2.2, ${CLOCK ? 'uCloudLit' : 'vec3(.28, .31, .4)'}, .35), dark = uFog * .45, col = vec3(0.);
         ${CLOCK ? 'lit *= 1. + 1.6 * uCloudSun * pow(max(dot(rd, normalize(uLightDir)), 0.), 6.);' : ''}
-        float T = 1., up = (Y1 - Y0) * .3;
+        float T = 1., up = (Y1 - Y0) * .3, nr = mix(${f(near)}, ${f(CLEAR)}, uInside);
         for (int i = 0; i < 20; i++) {
           if (float(i) >= n || T < .03) break;
           float t = t0 + (float(i) + j) * dt;
           vec3 p = ro + rd * t;
-          float k = ${near > 0 ? `smoothstep(${f(near)}, ${f(near * 3)}, t)` : '1.'}, c = cover(p.xz) * mask;
+          float k = nr > 0. ? smoothstep(nr, nr * 3., t) : 1., c = cover(p.xz) * mask;
           if (k <= 0. || c <= 0.) continue;
           float d = dens(p, c) * k;
           if (d <= 0.) continue;
@@ -189,7 +199,51 @@ export function cloudLayer(H, { y0, y1, cell, tile, cover, glow = [0, 0, 0], dom
         gl_FragColor = vec4(fogged(col / A, vW), A * fade * .92${above < 1 ? ` * mix(1., ${f(above)}, smoothstep(Y0 - 150., Y1, ro.y))` : ''});
       }`,
   }));
-  m.onBeforeRender = () => { uSteps.value = CLOUD_STEPS[QUALITY.level] ?? CLOUD_STEPS.high; };
+
+  // The shader's cover() and prof() at the camera, with the same weather map, wind and turn. The cover counts at
+  // the camera and REACH[0] around it, the profile at its height and REACH[1] above and below, so a cloud starts to
+  // clear just before the camera enters it.
+
+  const U = m.material.uniforms, K = 1 / (64 * cell), SX = tile * stretch, c0 = Math.cos(turn), s0 = Math.sin(turn);
+  const OX = Math.cos(turn * 7) * .5 + .5, OY = Math.sin(turn * 5) * .5 + .5, data = cloudWeather(H).image.data, M = 256;
+  const weather = (u, v) => {
+    const x = u * M - .5, y = v * M - .5, x0 = Math.floor(x), y0 = Math.floor(y), fx = x - x0, fy = y - y0;
+    const at = (i, j) => data[((j % M) + M) % M * M + ((i % M) + M) % M];
+    return ((at(x0, y0) * (1 - fx) + at(x0 + 1, y0) * fx) * (1 - fy) + (at(x0, y0 + 1) * (1 - fx) + at(x0 + 1, y0 + 1) * fx) * fy) / 255;
+  };
+  const coverAt = (x, z, t) => {
+    const ux = (x + t * .0011 / K) / SX, uz = (z + t * .0004 / K) / tile;
+    return Math.min(1, Math.max(0, (weather(c0 * ux - s0 * uz + OX, s0 * ux + c0 * uz + OY) - 1 + cover) * 1.8));
+  };
+  const prof = (h, c) => {
+    h = Math.min(1, Math.max(0, h));
+    if (!dome) return c * .9 * ss(0, .5, h) * (1 - ss(.5, 1, h));
+    const top = c ** .75;
+    return ss(0, .2, h) * (1 - ss(top - .4, top, h));
+  };
+  const near0 = (p, t) => {
+    const [r, v] = REACH, c = Math.max(coverAt(p.x, p.z, t), coverAt(p.x + r, p.z, t), coverAt(p.x - r, p.z, t), coverAt(p.x, p.z + r, t), coverAt(p.x, p.z - r, t));
+    if (c <= 0) return 0;
+    const h = (p.y - y0) / (y1 - y0), dh = v / (y1 - y0);
+    return ss(.04, .3, Math.max(prof(h, c), prof(h - dh, c), prof(h + dh, c)));
+  };
+  let inside = null, last = 0;
+  const was = new THREE.Vector3();
+
+  // For checks: how far inside this layer's clouds a point is (0 to 1), and the slab's heights.
+
+  m.userData.insideAt = p => near0(p, U.uTime.value);
+  m.userData.slab = [y0, y1];
+  m.onBeforeRender = (r, s, cam) => {
+    uSteps.value = CLOUD_STEPS[QUALITY.level] ?? CLOUD_STEPS.high;
+    if (!CLOUD_CLEAR.on) { U.uInside.value = 0; inside = null; return; }
+    const t = U.uTime.value, goal = near0(cam.position, t), dt = Math.min(Math.max(t - last, 0), .1);
+    if (inside === null || cam.position.distanceTo(was) > 400) inside = goal;
+    else inside += (goal - inside) * (1 - Math.exp(-dt / (goal > inside ? EASE_IN : EASE_OUT)));
+    last = t;
+    was.copy(cam.position);
+    U.uInside.value = inside;
+  };
   return m;
 }
 
