@@ -1,32 +1,148 @@
 // The Moon's colony as a stop: the ground (ground.js), the colony on it (colony.js) and the light they share. The
-// flight (flight.js) and the explorer (explorer.js) both draw this group. Meters: x east, y up, z south, origin at the
-// center of the colony.
+// flight (flight.js) and the explorer (explorer.js) both draw this group. Meters: x east, y up, z south, origin as in
+// layout.js.
+//
+// Two light modes, switchable live: 'sun' (the low sunrise) and 'earth' (lunar night under a nearly full Earth, lit by
+// the colony's own lamps). relight() bakes the ground's shadows again for the new key light.
 
 import * as THREE from 'three';
-import { bake, cutaway, land, lightUniforms, meshHeight, shadowMap } from './ground.js';
+import { NIGHT_SUN, SUN, bake, cutaway, earthKey, land, lightUniforms, meshHeight, shadowMap } from './ground.js';
 import { colony } from './colony.js';
 
 const D = Math.PI / 180;
 
-export async function moon(renderer, { quality = 'high', only = null, wait = async () => {} } = {}) {
-  const low = quality === 'low' || quality === 'medium', group = new THREE.Group();
+// Each mode's key light on the dust (land), on the buildings (directional and hemisphere lights) and its night share.
+// The starting values for 'earth' are INVENTED and tuned by eye.
+
+const LOOK = {
+  sun: { land: [2.75, 2.58, 2.32], fill: [.1045, .1615, .266], amb: [.03, .029, .03], key: [0xfff1e2, 7.4], sky: [0x4a6694, 0x4a433c, .5], night: 0 },
+  earth: { land: [.13, .165, .23], fill: [0, 0, 0], amb: [.008, .01, .015], key: [0xc4d8ff, 2.4], sky: [0x95a8cc, 0x2a2c30, 1.3], night: 1 },
+};
+
+// What a person tunes by eye, per mode: value, min, max, step, label. setTune() applies a value. The explorer and
+// the end of the flight read exposure and bloom.
+
+const TUNE = {
+  sun: {
+    key: { value: 1, min: .3, max: 2, step: .05, label: 'Sunlight' },
+    exposure: { value: 1, min: .4, max: 2.5, step: .05, label: 'Exposure' },
+    pools: { value: 1, min: 0, max: 4, step: .1, label: 'Lamp pools' },
+    win: { value: 1, min: 0, max: 3, step: .05, label: 'Windows' },
+    glass: { value: 1, min: 0, max: 3, step: .05, label: 'Glass glow' },
+    bloom: { value: .6, min: 0, max: 1.5, step: .05, label: 'Bloom' },
+  },
+  earth: {
+    key: { value: 1, min: .2, max: 3, step: .05, label: 'Earthlight' },
+    alt: { value: 40, min: 12, max: 80, step: 1, label: 'Earthlight altitude (°)' },
+    exposure: { value: 1.15, min: .4, max: 3, step: .05, label: 'Exposure' },
+    pools: { value: 1.4, min: 0, max: 5, step: .1, label: 'Lamp pools' },
+    win: { value: 1.1, min: 0, max: 3, step: .05, label: 'Windows' },
+    glass: { value: 1.3, min: 0, max: 3, step: .05, label: 'Glass glow' },
+    bloom: { value: .35, min: 0, max: 1.5, step: .05, label: 'Bloom' },
+  },
+};
+
+// The bloom's spread and threshold per mode. At night the many small lamps need a higher threshold to stay crisp.
+
+const BLOOM = { sun: { radius: .5, threshold: .72 }, earth: { radius: .35, threshold: .95 } };
+
+export async function moon(renderer, { quality = 'high', only = null, light: mode = 'sun', wait = async () => {} } = {}) {
+  const low = quality === 'low' || quality === 'medium', group = new THREE.Group(), size = low ? 1024 : 2048;
+  const tunes = structuredClone(TUNE), keyOf = m => (m === 'earth' ? earthKey(tunes.earth.alt.value) : SUN);
   group.name = 'moon';
-  const baked = await bake(renderer, { size: low ? 1024 : 2048, wait });
+  let baked = await bake(renderer, { size, key: keyOf(mode), wait });
   await wait();
-  const shadow = shadowMap({ size: low ? 2048 : 4096 }), light = lightUniforms(baked, shadow);
+  const shadow = shadowMap({ size: low ? 2048 : 4096, key: keyOf(mode) }), light = lightUniforms(baked, shadow);
   const detail = low ? .6 : 1, cut = cutaway(), at = meshHeight(baked.at, detail), town = await colony({ at, light, quality, only, cut, wait });
   await wait();
   light.uPools.value = town.pools(renderer);
-  shadow.render(renderer, town.group);
   const ground = land(baked, light, { detail, holes: town.holes, cut });
   group.add(ground, town.group);
+
+  // Sets the uniforms and lights of the current mode from its look and tune.
+
+  function apply() {
+    const L = LOOK[mode], T = tunes[mode], k = T.key.value, key = keyOf(mode);
+    light.uSun.value.copy(key);
+    light.uKeyCol.value.set(...L.land).multiplyScalar(k);
+    light.uFillCol.value.set(...L.fill);
+    light.uFillAmb.value.set(...L.amb);
+    light.uNight.value = L.night;
+    light.uPoolK.value = T.pools.value;
+    light.uWin.value = T.win.value;
+    light.uGlass.value = T.glass.value;
+    town.sun.color.setHex(L.key[0]);
+    town.sun.intensity = L.key[1] * k;
+    town.sun.position.copy(key).multiplyScalar(1e4);
+    town.sky.color.setHex(L.sky[0]);
+    town.sky.groundColor.setHex(L.sky[1]);
+    town.sky.intensity = L.sky[2];
+  }
+  apply();
+  town.whole();
+  shadow.render(renderer, town.group);
+
+  // Bakes the ground's shadows and the buildings' shadow map for the current key light.
+
+  async function rebake() {
+    const old = baked, key = keyOf(mode);
+    baked = await bake(renderer, { size, key, back: false });
+    baked.at = old.at;
+    ground.userData.rebake(baked);
+    light.uHC.value = baked.levels[2].height.texture;
+    light.uHD.value = baked.levels[3].height.texture;
+    old.dispose();
+    shadow.aim(key);
+    apply();
+    town.whole();
+    shadow.render(renderer, town.group);
+  }
+  let queue = Promise.resolve();
+
   return {
-    group, ground, town, baked, light, at, port: town.port, places: town.places,
+    group, ground, town, at, port: town.port, places: town.places, uniforms: light,
+    get baked() { return baked; },
 
-    // The home view: over the southern edge of the colony toward Earth and the mountains, drawn back on a narrow
-    // screen. out takes the camera's place and turn.
+    // The explorer's bounds: how far its pivot may stray from the origin, and the camera's farthest distance.
 
-    homeView: aspect => ({ tx: 0, tz: 200, dist: 5000 * Math.max(1, .8 / aspect), az: -6 * D, pol: 82.5 * D }),
+    reach: 17000, maxDistance: 45000,
+
+    // The current light mode, the sun the sky should draw (below the horizon at night), and the tunable values.
+
+    get light() { return mode; },
+    get sun() { return mode === 'earth' ? NIGHT_SUN : SUN; },
+    get tune() { return tunes[mode]; },
+    get bloom() { return { strength: tunes[mode].bloom.value, ...BLOOM[mode] }; },
+
+    // Switches the light mode. Resolves once the ground and the shadows are baked again.
+
+    relight(next) {
+      queue = queue.then(async () => {
+        if (next === mode) return;
+        mode = next;
+        await rebake();
+      });
+      return queue;
+    },
+
+    // The tunable values of any mode. setTune sets one, of the current mode unless on names another. The
+    // Earthlight's altitude bakes the shadows again; the promise resolves when it is done.
+
+    tunes,
+    setTune(key, value, on = mode) {
+      const t = tunes[on][key], v = t && THREE.MathUtils.clamp(+value, t.min, t.max);
+      if (!t || v === t.value) return Promise.resolve();
+      t.value = v;
+      if (on !== mode) return Promise.resolve();
+      if (key === 'alt') { queue = queue.then(rebake); return queue; }
+      apply();
+      return Promise.resolve();
+    },
+
+    // The home view: low over Starport Kaguya's crater, along the lines of light to Lunacent, with Earth above its
+    // peak. On a narrow screen it stands farther back, so the port's domes fit the width. out takes the camera's place and turn.
+
+    homeView: aspect => (aspect < .8 ? { tx: 2600, tz: 0, dist: 6700 * THREE.MathUtils.clamp(.46 / aspect, .75, 1.2), az: -3 * D, pol: 79 * D } : { tx: 2600, tz: 500, dist: 5400, az: -5 * D, pol: 80 * D }),
     home(aspect, out) {
       const h = this.homeView(aspect), t = new THREE.Vector3(h.tx, 60, h.tz);
       out.pos.set(Math.sin(h.pol) * Math.sin(h.az), Math.cos(h.pol), Math.sin(h.pol) * Math.cos(h.az)).multiplyScalar(h.dist).add(t);

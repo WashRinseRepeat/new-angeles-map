@@ -1,0 +1,782 @@
+// Harriman Dome: a subcolony beside Lunacent. The ground opens as a wedge and shows seven levels round one elevator
+// spindle. The place and its levels are canon; shapes, sizes and signs are INVENTED after the cutaway in Worlds of
+// Android.
+
+import { SITES } from '../layout.js';
+import { figure, rover, live, air } from './arena.js';
+
+export const site = { ...SITES.harriman, accent: 0xffb561 };
+
+// The wedge: direction (x, z), cosine of half its angle, length. Angles named a run round the spindle from its axis.
+
+const WEDGE = [Math.SQRT1_2, Math.SQRT1_2, .407, 285], HALF = Math.acos(.407) + .003, FLOOR = -262, ROOF = -12;
+
+// The levels from the top: height of the deck below ground, radius, name, and the light it gives.
+
+const LEVELS = [
+  [-31, 32, 'AIR', [.4, .6, .75]],
+  [-60, 38, 'WATER', [.18, .4, .85]],
+  [-94, 50, 'GROW', [.25, .8, .25]],
+  [-124, 54, 'HARVEST', [.14, .6, .55]],
+  [-174, 70, 'SUBDOME', [1, .66, .34]],
+  [-208, 80, 'RINGS', [.66, .34, .17]],
+  [-254, 90, 'HOMES', [.26, .27, .4]],
+];
+
+// The cavern's radius at depth y, cut in steps like the drills left it.
+
+const cave = y => { let r = 47; for (const [ly, lr] of LEVELS) if (y < ly + 22) r = lr + 7; return y < -228 ? 97 : r; };
+
+const BELOW_V = `
+  attribute vec4 aLook; uniform vec3 uAt; uniform float uTime; varying vec4 vLook; varying vec3 vWP, vN, vC;
+  void main() {
+    vec4 p = modelMatrix * vec4(position, 1.); vec3 m = normal; float kind = floor(aLook.w + .5);
+    if (kind == 9.) { float b = uTime * 5.2 + aLook.x * 40.; p.y += 1.3 * abs(sin(b)); p.x += .6 * sin(b * .5); p.z += .6 * cos(b * .5 + aLook.z * 6.); }
+    if (kind == 10.) { float a = uTime * aLook.x, c = cos(a), s = sin(a); vec2 q = p.xz - uAt.xz; p.xz = uAt.xz + vec2(q.x * c - q.y * s, q.x * s + q.y * c); m.xz = vec2(m.x * c - m.z * s, m.x * s + m.z * c); }
+    if (kind == 12.) p.y += aLook.x * smoothstep(.1, .9, abs(fract(uTime * .035 + aLook.z) * 2. - 1.));
+    vWP = p.xyz; vN = mat3(modelMatrix) * m; vC = color; vLook = aLook;
+    gl_Position = projectionMatrix * viewMatrix * p;
+  }`;
+
+// aLook is (a, b, c, kind), with b the glow. Kinds: 0 plain, 1 walls with windows (a brightness, c 1 on curved walls),
+// 2 planted or stocked tank, 3 rock, 4 projections on the subdome's skin, 5 the spindle, 6 neon, 7 a floor with people, 8 a dance floor or a wall of light
+// bars (a 1), 9 a dancer (a and c the beat), 10 runs round the spindle (a the speed), 11 rays that run outward (c the
+// place), 12 a lift car (a the climb, c the phase).
+
+const f1 = n => n.toFixed(1), v3 = c => `vec3(${c.map(n => n.toFixed(3)).join(',')})`;
+const BELOW_F = `
+  uniform vec3 uAt; uniform vec2 uAxis, uClub; uniform float uTime;
+  varying vec4 vLook; varying vec3 vWP, vN, vC;
+  float cell(vec2 p) { vec3 q = fract(vec3(p.xyx) * vec3(.1031, .1030, .0973)); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+  float wave(float x) { return sin(x) * .5 + sin(x * 2.3 + 1.7) * .3 + sin(x * 5.1 + .4) * .2; }
+  float vnoise(vec2 p) { vec2 i = floor(p), f = p - i; f = f * f * (3. - 2. * f); return mix(mix(cell(i), cell(i + vec2(1., 0.)), f.x), mix(cell(i + vec2(0., 1.)), cell(i + 1.), f.x), f.y); }
+  vec3 spill(float y, float r, float up) {
+    vec3 c = vec3(0.); float d, k;
+    ${LEVELS.map(([y, R, , c]) => `d = y - ${f1(y + 7)}; k = exp(-d * d / 330.) * (.75 - .35 * up * sign(d)); c += ${v3(c)} * k * exp(-max(r - ${f1(R)}, 0.) / 24.);`).join('\n    ')}
+    return c + mix(vec3(1., .16, .55), vec3(.45, .2, 1.), .5 + .5 * sin(uTime * .7)) * (1.1 + .7 * exp(-4. * fract(uTime * .83))) * exp(-pow(length(vec3(vWP.xz - uAt.xz, y) - vec3(uClub.x, uClub.y, -244.)) / 34., 2.));
+  }
+  float seg(vec2 p, vec2 a, vec2 b) { vec2 d = b - a, q = p - a; return length(q - d * clamp(dot(q, d) / dot(d, d), 0., 1.)); }
+  void main() {
+    vec3 n = normalize(vN) * (gl_FrontFacing ? 1. : -1.), V = normalize(cameraPosition - vWP);
+    vec2 q = vWP.xz - uAt.xz;
+    float r = length(q), y = vWP.y - uAt.y, ang = atan(dot(q, vec2(-uAxis.y, uAxis.x)), dot(q, uAxis)), kind = floor(vLook.w + .5);
+    float px = max(length(fwidth(vWP)), .01);
+    vec3 L = spill(y, r, n.y), key = vec3(.10, .13, .19) * (.35 + .65 * max(dot(n, normalize(vec3(uAxis.x, 1.1, uAxis.y))), 0.)), c;
+    vec3 lightOn = L * (.35 + .4 * max(n.y, 0.) + .25 * abs(dot(n, V))) * .62 + key;
+    if (kind < .5) c = vC * (lightOn + vLook.y);
+    else if (kind < 1.5) {
+      vec2 t = normalize(vec2(-n.z, n.x) + 1e-4);
+      float u = vLook.z > .5 ? ang * floor(r / 4. + .5) * 4. : dot(q, t);
+      vec2 g = vec2(u / 2.1, y / 3.1), id = floor(g), f = fract(g);
+      float side = step(abs(n.y), .5), aa = clamp(px / 2.1, 0., .5), fade = smoothstep(1.6, .5, px);
+      float pane = smoothstep(.18 - aa, .18 + aa, f.x) * smoothstep(.86 + aa, .86 - aa, f.x) * smoothstep(.26 - aa, .26 + aa, f.y) * smoothstep(.8 + aa, .8 - aa, f.y);
+      float h = cell(id + 7.), on = step(.38, h) * (.4 + cell(id + 19.));
+      // Rent drops with depth: below the rings windows go dimmer, and some flicker.
+
+      float low = smoothstep(-214., -230., y); on *= 1. - .35 * low;
+      on *= 1. - low * step(.86, cell(id + 41.)) * step(.5, cell(vec2(floor(uTime * 9.), id.x + id.y * 7.)));
+      float slab = smoothstep(.07 + aa, .07, f.y) * side * fade, curtain = step(.6, cell(id + 53.)) * step(f.x, .5) * .6;
+      vec3 lamp = mix(vec3(1., .5, .17), mix(vec3(1., .78, .48), vec3(.45, .75, 1.), step(.86, cell(id + 23.))), cell(id + 29.));
+      float roof = step(.9, abs(n.y));
+      vec2 rg = abs(fract(q / 3.4) - .5);
+      c = vC * lightOn * (1. - .6 * pane * side) * (1. - .25 * roof * step(.45, max(rg.x, rg.y)) * fade);
+      c *= 1. - .55 * slab;
+      c += side * lamp * vLook.x * mix(.22, pane * on * (1. - curtain), fade) + vC * vLook.y;
+    } else if (kind < 2.5) {
+
+      // Fronds or fish behind acrylic, with bubbles rising past them.
+
+      vec2 t = normalize(vec2(-n.z, n.x) + 1e-4);
+      float u = abs(n.y) > .7 ? r * 1.0 : dot(q, t), v = abs(n.y) > .7 ? ang * r : y;
+      float frond = vnoise(vec2(u * 1.7, v * .7 - uTime * .05) + vLook.z * 31.), leaf = smoothstep(.35, .7, frond) * (.6 + .4 * vnoise(vec2(u, v) * 3.));
+      vec2 bg = vec2(u * .9, v * .55 - uTime * .5), bi = floor(bg);
+      float bub = step(.72, cell(bi + 3.)) * smoothstep(.22, .1, length((fract(bg) - .5) * vec2(1., 1.6))) * smoothstep(.6, .2, px);
+      float rim = pow(1. - abs(dot(n, V)), 2.);
+      c = vC * vLook.y * (.42 + .85 * leaf + 1.1 * bub + .7 * rim) + vC * key;
+    } else if (kind < 3.5) {
+
+      // Rock in soft layers, with drill grooves in the cavern and dark tunnels in the faces of the cut.
+
+      float cutFace = vLook.x, line = y + wave(r * .03 + ang) * 3. + wave(r * .11) * .8, flow = floor(line / 15.), e = abs(fract(line / 15.) - .5) * 15.;
+      float tone = .75 + .6 * cell(vec2(flow, 4.)), fine = smoothstep(1.1, .25, px);
+      tone *= .78 + .44 * vnoise(vec2(r * cutFace + ang * 60. * (1. - cutFace), line) * vec2(.13, .3));
+      tone *= 1. - .35 * fine * smoothstep(.62, .8, vnoise(vec2(r * cutFace + ang * 60. * (1. - cutFace), line * .4) * .9));
+      tone *= mix(1. - .3 * step(.82, fract(y / 4.4)) * smoothstep(1.4, .4, px), 1., cutFace);
+      vec3 rock = mix(vec3(.048, .056, .076), vec3(.082, .082, .09), cell(vec2(flow, 9.))) * tone + vec3(.02, .024, .034) * smoothstep(6.4, 7.4, e);
+      vec2 bq = vec2(r * cutFace + ang * 60. * (1. - cutFace), line) / vec2(17., 13.), bi = floor(bq), bf = fract(bq) - .3 - .4 * vec2(cell(bi), cell(bi + 7.));
+      float stone = smoothstep(.02, -.02 - px * .06, length(bf * vec2(.8 + .5 * cell(bi + 1.), 1.3)) + .05 * wave(atan(bf.y, bf.x) * 2. + bi.x) - .34 * pow(cell(bi + 3.), 3.));
+      rock = mix(rock, vec3(.12, .122, .13) * (.6 + .6 * cell(bi + 5.)) * (.85 + .3 * vnoise(vec2(r, y) * .9)), stone * cutFace * .8);
+      rock = mix(rock, vec3(.13, .125, .118) * (.7 + .5 * vnoise(vec2(r, y) * .5)), smoothstep(-15., -9., line) * .8);
+      vec3 cool = vec3(.62, .75, 1.) * (.5 + .5 * max(n.y, 0.));
+      c = rock * (cool * mix(1., .55, smoothstep(105., 170., r) * (1. - cutFace)) + L * 2.1);
+      if (cutFace > .5 && vLook.z != 0.) {
+        vec2 p = vec2(r, y);
+        float s = vLook.z, d = s > 0.
+          ? min(min(min(seg(p, vec2(96., -243.), vec2(118., -236.)), seg(p, vec2(118., -236.), vec2(126., -218.))), min(seg(p, vec2(126., -218.), vec2(152., -234.)), seg(p, vec2(118., -236.), vec2(111., -234.)))), min(seg(p, vec2(152., -234.), vec2(158., -192.)), seg(p, vec2(126., -218.), vec2(121., -194.))))
+          : min(min(seg(p, vec2(92., -190.), vec2(124., -196.1)), seg(p, vec2(124., -196.1), vec2(140., -180.))), min(seg(p, vec2(124., -196.1), vec2(128., -218.)), seg(p, vec2(96., -234.), vec2(128., -218.))));
+        d += .7 * (vnoise(p * .45) - .5);
+        float room = min(min(length((p - (s > 0. ? vec2(158., -190.) : vec2(142., -178.))) * vec2(.7, 1.)), length((p - (s > 0. ? vec2(121., -192.) : vec2(128., -221.))) * vec2(.65, 1.))), length((p - (s > 0. ? vec2(111., -210.) : vec2(400., 0.))) * vec2(.7, 1.))) - 3.6;
+        d = min(d - 1.9, room);
+        vec2 li = floor(p / 9.);
+        vec3 inside = vec3(.014, .012, .016) + mix(vec3(.7, .3, .1), vec3(.75, .12, .45), step(room, 0.)) * .55 * step(.35, cell(li + s)) * exp(-dot((fract(p / 9.) - .5) * 9., (fract(p / 9.) - .5) * 9.) / 5.);
+        c = mix(c, inside, smoothstep(px * .5, -px * .5, d));
+        c += vec3(.05, .055, .07) * smoothstep(.9, .2, abs(d - .6)) * step(0., d);
+
+        // Two maglev tubes in section: a bright ring round a lit bore.
+
+        float wire = min(seg(p, vec2(40., -52.), vec2(74., -56.)), min(seg(p, vec2(74., -56.), vec2(112., -30.)), min(seg(p, vec2(112., -30.), vec2(128., -8.)), min(seg(p, vec2(58., -118.), vec2(100., -132.)), seg(p, vec2(100., -132.), vec2(s > 0. ? 132. : 118., s > 0. ? -100. : -126.))))));
+        c = mix(c, vec3(.95, .72, .2) * .7, smoothstep(px, 0., wire - .45));
+        vec2 m = p - (s > 0. ? vec2(132., -92.) : vec2(118., -118.));
+        float md = length(m);
+        if (md < 8.5) c = md > 7. ? vec3(.2, .2, .21) * (.5 + .5 * step(.2, fract(atan(m.y, m.x) * 2.55))) : m.y < -3.6 ? vec3(.06) : mix(vec3(.05, .055, .06), vec3(1., .75, .4) * .9, exp(-pow(length(m - vec2(0., 4.6)), 2.) / 8.));
+      }
+    } else if (kind < 4.5) {
+
+      // The subdome's skin: NBN's screens for half a minute, then a sky.
+
+      vec2 g = vec2(ang * 5.1, y / 4.6), id = floor(g), f = fract(g);
+      float turn = smoothstep(.45, .55, abs(fract(uTime / 60. + .15 * wave(ang)) - .5) * 2.), tick = floor(uTime * .4 + cell(id) * 9.);
+      float edge = step(.05, f.x) * step(f.x, .95) * step(.06, f.y) * step(f.y, .94), k = cell(id + tick * 3.1);
+      vec3 ad = k < .45 ? vec3(1.1, .72, .1) : k < .62 ? vec3(.95, .9, .75) : k < .8 ? vec3(.12, .4, .95) : vec3(.95, .2, .35);
+      float bars = step(.3, cell(vec2(floor(f.y * 7.), id.x + tick))) * step(f.x, .25 + .7 * cell(vec2(floor(f.y * 7.), id.y + tick + 5.)));
+      vec3 screen = ad * (.3 + .9 * bars) * edge;
+      vec3 sky = mix(vec3(.16, .42, .95), vec3(.95, .95, 1.), smoothstep(.45, .8, vnoise(vec2(ang * 4. + uTime * .04, y * .16)) * .7 + .3 * vnoise(vec2(ang * 11. + uTime * .07, y * .4)))) * .8;
+      c = mix(screen, sky, turn) * vLook.y;
+    } else if (kind < 5.5) {
+
+      // The spindle: lit wells between ribs, with cars that climb the corners.
+
+      float a6 = fract(ang / 6.28319 * 6. + .5), slot = floor(ang / 6.28319 * 6. + .5), rib = smoothstep(.42, .46, abs(a6 - .5));
+      float band = step(.12, fract(y / 6.5)), speed = mix(9., 17., cell(vec2(slot, 2.))) * (mod(slot, 2.) < .5 ? 1. : -1.);
+      float car = smoothstep(4., 2.6, abs(fract((y - uTime * speed) / 62. + cell(vec2(slot, 5.))) * 62. - 31.)) * step(abs(a6 - .5), .3);
+      c = vC * vLook.y * (.3 + .7 * band) * (1. - .7 * rib) * (.55 + .45 * abs(dot(n, V))) + vC * lightOn * .3 + vec3(1., .96, .85) * car * 1.5;
+    } else if (kind < 6.5) {
+      float hum = .86 + .14 * sin(uTime * 7. + vLook.z * 40.), dip = step(.04, fract(sin(floor(uTime * 5.) * 12.9 + vLook.z * 78.) * 437.5));
+      c = vC * vLook.y * hum * mix(.35, 1., dip);
+    } else if (kind > 7.5 && kind < 8.5) {
+      vec2 g = vLook.x > .5 ? vec2(dot(q, vec2(-uAxis.y, uAxis.x)) / 1.6, y / 1.3) : vec2(dot(q, vec2(-uAxis.y, uAxis.x)), dot(q, uAxis)) / 5.4, id = floor(g), f = abs(fract(g) - .5);
+      float beat = uTime * 1.66, h = cell(id + floor(beat) * 3.7), k = vLook.x > .5 ? step(fract(y / 13. + 20.), .25 + .75 * cell(vec2(id.x, floor(beat * 3.)))) : .25 + 1.3 * step(.55, h) * exp(-1.8 * fract(beat)) + .8 * exp(-3. * abs(length(g) * .2 - fract(beat * .25) * 6.));
+      vec3 hue = .5 + .5 * cos(6.2832 * (h * .5 + uTime * .05 + vec3(.95, .55, .75)));
+      c = mix(vec3(.02), mix(vec3(1., .15, .65), hue, .5) * k * vLook.y, smoothstep(.48, .43, max(f.x, f.y)));
+    } else if (kind > 8.5 && kind < 10.5 || kind > 11.5) c = vC * (lightOn * 1.3 + vLook.y);
+    else if (kind > 10.5) c = vC * vLook.y * (.3 + 1.6 * exp(-5. * fract(uTime * .55 - vLook.z)));
+    else {
+
+      // Paving with people on it: one walker to a cell, each on a short path.
+
+      vec2 g = q / 3.2, id = floor(g), w = vec2(cell(id), cell(id + 9.)), at = .5 + .3 * vec2(sin(uTime * (.3 + w.x * .5) + w.y * 40.), cos(uTime * (.25 + w.y * .5) + w.x * 40.));
+      float man = step(.45, cell(id + 21.)) * smoothstep(.17, .1, length(fract(g) - at)), tile = 1. - .22 * step(.46, max(abs(fract(q.x / 2.) - .5), abs(fract(q.y / 2.) - .5))) * smoothstep(.9, .3, px);
+      float glowy = .5 + .5 * vnoise(q * .12 + 5.);
+      c = vC * (lightOn * 1.2 + vLook.y * glowy) * tile;
+      c = mix(c, mix(vec3(.9, .35, .2), vec3(.25, .5, .8), w.x) * .8, man * smoothstep(1.2, .4, px) * .9);
+    }
+    gl_FragColor = vec4(c, 1.);
+  }`;
+
+export default function build(K) {
+  const { THREE, V, HUE, P, at, rnd, lerp, ring, TAU, face } = K, [X, Z] = K.center, F = live(K), Air = air(K), D2 = air(K);
+  let Y = -1e9;
+  ring(24, a => { Y = Math.max(Y, at(X + Math.cos(a) * 46, Z + Math.sin(a) * 46)); });
+  const cut = K.cut ?? { a: new THREE.Vector4(), b: new THREE.Vector4() };
+  cut.a.set(X, Z, 0, 0);
+  cut.b.set(...WEDGE);
+
+  // pol gives a point at angle a from the wedge's axis, radius r and height y over the ground; w the same by the
+  // compass (0 east, turning south).
+
+  const PHI = Math.atan2(WEDGE[1], WEDGE[0]), dir = a => new V(Math.cos(PHI + a), 0, Math.sin(PHI + a));
+  const pol = (a, r, y) => new V(X + Math.cos(PHI + a) * r, Y + y, Z + Math.sin(PHI + a) * r);
+  const w = (deg, r) => [X + Math.cos(deg * Math.PI / 180) * r, Z + Math.sin(deg * Math.PI / 180) * r];
+  const front = face(WEDGE[0], WEDGE[1]);
+
+  const HX = X - 79, HZ = Z - 127, [RX, RZ] = w(-47, 104);
+  K.place({
+    name: 'Harriman Dome', kicker: 'Subcolony', district: site.district, at: pol(0, 30, -112), view: { dist: 470, az: 45, pol: 43 }, pri: 1,
+    text: [
+      'Seven levels hang on one elevator shaft, and the white dome on top is only the lid.',
+      'The air scrubbers, the water plant and the green tanks sit under the surface, where a meteor would hit first. People live below them, with all that rock overhead for a roof. Halfway down, the subdome gives them something like a sky: NBN runs its ads across it, then clouds, then the ads again.',
+      'Startups came here first, then the people the startups could not keep. Rent drops with the elevator. Below the last stop on the public map, tunnels run off into the rock that no one admits to drilling.',
+    ],
+  });
+  K.place({
+    name: 'Earthrise Hotel', kicker: 'Hotel and club', district: site.district, pri: 2, at: P(HX, 34, HZ), view: { dist: 235, az: 62, pol: 66 },
+    text: [
+      'The brochure promises the real Heinlein. The Earthrise sells a safe copy of it, with a coat check.',
+      'Club Earthrise fills the glass saucer on top. Its tables face north, where Earth stands over the horizon, and the staff dim the lights once an hour so the guests can photograph it. A local band can make a month of rent here in one night, and will ask you not to mention it downstairs.',
+    ],
+  });
+  K.place({
+    name: 'Wyldside', kicker: 'G-mod club', district: site.district, pri: 2, at: pol(0, 84, -240), view: { dist: 300, az: 45, pol: 33 },
+    text: [
+      'Down among the cheapest homes in Harriman, a door opens for people with fur, feathers or a working tail.',
+      'Wylders save for years to come here and be stared at by nobody. The gene engineers drink at the same bar, and half of the introductions made on the dance floor end in a clinic. Newcomers wait at the elevator until someone from the club walks them in. The corridor between the two has a reputation of its own.',
+    ],
+  });
+
+  // ---------- helpers ----------
+
+  const quads = (S, list, o) => {
+    const pos = [];
+    for (const [a, b, c, d] of list) for (const p of [a, b, c, a, c, d]) pos.push(p.x, p.y, p.z);
+    const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.computeVertexNormals();
+    return S.add(g, o);
+  };
+
+  // A curved block between two radii, heights and angles.
+
+  const arc = (S, r0, r1, y0, y1, a0, a1, n, o = {}) => {
+    const q = [], full = Math.abs(a1 - a0) > TAU - .01;
+    for (let i = 0; i < n; i++) {
+      const a = lerp(a0, a1, i / n), b = lerp(a0, a1, (i + 1) / n);
+      q.push([pol(a, r1, y0), pol(a, r1, y1), pol(b, r1, y1), pol(b, r1, y0)], [pol(a, r0, y1), pol(b, r0, y1), pol(b, r1, y1), pol(a, r1, y1)], [pol(b, r0, y0), pol(b, r0, y1), pol(a, r0, y1), pol(a, r0, y0)]);
+      if (o.under) q.push([pol(a, r0, y0), pol(a, r1, y0), pol(b, r1, y0), pol(b, r0, y0)]);
+    }
+    if (!full) q.push([pol(a0, r0, y0), pol(a0, r0, y1), pol(a0, r1, y1), pol(a0, r1, y0)], [pol(a1, r1, y0), pol(a1, r1, y1), pol(a1, r0, y1), pol(a1, r0, y0)]);
+    return quads(S, q, o);
+  };
+
+  // The struts of a geodesic dome, on the same net as the kit's dome with this yaw.
+
+  const net = (x, z, y, r, H, detail, yaw, wd, o, cap = 0) => {
+    const g = new THREE.IcosahedronGeometry(1, detail).rotateY(yaw), p = g.attributes.position, seen = new Set(), nodes = new Map();
+    const pt = i => new V(x + p.getX(i) * r * 1.004, y + Math.max(p.getY(i), 0) * H * 1.006, z + p.getZ(i) * r * 1.004), key = v => `${v.x.toFixed(1)},${v.y.toFixed(1)},${v.z.toFixed(1)}`;
+    for (let i = 0; i < p.count; i += 3) for (let k = 0; k < 3; k++) {
+      const i0 = i + k, i1 = i + (k + 1) % 3;
+      if (Math.max(p.getY(i0), p.getY(i1)) < .02) continue;
+      const a = pt(i0), b = pt(i1), ka = key(a), kb = key(b), id = ka < kb ? ka + kb : kb + ka;
+      nodes.set(ka, a); nodes.set(kb, b);
+      if (seen.has(id)) continue;
+      seen.add(id);
+      K.beam(a, b, wd, wd, o);
+    }
+    if (cap) for (const v of nodes.values()) if (v.y > y + H * .15) K.drum(v.x, v.y - cap * .4, v.z, cap, cap * .8, cap * .8, { seg: 6, color: HUE.iron, gloss: .4 });
+    return [...nodes.values()];
+  };
+
+  const crowd = K.near(900);
+
+  // ---------- topdome ----------
+
+  // The lid: one faceted dome 75 m across with lower domes grown round its foot.
+
+  const D = K.dome(X, Z, 37.5, { type: 'geo', h: .62, yaw: .3, collar: 5, y: Y - .4, ring: 1.8, win: 1.2, color: 0xb4b0a6 });
+  net(X, Z, D.top - .3, 37.5, D.H, 4, .3, .34, { color: 0x7c8084, kind: 6, glow: .5, gloss: .3 });
+  for (const [a, r, R] of [[.5, 34, 13], [1.75, 35, 15], [2.95, 33, 12], [-2.1, 35, 14], [-.85, 34, 15]]) {
+    const p = pol(a, r, 0), d = K.dome(p.x, p.z, R, { type: 'geo', h: .8, yaw: a, collar: 4, y: Y - .4, ring: 1.4, win: 1, color: 0xaca89f });
+    net(p.x, p.z, d.top - .3, R, d.H, 2, a, .26, { color: 0x7c8084, kind: 6, glow: .4, gloss: .3 });
+  }
+
+  // The crown: a lit lantern over the spindle, with a mast.
+
+  K.drum(X, D.apex - 2.2, Z, 9, 8, 3, { seg: 6, color: HUE.iron, kind: 2, gloss: .4 });
+  K.drum(X, D.apex + .8, Z, 7.4, 7, 2.4, { seg: 6, color: HUE.amber, glow: 1.5 });
+  K.drum(X, D.apex + 3.2, Z, 8.2, 4, 1.8, { seg: 6, color: HUE.crete, kind: 4 });
+  K.bar(new V(X, D.apex + 5, Z), new V(X, D.apex + 21, Z), .3, { px: 1.2 });
+  K.beacon(new V(X, D.apex + 21.5, Z), HUE.ruby, { size: 1.1, mode: 'pulse', rate: .5 });
+  K.crew(X, Z, D, { n: 9 });
+  for (const a of [.2, 1.3, 2.3, -1.5, -2.6]) { const p = pol(a, 62, 0); K.pool(p.x, p.z, 38, .16, [1, .84, .62]); }
+  K.pool(X, Z, 110, .12, [1, .84, .62]);
+
+  // ---------- Earthrise Hotel ----------
+
+  const HR = 48, gy = at(HX, HZ), hy = h => new V(HX, gy + h, HZ), N = face(.12, -1);
+  const HG = K.glass(HX, HZ, HR, { h: .62, ribs: 20, rings: 2, tint: 0xffb04a, glow: 1.1, collar: 6, ribGlow: 1.1, ribColor: 0xffc878, win: 1.6, pierce: [[HX, HZ, 8]] });
+  for (let i = 0; i < 6; i++) {
+    const r = 39 - i * 5.2;
+    K.drum(HX, gy + .3 + i * 4.3, HZ, r, r - .5, 3.7, { seg: 40, color: 0x9a7a58, win: 1.8 });
+    K.drum(HX, gy + 4 + i * 4.3, HZ, r + .5, r + .5, .45, { seg: 40, color: 0xffc070, glow: .7 });
+    ring(Math.round(r * .55), a => { const q = r - 1.8; K.add(new THREE.IcosahedronGeometry(1 + rnd() * .5, 0), { color: [0x3f7a35, 0x58913c, 0x8a4a6a][Math.floor(rnd() * 3)], glow: .16, at: [HX + Math.cos(a) * q, gy + 5.2 + i * 4.3, HZ + Math.sin(a) * q] }); });
+  }
+
+  // The tower and Club Earthrise: a saucer with a glass roof and one long window toward Earth.
+
+  const T0 = HG.apex + 9;
+  K.drum(HX, gy, HZ, 7, 7, T0 - gy + 1, { seg: 24, color: 0xefe2ca, win: 1.4 });
+  ring(8, a => K.beam(new V(HX + Math.cos(a) * 7.4, HG.apex + 2, HZ + Math.sin(a) * 7.4), new V(HX + Math.cos(a) * 18, T0 + 1.6, HZ + Math.sin(a) * 18), .7, 1.1, { color: 0xffc878, kind: 6, glow: .9, gloss: .5 }));
+  K.drum(HX, T0, HZ, 9, 22, 3.4, { seg: 48, color: HUE.crete, kind: 2, gloss: .5 });
+  K.drum(HX, T0 + 3.4, HZ, 22.4, 22.4, .7, { seg: 48, color: 0xffb040, glow: 2.2 });
+  K.drum(HX, T0 + 4.1, HZ, 21, 21.6, 3.4, { seg: 48, color: 0x6e5a48, win: 1.9 });
+  K.drum(HX, T0 + 7.5, HZ, 22.8, 22.2, .8, { seg: 48, color: HUE.crete, gloss: .5 });
+  K.glass(HX, HZ, 19.5, { y: T0 + 7.8, h: .36, ribs: 12, rings: 1, collar: 1, tint: 0x86b8ff, glow: 1.3, ribGlow: .9, ribColor: 0xffe0b0 });
+  K.drum(HX, T0 + 8.4, HZ, 8, 5, 2, { seg: 20, color: 0xff8a5a, glow: 1.1 });
+  ring(14, a => K.drum(HX + Math.cos(a) * 14, T0 + 8.4, HZ + Math.sin(a) * 14, 1.1, 1.1, .8, { seg: 8, color: 0xffd9a0, glow: .8 }));
+  const fN = new V(-Math.sin(N), 0, Math.cos(N));
+  K.box(HX + fN.x * 20.4, T0 + 3.9, HZ + fN.z * 20.4, 17, 4.6, 5, { color: 0x20242c, gloss: .9, yaw: N });
+  K.box(HX + fN.x * 23, T0 + 4.7, HZ + fN.z * 23, 15, 3, .3, { color: 0x7ab4ff, glow: 1.1, yaw: N });
+  ring(20, (a, i) => K.beacon(new V(HX + Math.cos(a) * 23, T0 + 8.8, HZ + Math.sin(a) * 23), i % 2 ? HUE.amber : HUE.white, { size: .45, mode: 'chase', phase: i / 20, rate: .5 }));
+
+  // The name over the club on both show sides, and the marquee at the door toward the topdome.
+
+  for (const [yaw, txt] of [[face(.88, .47), 'EARTHRISE'], [face(-.75, .66), 'EARTHRISE']]) {
+    const f = new V(-Math.sin(yaw), 0, Math.cos(yaw));
+    K.letters(txt, { at: new V(HX, T0 + 19.5, HZ).addScaledVector(f, 3), yaw, size: 8.5, color: 0xffb648, mode: 'lit', glow: 2.6 });
+    for (const k of [-1, 1]) K.bar(new V(HX + Math.cos(yaw) * 14 * k, T0 + 9, HZ + Math.sin(yaw) * 14 * k), new V(HX + f.x * 2.4 + Math.cos(yaw) * 20 * k, T0 + 24, HZ + f.z * 2.4 + Math.sin(yaw) * 20 * k), .22, { px: 1 });
+  }
+  const mq = face(79, 127), mf = new V(-Math.sin(mq), 0, Math.cos(mq)), M = r => new V(HX, 0, HZ).addScaledVector(mf, r);
+  { const p = M(HR + 5); K.box(p.x, gy - .5, p.z, 26, 8, 12, { color: HUE.crete, kind: 4, yaw: mq }); const c = M(HR + 13); K.box(c.x, gy + 6.2, c.z, 30, 1.2, 10, { color: 0x3a2c22, yaw: mq }); const e = M(HR + 18.2);
+    K.box(e.x, gy + 6.4, e.z, 30, .7, .4, { color: 0xffb040, glow: 2.4, yaw: mq }); K.letters('CLUB EARTHRISE', { at: new V(e.x, gy + 8.8, e.z), yaw: mq, size: 2.3, color: 0xffe6b8, mode: 'lit' });
+    const d = M(HR + 11.2); K.box(d.x, gy, d.z, 16, 4.6, .4, { color: 0xffc070, glow: 1.2, yaw: mq }); K.pool(e.x, e.z, 36, .6); }
+  ring(10, a => K.pool(HX + Math.cos(a) * 62, HZ + Math.sin(a) * 62, 36, .3, [1, .7, .34]));
+  K.tube([[M(HR + 17).x, M(HR + 17).z], [X + -.53 * 46, Z - .85 * 46]], 2.8, { windows: true });
+  for (const [dx, dz, l] of [[-78, 6, 'emerald'], [-70, -44, 'emerald']]) { K.pad(HX + dx, HZ + dz, 15, { mark: 'h', light: l }); K.pool(HX + dx, HZ + dz, 32, .6); }
+  K.tube([[HX - 63, HZ + 5], [HX - 47, HZ + 4]], 2.2);
+
+  // A garden terrace under small glass on the Earth side, for the guests who will not queue for the club.
+
+  K.glass(HX + 22, HZ - 62, 14, { h: .5, tint: 0xa8ff9a, glow: .7, ribs: 10, rings: 1, ribGlow: .7 });
+  ring(9, a => K.add(new THREE.ConeGeometry(1.4, 4 + rnd() * 3, 5), { color: 0x4a8a3c, glow: .2, at: [HX + 22 + Math.cos(a) * 8, at(HX + 22, HZ - 62) + 3, HZ - 62 + Math.sin(a) * 8] }));
+  K.pool(HX + 22, HZ - 62, 34, .5, [.6, 1, .55]);
+
+  // ---------- the power dome ----------
+
+  // A sealed polyhedron in heavy plate. Red lamps sit on its joints and two fences stand round it.
+
+  const ry = at(RX, RZ), shell = new THREE.IcosahedronGeometry(23, 1).rotateY(.4);
+  { const p = shell.attributes.position, out = [];
+    for (let i = 0; i < p.count; i += 3) if (Math.max(p.getY(i), p.getY(i + 1), p.getY(i + 2)) > -7) for (let k = i; k < i + 3; k++) out.push(p.getX(k), Math.max(p.getY(k), -8), p.getZ(k));
+    K.add(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(out, 3)), { color: 0x8f9296, kind: 2, gloss: .45, at: [RX, ry + 9, RZ] });
+    const seen = new Set(), key = v => v.toArray().map(n => n.toFixed(1)).join();
+    for (let i = 0; i < out.length; i += 9) for (let k = 0; k < 3; k++) {
+      const a = new V(...out.slice(i + k * 3, i + k * 3 + 3)), e = (k + 1) % 3, b = new V(...out.slice(i + e * 3, i + e * 3 + 3)), ka = key(a), kb = key(b);
+      if (a.y < -7.5 && b.y < -7.5) continue;
+      for (const [kk, v] of [[ka, a], [kb, b]]) if (!seen.has(kk) && v.y > -2) { seen.add(kk); K.beacon(new V(RX, ry + 9, RZ).addScaledVector(v, 1.05), HUE.ruby, { size: .75, mode: 'pulse', rate: .35, phase: rnd() * .2 }); }
+      const id = ka < kb ? ka + kb : kb + ka;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const o = new V(RX, ry + 9, RZ);
+      K.beam(o.clone().addScaledVector(a, 1.012), o.clone().addScaledVector(b, 1.012), 1.5, 1.5, { color: 0x4c4e52, gloss: .4, kind: 2 }).beam(o.clone().addScaledVector(a, 1.055), o.clone().addScaledVector(b, 1.055), .28, .28, { color: 0xff3322, glow: 1.5, kind: 6 });
+    }
+  }
+  K.drum(RX, ry - 1, RZ, 26, 24.5, 4, { seg: 10, color: HUE.block, kind: 4 });
+  K.drum(RX, ry + 3, RZ, 24.6, 24.6, .5, { seg: 10, color: HUE.red, glow: 1.6 });
+  for (const R of [31, 36]) ring(18, (a, i) => {
+    const b = a + TAU / 18, p = P(RX + Math.cos(a) * R, -1, RZ + Math.sin(a) * R), q = P(RX + Math.cos(b) * R, -1, RZ + Math.sin(b) * R), u = h => v => v.clone().setY(v.y + h);
+    K.bar(p, u(6)(p), .2, { px: 1 });
+    for (const h of [2.4, 4.2, 5.8]) K.bar(u(h)(p), u(h)(q), .07, { px: .7, gone: 1500 });
+    if (R > 33 && i % 3 === 0) { K.box(p.x, p.y, p.z, 3.4, 11, 3.4, { color: HUE.basalt, win: .8, yaw: -a }); K.box(p.x, p.y + 11, p.z, 4.4, .8, 4.4, { color: HUE.red, glow: 1.3, yaw: -a }); }
+  });
+  K.pool(RX, RZ, 66, .8, [1, .2, .13]);
+  K.letters('POWER', { at: new V(RX, ry + 1.2, RZ).add(dir(-.45).multiplyScalar(26.2)), yaw: face(dir(-.45).x, dir(-.45).z), size: 2.6, color: HUE.red, mode: 'lit' });
+  for (let i = 0; i < 6; i++) K.fin(RX + 32 + i * 2.6, ry - .4, RZ - 38, 3, 7);
+  { const g = w(-47, 66), h = w(-47, 48); K.tube([g, h], 3, { bandColor: HUE.red, band: 1.6 }); }
+
+  // Life on the surface: patches and hatches on the lid, screens at its foot, crews, rovers and taxis, and the club's
+  // lights, which sweep and pulse over the hotel.
+
+  for (let i = 0; i < 46; i++) { const a = rnd() * TAU, b = .12 + rnd() * .95, v = (k, e) => new V(X + Math.cos(a + k) * Math.cos(b + e) * 37.8, D.top - .3 + Math.sin(b + e) * (D.H + .3), Z + Math.sin(a + k) * Math.cos(b + e) * 37.8), w = 1.4 + rnd() * 2.6; K.beam(v(0, 0), v(0, w / 26), w, .35, { color: [0x8a8378, 0x6f7a80, 0x9a6a4a, 0xc4beb0][i % 4], kind: 2 }); if (i % 5 === 0) { const p = v(0, 0); K.drum(p.x, p.y - .4, p.z, 1.1, .8, 1.5, { seg: 8, color: HUE.iron }); K.box(p.x, p.y + 1.1, p.z, .6, .5, .6, { color: i % 2 ? 0x9fe4ff : HUE.amber, glow: 3 }); } }
+  for (const [a, c, k] of [[.05, 0xffd23a, 0], [-1.35, 0x3ad0ff, 1], [2.1, 0xffd23a, 2], [1.12, 0xff5a8a, 3]]) { const p = pol(a, 58, 0), f = dir(a), yw = face(f.x, f.z), y = at(p.x, p.z); K.box(p.x, y + 5, p.z, 16.6, 9.6, .8, { color: 0x15161a, yaw: yw }); for (const e of [-6, 6]) K.bar(new V(p.x - f.z * e, y - 1, p.z + f.x * e), new V(p.x - f.z * e, y + 5, p.z + f.x * e), .35, { color: HUE.iron }); Air.screen(new V(p.x + f.x * .8, y + 9.8, p.z + f.z * .8), yw, 15.6, 8.6, c, { k: 1.4, rate: .24, phase: k * .3 }); }
+  for (let i = 0; i < 30; i++) { const a = rnd() * TAU, p = pol(a, 50 + rnd() * 22, 0); p.y = at(p.x, p.z); if (i < 18) figure(crowd, K, p.x, p.y, p.z, rnd() * TAU, { s: 1.05, color: [0xe8e4d8, 0xd89a4a, 0x8ab0c8][i % 3], trim: 0xffe0b0, arms: i % 2 }); else { const e = pol(a + .3, 56 + rnd() * 24, 0); e.y = at(e.x, e.z); F.put({ move: 'shuttle', to: e.sub(p), mphase: rnd(), mrate: .015 }, S => figure(S, K, p.x, p.y, p.z, a, { s: 1.05, color: [0xe8e4d8, 0xd89a4a, 0x8ab0c8][i % 3], trim: 0xffe0b0 })); } }
+  for (const [a0, a1, r, c] of [[1.6, 2.5, 84, 0xd8a83a], [2.3, 3.1, 100, 0x8a3a2e], [-2.4, -1.75, 70, 0x3f5a70]]) { const p = pol(a0, r, 0), e = pol(a1, r, 0); p.y = at(p.x, p.z) + .1; e.y = at(e.x, e.z) + .1; F.put({ move: 'shuttle', to: e.clone().sub(p), mphase: rnd(), mrate: .016 }, S => rover(S, K, p.x, p.y, p.z, face(e.x - p.x, e.z - p.z), { s: 1.3, color: 0xd8d4c8, load: c })); }
+  [[.02, 60, 30], [-.03, 44, 22], [.025, 74, 38]].forEach(([mrate, r, h], i) => F.put({ move: 'spin', to: new V(HX, 0, HZ), mrate, mphase: i * .3 }, S => { const x = HX + r, y = gy + h + 20, k = Math.sign(mrate); S.box(x, y, HZ, 2.2, 1.6, 5, { color: [0xffc23a, 0xe8e4d8, 0xffc23a][i], glow: .3 }); S.box(x, y + 1.2, HZ + k, 1.9, .9, 2.4, { color: 0xbfe4ff, glow: 1 }); S.box(x, y + .4, HZ + k * 2.6, 1.8, .4, .3, { color: 0xffffff, glow: 6 }); S.box(x, y + .4, HZ - k * 2.6, 1.8, .4, .3, { color: HUE.red, glow: 5 }); }));
+  for (let i = 0; i < 4; i++) { const a = i / 4 * TAU + .5, b = new V(HX + Math.cos(a) * 21, T0 + 8, HZ + Math.sin(a) * 21); Air.beam(b, b.clone().add(new V(Math.cos(a) * 30, 90, Math.sin(a) * 30)), .8, 7, i % 2 ? 0xffb648 : 0xff7a5a, { k: .8, move: 'rock', to: b, mphase: a, mrate: .06 + i * .013, mamp: .35 }); }
+  Air.glow(new V(HX, T0 + 12, HZ), 34, 0xffa040, { k: .34, rate: .3 }); Air.glow(new V(HX, T0 + 11, HZ), 16, 0xff6a8a, { k: .5, rate: .9 });
+  ring(40, (a, i) => { for (const [r, h, k] of [[22.9, 3.9, 1], [23.2, 7.9, -1]]) F.put({ fx: 'run', phase: (i % 5) / 5, rate: k * .9, amp: 2.2 }, S => S.box(HX + Math.cos(a) * r, T0 + h, HZ + Math.sin(a) * r, .6, .6, .6, { color: i % 2 ? 0xffd080 : 0xff9a5a, glow: 2 })); });
+  ring(24, (a, i) => F.put({ fx: 'rack', phase: i / 24, rate: 1.7 }, S => S.box(HX + Math.cos(a) * 11.5, T0 + 8.6, HZ + Math.sin(a) * 11.5, 2.4, .2, 2.4, { color: [0xff4aa8, 0xffb648, 0x7ab4ff][i % 3], glow: 1.8 })));
+  ring(18, (a, i) => figure(crowd, K, HX + Math.cos(a) * (13 + i % 3 * 2), T0 + 8.5, HZ + Math.sin(a) * (13 + i % 3 * 2), a, { color: [0x2f3b55, 0xd8c8a8, 0x9a2f4a][i % 3], trim: 0xffe0a0 }));
+  { const a = new V(HX + 8.4, gy + 8, HZ + 4.4), h = T0 - gy - 12; K.bar(a.clone(), a.clone().setY(a.y + h), .3, { color: 0xffe0a0, glow: .8 }); F.put({ move: 'shuttle', to: new V(0, h, 0), mrate: .05 }, S => S.box(a.x, a.y, a.z, 2.6, 3.4, 2.6, { color: 0xfff0cc, glow: 2.6 })); }
+
+  // ---------- service domes, old works and the way to the neighbors ----------
+
+  for (const [deg, r, R, t, poor] of [[203, 92, 15, 'hex', 0], [222, 74, 10, 'geo', 0], [168, 78, 12, 'geo', 1], [160, 118, 18, 'hex', 0], [192, 138, 12, 'geo', 1], [146, 92, 11, 'hex', 1], [212, 124, 9, 'rib', 0], [172, 176, 15, 'geo', 0], [150, 168, 11, 'rib', 1], [118, 118, 13, 'geo', 0], [-72, 112, 9, 'hex', 1], [-88, 86, 11, 'geo', 0]]) {
+    const [x, z] = w(deg, r);
+    K.dome(x, z, R, { type: t, poor: !!poor, locks: 1, yaw: rnd() * 6, ring: rnd() < .6 ? 1.3 : 0, ringColor: [HUE.amber, 0x9fd4ff, HUE.amber][Math.floor(rnd() * 3)], win: .7 });
+    K.pool(x, z, R * 2.5, .28, rnd() < .3 ? [.6, .8, 1] : [1, .72, .42]);
+  }
+  for (const list of [[[182, 46], [186, 76], [203, 92], [212, 124]], [[186, 76], [160, 118], [150, 168]], [[222, 46], [222, 74]], [[160, 118], [172, 176]], [[-88, 46], [-88, 86], [-72, 112]]]) K.tube(list.map(p => w(...p)), 1.8, { windows: true });
+
+  // The two stations at the edge: southwest to Lunacent, west to the arena. Each has a platform under a barrel of glass
+  // lamps and a lock that faces the next site.
+
+  for (const [tx, tz, r0, name] of [[2625, -1500, 47, 'LUNACENT'], [1125, -2375, 47, 'ANGEL ARENA']]) {
+    const L = Math.hypot(tx - X, tz - Z), ux = (tx - X) / L, uz = (tz - Z) / L, q = r => [X + ux * r, Z + uz * r], yaw = face(ux, uz), sx = Math.cos(yaw), sz = Math.sin(yaw);
+    K.tube([q(r0), q(110), q(172), q(206)], 3.6, { windows: true, bandColor: 0x9fd4ff });
+    const [x, z] = q(221), y = at(x, z);
+    K.box(x, y - .6, z, 22, 3, 32, { color: HUE.block, yaw, kind: 4 });
+    K.box(x, y + 2.4, z, 12, 7, 30, { color: 0x39424e, yaw, win: 1.6 });
+    for (let i = -3; i <= 3; i++) { const o = new V(x + ux * i * 4.6, y + 2, z + uz * i * 4.6), pt = b => o.clone().add(new V(sx * Math.cos(b) * 9.4, Math.sin(b) * 11, sz * Math.cos(b) * 9.4)); for (let j = 0; j < 8; j++) K.beam(pt(j / 8 * Math.PI), pt((j + 1) / 8 * Math.PI), .6, .6, { color: 0xbfd8ff, kind: 6, glow: 1.3 }); }
+    const [lx, lz] = q(240); K.lock(lx, lz, yaw, { s: 1.5 });
+    for (const k of [-1, 1]) K.letters(name, { at: new V(x + sx * 11.3 * k, y + 1, z + sz * 11.3 * k), yaw: yaw - k * Math.PI / 2, size: 1.9, color: 0xdceaff, mode: 'lit' });
+    K.pool(x, z, 48, .5, [.7, .85, 1]);
+  }
+
+  // The footings of the helium refinery that stood here first, left because the plascrete would not come up.
+
+  for (let i = 0; i < 26; i++) {
+    const [x, z] = w(114 + rnd() * 16, 152 + rnd() * 62), y = at(x, z), s = 5 + rnd() * 10;
+    K.box(x, y - 1, z, s, 1.4 + rnd() * 2, s * (.4 + rnd()), { color: HUE.patch, kind: 5, yaw: .35 });
+    if (i % 4 === 0) K.bar(new V(x, y, z), new V(x + rnd() * 2, y + 5 + rnd() * 5, z), .2, { px: 1, color: 0x6b4a34 });
+  }
+
+  // ---------- the yard over the wedge ----------
+
+  // It dissolves with the ground. Freight pads, a road, container rows, sheds and vents.
+
+  const topMat = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  topMat.userData.uniforms = { uGate: { value: cut.a }, uGateDir: { value: cut.b } };
+  const top = K.lit(topMat, { look: true, key: 'harriman-yard', head: 'uniform vec4 uGate, uGateDir;', emit: 'if (uGate.w > 0.) { vec2 q = vWP.xz - uGate.xy; float l = length(q); if (l < uGateDir.w * uGate.w && dot(q, uGateDir.xy) > uGateDir.z * l) discard; }' });
+  const spots = [];
+  const yard = K.part(S => {
+    const g = (a, r, h = 0) => { const p = pol(a, r, 0); p.y = at(p.x, p.z) + h; return p; };
+    for (const [a, r, R] of [[-.5, 128, 20], [.08, 168, 24], [.62, 122, 17]]) {
+      const p = g(a, r, -.25);
+      S.drum(p.x, p.y, p.z, R * 1.03, R, .8, { seg: 40, color: HUE.pad, kind: 2 });
+      S.add(new THREE.RingGeometry(R * .7, R * .76, 40).rotateX(-Math.PI / 2), { color: HUE.paint, at: [p.x, p.y + .95, p.z] });
+      ring(18, b => S.box(p.x + Math.cos(b) * R * .96, p.y + .8, p.z + Math.sin(b) * R * .96, .7, .5, .7, { color: r < 125 ? HUE.ruby : HUE.emerald, glow: 2.4 }));
+      spots.push([p.x, p.z, R * 2, .7]);
+    }
+    for (let u = 54; u < 232; u += 9) { const a = g(-.18, u, .1), b = g(-.18, u + 8.8, .1); S.beam(a, b, 7, .5, { color: 0x2f3033, gloss: .5 }); if (u % 27 === 0) { const c = g(-.18 + 6 / u, u, 0); S.bar(c.clone().setY(c.y - 1), c.clone().setY(c.y + 6), .16); S.lampBulb(c.clone().setY(c.y + 6), .5); spots.push([c.x, c.z, 22, .6]); } }
+    for (let i = 0; i < 46; i++) {
+      const row = i % 2 ? [.32, 88] : [-.82, 92], p = g(row[0] + (i % 6) * .035, row[1] + Math.floor(i / 6) * 8.5, -.2);
+      S.box(p.x, p.y, p.z, 2.6, 2.7 * (1 + Math.floor(rnd() * 3)), 6.6, { color: [0x8a5a34, HUE.foil, 0x3f5a70, 0x7a3428, 0x54605a][Math.floor(rnd() * 5)], yaw: front + row[0], kind: 2 });
+    }
+    for (const [a, r, R] of [[.95, 84, 12], [-.12, 104, 9], [.9, 178, 14], [-.86, 186, 13], [.36, 206, 10]]) { const p = g(a, r, 0); S.dome(p.x, p.z, R, { type: R > 12 ? 'hex' : 'geo', yaw: a, win: .8, ring: 1.3, locks: 1 }); spots.push([p.x, p.z, R * 2.6, .5]); }
+    for (let i = 0; i < 9; i++) { const p = g(lerp(-1, 1, rnd()), 64 + rnd() * 20, -.2); S.drum(p.x, p.y, p.z, 2.2, 1.8, 3, { seg: 10 }); S.drum(p.x, p.y + 3, p.z, 1.2, 1.2, .5, { seg: 10, color: HUE.amber, glow: 1.3 }); }
+  });
+  yard.traverse(o => { if (o.isMesh) { o.material = top; o.userData.noShadow = false; } });
+  for (const s of spots) K.pool(...s);
+
+  // ---------- below ground ----------
+
+  // A box by polar place: w across, d along the radius.
+
+  const mod = (S, a, r, y, wd, h, d, o) => { const p = pol(a, r, y), u = dir(a); return S.box(p.x, p.y, p.z, wd, h, d, { yaw: face(u.x, u.z), ...o }); };
+  const STEEL = 0x5c6878, PALE = 0x9fb0c4, SAND = 0xe0b48a, CLAY = 0xc98e68;
+
+  // off is the angle's distance from the wedge's axis. Levels 1 to 4 leave a gap there, so the spindle shows.
+
+  const off = a => Math.abs(((a + 3 * Math.PI) % TAU + TAU) % TAU - Math.PI), GAP = .5;
+
+  // One wheel: a hexagonal hub, a rim corridor and spokes, with a railed deck between hub and inner ring.
+
+  const wheel = (S, y, R, n, o = {}) => {
+    const { color = STEEL, glow = [1, .8, .4], wide = 3.6, from = 0, gap = 0 } = o, c = new THREE.Color(...glow);
+    const h = pol(0, 0, y - 2);
+    S.drum(h.x, h.y, h.z, 13, 13, 8, { seg: 6, color, win: .7, kind: 1 });
+    S.drum(h.x, h.y + 8, h.z, 13.6, 11, 1.4, { seg: 6, color: PALE });
+    arc(S, 12, 18, y - 1.2, y - .4, gap, TAU - gap, 36, { color, under: true });
+    arc(S, R - wide, R, y - 1.6, y + 1.8, gap, TAU - gap, 60, { color, kind: 1, win: .9, gloss: 1, under: true });
+    arc(S, R + .02, R + .35, y - .9, y - .35, gap, TAU - gap, 60, { color: c, glow: 1.1 });
+    for (let i = 0; i < n; i++) { const a = from + i / n * TAU; if (off(a) < gap) continue; const p = pol(a, 11, y), q = pol(a, R - wide + .5, y); S.beam(p, q, 2.6, 2.6, { color, kind: 1, win: .8 }); S.beam(p.clone().setY(p.y + 1.5), q.clone().setY(q.y + 1.5), .4, .3, { color: c, glow: 1.4 }); }
+  };
+
+  const CLUB = [], deep = K.part(S => {
+    // The cavern, the two faces of the cut and the ramp in front.
+
+    const END = WEDGE[3] + .6, cavern = [], faces = [[], []], floor = [];
+    const ys = [ROOF]; for (let y = ROOF - 4; y > FLOOR; y -= 5.7) ys.push(y); ys.push(FLOOR);
+    const rim = (a, r) => { const p = pol(a, r, 0); return at(p.x, p.z) - Y - .08; }, NW = 16;
+
+    // The ramp's height at radius r, steep from the floor to the lip.
+
+    const LIP = WEDGE[3] - 10, ramp = r => r < 124 ? FLOOR : r > LIP ? lerp(-9, -.4, Math.min(1, (r - LIP) / 10)) : lerp(FLOOR, -9, ((r - 124) / (LIP - 124)) ** 1.08);
+    const rough = (a, y) => 1.6 * Math.sin(a * 9 + y * .21) + 1.1 * Math.sin(a * 17 - y * .37);
+    for (let j = 0; j < ys.length - 1; j++) for (let i = 0; i < 48; i++) {
+      const a = lerp(HALF, TAU - HALF, i / 48), b = lerp(HALF, TAU - HALF, (i + 1) / 48), k = (q, y) => (q === HALF || q > TAU - HALF - .001 ? 0 : rough(q, y));
+      const ra = cave(ys[j] - .1), rb = cave(ys[j + 1] + .1);
+      cavern.push([pol(a, ra + k(a, ys[j]), ys[j]), pol(b, ra + k(b, ys[j]), ys[j]), pol(b, rb + k(b, ys[j + 1]), ys[j + 1]), pol(a, rb + k(a, ys[j + 1]), ys[j + 1])]);
+    }
+    for (let i = 0; i < 48; i++) { const a = lerp(HALF, TAU - HALF, i / 48), b = lerp(HALF, TAU - HALF, (i + 1) / 48); cavern.push([pol(a, 0, ROOF), pol(b, 0, ROOF), pol(b, 50, ROOF), pol(a, 50, ROOF)]); }
+    [-1, 1].forEach((s, f) => {
+      const a = s * HALF, list = faces[f];
+      list.push([pol(a, 0, ROOF), pol(a, 50, ROOF), pol(a, 50, rim(a, 50)), pol(a, 0, rim(a, 4))]);
+      for (let j = 0; j < ys.length - 1; j++) for (let i = 0; i < NW; i++) {
+        const y0 = ys[j + 1], y1 = ys[j], r0 = cave((y0 + y1) / 2), x0 = lerp(r0, END, i / NW), x1 = lerp(r0, END, (i + 1) / NW), clip = (x, y) => Math.max(y, ramp(x) - 18), hi = x => j ? y1 : rim(a, x);
+        if (clip(x0, y0) > hi(x0) && clip(x1, y0) > hi(x1)) continue;
+        list.push([pol(a, x0, Math.min(clip(x0, y0), hi(x0))), pol(a, x1, Math.min(clip(x1, y0), hi(x1))), pol(a, x1, hi(x1)), pol(a, x0, hi(x0))]);
+      }
+    });
+    for (let j = 0; j < 22; j++) for (let i = 0; i < 20; i++) {
+      const r0 = lerp(0, END, j / 22), r1 = lerp(0, END, (j + 1) / 22), a = lerp(-HALF, HALF, i / 20), b = lerp(-HALF, HALF, (i + 1) / 20), h = (q, r) => ramp(r) + (r > 124 && r < LIP - 2 && Math.abs(q) < HALF - .01 ? rough(q * 2, r) * 1.6 : 0);
+      floor.push([pol(a, r0, h(a, r0)), pol(b, r0, h(b, r0)), pol(b, r1, h(b, r1)), pol(a, r1, h(a, r1))]);
+    }
+    quads(S, cavern, { kind: 3 }); quads(S, floor, { kind: 3 });
+    quads(S, faces[0], { kind: 3, win: 1, gloss: -1 }); quads(S, faces[1], { kind: 3, win: 1, gloss: 1 });
+    arc(S, 0, 97, FLOOR - .5, FLOOR + .1, HALF, TAU - HALF, 40, { kind: 3 });
+
+    // The haul road climbs the ramp in long bends to the surface. Lamps stand along it, and trucks and drill rigs work on it.
+
+    { const N = 132, turns = 7, on = u => { const r = lerp(118, LIP - 3, u), w = Math.abs((u * turns) % 2 - 1) * 2 - 1, a = Math.max(-.86, Math.min(.86, w)) * .92; return pol(a, r, Math.max(ramp(r), FLOOR) + 2.4); };
+      for (let i = 0; i < N; i++) { const a = on(i / N), b = on((i + 1) / N); S.beam(a, b, 7, 1.2, { color: 0x4a4c56 }); const n = b.clone().sub(a).setY(0).normalize(), e = new V(-n.z * 3.6, .9, n.x * 3.6); for (const k of [-1, 1]) S.beam(a.clone().addScaledVector(e, k).setY(a.y + .9), b.clone().addScaledVector(e, k).setY(b.y + .9), .4, .7, { color: k > 0 ? 0xffb050 : PALE, glow: k > 0 ? 1.1 : 0 });
+        if (i % 3 === 0) { const p = a.clone().add(e); S.beam(p, p.clone().setY(p.y + 7), .35, .35, { color: PALE }); S.box(p.x, p.y + 7, p.z, 1.5, .8, 1.5, { color: 0xffd9a0, glow: 2.6 }); }
+        if (i % 11 === 5) { const y3 = Math.atan2(-n.x, n.z), p = a; S.box(p.x, p.y + 1, p.z, 3.6, 3.4, 8, { yaw: y3, color: [0xd8a83a, 0x9a4a3a, 0x5a7a8a][i % 3] }); S.box(p.x + n.x * 5.2, p.y + 1, p.z + n.z * 5.2, 3.4, 3.2, 2.6, { yaw: y3, color: 0xd8dce4 }); S.box(p.x + n.x * 6.7, p.y + 1.6, p.z + n.z * 6.7, 2.8, .7, .4, { yaw: y3, color: 0xffffff, glow: 4 }); } }
+      for (const [a, r] of [[.5, 152], [-.45, 170], [.2, 206], [-.62, 226], [.66, 236]]) { const p = pol(a, r, ramp(r)); S.box(p.x, p.y - 1, p.z, 8, 5, 10, { yaw: front + a, color: 0xc88a3a }); S.beam(p.clone().setY(p.y + 4), p.clone().add(new V(0, 24, 0)), 1.6, 1.6, { color: PALE }); S.bar(p.clone().add(dir(a + 3).multiplyScalar(7)).setY(p.y - 4), p.clone().setY(p.y + 22), .7, { color: STEEL }); S.box(p.x, p.y + 23, p.z, 3, 1.6, 3, { color: 0xffe0b0, glow: 3 }); S.box(p.x, p.y + 25, p.z, .8, .8, .8, { color: 0xff3a3a, glow: 4, kind: 6 }); } }
+
+    // The lid's base plate, its girders, and a lip of cut regolith that the opening leaves round it.
+
+    S.drum(X, Y - 9, Z, 41, 49, 8.6, { seg: 60, color: STEEL, kind: 1, win: .8, gloss: 1 });
+    arc(S, 48.6, 49.3, -3.2, -2.2, 0, TAU, 72, { color: 0xffb561, glow: 1.6 });
+    S.drum(X, Y - 10, Z, 41, 41, 1, { seg: 48, color: 0x39424f });
+    ring(12, a => S.beam(pol(a, 8, -10.6), pol(a, 40, -10.6), 1.2, 1.6, { color: PALE }));
+
+    // The spindle with its collars, and the risers beside it.
+
+    S.drum(X, Y + FLOOR, Z, 8.4, 8.4, -FLOOR - 10, { seg: 12, open: true, color: 0xffd98a, glow: .95, kind: 5 });
+    for (let y = -20; y > FLOOR + 8; y -= 13) S.drum(X, Y + y, Z, 9.6, 9.6, 1.6, { seg: 6, color: PALE });
+    ring(6, a => S.bar(pol(a, 9.3, -10), pol(a, 9.3, FLOOR), .55, { color: PALE, seg: 5 }), TAU / 12);
+    [[.62, 21, -10, -124], [-.62, 21, -10, -124], [1.5, 20, -26, -124], [-1.6, 23, -10, -124], [2.6, 22, -10, -148]].forEach(([a, r, y0, y1], i) => {
+      S.bar(pol(a, r, y0), pol(a, r, y1), 1.1, { color: i % 2 ? 0xffd23a : PALE, glow: i % 2 ? .5 : 0, seg: 8 });
+      for (let y = y0 - 5; y > y1; y -= 9) S.bar(pol(a, r, y), pol(a, r, y - 1), 1.6, { color: STEEL, seg: 8, open: false });
+    });
+
+    // 1 Air. Scrubber drums with lit intakes, and banks of fins.
+
+    let [y, R] = LEVELS[0];
+    wheel(S, y, R, 6, { glow: [.4, .7, .9], gap: GAP });
+    ring(6, a => {
+      if (off(a) < GAP) return;
+      const p = pol(a, 25, y);
+      S.drum(p.x, p.y - 3, p.z, 5.4, 5.4, 13, { seg: 16, color: PALE });
+      for (const h of [0, 3, 6]) S.drum(p.x, p.y + h, p.z, 5.65, 5.65, 1, { seg: 16, color: 0x9fe4ff, glow: .9, open: true });
+      S.drum(p.x, p.y + 10, p.z, 5.4, 2.4, 3, { seg: 16, color: STEEL }); S.bar(new V(p.x, p.y + 12, p.z), new V(p.x, Y - 10, p.z), 1.3, { color: PALE, seg: 8 });
+    }, TAU / 12);
+    ring(12, a => { if (off(a) > GAP) for (let k = 0; k < 4; k++) mod(S, a + (k - 1.5) * .035, R + 2.6, y - 2, .35, 7, 4.4, { color: 0xb8c4d0 }); });
+
+    // 2 Water. Pressure spheres, turbine cases and long settling tanks.
+
+    [y, R] = LEVELS[1];
+    wheel(S, y, R, 8, { glow: [.3, .55, 1], gap: GAP });
+    ring(12, (a, i) => {
+      if (off(a) < GAP + .1) return;
+      const p = pol(a, 28.5, y + 4.2);
+      if (i % 2) { S.add(new THREE.SphereGeometry(5.8, 16, 10), { color: 0x8fa8c8, at: p }); S.add(new THREE.CylinderGeometry(5.95, 5.95, 1.2, 20, 1, true), { color: 0x4a9aff, glow: 1.5, at: p }); }
+      else { S.bar(pol(a - .16, 32, y + 4), pol(a + .16, 25, y + 4), 3.6, { color: PALE, seg: 14, open: false }); S.bar(pol(a - .06, 29.8, y + 4), pol(a + .06, 27.2, y + 4), 3.8, { color: 0x4a9aff, glow: 1, seg: 14, open: false }); }
+      mod(S, a, R + 5, y - 3, 8, 6, 10, { color: 0x3f78c8, glow: .5, kind: 2, gloss: .3 }); mod(S, a, R + 5, y + 3, 8.8, .8, 10.6, { color: STEEL }); mod(S, a, R + 5, y - 4, 8.8, 1, 10.6, { color: STEEL });
+    }, TAU / 24);
+
+    // 3 Grow. Petals of planted acrylic round the hub in two tiers.
+
+    [y, R] = LEVELS[2];
+    wheel(S, y, 22, 6, { glow: [.5, 1, .4], wide: 3, gap: GAP });
+    const petal = (a, r0, r1, y, rr) => {
+      const p = pol(a, r0, y), q = pol(a, r1, y);
+      S.bar(p, q, rr, { color: [0x49e04a, 0x7af05a, 0x35c86a][Math.floor(rnd() * 3)], glow: .75, kind: 2, gloss: rnd(), seg: 12, open: false });
+      for (const k of [0, .33, .66, 1]) { const c = p.clone().lerp(q, k), u = dir(a); S.bar(c.clone().addScaledVector(u, -.35), c.clone().addScaledVector(u, .35), rr * 1.13, { color: PALE, seg: 12, open: false }); }
+      S.beam(p.clone().setY(p.y + rr * 1.1), q.clone().setY(q.y + rr * 1.1), .5, .4, { color: 0xeaffd0, glow: 1.2 });
+    };
+    ring(18, a => { if (off(a) > GAP) petal(a, 22, R, y, 2.7); }); ring(12, a => { if (off(a) > GAP) petal(a, 14, 30, y + 9, 2.1); }, .1);
+    arc(S, R + 1, R + 3, y - 1, y + .6, GAP - .06, TAU - GAP + .06, 60, { color: STEEL, under: true }); arc(S, R + 3, R + 3.3, y - .5, y, GAP - .06, TAU - GAP + .06, 60, { color: 0x9aff7a, glow: 1.2 });
+
+    // 4 Harvest. Fish tanks stand round the rim, and halls sort and press what the tanks give.
+
+    [y, R] = LEVELS[3];
+    wheel(S, y, R, 8, { glow: [.35, .9, .8], gap: GAP });
+    ring(30, (a, i) => {
+      if (off(a) < GAP + .06) return;
+      if (i % 5 === 4) { mod(S, a, R - 7, y + 1.6, 10, 9, 13, { color: PALE, kind: 1, win: 1.1 }); mod(S, a, R - 7, y + 10.6, 7, 2, 9, { color: STEEL }); return; }
+      const p = pol(a, R - 4.5, y + 1.8), tall = 10 + 4 * rnd();
+      S.drum(p.x, p.y, p.z, 3.4, 3.4, tall, { seg: 14, open: true, color: [0x2ad0c0, 0x35b8e8, 0x40e09a][i % 3], glow: .72, kind: 2, gloss: rnd() });
+      S.drum(p.x, p.y + tall, p.z, 3.8, 3, 1.4, { seg: 14, color: PALE }); S.drum(p.x, p.y - .6, p.z, 4, 4, 1, { seg: 14, color: STEEL });
+    });
+    ring(8, a => { if (off(a) > GAP) S.box(pol(a, 27, y).x, Y + y - 1, pol(a, 27, y).z, 7, 6, 7, { color: STEEL, kind: 1, win: 1, yaw: a }); }, .2);
+    for (const k of [22, 38]) arc(S, k, k + 1.6, y + 3.4, y + 4, GAP, TAU - GAP, 48, { color: 0xc8a050, glow: .15, under: true });
+
+    // 5 The subdome: a skin open toward the cut, a plaza inside, shops and hotels round it.
+
+    [y, R] = LEVELS[4];
+    const SR = 25, SH = 24, skin = [], ribs = 24, rows = 9, sp = (a, j) => { const b = j / rows * Math.PI / 2; return pol(a, 9 + (SR - 9) * Math.cos(b), y + 2 + SH * Math.sin(b)); };
+    for (let i = 0; i < ribs; i++) {
+      const a = i / ribs * TAU - Math.PI, b = a + TAU / ribs, m = (a + b) / 2, open = Math.abs(m) < 1.25;
+      for (let j = open ? 6 : 0; j < rows; j++) skin.push([sp(a, j), sp(b, j), sp(b, j + 1), sp(a, j + 1)]);
+      for (let j = 0; j < rows; j++) S.beam(sp(a, j), sp(a, j + 1), .55, .8, { color: 0xffe2b0, glow: .35 });
+    }
+    quads(S, skin, { kind: 4, glow: 1.25, color: 0xffffff });
+    arc(S, 0, R, y - 2.4, y, 0, TAU, 72, { color: 0x7a6450, glow: .1, kind: 7, under: true });
+    arc(S, R + .1, R + .6, y - 1.6, y - .8, 0, TAU, 72, { color: 0xffb561, glow: 1.8 });
+    arc(S, R - .4, R, y, y + 1.3, 0, TAU, 72, { color: PALE });
+    ring(16, a => { const p = pol(a, 18.5, y); S.drum(p.x, p.y, p.z, .5, .4, 5, { seg: 5, color: 0x6a4a34 }); S.add(new THREE.IcosahedronGeometry(2.3, 1), { color: 0x5aa84a, glow: .25, at: [p.x, p.y + 6, p.z] }); });
+    arc(S, 11, 14, y, y + .8, 0, TAU, 40, { color: 0x4ac0e0, glow: .7 });
+    for (let i = 0; i < 30; i++) {
+      const a = i / 30 * TAU + .02, t = Math.abs(((a + Math.PI) % TAU) - Math.PI), h = t < .5 ? 3.4 : 5 + Math.floor(rnd() * 3) * 3.1;
+      arc(S, 31, 39, y, y + h, a, a + .165, 3, { color: [SAND, CLAY, 0xd9c2a0, 0xb87860][i % 4], kind: 1, win: 1.5, gloss: 1 });
+      arc(S, 29.4, 31, y + 3, y + 3.4, a, a + .165, 2, { color: [0xff5a4a, 0xffc040, 0x3ad0c0, 0xff70b0][i % 4], glow: 1, under: true });
+      if (i % 2) arc(S, 31.4, 38.6, y + h, y + h + .5, a + .01, a + .155, 2, { color: [0xa8705a, 0x7a949c, 0xc09868][i % 3] }), arc(S, 33, 37, y + h + .5, y + h + 2, a + .03, a + .13, 2, { color: 0x8a6a50 });
+      const b = a + .1, H = 6.2 + Math.floor(rnd() * (t > .7 ? 6 : 2)) * 3.1;
+      if (i % 5 !== 3) arc(S, 50, 60, y, y + H, b, b + .13, 3, { color: [0xe8c8a0, CLAY, SAND][i % 3], kind: 1, win: 1.6, gloss: 1 });
+      if (i % 5 !== 3) arc(S, 49.6, 60.4, y + H, y + H + .8, b - .004, b + .134, 3, { color: [0x9a8068, 0xa86048, 0x6a9090][i % 3] });
+    }
+
+    // Club Starburst: a faceted ball on the plaza's rim with rays of light on it, for visitors.
+
+    const sb = pol(-.62, 66, y + 9), star = 0xff4aa8;
+    S.add(new THREE.IcosahedronGeometry(10, 2), { color: 0xd890b8, kind: 1, win: 1.2, at: sb });
+    ring(12, (a, i) => { const f = dir(-.62), s = new V(-f.z, 0, f.x), e = r => sb.clone().addScaledVector(f, Math.sqrt(Math.max(0, 108 - r * r))).addScaledVector(s, Math.cos(a) * r).add(new V(0, Math.sin(a) * r, 0)); for (let k = 0; k < 4; k++) S.beam(e(2 + k * 1.9), e(3.9 + k * 1.9), .45, .45, { color: i % 2 ? star : 0xffd060, glow: 2.2, kind: 11, gloss: k / 4 }); });
+    S.drum(sb.x, Y + y - 6, sb.z, 4, 6, 7, { seg: 12, color: CLAY }); S.drum(sb.x, Y + y, sb.z, 11.4, 11.4, .8, { seg: 24, color: star, glow: 1.3, kind: 6 });
+
+    // A garden bubble opposite the club, and the rings that carry the maglev round the plaza.
+
+    const gb = pol(.66, 66, y + 6);
+    S.add(new THREE.IcosahedronGeometry(8.5, 2), { color: 0x7ae08a, glow: .55, kind: 2, at: gb }); S.drum(gb.x, Y + y - 6, gb.z, 3, 6, 7, { seg: 12, color: CLAY });
+    for (const [r, h, c] of [[44.5, 5, 0xffc060], [47, 9, 0x7ae0a0]]) { S.add(new THREE.TorusGeometry(r, .7, 6, 72).rotateX(Math.PI / 2), { color: c, glow: .8, at: [X, Y + y + h, Z] }); ring(12, a => S.bar(pol(a, r, y), pol(a, r, y + h), .35, { color: PALE, seg: 5 })); }
+
+    for (const [r, h, sp, c] of [[44.5, 6.3, .09, 0xffe2a0], [47, 10.3, -.07, 0xa8ffc8], [44.5, 6.3, .09, 0xffe2a0]]) for (let i = 0; i < 4; i++) { const a = i * .085 + h, p = pol(a, r, y + h); S.box(p.x, p.y, p.z, 1.7, 1.9, 3.4, { color: 0xd8dce4, kind: 10, win: sp, yaw: PHI + a }); S.box(p.x, p.y + .8, p.z, 1.85, .7, 3, { color: c, glow: 1.6, kind: 10, win: sp, yaw: PHI + a }); }
+    for (let i = 0; i < 6; i++) { const a = i / 6 * TAU, c = pol(a, 11.4, -240); S.box(c.x, c.y, c.z, 2.8, 4, 2.8, { color: 0x4a5462, kind: 12, win: 205, gloss: i * .29 % 1, yaw: PHI + a }); S.box(c.x, c.y + .7, c.z, 3, 2.4, 3, { color: 0xfff0cc, glow: 1.7, kind: 12, win: 205, gloss: i * .29 % 1, yaw: PHI + a }); }
+
+    // 6 The rings: curved terraces of middling homes that step out from the hub, in five wedges with gaps between.
+
+    [y, R] = LEVELS[5];
+    wheel(S, y, 50, 10, { color: 0x7a6a62, glow: [1, .6, .3] });
+    // Two wedges stop short in front, so the club below shows. A lit rail runs round the rim with two trains on it.
+
+    S.add(new THREE.TorusGeometry(85, .6, 6, 96).rotateX(Math.PI / 2), { color: STEEL, at: [X, Y + y - 7, Z] }); S.add(new THREE.TorusGeometry(85, .3, 5, 96).rotateX(Math.PI / 2), { color: 0x7ac8ff, glow: 1.6, at: [X, Y + y - 6.2, Z] });
+    for (let i = 0; i < 10; i++) { const a = i / 10 * TAU + .31; S.beam(pol(a, 79, y - 5), pol(a, 85, y - 7), .8, .8, { color: PALE }); }
+    for (const from of [0, 3.1]) for (let i = 0; i < 5; i++) { const a = from + i * .062, p = pol(a, 85, y - 5.8); S.box(p.x, p.y, p.z, 2.4, 2.8, 4.8, { color: 0xc8d0dc, kind: 10, win: .1, yaw: PHI + a }); S.box(p.x, p.y + 1.1, p.z, 2.6, 1, 4.2, { color: 0xffe0a0, glow: 1.7, kind: 10, win: .1, yaw: PHI + a }); }
+    for (let i = 0; i < 10; i++) for (let k = 0; k < (i % 9 ? 4 : 1); k++) {
+      const a = i / 10 * TAU + .08, r0 = 50 + k * 7.6, h = 13 - k * 2.6;
+      arc(S, r0, r0 + 6.9, y - 4 - k * 1.2, y - 4 - k * 1.2 + h, a + k * .012, a + .46 - k * .012, 7, { color: [0xd8a47c, 0xc88a66, 0xe0b894, 0xb87a5c][(i + k) % 4], kind: 1, win: 1.35, gloss: 1, under: true });
+      arc(S, r0 + 6.95, r0 + 7.3, y - 4 - k * 1.2 + h * .5, y - 3.5 - k * 1.2 + h * .5, a + k * .012, a + .46 - k * .012, 5, { color: 0xffa050, glow: .9 });
+
+      // Roof gardens, hatches, balconies and lines of washing.
+
+      const top = y - 4 - k * 1.2 + h;
+      for (let n = 0; n < 5; n++) { const b = a + .05 + n * .085, q = pol(b, r0 + 2 + (n % 3) * 1.6, top); if (n % 3 === 0) { S.box(q.x, q.y, q.z, 1.8, .9, 1.8, { color: 0x5c5048, yaw: b }); S.box(q.x, q.y + .9, q.z, .7, .3, .7, { color: 0xffc070, glow: 1.6 }); } else if (n % 3 === 1) { S.box(q.x, q.y, q.z, 2.6, .8, 1.4, { color: 0x7a5238, yaw: PHI + b }); S.add(new THREE.IcosahedronGeometry(1.1, 0).scale(1.2, .8, 1), { color: [0x5aa84a, 0x86b84a, 0xc87a9a][(n + i + k) % 3], glow: .2, at: [q.x, q.y + 1.2, q.z] }); } else { arc(S, r0 + 6.9, r0 + 8.3, top - 3.4, top - 3.1, b - .02, b + .03, 2, { color: PALE, under: true }); arc(S, r0 + 8.2, r0 + 8.35, top - 3.1, top - 2, b - .02, b + .03, 2, { color: [0xd86a4a, 0x4a9a9a, 0xe8c060][(i + k) % 3], glow: .15 }); } }
+
+    }
+
+    // 7 Homes. Plain boxes at right angles, stacked where there was room.
+
+    [y, R] = LEVELS[6];
+    const c0 = Math.cos(PHI + .35), s0 = Math.sin(PHI + .35), yaw7 = PHI + .35, box = (u, v, h, wd, H, d, o) => S.box(X + c0 * u - s0 * v, Y + h, Z + s0 * u + c0 * v, wd, H, d, { yaw: yaw7, ...o });
+    const HUBS = [[1.66, 62, 0xffb060], [-1.62, 62, 0x7ac8ff], [2.7, 56, 0x9affb0], [-2.6, 58, 0xff8ab0]].map(([a, r, c]) => ({ o: pol(a, r, y), c }));
+    for (const [u, v, wd, d] of [[-32, 0, 106, 7], [0, 0, 7, 170], [44, 36, 6, 40], [-44, 0, 6, 110], [0, 44, 110, 6], [-20, -44, 70, 6]]) box(u, v, y - 2, wd, 5, d, { color: 0x4e525e, kind: 1, win: .6 });
+    for (let u = -84; u <= 84; u += 14) for (let v = -84; v <= 84; v += 14) {
+      const l = Math.hypot(u, v), a = Math.atan2(s0 * u + c0 * v, c0 * u - s0 * v) - PHI, W = Math.abs(((a + 3 * Math.PI) % TAU) - Math.PI);
+      if (l < 17 || l > 86 || rnd() < .12 || l * Math.cos(a) > 18 && l * Math.abs(Math.sin(a)) < 70) continue;
+      { const q = new V(X + c0 * u - s0 * v, Y + y, Z + s0 * u + c0 * v); if (HUBS.some(b => b.o.distanceTo(q) < 24)) continue; }
+      const H = 6.2 + 3.1 * Math.floor(rnd() * (l > 60 ? 4 : 6)), wd = 9 + rnd() * 3.6, d = 9 + rnd() * 3.6, tint = [0x7c8494, 0x9a7f6a, 0x6a7282, 0xa8907a, 0x6f8a86, 0x8a6a62][Math.floor(rnd() * 6)];
+      box(u, v, y - 4, wd, H, d, { color: tint, kind: 1, win: .85 });
+      if (rnd() < .5) box(u + 2, v - 1, y - 4 + H, wd * .5, 3.1, d * .6, { color: 0x5a6070, kind: 1, win: .8 });
+
+      // Every block gets corner posts, a roof edge, a hatch or a tank, balconies on two sides and washing on a line.
+
+      const T = y - 4 + H; box(u, v, T, wd + .7, .45, d + .7, { color: 0x3e434e });
+      for (const e of [-1, 1]) for (const g of [-1, 1]) box(u + e * wd / 2, v + g * d / 2, y - 4, .5, H, .5, { color: 0x474c58 });
+      for (let n = 0, m = Math.round(H / 3.1); n < m; n++) { if (rnd() < .5) { box(u + wd / 2 + .7, v + (rnd() - .5) * d * .5, y - 4 + n * 3.1 + .1, 1.4, .25, 3, { color: PALE }); box(u + wd / 2 + 1.4, v, y - 4 + n * 3.1 + .3, .15, .9, 3, { color: [0xc8643a, 0x3a8a8a, 0xd8b04a][n % 3], glow: .15 }); } if (rnd() < .4) box(u + (rnd() - .5) * wd * .5, v + d / 2 + .6, y - 4 + n * 3.1 + .1, 3, 1.1, 1.2, { color: [0x5a6070, 0x8a5a44, 0x4a7a70][n % 3] }); }
+      const z = rnd(); if (z < .3) { box(u - wd * .25, v, T + .4, 1.6, 1.2, 1.6, { color: 0x4a505c }); box(u - wd * .25, v, T + 1.6, .8, .35, .8, { color: 0xffa050, glow: 1.8 }); }
+      else if (z < .55) { for (const e of [-1, 1]) box(u + e * wd * .32, v, T + .4, .2, 2.4, .2, { color: PALE }); for (let n = 0; n < 4; n++) box(u + (n - 1.5) * wd * .16, v, T + 1.2, wd * .12, 1.4, .1, { color: [0xe8e0d0, 0xd86a5a, 0x5a9ad8, 0xe8c050][(n + Math.floor(z * 40)) % 4], glow: .22 }); }
+      else if (z < .75) { const q = X + c0 * u - s0 * v, k = Z + s0 * u + c0 * v; S.drum(q, Y + T + .4, k, 1.7, 1.7, 2.2, { seg: 8, color: 0x7a8494 }); S.drum(q, Y + T + 2.6, k, 1.8, .3, .8, { seg: 8, color: 0x4a505c }); }
+      else { box(u, v + d * .2, T + .4, wd * .7, .6, 1.6, { color: 0x6a4a34 }); box(u, v + d * .2, T + 1, wd * .64, .9, 1.2, { color: 0x5a9a4a, glow: .3 }); }
+    }
+
+    // Round hubs with a fan of ribbed modules, as in the cutaway: a workshop, a school, a clinic and a market.
+
+    for (const { o: b, c } of HUBS) {
+      S.drum(b.x, b.y - 5, b.z, 8, 8, 15, { seg: 20, color: 0x9a8a78, kind: 1, win: 1.3 }); S.drum(b.x, b.y + 10, b.z, 8.8, 7.6, 1.2, { seg: 20, color: 0x4a505c }); S.add(new THREE.TorusGeometry(8.4, .3, 5, 32).rotateX(Math.PI / 2), { color: c, glow: 2, at: [b.x, b.y + 10, b.z] }); S.add(new THREE.SphereGeometry(5, 16, 6, 0, TAU, 0, Math.PI / 2).scale(1, .6, 1), { color: c, glow: .5, kind: 2, at: [b.x, b.y + 11, b.z] });
+      ring(10, (a, i) => { const h = i % 2 ? 2 : -1.6, e = (d, up = 0) => new V(b.x + Math.cos(a) * d, b.y + h + up, b.z + Math.sin(a) * d), L = i % 2 ? 17 : 21; S.bar(e(7), e(L), 2.5, { color: [0xc8906a, 0x8a94a4, 0xb0a088][i % 3], seg: 10, open: false }); for (let d = 9; d < L; d += 2.6) S.bar(e(d), e(d + .5), 2.8, { color: 0x4a505c, seg: 10, open: false }); S.bar(e(L), e(L + .3), 1.7, { color: i % 3 ? 0xffc070 : c, glow: 1.3, seg: 10, open: false }); S.beam(e(9, 2.6), e(L - 1, 2.6), .4, .3, { color: c, glow: 1.2 }); });
+    }
+
+    // Wyldside: a cavern set open to the front. A cat's face in neon looks over the dance floor, with the bar on one side
+    // and the corridor from the elevators on the other. q is (across, up from the club's floor, out from the spindle).
+
+    const F0 = y - 3.6, Fd = dir(0), Sd = new V(Fd.z, 0, -Fd.x), CS = 1.7, q = (x, h, f) => new V(X, Y + F0 + h * CS, Z).addScaledVector(Sd, x * CS).addScaledVector(Fd, f < 48 ? f * 1.146 : 55 + (f - 48) * CS), cb = (x, h, f, wd, H, d, o) => { const p = q(x, h, f); return S.box(p.x, p.y, p.z, wd * CS, H * CS, d * CS, { yaw: front, ...o }); }, neon = (a, b, c, wd = .7, g = 2.3, o = {}) => S.beam(q(...a), q(...b), wd * CS, wd * CS, { color: c, glow: g, kind: 6, gloss: rnd(), ...o });
+    const PINK = 0xff2a9a, MINT = 0x3affa0, LIME = 0xb8ff3a, PLUM = 0x4a3068;
+    cb(0, -1, 64, 74, 1, 44, { color: 0x3a2a48 }); cb(4, 0, 70, 38, .35, 26, { glow: .8, kind: 8 }); for (const [x, wd, f, d] of [[4, 39.4, 56.6, .7], [4, 39.4, 83.4, .7], [-15.4, .7, 70, 26], [23.4, .7, 70, 26]]) cb(x, 0, f, wd, .7, d, { color: PINK, glow: 1.7, kind: 6 });
+
+    // The back wall: stacked patched modules, the DJ's booth under a wall of light bars, and the face over it.
+
+    for (const [x, h, wd, H, d, c, wn] of [[4, 0, 46, 15, 9, PLUM, .15], [-22, 0, 12, 19, 10, 0x6a4030, .9], [30, 0, 12, 12, 11, 0x3a5a4a, .9], [4, 15, 38, 13, 7, 0x3a2454, .1], [-13, 28, 12, 6, 6, 0x584070, .7], [21, 28, 12, 6, 6, 0x584070, .7], [-31, 0, 9, 9, 9, 0x5a5a6a, .9]]) { cb(x, h, 49, wd, H, d, { color: c, kind: 1, win: wn }); cb(x, h + H, 49, wd + 1, .6, d + 1, { color: 0x2a2234 }); }
+    cb(4, 3.4, 53.8, 34, 9.6, .5, { glow: 1.1, kind: 8, win: 1 }); cb(4, 0, 55.4, 12, 3, 3, { color: 0x1c1626 }); cb(4, 2.4, 57, 12.4, .5, .5, { color: MINT, glow: 2, kind: 6 }); for (const x of [-6, 14]) for (const h of [0, 3, 6]) { cb(x, h, 55, 4, 2.8, 2.6, { color: 0x14101c }); S.bar(q(x, h + 1.4, 56.3), q(x, h + 1.4, 56.6), 1, { color: 0x5a4a80, glow: .8, seg: 12, open: false }); }
+    const arch = [[-15, 14.5], [-15, 26], [-11, 36.5], [-5, 28.5], [13, 28.5], [19, 36.5], [23, 26], [23, 14.5]]; for (let i = 0; i < 7; i++) neon([...arch[i], 53.2], [...arch[i + 1], 53.2], PINK, .9);
+    for (let i = 0; i < 5; i++) neon([lerp(-14, -11, i / 5), lerp(26, 33.5, i / 5), 53.3], [lerp(-14, -11, (i + 1) / 5), lerp(26, 33.5, (i + 1) / 5), 53.3], MINT, .4, 1.6);
+    for (const k of [-1, 1]) {
+      const eye = [[-5.6, 0], [-2.6, 2.7], [2, 3], [5.6, 1.4], [2.2, -2.2], [-2.6, -2.4], [-5.6, 0]];
+      for (let i = 0; i < 6; i++) neon([4 + k * (8.6 + eye[i][0]), 21.6 + eye[i][1], 53.4], [4 + k * (8.6 + eye[i + 1][0]), 21.6 + eye[i + 1][1], 53.4], LIME, .7, 2.6);
+      neon([4 + k * 8.6, 19.6, 53.5], [4 + k * 8.6, 24.2, 53.5], 0xffd23a, 1.3, 2.8);
+      for (let i = 0; i < 3; i++) neon([4 + k * 4, 17.6 - i * .9, 53.5], [4 + k * 17.5, 18.6 - i * 2.2, 53.5], 0xff7a2a, .35, 2);
+    }
+    neon([2.6, 18.4, 53.5], [5.4, 18.4, 53.5], PINK, .9); neon([2.6, 18.4, 53.5], [4, 16.8, 53.5], PINK, .7); neon([5.4, 18.4, 53.5], [4, 16.8, 53.5], PINK, .7);
+
+    // A patron: clothes in odd colors, ears or a crest, often a tail. beat 0 stands still.
+
+    const patron = (x, h, f, i, beat = 0, yaw_ = rnd() * TAU) => {
+      const c = [0xff6a4a, 0x4ad0c0, 0xe8c040, 0xb06aff, 0xe8e0d8, 0x5a9aff][i % 6], skin = [0xe0b090, 0x8a5a3c, 0xd89050, 0xb8b0a8][i % 4], a = Math.cos(yaw_), b = Math.sin(yaw_), L = beat ? { kind: 9, win: beat, gloss: (i * .37) % 1 } : { kind: 0 };
+      const pt = (u, v, t) => q(x + a * u - b * t, h + v, f + b * u + a * t), bx = (u, v, t, wd, H, d, o) => { const p = pt(u, v, t); S.box(p.x, p.y, p.z, wd * CS, H * CS, d * CS, { yaw: front + yaw_, ...L, ...o }); };
+      for (const k of [-.35, .35]) bx(k, 0, 0, .5, 1.8, .55, { color: 0x3a3048, glow: .1 }); bx(0, 1.8, 0, 1.3, 1.5, .8, { color: c, glow: .5 }); bx(0, 3.45, 0, .75, .85, .75, { color: skin, glow: .45 });
+      for (const k of [-1, 1]) S.beam(pt(k * .7, 3.1, 0), pt(k * (beat ? 1.3 : .9), beat ? 4.4 : 1.9, .3), .32, .32, { ...L, color: skin, glow: .4 });
+      if (i % 3 < 2) for (const k of [-.26, .26]) S.beam(pt(k, 4.2, 0), pt(k * 1.5, i % 3 ? 5.3 : 4.95, 0), .26, .2, { ...L, color: i % 3 ? 0xf0e8e0 : skin, glow: .5 }); else bx(0, 4.3, -.1, .16, .7, .8, { color: MINT, glow: 1.4 });
+      if (i % 2) { S.beam(pt(0, 1.7, -.4), pt(.4, 1.2, -1.5), .26, .26, { ...L, color: skin, glow: .4 }); S.beam(pt(.4, 1.2, -1.5), pt(.9, 2.3, -2.1), .22, .22, { ...L, color: i % 4 === 1 ? 0xffb04a : 0xf0e8e0, glow: .8 }); }
+    };
+    for (let i = 0; i < 34; i++) patron(-12 + (i % 7) * 5.4 + rnd() * 2, .4, 59 + Math.floor(i / 7) * 4.8 + rnd() * 2, i, .02 + rnd()); patron(4, 2.6, 54.6, 3, .5, 0);
+
+    // The bar on the left: a lit counter, shelves of bottles, stools, two keepers and a line of drinkers.
+
+    cb(-32, 0, 69, 1.4, 11, 26, { color: 0x2c2038 }); cb(-25.4, 0, 69, 2.4, 3, 24, { color: 0x5a3040 }); cb(-24, .6, 69, .3, 1.8, 24, { color: 0xffa03a, glow: 1.5 }); cb(-25.4, 3, 69, 3, .35, 24.6, { color: 0xffe0b0, glow: .8 });
+    for (let l = 0; l < 3; l++) { cb(-30.6, 3 + l * 2.4, 69, 1.6, .25, 25, { color: MINT, glow: 1.2, kind: 6 }); for (let i = 0; i < 20; i++) cb(-30.6, 3.3 + l * 2.4, 57.5 + i * 1.2, .5, 1 + rnd() * .6, .5, { color: [0xff5a4a, 0x4ad0ff, 0xffd04a, 0x8aff6a, 0xd06aff][(i + l * 2) % 5], glow: 1.1 }); }
+    for (const f of [63, 74]) patron(-28, 0, f, f, 0, -Math.PI / 2); for (let i = 0; i < 9; i++) { const f = 58.6 + i * 2.6; const p = q(-22.4, 0, f); S.drum(p.x, p.y, p.z, .3, .8, 1.6, { seg: 8, color: PALE }); if (i % 4 !== 2) patron(-21.8, .5, f, i + 7, 0, Math.PI / 2 + rnd() - .5); }
+
+    // The way in, on the right: a lit corridor from the elevators, a neon door and a guard. An escort leads four newcomers.
+
+    for (let k = 0; k < 9; k++) { const f = 15 + k * 5.2; cb(30, 0, f, 8, .3, 5, { color: 0x4a4058 }); for (const e of [-1, 1]) { cb(30 + e * 4.2, 0, f, .5, 2.6, 5, { color: STEEL }); cb(30 + e * 3.8, .4, f, .25, .4, 4.4, { color: 0xff8ad0, glow: 1.8, kind: 11, gloss: k / 9 }); } cb(30, 6, f, 8.8, .4, .6, { color: PALE }); for (const e of [-1, 1]) cb(30 + e * 4.2, 0, f, .5, 6, .6, { color: PALE }); cb(30, 5.7, f, 3, .3, .5, { color: 0xffe0f0, glow: 2 }); }
+    cb(20, 0, 15, 14, .3, 5, { color: 0x4a4058 }); cb(30, -.6, 66, 11, .6, 24, { color: 0x4a4058 });
+    for (const [a, b] of [[[25.4, 0], [25.4, 9]], [[25.4, 9], [30, 12]], [[30, 12], [34.6, 9]], [[34.6, 9], [34.6, 0]]]) { neon([...a, 61], [...b, 61], PINK, .9, 2.6); neon([a[0] * .94 + 1.8, a[1] * .94, 61.4], [b[0] * .94 + 1.8, b[1] * .94, 61.4], LIME, .4, 2); }
+    patron(24, 0, 63, 5, 0, .4); patron(30, 0, 65, 11, 0, 0); for (let i = 0; i < 4; i++) patron(28.6 + (i % 2) * 2.8, 0, 58 - i * 3.2, 8 + i * 3, 0, 0);
+
+    // Booths, a lounge pit and boulders at the front edge.
+
+    for (let i = 0; i < 6; i++) { const x = -20 + i * 9; if (i === 5) continue; const p = q(x, 0, 88 - (i % 2) * 1.6); S.drum(p.x, p.y - .6, p.z, 3.4, 3.4, 1.4, { seg: 12, color: 0x7a2a5a, open: true }); S.drum(p.x, p.y - .2, p.z, 1.2, 1.2, 1.4, { seg: 10, color: 0xffb0e0, glow: 1.3 }); for (let k = 0; k < 3; k++) patron(x + Math.cos(k * 2.1) * 2.3, .1, 88 - (i % 2) * 1.6 + Math.sin(k * 2.1) * 2.3, i * 3 + k, 0); }
+    for (let i = 0; i < 14; i++) { const e = i % 2 ? 1 : -1, p = q(e * (40 + rnd() * 5), -1, 50 + i * 2.6); S.add(new THREE.IcosahedronGeometry(3 + rnd() * 4, 1).scale(1, .8, 1), { kind: 3, at: p }); }
+    CLUB.push(...[-10, 0, 10, 18].map(x => q(x, 30, 58)), ...[-8, 2, 12, 17].map(x => q(x, .5, 70)), q(4, 21, 54), q(-28, 5, 69), q(30, 8, 60));
+    arc(S, 0, 90, y - 5, y - 4.4, 0, TAU, 48, { color: 0x3c4048, glow: .05, kind: 7 });
+
+    // Smaller wheels that budded off the main ones: a second garden, a hotel annex and a cross of homes.
+
+    const bud = (a, r, y, r0, c, fill) => {
+      const o = pol(a, r, y);
+      S.beam(pol(a, r0, y), pol(a, r - 4, y), 3.4, 3.4, { color: STEEL, kind: 1, win: .9 }); S.beam(pol(a, r0, y + 1.9), pol(a, r - 4, y + 1.9), .5, .4, { color: c, glow: 1.1 });
+      for (let k = r0 + 4; k < r - 6; k += 6) S.beam(pol(a, k, y), pol(a, k + 1, y), 4.2, 4.2, { color: PALE });
+      S.drum(o.x, o.y - 7, o.z, 5, 6, 16, { seg: 6, color: PALE, kind: 1, win: .8 }); S.drum(o.x, o.y + 9, o.z, 6.6, 3, 2, { seg: 6, color: STEEL }); S.drum(o.x, o.y - 26, o.z, .6, 5, 19, { seg: 6, color: STEEL });
+      S.beam(o.clone().setY(o.y + 11), o.clone().setY(o.y + 19), .4, .4, { color: PALE }); S.add(new THREE.OctahedronGeometry(.8), { color: c, glow: 2.2, at: [o.x, o.y + 19.5, o.z] });
+      const e = (b, d, h) => new V(o.x + Math.cos(b) * d, o.y + h, o.z + Math.sin(b) * d);
+      fill(e, o);
+      S.add(new THREE.TorusGeometry(16.5, .9, 6, 48).rotateX(Math.PI / 2), { color: STEEL, at: [o.x, o.y - 2.6, o.z] }); S.add(new THREE.TorusGeometry(17.5, .22, 5, 48).rotateX(Math.PI / 2), { color: c, glow: 1.3, at: [o.x, o.y - 2.6, o.z] });
+    };
+    const flower = (n, r1, h, rr) => e => ring(n, b => { S.bar(e(b, 5, h), e(b, r1, h), rr, { color: [0x49e04a, 0x7af05a, 0x35c86a][Math.floor(rnd() * 3)], glow: .75, kind: 2, gloss: rnd(), seg: 10, open: false }); S.bar(e(b, r1 - .5, h), e(b, r1 + .7, h), rr * 1.15, { color: PALE, seg: 10, open: false }); });
+    bud(-.86, 108, -94, 50, new THREE.Color(.5, 1, .4), e => { flower(10, 19, 0, 2.3)(e); flower(8, 12, 6, 1.7)(e); });
+    bud(.9, 104, -124, 54, new THREE.Color(.35, .9, .8), e => ring(9, (b, i) => { const p = e(b, 12.5, -2); S.drum(p.x, p.y, p.z, 2.8, 2.8, 9, { seg: 12, open: true, color: i % 2 ? 0x2ad0c0 : 0x35b8e8, glow: .7, kind: 2, gloss: rnd() }); S.drum(p.x, p.y + 9, p.z, 3.2, 2.4, 1.2, { seg: 12, color: PALE }); }));
+    bud(-.9, 104, -174, 70, new THREE.Color(1, .7, .35), e => ring(6, (b, i) => { const p = e(b, 12, -3), h = 6.2 + 3.1 * (i % 3); S.box(p.x, p.y, p.z, 8, h, 9, { yaw: b - Math.PI / 2, color: [SAND, CLAY, 0xd9c2a0][i % 3], kind: 1, win: 1.5 }); S.box(p.x, p.y + h, p.z, 8.6, .6, 9.6, { yaw: b - Math.PI / 2, color: [0xa86048, 0xb89870, 0x6a9090][i % 3], glow: .12 }); }));
+
+    // The big tubes that leave the cavern through its walls.
+
+    for (const [a, y0] of [[HALF + .5, -104], [-HALF - .6, -138], [2.4, -186], [-2.5, -74]]) { const r0 = 30, r1 = cave(y0) + 6; S.bar(pol(a, r0, y0), pol(a, r1, y0), 4, { color: STEEL, seg: 14 }); for (let r = r0; r < r1; r += 5) S.bar(pol(a, r, y0), pol(a, r + .8, y0), 4.4, { color: PALE, seg: 14, open: false }); }
+  });
+  const below = new THREE.ShaderMaterial({
+    vertexColors: true, side: THREE.DoubleSide, vertexShader: BELOW_V, fragmentShader: BELOW_F,
+    uniforms: { uAt: { value: new V(X, Y, Z) }, uAxis: { value: new THREE.Vector2(WEDGE[0], WEDGE[1]) }, uClub: { value: new THREE.Vector2(Math.cos(PHI), Math.sin(PHI)).multiplyScalar(80) }, uTime: K.light.uTime },
+  });
+  deep.traverse(o => { if (o.isMesh) { o.material = below; o.userData.noShadow = true; o.frustumCulled = false; } });
+  deep.visible = false;
+
+  // Signs below ground: each level's number and name on an arm that reaches out from its rim, on both sides of the cut.
+  // The closed ground hides them.
+
+  const across = new V(Math.cos(front), 0, Math.sin(front));
+  for (const s of [-1, 1]) LEVELS.forEach(([y, R, name, c], i) => {
+    const color = new THREE.Color(...c.map(v => Math.min(1, v * .8 + .3))).getHex(), rim = pol(0, 0, y + [6, 6, 6, 6, 10, 12, 40][i]).add(dir(0).multiplyScalar((R + 8) * .7)).addScaledVector(across, s * (R + 8) * .72), size = i > 3 ? 7 : 5.6;
+    const long = K.letters(name, { at: rim.clone().addScaledVector(across, s < 0 ? 0 : size * 1.7), yaw: front, size, align: s < 0 ? 'right' : 'left', color, mode: 'lit', glow: 1.25 });
+    const n = rim.clone().addScaledVector(across, s < 0 ? -(long + size) : size * .5);
+    K.letters(String(i + 1), { at: n.setY(n.y + size * .4), yaw: front, size: size * 1.9, color, mode: 'lit', glow: 1.1 });
+  });
+  K.letters('HARRIMAN DOME', { at: pol(0, 49.4, -6), yaw: front, size: 3.6, around: 49.4, color: 0xffe2b0, mode: 'lit' });
+  K.letters('WYLDSIDE', { at: CLUB[8].clone().add(new V(0, 34, 0)), yaw: front, size: 14, color: 0xff4ab0, mode: 'holo', glow: 1.8 });
+
+  // Light in the club's air and haze over its floor. The spindle, the tanks and the plaza get a soft glow.
+
+  CLUB.slice(0, 4).forEach((c, i) => { D2.beam(c, CLUB[4 + i].clone().addScaledVector(dir(0), i % 2 * 8), .4, 5, [0xff3aa8, 0x5affc0, 0x8a5aff, 0xffd23a][i], { k: 1.1, move: 'rock', to: c, mphase: front + i, mrate: .21 + i * .05, mamp: .3 }); });
+  for (const [i, k, size, c] of [[5, .3, 26, 0xff2a9a], [6, .3, 24, 0xa04aff], [8, .22, 26, 0xb8ff3a], [9, .3, 13, 0xffa03a], [10, .4, 12, 0xff4ab0]]) D2.glow(CLUB[i].clone().add(new V(0, 4, 0)), size, c, { k, rate: .83, phase: i * .2 });
+  LEVELS.forEach(([y, R, , c], i) => { if (i < 5) D2.glow(pol(0, 16, y + 6), R * .8, new THREE.Color(...c), { k: .13, rate: .07, phase: i * .2 }); });
+  D2.glow(pol(-.62, 72, LEVELS[4][0] + 9), 20, 0xff4aa8, { k: .4, rate: .55 });
+  const haze = D2.done();
+  { const f = dir(-.62); K.letters('STARBURST', { at: pol(-.62, 68, LEVELS[4][0] + 23), yaw: face(f.x, f.z), size: 3.6, color: 0xff7ac8, mode: 'holo', glow: 1.3 }); }
+
+  F.done(5000); Air.done(9000);
+  let open = 0, want = 0;
+  const smooth = k => k * k * (3 - 2 * k);
+  return {
+    update(t, dt, cam, d) {
+      if (d < 1300) want = 1; else if (d > 1500) want = 0;
+      open = want > open ? Math.min(1, open + dt / 2) : Math.max(0, open - dt / 2);
+      cut.a.w = smooth(open);
+      deep.visible = haze.visible = open > 0; F.show(d); Air.show(d);
+    },
+  };
+}

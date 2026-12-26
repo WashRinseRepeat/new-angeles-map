@@ -1,51 +1,65 @@
-// Stillwater, the colony: one file per landmark in land/, and the city between them (land/city.js). Every landmark gets
-// its own kit (kit.js) and comes back as one group. Names, places and shapes are INVENTED.
+// Heinlein, the colony: one file per place in land/, and the city between them (land/city.js). Every place gets its own
+// kit (kit.js) and comes back as one group. Where each stands is in layout.js; shapes are INVENTED (HEINLEIN.md).
 
 import * as THREE from 'three';
 import { POOL } from './ground.js';
+import { farSet } from './far.js';
 import { kit, lit } from './kit.js';
+import { lightSet } from './lights.js';
+import { SITES } from './layout.js';
 
-export const NAMES = ['city', 'catchwater', 'cinch', 'courtesy', 'slowfall', 'straightedge', 'gyre', 'slack', 'deadweight', 'unmoored', 'tinfall', 'evenhang', 'plumb'];
+export const NAMES = ['city', 'lunacent', 'harriman', 'arena', 'hbrd', 'kaguya', 'bluesun', 'melange', 'melange-se', 'track', 'docklands', 'sprawl', 'tsuki', 'jinteki', 'armstrong', 'tranquility', 'ruins',
+  'sunwoods', 'framauro', 'depot', 'lovell', 'monswolff', 'agarum', 'tycho', 'clubluna', 'clarke', 'xiangong', 'leonovsk', 'beachhead'];
 
-// The ferry's berth: the third cradle of the port's row.
+// The ferry's berth comes from land/kaguya.js (port). Without Kaguya it falls back to the crater's center.
 
-export const PORT = [-100, 4400];
+const PORT = [SITES.kaguya.x, SITES.kaguya.z];
 
-// Landmarks farther than this from the camera stand still.
+// Past FAR meters plus its radius, a place draws as its low-poly copy (far.js) and stands still.
 
-const REACH = 9000;
+const FAR = { high: 6200, low: 4200 };
 
 export async function colony({ at, light, quality = 'high', only = null, cut = null, wait = async () => {} }) {
   const group = new THREE.Group(), lamps = [], places = [], holes = [], built = [];
+  let port = PORT, approach = 214;
+  const far = farSet(light), points = lightSet(light, at), reach = quality === 'high' ? FAR.high : FAR.low;
   group.name = 'colony';
   const mat = lit(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide }), light, { look: true, key: 'kit' });
-  for (const name of NAMES.filter(n => !only || only.includes(n))) {
+  for (const name of only ?? NAMES) {
     try {
-      const m = await import(`./land/${name}.js`), K = kit({ at, light, mat, lamps, places, holes }, { ...m.site, seed: NAMES.indexOf(name) + 1 });
+      const m = await import(`./land/${name}.js`);
+      if (m.port) ({ port, approach = 214 } = m);
+      const K = kit({ at, light, mat, lamps, places, holes, far, points }, { ...m.site, seed: NAMES.indexOf(name) + 1 });
       K.quality = quality;
+      points.far(SITES[name]?.glow ?? 1);
       K.cut = cut;
-      const api = m.default(K) ?? {}, done = K.finish();
+      const api = m.default(K) ?? {}, done = K.finish({ far: name !== 'city', glow: SITES[name]?.glow });
       done.group.name = name;
-      group.add(done.group);
-      built.push({ ...done, api, name });
+      group.add(done.group, ...done.stay);
+      built.push({ ...done, api, name, r: SITES[name]?.r ?? 0 });
     } catch (e) { console.error(`colony ${name}`, e); }
     await wait();
   }
+  for (const m of [...far.meshes(), points.mesh()]) if (m) group.add(m);
   const sun = new THREE.DirectionalLight(0xfff1e2, 7.4), sky = new THREE.HemisphereLight(0x4a6694, 0x4a433c, .5);
   sun.position.copy(light.uSun.value).multiplyScalar(1e4);
   group.add(sun, sky);
 
   return {
-    group, places, holes, built, port: new THREE.Vector3(PORT[0], at(...PORT), PORT[1]),
+    group, places, holes, built, sun, sky, approach, port: new THREE.Vector3(port[0], at(...port), port[1]),
+
+    // Shows every place whole, for the shadow map. The next update() picks near or far again.
+
+    whole() { for (const b of built) { b.group.visible = true; for (const l of b.layers) l.mesh.visible = true; } },
 
     // Empties the ferry's berth while the flight runs.
 
     berth(on) { for (const b of built) b.api.berth?.(on); },
 
-    // The lamps' light on the ground, from above, over ±POOL meters.
+    // The lamps' light on the ground, from above, over ±POOL meters: 8 m a texel on high, 16 m below.
 
     pools(renderer) {
-      const n = 2048, rt = new THREE.WebGLRenderTarget(n, n, { type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), scene = new THREE.Scene(), cam = new THREE.OrthographicCamera(-POOL, POOL, POOL, -POOL, -1, 1);
+      const n = quality === 'high' ? 4096 : 2048, rt = new THREE.WebGLRenderTarget(n, n, { type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), scene = new THREE.Scene(), cam = new THREE.OrthographicCamera(-POOL, POOL, POOL, -POOL, -1, 1);
       const mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
         vertexShader: 'varying vec2 vU; varying vec3 vC; void main() { vU = position.xy; vC = instanceColor; gl_Position = projectionMatrix * viewMatrix * instanceMatrix * vec4(position, 1.); }',
         fragmentShader: 'varying vec2 vU; varying vec3 vC; void main() { float r = length(vU), a = max(1. - r, 0.); gl_FragColor = vec4(vC * a * a * (1. + 5. * a * a * a), 1.); }',
@@ -63,9 +77,12 @@ export async function colony({ at, light, quality = 'high', only = null, cut = n
     update(t, dt, cam) {
       light.uTime.value = t;
       for (const b of built) {
-        const d = cam.position.distanceTo(b.center);
+        const d = cam.position.distanceTo(b.center), away = b.lod >= 0 && d > reach + b.r;
+        b.group.visible = !away;
+        far.show(b.lod, away);
+        if (away) continue;
         for (const l of b.layers) l.mesh.visible = d < l.dist;
-        if (d < REACH) b.api.update?.(t, dt, cam, d);
+        b.api.update?.(t, dt, cam, d);
       }
     },
   };

@@ -1,21 +1,67 @@
 // The parts every building of the colony is made of, and the one material they share. A landmark file in land/ gets a
 // kit K and adds shapes to it. The kit merges them into one mesh, so a landmark costs one draw call plus one per near
-// layer, instanced set and moving part. Meters, world axes: x east, y up, z south.
+// layer, instanced set and moving part, and one each for its thin wires, glass, signs, holo signs and point lights if it
+// has any. Meters, world axes: x east, y up, z south. yaw turns a shape clockwise from above; a shape's front faces
+// (-sin yaw, 0, cos yaw), so yaw 0 faces south. face(dx, dz) gives the yaw that faces a direction.
 //
 // Look options of every shape:
 //   color  hex, sRGB          win   brightness of a grid of lit windows on the walls, 0 to 2
 //   glow   brightness of the shape's own color, 0 to 6     gloss  0 matte dust to 1 polished metal
-//   kind   0 plain, 1 load lamp (the shared wave), 2 metal panels with seams, 3 rough soil block
+//   kind   0 plain, 1 load lamp (the shared wave), 2 metal panels with seams, 3 rough soil block,
+//          4 plascrete (off-white panels, grime streaks under the seams, dirt at the skirt), 5 patched poor plascrete,
+//          6 night light (glow mostly in earth light), 7 hazard stripes (color and black),
+//          8 plascrete and 9 patched plascrete whose glow counts in earth light only and keeps their texture,
+//          10 turned soil, as bright as the ground around it in both lights (color HUE.soil)
+//   px     keeps a bar at least px device pixels wide at any distance (bar, sag, lattice, frame); gone: distance in m
+//          past which it shrinks away, 0 never. Thin shapes draw as one extra mesh.
+//
+// Light: every lit() material takes lamp light from the ground's light pools (K.pool) on walls near the ground, and in
+// earth light (light.uNight 1) more lit windows and a faint Earthlit rim. light.uWin scales windows, light.uGlass glass.
+//
+// Shapes (on K and on every near layer):
+//   box drum bar beam spindle sag anchor lampBulb tie winch can hall trestle fin   the basics, see each below
+//   dome(x, z, r, { type: 'geo'|'rib'|'hex', h, color, poor, collar, locks, ring, ringColor, win, y, yaw, ribs, seg })
+//     an opaque plascrete dome on a collar wall. seg is its sides, fewer on small domes. Returns { x, z, y, top, apex, r, H }.
+//   tube(points, r, { color, kind, rib, band, bandColor, windows, nodes, lift, plain })   a pressurized corridor on the
+//     ground through [x, z] points, ribbed, with a lit band and hex junction nodes. rib 0 leaves the ribs out. plain does
+//     too and has fewer sides, about a fifth of the triangles, for long corridors.
+//   lock(x, z, yaw, { s, color, y })   an airlock module with hazard-striped doors, its door facing yaw.
+//   pad(x, z, r, { color, h, mark: 'ring'|'cross'|'h'|'', paint, light: 'ruby'|'emerald'|'white'|hex, n, rate, y })
+//     a landing pad with a painted mark and guide lights that chase round the rim. Returns the pad's top y.
+//   frame(x, z, r, { h, ribs, rings, done, color, w, px, lamps })   an unfinished dome framework, done 0 to 1.
+//   lattice(a, b, { w, r, color, px, sides })   a truss between two points.
+//
+// Layers (on K only, one mesh each per landmark):
+//   glass(x, z, r, { h, ribs, rings, tint, glow, clouds, birds, pierce, collar, collarColor, collarKind, collarGlow, ribGlow,
+//     win, y, long, bow, yaw })   a clear transplas
+//     dome with ribs, collar, inner glow and a fade where it hides the inside from a close camera. pierce is a list of
+//     [x, z, r] holes for towers. long stretches the footprint to a stadium: half the length of its straight axis,
+//     which yaw turns from east and bow bends sideways. Returns { x, z, y, top, apex, r, H, axis }; axis(s, t) is the
+//     [x, z] point s along the axis and t across it.
+//   letters(text, { at, yaw, size, color, mode: 'plain'|'lit'|'holo', glow, flat, align, back, track, around })
+//     a sign from the shared glyph atlas. Returns its width in m.
+//   beacon(p, color, { size, mode: 'steady'|'blink'|'pulse'|'chase'|'flicker', rate, phase, gone, far, px })   a guide light
+//     (gone, far and px in lights.js).
+//   crew(x, z, r, { n, H, y, color })   work lights crawling over a dome (pass a dome()'s result as r for its shape).
+//   slim(mat), slimOf(parts)   the thin-wire vertex code for a material of a landmark's own.
 
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { SUNLIT } from './ground.js';
+import { SUNLIT, RM } from './ground.js';
+import { more, face } from './parts.js';
+import { glassSet } from './glass.js';
+import { signSet } from './letters.js';
+import { lightSet } from './lights.js';
+
+export { face };
 
 const V = THREE.Vector3, TAU = Math.PI * 2, UP = new V(0, 1, 0), lerp = THREE.MathUtils.lerp;
 
 export const HUE = {
   iron: 0x5a5c5e, basalt: 0x1d1e21, block: 0x77736b, tie: 0x4a4a32, foil: 0x9a9a96, chalk: 0xe6e2d8,
-  amber: 0xffb561, lamp: 0xffa726, white: 0xfff4e0, red: 0xe5342b, dust: 0x8c8880,
+  amber: 0xffb561, lamp: 0xffa726, white: 0xfff4e0, red: 0xe5342b, dust: 0x8c8880, soil: 0x857f76,
+  crete: 0xe2ddd1, patch: 0xa9a397, hazard: 0xf0b92a, rib: 0xc9ced2, paint: 0xd9d3c3, pad: 0x47484a,
+  ruby: 0xff2a44, emerald: 0x2cff8a, violet: 0x9a5cff, nbn: 0xffd23a, napd: 0xbfd8ff, jinteki: 0xe0303a, bluesun: 0x3a8cff,
 };
 
 // The launch track fires every SHOT seconds. shot(t) is the time since the last one.
@@ -26,15 +72,69 @@ export const SHOT = 40, shot = t => ((t % SHOT) + SHOT) % SHOT;
 
 const CELL = 'float cell(vec2 p) { vec3 q = fract(vec3(p.xyx) * vec3(.1031, .1030, .0973)); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }';
 
-// Gives any lit three.js material the colony's sunlight: the land's and the buildings' shadows. look adds the kit's
-// vertex attributes. emit is GLSL that may add to totalEmissiveRadiance, with vWP (world point), vWN (world normal)
-// and uTime in reach.
+// Light uniforms (ground.js lightUniforms declares most of them in SUNLIT): uNight 0 in sunlight, 1 in earth light; uWin
+// and uGlass scale windows and glass; uPoolK the lamp pools. The kit adds uTall, the drawing buffer's height in pixels,
+// for thin wires and point lights, and defaults for the rest.
 
-export function lit(mat, light, { look = false, emit = '', head = '', key = '' } = {}) {
+export function guard(light) {
+  light.uNight ??= { value: 0 };
+  light.uWin ??= { value: 1 };
+  light.uGlass ??= { value: 1 };
+  light.uPoolK ??= { value: 1 };
+  light.uTall ??= { value: 900 };
+  light.uEarth ??= { value: new V(.12, .2, -1).normalize() };
+  light.uTime ??= { value: 0 };
+  return light;
+}
+
+// Holds sunlit surfaces just under the bloom's threshold, so white walls stay white and keep their detail. knee is
+// where the curve starts, room how far it climbs.
+
+export const capped = (s, knee = .46, room = .25) => s.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        {
+          float top = max(max(reflectedLight.directDiffuse.r, reflectedLight.directDiffuse.g), reflectedLight.directDiffuse.b);
+          if (top > ${knee}) reflectedLight.directDiffuse *= (${knee} + ${room} * (1. - exp((${knee} - top) / ${room}))) / top;
+        }`);
+
+// The ground's height under p and the lamp light on the ground there.
+
+const GROUND = `
+  uniform vec3 uEarth;
+  float aboveGround(vec3 p) {
+    vec2 a = abs(p.xz);
+    float m = max(a.x, a.y), drop = dot(p.xz, p.xz) / ${(2 * RM).toFixed(1)};
+    float h = m < uHalfD * .98 ? texture2D(uHD, p.xz / uHalfD * .5 + .5).r : m < uHalfC * .98 ? texture2D(uHC, p.xz / uHalfC * .5 + .5).r : p.y + drop;
+    return p.y + drop - h;
+  }
+`;
+
+// Plascrete: panels 4.5 x 3 m with faint seams, grime streaks that run down from each seam, darker for the poor kind.
+// q is (along the wall, height), px the size of a pixel in meters.
+
+const CRETE = `
+  float crete(vec2 q, float poor, float px) {
+    vec2 g = q / vec2(4.5, 3.), id = floor(g), f = abs(fract(g) - .5);
+    float near = 1. - smoothstep(.08, .5, px), mid = 1. - smoothstep(.4, 2.5, px);
+    float tone = .93 + .1 * cell(id) - poor * (.2 + .14 * step(.78, cell(id + 7.)));
+    tone *= 1. - (.3 + .1 * poor) * near * max(step(.494, f.x), step(.488, f.y));
+    float col = floor(q.x / .8), below = 3. * (1. - fract(g.y)), s = cell(vec2(col, id.y) + 3.);
+    float streak = step(.45 - .2 * poor, s) * exp(-below / (.6 + 2.2 * cell(vec2(col, id.y) + 11.))) * (1. - abs(fract(q.x / .8) - .5) * 1.6);
+    return tone * (1. - (.3 + .25 * poor) * streak * mid);
+  }`;
+
+// Gives any lit three.js material the colony's light: the land's and the buildings' shadows, the lamp pools on walls
+// near the ground, and a faint Earthlit rim at night. look adds the kit's vertex attributes. emit is GLSL that may add to
+// totalEmissiveRadiance, with vWP (world point), vWN (world normal) and uTime in reach. pools scales the lamp light, 0
+// leaves it out. deck is the share of the ground's lamp light that flat tops near the ground take; a material that sets
+// its own pools gets none unless it asks. slim adds the thin-wire vertex code (attribute aSlim, see slimOf).
+
+export function lit(mat, light, { look = false, emit = '', head = '', key = '', pools = 1, deck = pools === 1 ? 1 : 0, slim = false } = {}) {
+  guard(light);
   mat.onBeforeCompile = s => {
     Object.assign(s.uniforms, light, mat.userData.uniforms);
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
-        ${look ? 'attribute vec4 aLook; varying vec4 vLook;' : ''} varying vec3 vWP, vWN;`)
+        ${look ? 'attribute vec4 aLook; varying vec4 vLook;' : ''} varying vec3 vWP, vWN;
+        ${slim ? 'attribute vec3 aSlim; uniform float uTall;' : ''}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         ${look ? 'vLook = aLook;' : ''}
         vec4 wp0 = vec4(position, 1.); vec3 wn0 = normal;
@@ -42,52 +142,130 @@ export function lit(mat, light, { look = false, emit = '', head = '', key = '' }
           wp0 = instanceMatrix * wp0; wn0 = mat3(instanceMatrix) * wn0;
         #endif
         vWP = (modelMatrix * wp0).xyz; vWN = mat3(modelMatrix) * wn0;`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+    if (slim) s.vertexShader = s.vertexShader.replace('#include <project_vertex>', `
+        if (aSlim.x > 0.) {
+          float away = -(modelViewMatrix * vec4(position, 1.)).z, wide = max(aSlim.x, aSlim.y * max(away, 0.) / (projectionMatrix[1][1] * uTall));
+          if (aSlim.z > 0.) wide *= 1. - smoothstep(aSlim.z, aSlim.z * 1.25, away);
+          transformed += normalize(normal) * (wide - aSlim.x);
+          ${look ? 'vLook.y *= clamp(aSlim.x / max(wide, .01), .55, 1.);' : ''}
+        }
+        #include <project_vertex>`);
+    s.fragmentShader = capped(s.fragmentShader).replace('#include <common>', `#include <common>
         ${look ? 'varying vec4 vLook;' : ''} varying vec3 vWP, vWN; uniform float uTime;
-        ${SUNLIT} ${CELL} ${head}`)
+        ${SUNLIT} ${CELL} ${GROUND} ${look ? CRETE : ''} ${head}`)
       .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight ); directLight.color *= sunlit(vWP);'))
-      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n{ ${emit} }`);
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        {
+          vec3 n = normalize(vWN), eye = normalize(cameraPosition - vWP);
+          float hg = max(aboveGround(vWP), 0.), side = 1. - abs(n.y);
+          vec3 pool = poolLight(vWP.xz), lamp = pool / (1. + .4 * pool) * (.22 * side + .1 * max(n.y, 0.) + .04) * mix(1., 1.5, uNight) * exp(-hg / mix(8., 14., uNight));
+
+          // Flat tops near the ground take nearly the ground's share. Pale ones are held back, so they do not burn out.
+
+          vec3 deck = min(diffuseColor.rgb, .3) * pool * 1.8 * smoothstep(.9, .99, n.y) * exp(-hg / 5.);
+          totalEmissiveRadiance += max(diffuseColor.rgb * lamp * ${(+pools).toFixed(3)}, deck * ${(+deck).toFixed(3)});
+          float rim = pow(1. - abs(dot(n, eye)), 3.);
+          totalEmissiveRadiance += diffuseColor.rgb * vec3(.3, .4, .6) * rim * uNight * (.25 + .75 * max(dot(n, normalize(uEarth)), 0.)) * 1.1;
+        }
+        { ${emit} }`);
     if (look) s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', `
         vec3 own = vColor;
+        float kind = vLook.w > 7.5 && vLook.w < 9.5 ? vLook.w - 4. : vLook.w;
         {
           vec3 wn = normalize(vWN);
           vec2 uv = abs(wn.y) > .7 ? vWP.xz : vec2(abs(wn.x) > abs(wn.z) ? vWP.z : vWP.x, vWP.y);
           float px = max(length(fwidth(uv)), 1e-4), tone = 1.;
-          if (vLook.w > 1.5 && vLook.w < 2.5) {
+          if (kind > 1.5 && kind < 2.5) {
             vec2 g = uv / vec2(6., 3.), f = abs(fract(g) - .5);
             float near = 1. - smoothstep(.12, .5, px);
             tone = mix(1., .86 + .24 * cell(floor(g)), 1. - smoothstep(1.5, 4., px)) * (1. - .45 * near * max(step(.492, f.x), step(.484, f.y)));
           }
-          if (vLook.w > 2.5) tone = mix(1., .78 + .4 * cell(floor(uv / vec2(2.4, 1.2))), 1. - smoothstep(.4, 1.6, px));
+          if (kind > 2.5 && kind < 3.5) tone = mix(1., .78 + .4 * cell(floor(uv / vec2(2.4, 1.2))), 1. - smoothstep(.4, 1.6, px));
+
+          // Plascrete blends the two wall projections by the normal, so round domes show no seam. Dirt gathers at the skirt.
+
+          if (kind > 3.5 && kind < 5.5) {
+            float poor = step(4.5, kind), wx = abs(wn.x) / (abs(wn.x) + abs(wn.z) + 1e-4), pxw = max(length(fwidth(vWP)), 1e-4);
+            tone = abs(wn.y) > .97 ? crete(vWP.xz, poor, pxw) : mix(crete(vec2(vWP.x, vWP.y), poor, pxw), crete(vec2(vWP.z, vWP.y), poor, pxw), wx);
+            tone *= 1. - (.3 + .2 * poor) * exp(-max(aboveGround(vWP), 0.) / 2.2);
+            own = mix(own, own * vec3(.95, .9, .8), poor * .6);
+          }
+          if (kind > 6.5 && kind < 7.5) {
+            float tri = abs(fract((uv.x + uv.y) / 1.4) - .5) * 2., aa = min(px / 1.4, .5);
+            tone = mix(.12, 1., mix(smoothstep(.5 - aa, .5 + aa, tri), .56, smoothstep(.3, .9, px / 1.4)));
+          }
+
+          // Soil keeps the ground's tone: the ground returns more sunlight than a matte wall, and less Earthlight.
+
+          if (kind > 9.5) tone = mix(1.2, .5, uNight) * mix(1., .9 + .2 * cell(floor(vWP.xz * 3.)), 1. - smoothstep(.05, .3, px));
 
           // Dust lies on what faces up and gathers at the foot of walls.
 
           tone *= mix(1., .9 + .2 * cell(floor(vWP.xz / 1.3)), (1. - smoothstep(.3, 1.3, px)) * step(.5, wn.y));
           diffuseColor.rgb *= own * tone;
         }`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(.95, .28, vLook.z);')
-      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = .55 * vLook.z;')
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = kind > 9.5 ? .95 : mix(.95, .28, vLook.z);')
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = kind > 9.5 ? 0. : .55 * vLook.z;')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         if (vLook.w > .5 && vLook.w < 1.5) {
           float w = fract(uTime / 75. + vWP.x / 11000.), band = smoothstep(0., .02, w) * (1. - smoothstep(.05, .09, w));
           totalEmissiveRadiance += mix(vec3(1., .39, .02), vec3(1.3, 1.2, 1.), band) * vLook.y * (1. + 1.4 * band);
-        } else totalEmissiveRadiance += own * vLook.y;
+        } else if (vLook.w > 5.5 && vLook.w < 6.5) totalEmissiveRadiance += own * vLook.y * mix(.12, 1., uNight);
+        else if (vLook.w > 7.5 && vLook.w < 9.5) totalEmissiveRadiance += diffuseColor.rgb * vLook.y * uNight;
+        else totalEmissiveRadiance += own * vLook.y;
+
+        // White plascrete catches the light bounced off the dust, so it reads white in shade too.
+
+        if (kind > 3.5 && kind < 5.5) totalEmissiveRadiance += diffuseColor.rgb * mix(.07, .12, uNight) * (.55 + .45 * max(normalize(vWN).y, 0.));
 
         // Far off, many small lamps share one pixel, so bright ones dim with distance.
 
-        if (vLook.y > 1.2) totalEmissiveRadiance *= mix(1., .3, smoothstep(3500., 10000., distance(cameraPosition, vWP)));
+        if (vLook.y > 1.2) totalEmissiveRadiance *= mix(1., .3, smoothstep(6000., 36000., distance(cameraPosition, vWP)));
+
+        // Windows: more of them lit at night.
+
         if (vLook.x > .001) {
           vec3 wn = normalize(vWN);
           vec2 uv = vec2(abs(wn.x) > abs(wn.z) ? vWP.z : vWP.x, vWP.y) / vec2(5., 4.2), id = floor(uv), f = fract(uv);
           float px = max(length(fwidth(uv)), 1e-4), near = 1. - smoothstep(.35, 1.1, px);
-          float pane = step(.2, f.x) * step(f.x, .8) * step(.28, f.y) * step(f.y, .76), on = step(.5, cell(id)) * (.35 + cell(id + 9.));
-          float glow = mix(.1, pane * on, near) * vLook.x * step(abs(wn.y), .6);
-          totalEmissiveRadiance += mix(vec3(1., .62, .3), vec3(.8, .88, 1.), step(.88, cell(id + 31.))) * glow * 1.6;
+          float pane = step(.2, f.x) * step(f.x, .8) * step(.28, f.y) * step(f.y, .76), on = step(mix(.5, .3, uNight), cell(id)) * (.35 + cell(id + 9.));
+          float glow = mix(mix(.1, .15, uNight), pane * on, near) * vLook.x * step(abs(wn.y), .6);
+          totalEmissiveRadiance += mix(vec3(1., .62, .3), vec3(.8, .88, 1.), step(.88, cell(id + 31.))) * glow * 1.6 * uWin * mix(1., 1.2, uNight);
         }`);
   };
-  mat.customProgramCacheKey = () => `moon ${look} ${key}`;
+  mat.customProgramCacheKey = () => `moon ${look} ${slim} ${key} ${pools} ${deck}`;
   return mat;
 }
+
+// The shared thin-wire material, one per light set.
+
+const slims = new WeakMap(), _sz = new THREE.Vector2();
+export function slimMat(light) {
+  if (!slims.has(light)) slims.set(light, lit(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide }), light, { look: true, slim: true, key: 'kit' }));
+  return slims.get(light);
+}
+
+// Keeps a landmark's own material's thin bars at least a few pixels wide: aSlim holds each bar's radius, its least
+// width in device pixels and the distance past which it shrinks away (0 never). slimOf builds the attribute from shapes
+// whose .slim is set, as the kit's px option does. Pass the material through lit() with slim: true instead where you can.
+
+export const slimOf = parts => { const a = new Float32Array(parts.reduce((n, g) => n + g.attributes.position.count, 0) * 3); let i = 0; for (const g of parts) for (let k = g.attributes.position.count; k--; i += 3) if (g.slim) a.set(g.slim, i); return a; };
+export function slim(mat, light) {
+  const was = mat.onBeforeCompile;
+  mat.onBeforeCompile = s => {
+    was?.(s);
+    s.uniforms.uTall = guard(light).uTall;
+    if (!s.vertexShader.includes('aSlim')) s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aSlim; uniform float uTall;').replace('#include <project_vertex>', `
+      if (aSlim.x > 0.) {
+        float away = -(modelViewMatrix * vec4(position, 1.)).z, wide = max(aSlim.x, aSlim.y * max(away, 0.) / (projectionMatrix[1][1] * uTall));
+        if (aSlim.z > 0.) wide *= 1. - smoothstep(aSlim.z, aSlim.z * 1.25, away);
+        transformed += normalize(normal) * (wide - aSlim.x);
+      }
+      #include <project_vertex>`);
+  };
+  return mat;
+}
+export const tallOf = light => r => { guard(light).uTall.value = r.getDrawingBufferSize(_sz).y; };
 
 // ---------- the kit ----------
 
@@ -96,10 +274,12 @@ const _c = new THREE.Color(), _q = new THREE.Quaternion();
 // ctx: at(x, z) ground height, light, mat (the shared material), lamps, places, holes. center is the landmark's x, z.
 
 export function kit(ctx, { x: cx = 0, z: cz = 0, seed = 1, accent = 0xffffff } = {}) {
-  const group = new THREE.Group(), layers = [], { at } = ctx;
+  const group = new THREE.Group(), layers = [], standing = [], { at } = ctx;
   let s = seed * 7919 | 0;
   const rnd = () => { s = s + 0x6d2b79f5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
   const P = (x, h, z) => new V(x, at(x, z) + h, z);
+  guard(ctx.light);
+  const L = ctx.points ?? lightSet(ctx.light, at), G = glassSet(ctx.light), T = signSet(ctx.light);
 
   // A set of shapes that ends up as one geometry.
 
@@ -111,7 +291,7 @@ export function kit(ctx, { x: cx = 0, z: cz = 0, seed = 1, accent = 0xffffff } =
       // Adds a geometry. o.at moves it. A geometry's own color attribute wins over o.color.
 
       add(g, o = {}) {
-        const { color = HUE.iron, win = 0, glow = 0, gloss = .25, kind = 0, at: p } = o;
+        const { color = HUE.iron, win = 0, glow = 0, gloss = .25, kind = 0, at: p, px = 0 } = o;
         if (g.index) g = g.toNonIndexed();
         if (!g.attributes.normal) g.computeVertexNormals();
         if (p) g.translate(p.x ?? p[0], p.y ?? p[1], p.z ?? p[2]);
@@ -125,6 +305,7 @@ export function kit(ctx, { x: cx = 0, z: cz = 0, seed = 1, accent = 0xffffff } =
           g.setAttribute('color', new THREE.BufferAttribute(c, 3));
         }
         for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'color', 'aLook'].includes(k)) g.deleteAttribute(k);
+        if (px) g.slim = [o.sr ?? .3, px, o.gone ?? 0];
         parts.push(g);
         return S;
       },
@@ -142,7 +323,7 @@ export function kit(ctx, { x: cx = 0, z: cz = 0, seed = 1, accent = 0xffffff } =
       bar(a, b, r, o = {}) {
         const d = b.clone().sub(a), g = new THREE.CylinderGeometry(o.r1 ?? r, r, d.length(), o.seg ?? 6, 1, o.open ?? r < 1);
         g.applyQuaternion(_q.setFromUnitVectors(UP, d.normalize()));
-        return S.add(g, { ...o, at: a.clone().add(b).multiplyScalar(.5) });
+        return S.add(g, { ...o, sr: r, at: a.clone().add(b).multiplyScalar(.5) });
       },
 
       // A square beam from a to b, w wide and h high.
@@ -244,14 +425,34 @@ export function kit(ctx, { x: cx = 0, z: cz = 0, seed = 1, accent = 0xffffff } =
 
       fin(x, y, z, w = 20, h = 4) { return S.box(x, y, z, w, h, .3, { color: HUE.chalk, gloss: .1 }); },
       geometry: () => { const g = mergeGeometries(parts); parts.length = 0; return g; },
+
+      // Splits the shapes into the plain ones and the thin ones (px), as meshes. Empties the set.
+
+      meshes() {
+        const out = [], thin = parts.filter(g => g.slim), thick = parts.filter(g => !g.slim);
+        if (thick.length) out.push(new THREE.Mesh(mergeGeometries(thick), ctx.mat));
+        if (thin.length) {
+          const g = mergeGeometries(thin);
+          g.setAttribute('aSlim', new THREE.BufferAttribute(slimOf(thin), 3));
+          const m = new THREE.Mesh(g, slimMat(ctx.light));
+          m.onBeforeRender = tallOf(ctx.light);
+          out.push(m);
+        }
+        parts.length = 0;
+        return out;
+      },
     };
+    Object.assign(S, more(S, { at, rnd, P, HUE, lights: L }));
     return S;
   }
   const K = Object.assign(shapes(), {
     THREE, V, TAU, HUE, P, at, rnd, lerp, group, light: ctx.light, mat: ctx.mat, center: [cx, cz], accent, shot, SHOT,
     ring(n, f, from = 0) { for (let i = 0; i < n; i++) f(from + i / n * TAU, i); },
 
-    // Registers the landmark: its label's point, its card and the view it opens with (dist, az and pol in degrees).
+    // Registers the landmark: its label's point, its card and the view it opens with (dist, az and pol in degrees). look is the point
+    // the card view turns round, if not the label's point (at); min is the closest the camera may come to it in m.
+
+    // pri 1 is a landmark. 2 and up is a detail inside one: its label hides past 7 km and its atlas row comes later.
 
     place(p) { ctx.places.push({ pri: 1, ...p }); },
 
@@ -269,13 +470,20 @@ export function kit(ctx, { x: cx = 0, z: cz = 0, seed = 1, accent = 0xffffff } =
 
     // One moving part: fill(shapes) builds it round its own origin. It casts no shadow on the map.
 
-    part(fill) { const n = shapes(); fill(n); const m = new THREE.Mesh(n.geometry(), ctx.mat); m.userData.noShadow = true; group.add(m); return m; },
+    part(fill) {
+      const n = shapes(); fill(n);
+      const ms = n.meshes(), m = ms.length > 1 ? new THREE.Group().add(...ms) : ms[0];
+      for (const o of ms) o.userData.noShadow = true;
+      group.add(m);
+      return m;
+    },
 
     // The same shape many times. fill builds one, places is a list of Matrix4. moving leaves it out of the shadows.
 
     copies(fill, places, { moving = false, dist = 0 } = {}) {
       const n = shapes(); fill(n);
       const m = new THREE.InstancedMesh(n.geometry(), ctx.mat, places.length);
+      if (!moving && !dist) standing.push({ g: m.geometry, places: places.map(p => p.clone()) });
       places.forEach((p, i) => m.setMatrixAt(i, p));
       m.computeBoundingSphere();
       if (moving) { m.userData.noShadow = true; m.frustumCulled = false; }
@@ -287,13 +495,29 @@ export function kit(ctx, { x: cx = 0, z: cz = 0, seed = 1, accent = 0xffffff } =
     // A material of the landmark's own that takes the same sunlight (see lit above).
 
     lit: (mat, o) => lit(mat, ctx.light, o),
+    slim: mat => slim(mat, ctx.light), slimOf, face,
 
-    // Merges everything. Called once by colony.js.
+    // Glass, signs and point lights: one mesh each for the whole landmark (see the header).
 
-    finish() {
-      if (K.parts.length) group.add(new THREE.Mesh(K.geometry(), ctx.mat));
-      for (const l of layers) if (l.shapes?.parts.length) { l.mesh = new THREE.Mesh(l.shapes.geometry(), ctx.mat); group.add(l.mesh); }
-      return { group, center: new V(cx, at(cx, cz), cz), layers: layers.filter(l => l.mesh) };
+    glass(x, z, r, o = {}) { return G.add(K, x, z, r, o); },
+    letters(text, o = {}) { return T.add(K, text, o); },
+    beacon(p, color, o = {}) { L.beacon(p, color, o); return K; },
+    crew(x, z, r, o = {}) { L.crew(x, z, r, o); return K; },
+
+    // Merges everything. Called once by colony.js. far: false keeps the landmark out of the far batches (far.js), glow
+    // scales its light there. A mesh with userData.far shows at any distance and comes back in stay.
+
+    finish({ far = true, glow = 1 } = {}) {
+      const lod = far && ctx.far ? ctx.far.add(K.parts, standing, G.geos, glow) : -1, stay = [];
+      for (const m of K.meshes()) group.add(m);
+      for (const l of layers) if (l.shapes?.parts.length) {
+        const ms = l.shapes.meshes();
+        l.mesh = ms.length > 1 ? new THREE.Group().add(...ms) : ms[0];
+        group.add(l.mesh);
+      }
+      for (const m of [G.mesh(), ...T.meshes(), ctx.points ? null : L.mesh()]) if (m) group.add(m);
+      if (lod >= 0) group.traverse(o => { if (o.userData.far) stay.push(o); });
+      return { group, stay, center: new V(cx, at(cx, cz), cz), layers: layers.filter(l => l.mesh), lod };
     },
   });
   return K;

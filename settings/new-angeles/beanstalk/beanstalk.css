@@ -26,6 +26,7 @@ body.midway #nav[data-tab=atlas] #bsAtlas, body.castle #nav[data-tab=atlas] #bsA
 body.midway #bsAtlas [data-stop=midway], body.castle #bsAtlas [data-stop=castle], body.moon #bsAtlas [data-stop=moon] { display: block; }
 #helpPanel .bsHelp { display: none; }
 :is(body.midway, body.castle, body.moon) #helpPanel > :not(#helpClose, .bsHelp) { display: none; }
+body:not(.moon) #gfxPanel label.bsLight { display: none; }
 body.midway #helpPanel .bsHelp[data-stop=midway], body.castle #helpPanel .bsHelp[data-stop=castle], body.moon #helpPanel .bsHelp[data-stop=moon] { display: block; }
 
 /* ---------- the tab: stops, and each stop's controls ---------- */

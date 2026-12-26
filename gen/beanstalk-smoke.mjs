@@ -1,6 +1,6 @@
-// Fast smoke test for the Beanstalk part of the map. About 20-40 s. Run it after every Beanstalk change.
-// Checks the tab, its list on the first tap, the ride times in it, the midway and castle deep links, one atlas card each,
-// and page or shader errors.
+// Fast smoke test for the Beanstalk part of the map. About 1-3 min, most of it building the Moon. Run it after every Beanstalk change.
+// Checks the tab, its list on the first tap, the ride times in it, the midway, castle and Moon deep links, one atlas card each,
+// the Moon's light switch both ways, page or shader errors, and any console error at the Moon.
 // Usage: node spikes/map/gen/beanstalk-smoke.mjs
 
 import { MAP, LAUNCH, playwright, routeThree, serve } from './harness.mjs';
@@ -13,16 +13,22 @@ const { chromium } = await playwright();
 const { server, url } = await serve(MAP);
 const browser = await chromium.launch(LAUNCH);
 
-async function open(query) {
+async function open(query, every = false) {
   const page = await browser.newPage({ viewport: { width: 640, height: 400 }, deviceScaleFactor: 1 });
   page.setDefaultTimeout(10000);
   page.on('pageerror', e => errors.push(`pageerror: ${e.message}`));
-  page.on('console', m => { if (m.type() === 'error' && /shader|glsl|webgl|program/i.test(m.text())) errors.push(`console: ${m.text().slice(0, 200)}`); });
+  page.on('console', m => { if (m.type() === 'error' && (every && !/Failed to load resource/.test(m.text()) || /shader|glsl|webgl|program/i.test(m.text()))) errors.push(`console: ${m.text().slice(0, 200)}`); });
+  if (every) page.on('response', r => { if (r.status() >= 400 && !/(net\.json|build\.json|map-index\.json|fill\.bin)$/.test(r.url())) errors.push(`console: ${r.status()} ${r.url()}`); });
   await routeThree(page);
   await page.addInitScript(() => { try { localStorage.setItem('na-map-welcomed', '1'); } catch {} });
   await page.goto(`${url}${query}`);
   return page;
 }
+
+// The trip's phase, from the module the page runs. waitForFunction does not poll an async test, so the module is
+// held on window first.
+
+const hold = page => page.evaluate(async () => { window.__bs = await import('./settings/new-angeles/beanstalk/beanstalk.js'); });
 
 try {
   {
@@ -57,10 +63,8 @@ try {
   for (const stop of ['midway', 'castle']) {
     const page = await open(`?beanstalk=${stop}`);
     try {
-      await page.waitForFunction(async s => {
-        const m = await import('./settings/new-angeles/beanstalk/beanstalk.js');
-        return m.debug().trip?.phase === s;
-      }, stop, { timeout: 25000, polling: 500 });
+      await hold(page);
+      await page.waitForFunction(s => window.__bs.debug().trip?.phase === s, stop, { timeout: 25000, polling: 500 });
       say(true, `${stop} deep link starts the trip`);
     } catch { say(false, `${stop} deep link starts the trip`, 'deep link did not start the trip'); await page.close(); continue; }
 
@@ -75,6 +79,47 @@ try {
       const bad = [!c.type && 'no .type line', c.p < 2 && `${c.p} .sum paragraphs (need 2)`].filter(Boolean);
       say(!bad.length, `${stop} atlas card "${c.h2}"`, bad.join(', '));
     } catch (e) { say(false, `${stop} atlas card`, e.message.split('\n')[0]); }
+    await page.close();
+  }
+
+  // The Moon: the deep link, an atlas card opened and closed, and the light switched to earthlight and back. A body
+  // without relight reloads the page.
+
+  {
+    const page = await open('?beanstalk=moon&moonlight=sun', true);
+    const there = () => hold(page).then(() => page.waitForFunction(() => window.__bs.debug().trip?.phase === 'moon' || document.getElementById('bsGoMoon')?.textContent === 'Unavailable', null, { timeout: 180000, polling: 1000 })).then(() => page.evaluate(() => {
+      if (!document.body.classList.contains('moon')) throw new Error('the Moon is unavailable');
+    }));
+    try {
+      await there();
+      say(true, 'moon deep link reaches the Moon');
+      const card = await page.evaluate(() => {
+        const atlas = document.querySelector('.bsAtlas[data-stop=moon]'), el = document.getElementById('bsCard');
+        atlas.querySelector('.leaf[data-p]').click();
+        const c = { districts: atlas.querySelectorAll('details.d').length, open: !el.hidden, h2: el.querySelector('h2').textContent.trim(), kicker: el.querySelector('.kicker').textContent, p: el.querySelectorAll('.sum p').length };
+        el.querySelector('.close').click();
+        c.shut = el.hidden;
+        return c;
+      });
+      const bad = [!card.districts && 'the atlas has no districts', !card.open && 'did not open', !card.kicker.startsWith('Heinlein · ') && `kicker "${card.kicker}"`, !card.p && 'no text', !card.shut && 'did not close'].filter(Boolean);
+      say(!bad.length, `moon atlas card "${card.h2}"`, bad.join(', '));
+      for (const mode of ['earth', 'sun']) {
+        const how = await page.evaluate(async v => {
+          const { S } = (await import('./settings/new-angeles/beanstalk/beanstalk.js')).debug(), sel = document.getElementById('bsLight'), real = S.moon.relight;
+          window.__same = true;
+          window.__lit = null;
+          if (real) S.moon.relight = m => Promise.resolve(real.call(S.moon, m)).then(() => { window.__lit = m; }, e => { window.__lit = `failed: ${e.message}`; throw e; });
+          sel.value = v;
+          sel.dispatchEvent(new Event('change'));
+          return real ? 'relight' : 'reload';
+        }, mode);
+        if (how === 'relight') await page.waitForFunction(() => window.__lit, null, { timeout: 90000 });
+        else { await page.waitForFunction(() => !window.__same, null, { timeout: 30000 }); await there(); }
+        await page.waitForTimeout(1500);
+        const now = await page.evaluate(() => ({ lit: window.__lit, saved: localStorage.getItem('moonlight'), shown: document.getElementById('bsLight').value }));
+        say(now.saved === mode && now.shown === mode && (how === 'reload' || now.lit === mode), `moon light to ${mode} by ${how}`, JSON.stringify(now));
+      }
+    } catch (e) { say(false, 'moon stop', e.message.split('\n')[0]); }
     await page.close();
   }
 } finally {

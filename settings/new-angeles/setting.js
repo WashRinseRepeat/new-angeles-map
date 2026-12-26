@@ -34,7 +34,7 @@ export default {
     ['New Angeles', [['theme', 'New Angeles Theme']]],
     ['Maglev lines', [['city-loop', 'City Loop'], ['guayaquil-loop', 'Guayaquil Loop'], ['guayaquil-line', 'Guayaquil Line'],
       ['esmeraldas-line', 'Esmeraldas'], ['la-costa-line', 'La Costa'], ['beanstalk-line', 'Beanstalk Line']]],
-    ['The Beanstalk', [['beanstalk-ride', 'The Climb'], ['midway-station', 'Midway Station'], ['castle-station', 'The Castle'], ['moon-flight', 'The Crossing'], ['moon-colony', 'Stillwater']]],
+    ['The Beanstalk', [['beanstalk-ride', 'The Climb'], ['midway-station', 'Midway Station'], ['castle-station', 'The Castle'], ['moon-flight', 'The Crossing'], ['moon-colony', 'Heinlein']]],
   ].flatMap(([group, tracks]) => tracks.map(([file, name]) => ({ file, name, group }))),
   map: MAP,
 

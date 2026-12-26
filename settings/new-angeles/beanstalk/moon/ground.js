@@ -9,6 +9,7 @@
 // Terrain, craters and every shape are INVENTED.
 
 import * as THREE from 'three';
+import { FIELDS, RELIEF, SITES, TRACK } from './layout.js';
 
 export const RM = 1737400;
 const D = Math.PI / 180;
@@ -22,21 +23,35 @@ export const bearing = (az, alt) => new THREE.Vector3(Math.sin(az * D) * Math.co
 
 export const SUN = bearing(82, 4.6), EARTH = bearing(7, 11.5);
 
+// Lunar night: the key light is Earthlight from the drawn Earth's azimuth, higher than drawn. The sky's sun stands
+// below the horizon opposite Earth, so the drawn Earth shows nearly full.
+
+export const earthKey = alt => bearing(7, alt), NIGHT_SUN = bearing(187, -29.5);
+
+// Half spans in meters. SPAN is the ground the explorer visits, outskirts included: the fine mesh and holes. The
+// buildings' shadows reach CORE. Places beyond it cast none.
+
+export const SPAN = 17600, CORE = 13500;
+
 // The colony's sky draws Earth wider than true, so it holds its own over the mountains.
 
 export const EARTH_WIDE = 2.4;
 
-const LEVELS = [1.9e6, 3.2e5, 5.2e4, 9e3];
+// The finest level has a quarter more texels a side than the rest, so a texel there is 14 m.
 
-// Craters placed by hand: x, z, radius, depth, share of the radius that is flat floor. The first is the city's.
+const LEVELS = [1.9e6, 3.2e5, 5.2e4, 1.8e4], FINE = 1.25;
+
+// Craters placed by hand: x, z, radius, depth, share of the radius that is flat floor. The first two hold Starport
+// Kaguya (Hypatia-C) and the Docklands.
 
 export const CRATERS = [
-  [0, 0, 760, 330, .5],
-  [-2350, 2500, 420, 120, .3], [-2950, 1850, 300, 90, .3], [-1750, 3150, 260, 80, .2], [-3150, 2850, 210, 60, .2],
-  [4600, -3300, 620, 170, .4], [-5200, -2600, 900, 240, .45], [2900, 4700, 520, 150, .3],
-  [-14e3, 9e3, 5200, 900, .5], [17e3, 13e3, 4200, 800, .4], [-23e3, -15e3, 7600, 1300, .5], [31e3, -24e3, 9000, 1400, .5],
+  [SITES.kaguya.x, SITES.kaguya.z, 2000, 120, .72], [SITES.docklands.x, SITES.docklands.z, 1400, 160, .55],
+  [-2350, 2500, 420, 120, .3], [-2950, 1850, 300, 90, .3], [-1750, 3150, 260, 80, .2], [4600, -3300, 620, 170, .4],
+  [11600, -7200, 700, 180, .4], [-9800, -6500, 900, 220, .45], [-1500, 11000, 650, 160, .35], [10500, 1500, 500, 140, .3], [-10600, 5200, 420, 110, .3],
+  [-17e3, 14.5e3, 5200, 900, .5], [17e3, 13e3, 4200, 800, .4], [-23e3, -15e3, 7600, 1300, .5], [31e3, -24e3, 9000, 1400, .5],
   [-52e3, 47e3, 17e3, 2100, .6], [36e3, 78e3, 21e3, 2300, .6], [-110e3, 150e3, 34e3, 3000, .7], [60e3, 205e3, 26e3, 2600, .65],
   [-215e3, 260e3, 48e3, 3400, .7], [-60e3, 330e3, 30e3, 2700, .6],
+  ...RELIEF.craters.map(c => [c.x, c.z, c.r, c.depth, .45]),
 ];
 
 const NOISE = `
@@ -73,6 +88,29 @@ const NOISE = `
     return h;
   }`;
 
+// Ground the places claim, as x, z, radius: the sites (not the launch track) and Melange's north fields. The land
+// flattens there.
+
+const PADS = Object.entries(SITES).filter(([k]) => k !== 'track').map(([k, s]) => [s.x, s.z, k === 'melange' ? 3400 : s.r]);
+const f1 = n => n.toFixed(1);
+
+// Hills with a flat top: they fall away from the top to the plain, with ridges and gullies down the slope. A site on a
+// crater's rim gets a level terrace that breaks off toward the crater.
+
+const HILLS = RELIEF.hills.map(({ x, z, h, r, top, stretch }) => `{
+      vec2 q = p - vec2(${f1(x)}, ${f1(z)});
+      float l = length(q), R = ${f1(r)} * l / max(length(q / vec2(${f1(stretch)}, 1.)), 1.), k = clamp((l - ${f1(top)}) / max(R - ${f1(top)}, 1.), 0., 1.);
+      if (k < 1.) {
+        vec2 w = q / max(l, 1.) + (vn(q / ${f1(r * .3)} + 13.) - .5) * .5;
+        float g = 1. - abs(2. * vn(w * 3.4 + 7.) - 1.), g2 = 1. - abs(2. * vn(w * 9. + q / ${f1(r * .5)} + 31.) - 1.);
+        float s = 1. - smoothstep(0., 1., k), up = mix(s, pow(1. - k, 1.7), .55), cut_ = smoothstep(0., .25, k) * (1. - k);
+        h = mix(h, 0., smoothstep(1., .75, k)) + ${f1(h)} * up * (1. + cut_ * (1.1 * (g - .55) + .45 * (g2 - .55)));
+      }
+    }`).join('\n    ');
+const TERRACES = RELIEF.craters.flatMap(c => Object.values(SITES).filter(s => s.district === 'outskirts' && Math.hypot(s.x - c.x, s.z - c.z) < c.r + s.r)
+  .map(s => `h = mix(h, ${f1(c.depth * .18)}, smoothstep(${f1(s.r * 1.6)}, ${f1(s.r * .8)}, length(p - vec2(${f1(s.x)}, ${f1(s.z)}))));`)).join('\n    ');
+const TL = Math.hypot(TRACK.to[0] - TRACK.from[0], TRACK.to[1] - TRACK.from[1]);
+
 // The land's height. fine is the baked texel's size in meters, and features under about four texels stay out. calm
 // keeps the plain round the colony level, so its districts stand on even ground. A mountain wall runs along the
 // north under Earth.
@@ -81,10 +119,10 @@ const HEIGHT = `
   uniform vec4 uCraters[${CRATERS.length}];
   uniform float uFlat[${CRATERS.length}];
   float height(vec2 p, float fine) {
-    float d = length(p), calm = smoothstep(5.5e3, 1.6e4, d), wide = smoothstep(4e4, 2.2e5, d), h = 0.;
+    float d = length(p), calm = smoothstep(1.7e4, 2.5e4, d), wide = smoothstep(4e4, 2.2e5, d), h = 0.;
     h += (vn(p / 9e4 + 3.) - .5) * 1800. * wide + (vn(p / 2.6e4 + 9.) - .5) * 420. * calm;
     h += (vn(p / 7e3) - .5) * mix(26., 130., calm) + (vn(p / 2.1e3) - .5) * mix(9., 40., calm);
-    float n = -p.y, wall = smoothstep(1.5e4, 2.7e4, n + 3e3 * (vn(p / 9e3 + 40.) - .5)) * (1. - smoothstep(4.4e4, 6.5e4, n)) * (1. - smoothstep(4.5e4, 9e4, abs(p.x + 6e3)));
+    float n = -p.y, wall = smoothstep(1.75e4, 2.8e4, n + 3e3 * (vn(p / 9e3 + 40.) - .5)) * (1. - smoothstep(4.4e4, 6.5e4, n)) * (1. - smoothstep(4.5e4, 9e4, abs(p.x + 6e3)));
     if (wall > 0.) {
       float a = 1., s = 0., w = 0.;
       vec2 q = p / 1.1e4 + 17.;
@@ -102,6 +140,10 @@ const HEIGHT = `
     if (fine < 1.5e2) h += cells(p, 5.6e2, .55, .34, 97.) * mix(.3, 1., calm);
     if (fine < 60.) h += cells(p, 2.3e2, .7, .32, 113.) * .55;
     if (fine < 24.) h += cells(p, 92., .7, .3, 131.) * .6;
+    float pad = 0.;
+    ${PADS.map(([x, z, r]) => `pad = max(pad, smoothstep(${f1(r * 1.3)}, ${f1(r * .85)}, length(p - vec2(${f1(x)}, ${f1(z)}))));`).join('\n    ')}
+    h *= 1. - .8 * pad;
+    ${HILLS}
     for (int i = 0; i < ${CRATERS.length}; i++) {
       vec4 c = uCraters[i];
       float r = length(p - c.xy) / c.z;
@@ -109,10 +151,11 @@ const HEIGHT = `
       if (r < 1.) h *= 1. - .85 * smoothstep(1., .6, r);
       h += bowl(r + .035 * (vn(p / c.z * 5.) - .5) * smoothstep(.4, .9, r), c.w, uFlat[i]);
     }
-    vec2 t = p - vec2(-5450., -5100.), along = vec2(.98481, .17365);
+    ${TERRACES}
+    vec2 t = p - vec2(${f1(TRACK.from[0])}, ${f1(TRACK.from[1])}), along = vec2(${((TRACK.to[0] - TRACK.from[0]) / TL).toFixed(5)}, ${((TRACK.to[1] - TRACK.from[1]) / TL).toFixed(5)});
     float s = dot(t, along), off = abs(dot(t, vec2(-along.y, along.x)));
-    float bed = (1. - smoothstep(24., 90., off)) * smoothstep(-300., -100., s) * (1. - smoothstep(9560., 9640., s)) + (1. - smoothstep(30., 110., off)) * smoothstep(10700., 10800., s) * (1. - smoothstep(11800., 12200., s));
-    h = mix(h, min(h, 6.), bed);
+    float bed = (1. - smoothstep(30., 110., off)) * smoothstep(-400., -150., s) * (1. - smoothstep(${f1(TL + 150)}, ${f1(TL + 400)}, s));
+    h = mix(h, clamp(h, -2., 3.), bed);
     return h;
   }`;
 
@@ -133,7 +176,7 @@ const QUAD = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(posit
 // Bakes the levels. wait() returns a promise for the next idle moment, and the bake rests between levels. Returns
 // the textures, and at(x, z), the ground's height, read back from the two finest levels.
 
-export async function bake(renderer, { size = 2048, wait = async () => {} } = {}) {
+export async function bake(renderer, { size = 2048, key = SUN, back: readBack = true, wait = async () => {} } = {}) {
   const scene = new THREE.Scene(), cam = new THREE.OrthographicCamera(), quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2));
   quad.frustumCulled = false;
   scene.add(quad);
@@ -151,7 +194,7 @@ export async function bake(renderer, { size = 2048, wait = async () => {} } = {}
   // A step past the level's edge reads the level round it. The land's curve lowers far ground.
 
   const mS = new THREE.ShaderMaterial({
-    uniforms: { uT: { value: null }, uUp: { value: null }, uHalf: { value: 1 }, uRatio: { value: 0 }, uStep: { value: 0 }, uSun: { value: SUN } },
+    uniforms: { uT: { value: null }, uUp: { value: null }, uHalf: { value: 1 }, uRatio: { value: 0 }, uStep: { value: 0 }, uSun: { value: key } },
     vertexShader: QUAD,
     fragmentShader: `varying vec2 vUv; uniform sampler2D uT, uUp; uniform float uHalf, uRatio, uStep; uniform vec3 uSun; ${LOCAL}
       void main() {
@@ -168,7 +211,7 @@ export async function bake(renderer, { size = 2048, wait = async () => {} } = {}
   // south, and how much sky the ground sees.
 
   const mN = new THREE.ShaderMaterial({
-    uniforms: { uT: { value: null }, uHalf: { value: 1 }, uN: { value: size }, uSun: { value: SUN } },
+    uniforms: { uT: { value: null }, uHalf: { value: 1 }, uN: { value: size }, uSun: { value: key } },
     vertexShader: QUAD,
     fragmentShader: `varying vec2 vUv; uniform sampler2D uT; uniform float uHalf, uN; uniform vec3 uSun; ${LOCAL}
       float H(vec2 o) { return texture2D(uT, vUv + o / uN).r; }
@@ -186,64 +229,74 @@ export async function bake(renderer, { size = 2048, wait = async () => {} } = {}
   const levels = [];
   for (const [i, half] of LEVELS.entries()) {
     await wait();
-    let a = heights(size), b = heights(size);
+    const n = i === LEVELS.length - 1 ? Math.round(size * FINE) : size;
+    let a = heights(n), b = heights(n);
+    mH.uniforms.uN.value = mN.uniforms.uN.value = n;
     mH.uniforms.uHalf.value = half;
     run(mH, a);
     const S = mS.uniforms, up = levels[i - 1];
     S.uHalf.value = half; S.uUp.value = up?.height.texture ?? null; S.uRatio.value = up ? half / up.half : 0;
-    for (let step = 2 * half / size, n = 0; step < half * 1.2 && n < 14; step *= 2, n++) {
+    for (let step = 2 * half / n, k = 0; step < half * 1.2 && k < 14; step *= 2, k++) {
       S.uT.value = a.texture; S.uStep.value = step;
       run(mS, b);
       [a, b] = [b, a];
     }
     b.dispose();
     await wait();
-    const shade = new THREE.WebGLRenderTarget(size, size, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
+    const shade = new THREE.WebGLRenderTarget(n, n, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
     shade.texture.anisotropy = 8;
     mN.uniforms.uT.value = a.texture; mN.uniforms.uHalf.value = half;
     run(mN, shade);
-    levels.push({ half, height: a, shade });
+    levels.push({ half, n, height: a, shade });
   }
 
   // The two finest levels come back to the page, so buildings can stand on the ground.
 
   await wait();
-  const back = levels.slice(2).map(({ half, height }) => {
-    const px = new Float32Array(size * size * 4);
-    renderer.readRenderTargetPixels(height, 0, 0, size, size, px);
-    const wide = px[2] === 0 && px[3] === 1 ? 4 : 2, h = new Float32Array(size * size);
+  const back = (readBack ? levels.slice(2) : []).map(({ half, n, height }) => {
+    const px = new Float32Array(n * n * 4);
+    renderer.readRenderTargetPixels(height, 0, 0, n, n, px);
+    const wide = px[2] === 0 && px[3] === 1 ? 4 : 2, h = new Float32Array(n * n);
     for (let k = 0; k < h.length; k++) h[k] = px[k * wide];
-    return { half, h };
+    return { half, n, h };
   }).reverse();
   function at(x, z) {
     const l = back.find(b => Math.abs(x) < b.half * .98 && Math.abs(z) < b.half * .98);
     if (!l) return 0;
-    const u = (x / l.half * .5 + .5) * size - .5, v = (z / l.half * .5 + .5) * size - .5, i = Math.floor(u), j = Math.floor(v), f = u - i, g = v - j;
-    const H = (a, b) => l.h[Math.min(size - 1, Math.max(0, b)) * size + Math.min(size - 1, Math.max(0, a))];
+    const n = l.n, u = (x / l.half * .5 + .5) * n - .5, v = (z / l.half * .5 + .5) * n - .5, i = Math.floor(u), j = Math.floor(v), f = u - i, g = v - j;
+    const H = (a, b) => l.h[Math.min(n - 1, Math.max(0, b)) * n + Math.min(n - 1, Math.max(0, a))];
     return (H(i, j) * (1 - f) + H(i + 1, j) * f) * (1 - g) + (H(i, j + 1) * (1 - f) + H(i + 1, j + 1) * f) * g - (x * x + z * z) / (2 * RM);
   }
   for (const m of [mH, mS, mN]) m.dispose();
   quad.geometry.dispose();
-  return { levels, at, size };
+  const dispose = () => { for (const l of levels) { l.height.dispose(); l.shade.dispose(); } };
+  return { levels, at, size, dispose };
 }
+
 
 // ---------- light shared by the land and the buildings ----------
 
-// The buildings' shadow on everything, drawn once from the sun. Call render() after the colony changes.
+// The buildings' shadow on everything, drawn once from the key light. Call render() after the colony or aim() changes.
+// The frustum holds the ground out to half and buildings up to 600 m tall.
 
-export function shadowMap({ half = 7600, size = 4096, top = 1500 } = {}) {
+export function shadowMap({ half = CORE, size = 4096, key = SUN } = {}) {
   const target = new THREE.WebGLRenderTarget(size, size, { depthTexture: new THREE.DepthTexture(size, size, THREE.UnsignedIntType) });
   target.depthTexture.compareFunction = THREE.LessEqualCompare;
   target.depthTexture.minFilter = target.depthTexture.magFilter = THREE.LinearFilter;
-  const cam = new THREE.OrthographicCamera(-half, half, top, -900, 0, half * 5);
-  cam.position.copy(SUN).multiplyScalar(half * 2.5);
-  cam.lookAt(0, 0, 0);
-  cam.updateMatrixWorld();
-  cam.updateProjectionMatrix();
-  const matrix = new THREE.Matrix4().makeTranslation(.5, .5, .5).scale(new THREE.Vector3(.5, .5, .5)).multiply(cam.projectionMatrix).multiply(cam.matrixWorldInverse);
+  const cam = new THREE.OrthographicCamera(-half, half, 1, -1, 0, half * 5), matrix = new THREE.Matrix4();
   const depth = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide });
+  function aim(dir) {
+    const s = Math.max(dir.y, .02), c = Math.sqrt(1 - s * s);
+    cam.top = half * s + 600 * c + 150; cam.bottom = -half * s - 150;
+    cam.position.copy(dir).multiplyScalar(half * 2.5);
+    cam.lookAt(0, 0, 0);
+    cam.updateMatrixWorld();
+    cam.updateProjectionMatrix();
+    matrix.makeTranslation(.5, .5, .5).scale(new THREE.Vector3(.5, .5, .5)).multiply(cam.projectionMatrix).multiply(cam.matrixWorldInverse);
+  }
+  aim(key);
   return {
-    texture: target.depthTexture, matrix,
+    texture: target.depthTexture, matrix, half, aim,
     render(renderer, group) {
       const scene = new THREE.Scene(), parent = group.parent, was = renderer.getRenderTarget(), hid = [];
       group.traverse(o => { if (o.visible && (o.userData.noShadow || o.isPoints || o.isSprite || o.isLine)) { o.visible = false; hid.push(o); } });
@@ -259,28 +312,47 @@ export function shadowMap({ half = 7600, size = 4096, top = 1500 } = {}) {
   };
 }
 
-// Uniforms and code for sunlit(p, n): the share of sunlight at world point p, from the land's shadow height and the
-// buildings' shadow map. pools is the light the lamps throw on the ground (colony.js), over ±POOL meters.
+// Uniforms and code for sunlit(p, n): the share of key light at world point p, from the land's shadow height and the
+// buildings' shadow map. pools is the light the lamps throw on the ground (colony.js), over ±POOL meters. poolLight(p)
+// reads it at a ground point (x, z). At night it holds the brightest pools down, so dust under a lamp stays warm gray.
+//
+// uSun is the key light's direction: the sun, or Earthlight in lunar night. SUNLIT declares these floats for every
+// material that includes it, so a shader uses them without declaring them again:
+//   uNight  0 in sunlight, 1 in lunar night
+//   uWin    window brightness, 1 is the kit's own
+//   uGlass  glow of transplas glass, 1 is the kit's own
+//   uPoolK  strength of the lamp pools, already in poolLight()
+// The land alone reads uKeyCol (the key's color on the dust), uFillCol (Earth's fill) and uFillAmb (flat fill).
 
-export const POOL = 8000;
+export const POOL = 16000;
 export function lightUniforms(land, shadow, pools = null) {
   const [, , c, d] = land.levels;
   return {
     uHC: { value: c.height.texture }, uHD: { value: d.height.texture }, uHalfC: { value: c.half }, uHalfD: { value: d.half },
-    uSM: { value: shadow.texture }, uSMat: { value: shadow.matrix }, uSun: { value: SUN }, uEarth: { value: EARTH }, uPools: { value: pools }, uTime: { value: 0 },
+    uSM: { value: shadow.texture }, uSMat: { value: shadow.matrix }, uSun: { value: SUN.clone() }, uEarth: { value: EARTH }, uPools: { value: pools }, uTime: { value: 0 },
+    uNight: { value: 0 }, uWin: { value: 1 }, uGlass: { value: 1 }, uPoolK: { value: 1 },
+    uKeyCol: { value: new THREE.Vector3(2.75, 2.58, 2.32) }, uFillCol: { value: new THREE.Vector3(.1045, .1615, .266) }, uFillAmb: { value: new THREE.Vector3(.03, .029, .03) },
   };
 }
 export const SUNLIT = `
   uniform sampler2D uHC, uHD, uPools;
   uniform highp sampler2DShadow uSM;
   uniform mat4 uSMat;
-  uniform float uHalfC, uHalfD;
+  uniform float uHalfC, uHalfD, uNight, uWin, uGlass, uPoolK;
   float casters(vec3 p) {
     vec3 q = (uSMat * vec4(p, 1.)).xyz;
     if (any(lessThan(q, vec3(0.))) || any(greaterThan(q, vec3(1.)))) return 1.;
     float s = 0.;
     for (int y = 0; y < 2; y++) for (int x = 0; x < 2; x++) s += texture(uSM, vec3(q.xy + (vec2(x, y) - .5) * 1.4 / 4096., q.z - .00012));
-    return s * .25;
+
+    // The map's sides fade out, so no shadow breaks off along a line.
+
+    return mix(s * .25, 1., smoothstep(.485, .5, abs(q.x - .5)));
+  }
+  vec3 poolLight(vec2 p) {
+    vec2 a = abs(p);
+    vec3 l = texture2D(uPools, p / ${(2 * POOL).toFixed(1)} + .5).rgb * uPoolK * step(max(a.x, a.y), ${POOL.toFixed(1)});
+    return l / (1. + uNight * 1.5 * max(l.r, max(l.g, l.b)));
   }
   float sunlit(vec3 p) {
     vec2 a = abs(p.xz);
@@ -299,33 +371,54 @@ export const SUNLIT = `
 // a wedge beside it that opens for a view below ground: a is x, z, the shaft's radius and how far it is open (0 to 1),
 // b the wedge's direction (x, z), the cosine of half its angle and its length.
 
-const HOLES = 16;
+const HOLES = 32;
 export const cutaway = () => ({ a: new THREE.Vector4(0, 0, 0, 0), b: new THREE.Vector4(0, 1, 1, 0) });
 
-// The mesh's grid over the colony, and the ground's height as the mesh draws it between its points.
+// The mesh: a fine grid over the core (IN), a band of cells twice as wide out to SPAN, then rings. meshHeight
+// gives the ground's height as the mesh draws it between its points.
 
 const IN = 8000, cells = detail => Math.round(400 * detail);
 export function meshHeight(at, detail = 1) {
-  const n = cells(detail), g = 2 * IN / n, H = (i, j) => at(i * g - IN, j * g - IN);
-  return (x, z) => {
-    if (Math.abs(x) >= IN || Math.abs(z) >= IN) return at(x, z);
-    const u = (x + IN) / g, v = (z + IN) / g, i = Math.floor(u), j = Math.floor(v), f = u - i, k = v - j, b = H(i + 1, j), c = H(i, j + 1);
+  const n = cells(detail), g = 2 * IN / n, G = 2 * g;
+  const tri = (x, z, o, w) => {
+    const H = (i, j) => at(i * w - o, j * w - o);
+    const u = (x + o) / w, v = (z + o) / w, i = Math.floor(u), j = Math.floor(v), f = u - i, k = v - j, b = H(i + 1, j), c = H(i, j + 1);
     if (f + k <= 1) { const a = H(i, j); return a + f * (b - a) + k * (c - a); }
     const d = H(i + 1, j + 1);
     return d + (1 - f) * (c - d) + (1 - k) * (b - d);
   };
+  return (x, z) => {
+    const m = Math.max(Math.abs(x), Math.abs(z));
+    return m < IN ? tri(x, z, IN, g) : m < SPAN ? tri(x, z, SPAN, G) : at(x, z);
+  };
 }
 export function land(baked, light, { detail = 1, holes = [], cut = cutaway() } = {}) {
   const n = cells(detail), pos = [], idx = [];
-  for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) pos.push((i / n * 2 - 1) * IN, 0, (j / n * 2 - 1) * IN);
-  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const a = j * (n + 1) + i, b = a + 1, c = a + n + 1, d = c + 1; idx.push(a, c, b, b, c, d); }
-  const side = Math.round(200 * detail), ring = side * 4, grow = 1 + .034 / detail, base = pos.length / 3;
+
+  // An even grid of N cells a side over ±half, without the cells inside ±gap. Its rim drops every other point, so it
+  // meets the coarser ground outside with no crack.
+
+  const grid = (N, half, gap = 0) => {
+    const base = pos.length / 3, w = 2 * half / N, rim = i => i === 0 || i === N, even = i => i - i % 2;
+    const id = (i, j) => base + (rim(i) ? even(j) : j) * (N + 1) + (rim(j) ? even(i) : i);
+    for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) pos.push((i / N * 2 - 1) * half, 0, (j / N * 2 - 1) * half);
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      if (Math.max(Math.abs((i + .5) * w - half), Math.abs((j + .5) * w - half)) < gap) continue;
+      const a = id(i, j), b = id(i + 1, j), c = id(i, j + 1), d = id(i + 1, j + 1);
+      if (a !== b && a !== c) idx.push(a, c, b);
+      if (d !== b && d !== c) idx.push(b, c, d);
+    }
+  };
+  const N = Math.round(SPAN / IN * n / 2);
+  grid(n, IN);
+  grid(N, SPAN, IN);
+  const side = N / 2, ring = side * 4, grow = 1 + .034 / detail, base = pos.length / 3;
   let rings = 0;
-  for (let s = IN * .99; ; s = Math.min(s * grow, 1.7e6), rings++) {
+  for (let s = SPAN; ; s = Math.min(s * grow, 1.7e6), rings++) {
     for (let k = 0; k < ring; k++) {
       const f = Math.floor(k / side), u = (k % side) / side * 2 - 1;
       const [x, z] = [[u, -1], [1, u], [-u, 1], [-1, -u]][f];
-      pos.push(x * s, rings ? 0 : -4, z * s);
+      pos.push(x * s, 0, z * s);
     }
     if (s >= 1.7e6) break;
   }
@@ -337,13 +430,14 @@ export function land(baked, light, { detail = 1, holes = [], cut = cutaway() } =
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setIndex(new THREE.BufferAttribute(new Uint32Array(idx), 1));
 
-  const [A, B, C, E] = baked.levels;
+  const [A, B, C, E] = baked.levels, D2 = Math.PI / 180;
   const mat = new THREE.ShaderMaterial({
     uniforms: {
       ...light,
       uHA: { value: A.height.texture }, uHB: { value: B.height.texture }, uHalfA: { value: A.half }, uHalfB: { value: B.half },
       uA: { value: A.shade.texture }, uB: { value: B.shade.texture }, uC: { value: C.shade.texture }, uD: { value: E.shade.texture },
       uTone: { value: 1 }, uFill: { value: 1 },
+      uField: { value: FIELDS.map(f => new THREE.Vector4(f.x, f.z, f.r0, f.r1)) }, uFieldA: { value: FIELDS.map(f => new THREE.Vector2(f.a0 * D2, f.a1 * D2)) },
       uHoles: { value: Array.from({ length: HOLES }, (_, i) => new THREE.Vector4(...(holes[i] ?? [0, 0, -1, 0]))) }, uHoleN: { value: Math.min(HOLES, holes.length) },
       uCut: { value: cut.a }, uCutDir: { value: cut.b },
     },
@@ -356,7 +450,7 @@ export function land(baked, light, { detail = 1, holes = [], cut = cutaway() } =
       void main() {
         vec2 p = position.xz;
         float m = max(abs(p.x), abs(p.y));
-        float h = m < uHalfC * .9 ? mix(at(uHD, uHalfD, p), at(uHC, uHalfC, p), smoothstep(uHalfD * .86, uHalfD * .96, m))
+        float h = m < uHalfC * .9 ? mix(at(uHD, uHalfD, p), at(uHC, uHalfC, p), smoothstep(uHalfD * .94, uHalfD * .98, m))
           : m < uHalfB * .9 ? mix(at(uHC, uHalfC, p), at(uHB, uHalfB, p), smoothstep(uHalfC * .9, uHalfC * .97, m))
           : mix(at(uHB, uHalfB, p), at(uHA, uHalfA, p), smoothstep(uHalfB * .9, uHalfB * .97, m));
         h += position.y;
@@ -369,8 +463,9 @@ export function land(baked, light, { detail = 1, holes = [], cut = cutaway() } =
     fragmentShader: `
       uniform sampler2D uA, uB, uC, uD;
       uniform float uHalfA, uHalfB, uTone, uFill;
-      uniform vec3 uSun, uEarth;
-      uniform vec4 uHoles[${HOLES}], uCut, uCutDir;
+      uniform vec3 uSun, uEarth, uKeyCol, uFillCol, uFillAmb;
+      uniform vec4 uHoles[${HOLES}], uCut, uCutDir, uField[${FIELDS.length}];
+      uniform vec2 uFieldA[${FIELDS.length}];
       uniform int uHoleN;
       varying vec2 vP;
       varying vec3 vW;
@@ -399,8 +494,31 @@ export function land(baked, light, { detail = 1, holes = [], cut = cutaway() } =
         }
         return s * k;
       }
+
+      // Melange's fields: x is the share inside a field, y a berm of pushed dust round its edge, z the tone of the
+      // harvesters' concentric strokes. Edges stay one pixel crisp.
+
+      vec3 fields(vec2 p, float px) {
+        vec3 o = vec3(0., 0., 1.);
+        for (int i = 0; i < ${FIELDS.length}; i++) {
+          vec4 f = uField[i];
+          vec2 q = p - f.xy;
+          float r = length(q);
+          if (r < f.z - 60. || r > f.w + 60.) continue;
+          float span = uFieldA[i].y - uFieldA[i].x, a = mod(atan(q.x, -q.y) - uFieldA[i].x, 6.2831853);
+          float side = a < span ? min(a, span - a) * r : -min(a - span, 6.2831853 - a) * r;
+          float sd = min(min(r - f.z, f.w - r), side), k = smoothstep(-px, px, sd);
+          o.y = max(o.y, (1. - smoothstep(4., 22. + 2. * px, abs(sd + 12.))) * (1. - k));
+          if (k > o.x) {
+            float pass = h1(vec2(floor(r / 17.), float(i))), groove = .5 + .5 * sin(r * 2.0944);
+            o.x = k;
+            o.z = mix(1., .78 + .4 * pass, 1. - smoothstep(6., 30., px)) * mix(1., .82 + .3 * groove, 1. - smoothstep(.8, 2.6, px));
+          }
+        }
+        return o;
+      }
       void main() {
-        if (abs(vP.x) < 7900. && abs(vP.y) < 7900.) {
+        if (abs(vP.x) < ${f1(SPAN - 100)} && abs(vP.y) < ${f1(SPAN - 100)}) {
           for (int i = 0; i < uHoleN; i++) {
             vec2 q = vP - uHoles[i].xy;
             if (uHoles[i].w > 0. ? abs(q.x) < uHoles[i].z && abs(q.y) < uHoles[i].w : dot(q, q) < uHoles[i].z * uHoles[i].z) discard;
@@ -416,10 +534,15 @@ export function land(baked, light, { detail = 1, holes = [], cut = cutaway() } =
         float texel = uHalfA / 1024.;
         if (m < uHalfB) { float k = smoothstep(uHalfB, uHalfB * .92, m); s = mix(s, shadeAt(uB, uHalfB), k); texel = mix(texel, uHalfB / 1024., k); }
         if (m < uHalfC) { float k = smoothstep(uHalfC, uHalfC * .92, m); s = mix(s, shadeAt(uC, uHalfC), k); texel = mix(texel, uHalfC / 1024., k); }
-        if (m < uHalfD) { float k = smoothstep(uHalfD, uHalfD * .92, m); s = mix(s, shadeAt(uD, uHalfD), k); texel = mix(texel, uHalfD / 1024., k); }
+        if (m < uHalfD) { float k = smoothstep(uHalfD, uHalfD * .92, m); s = mix(s, shadeAt(uD, uHalfD), k); texel = mix(texel, uHalfD / ${f1(1024 * FINE)}, k); }
         vec2 slope = (s.gb * 2. - 1.), add = vec2(0.);
         float c = texel * 5.;
         for (int i = 0; i < 5; i++) { if (c < 1.2) break; add += pits(vP, c, .55, px, float(i) * 19. + 7.) * .55; c *= .36; }
+
+        // The harvesters scrape the small craters out of Melange's fields.
+
+        vec3 fl = m < ${f1(SPAN)} ? fields(vP, px) : vec3(0., 0., 1.);
+        add *= 1. - .85 * fl.x;
 
         // The square root in s.r spreads the dark steps, so it averages a little bright far off.
 
@@ -429,7 +552,7 @@ export function land(baked, light, { detail = 1, holes = [], cut = cutaway() } =
         mu0 = shadowed * max(mu0 - dot(add, sun.xz), 0.);
         vec3 v = local(normalize(cameraPosition - vW), vP);
         float mu = max(dot(n, v), .04);
-        if (m < 7800.) mu0 *= casters(vW);
+        if (mu0 > 0.) mu0 *= casters(vW);
 
         // The Moon's dust sends light back evenly at any angle, and brightest straight back to the sun.
 
@@ -437,17 +560,26 @@ export function land(baked, light, { detail = 1, holes = [], cut = cutaway() } =
         ls *= 1. + .55 * exp(-acos(clamp(g, -1., 1.)) / .16);
         float tone = .8 + .28 * vn(vP / 5.2e4 + 5.) + .16 * (vn(vP / 3.1e3) - .5) + .1 * (vn(vP / 210.) - .5) + .1 * (h1(floor(vP * 3.)) - .5) * (1. - smoothstep(.05, .3, px));
         vec3 alb = mix(vec3(.205, .197, .188), vec3(.235, .222, .205), vn(vP / 1.4e4 + 60.)) * tone * uTone;
-        vec3 col = alb * vec3(2.75, 2.58, 2.32) * ls;
+        alb *= mix(1. + .32 * fl.y, .36 * fl.z, fl.x);
+        vec3 col = alb * uKeyCol * ls;
 
         // Earth's blue light fills the shadows a little, and lit ground nearby warms them.
 
-        col += alb * uFill * s.a * (vec3(.055, .085, .14) * max(dot(n, local(uEarth, vP)), 0.) * 1.9 + vec3(.03, .029, .03));
-        if (m < ${POOL.toFixed(1)}) col += alb * texture2D(uPools, vP / ${(2 * POOL).toFixed(1)} + .5).rgb * 2.2;
+        col += alb * uFill * s.a * (uFillCol * max(dot(n, local(uEarth, vP)), 0.) + uFillAmb);
+        col += alb * poolLight(vP) * 2.2;
         gl_FragColor = vec4(col, 1.);
       }`,
   });
   const mesh = new THREE.Mesh(g, mat);
   mesh.name = 'land';
   mesh.frustumCulled = false;
+
+  // Takes a new bake of the same land under another key light.
+
+  mesh.userData.rebake = ({ levels: [a, b, c, d] }) => {
+    const U = mat.uniforms;
+    U.uHA.value = a.height.texture; U.uHB.value = b.height.texture; U.uA.value = a.shade.texture; U.uB.value = b.shade.texture; U.uC.value = c.shade.texture; U.uD.value = d.shade.texture;
+  };
   return mesh;
+
 }

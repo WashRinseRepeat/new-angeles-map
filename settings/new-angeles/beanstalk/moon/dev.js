@@ -2,7 +2,8 @@
 //   t=seconds        start there, paused
 //   view=x,y,z,tx,ty,tz   a still of the colony
 //   castle=0         leave the Castle out, for a quick start
-//   only=cinch,city  build these parts of the colony only
+//   only=lunacent,city  build these parts of the colony only
+//   moonlight=earth  lunar night under a nearly full Earth (default sun)
 //   clean=1          no controls
 // window.dev drives it from scripts (moon/shot.mjs).
 
@@ -27,7 +28,7 @@ document.body.prepend(renderer.domElement);
 
 const far = space();
 await far.ready;
-const moon = await makeMoon(renderer, { only: q.get('only')?.split(',') ?? null });
+const moon = await makeMoon(renderer, { only: q.get('only')?.split(',') ?? null, light: q.get('moonlight') === 'earth' ? 'earth' : 'sun' });
 let body = null;
 if (q.get('castle') !== '0') {
   const { castle } = await import('../castle/castle.js');
@@ -39,7 +40,7 @@ await leg.globe.bake(renderer);
 leg.stage(0);
 
 const free = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 2, 4e6), ctl = new MapControls(free, renderer.domElement);
-ctl.maxPolarAngle = 88 * Math.PI / 180; ctl.minDistance = 60; ctl.maxDistance = 14000; ctl.enableDamping = true; ctl.enabled = false;
+ctl.maxPolarAngle = 88 * Math.PI / 180; ctl.minDistance = 60; ctl.maxDistance = moon.maxDistance; ctl.enableDamping = true; ctl.enabled = false;
 const world = new THREE.Scene();
 const composer = new EffectComposer(renderer), near = new RenderPass(leg.scene, leg.cam), bloom = tripBloom(renderer, .6, .5, .72);
 near.clear = false; near.clearDepth = true;
@@ -49,13 +50,13 @@ composer.addPass(bloom);
 composer.addPass(new OutputPass());
 
 let t = +(q.get('t') ?? 0), playing = !q.has('t'), rate = 1, view = false, last = performance.now();
-const earth = new THREE.Vector3(), under = new THREE.Vector3(), EK = (await import('./ground.js')).EARTH, { SUN: SK, EARTH_WIDE: EW } = await import('./ground.js');
+const earth = new THREE.Vector3(), under = new THREE.Vector3(), { EARTH: EK, EARTH_WIDE: EW } = await import('./ground.js');
 function explore(on, pos, look) {
   view = on; ctl.enabled = on;
   if (!on) return;
   leg.pose(90);
   free.position.copy(pos ?? leg.cam.position);
-  if (look) ctl.target.copy(look); else ctl.target.set(0, 60, -250);
+  if (look) ctl.target.copy(look); else { const h = moon.homeView(free.aspect); ctl.target.set(h.tx, 60, h.tz); }
   ctl.update();
 }
 function frame(now) {
@@ -71,10 +72,10 @@ function frame(now) {
     free.near = THREE.MathUtils.clamp((free.position.y - floor) * .08, 1, 60); free.updateProjectionMatrix();
     near.scene = world; near.camera = free;
     leg.leave(); moon.group.visible = true;
-    far.sail(free, { earth: earth.copy(EK).multiplyScalar(384400), sun: SK, block: { at: under.set(0, -1737.4 - free.position.y / 1000, 0), r: 1735.9 }, belt: 0, wide: EW, stars: .8 });
+    far.sail(free, { earth: earth.copy(EK).multiplyScalar(384400), sun: moon.sun, block: { at: under.set(0, -1737.4 - free.position.y / 1000, 0), r: 1735.9 }, belt: 0, wide: EW, stars: .8 });
     moon.update(now / 1000, dt, free);
-    renderer.toneMappingExposure = 1;
-    Object.assign(bloom, { strength: .6, radius: .5, threshold: .72 });
+    renderer.toneMappingExposure = moon.tune.exposure.value;
+    Object.assign(bloom, moon.bloom);
   } else {
     leg.pose(t);
     near.scene = leg.scene; near.camera = leg.cam;
@@ -107,9 +108,36 @@ window.dev = {
     near.scene = look; composer.render(0);
   },
   renderer, leg, moon, far, body, frame,
-  at(s) { explore(false); t = s; playing = false; },
+
+  // Shows the flight at second s. As on the live page, its end glides into the home view.
+
+  at(s) {
+    explore(false); t = s; playing = false;
+    const h = moon.home(innerWidth / innerHeight, { pos: new THREE.Vector3(), quat: new THREE.Quaternion() });
+    leg.glideTo(h.pos, h.quat);
+  },
   view(a) { explore(true, new THREE.Vector3(...a.slice(0, 3)), new THREE.Vector3(...a.slice(3))); },
-  info() { renderer.info.autoReset = false; renderer.info.reset(); frame(performance.now()); const { calls, triangles } = renderer.info.render; renderer.info.autoReset = true; return { calls, triangles }; },
+
+  // Looks at target T (x, y, z) from dist meters at azimuth az (0 looks north from the south) and polar angle pol.
+
+  orbit(T, { dist, az, pol }) {
+    const a = az * Math.PI / 180, b = pol * Math.PI / 180;
+    this.view([T.x + Math.sin(b) * Math.sin(a) * dist, T.y + Math.cos(b) * dist, T.z + Math.sin(b) * Math.cos(a) * dist, T.x, T.y, T.z]);
+  },
+
+  // A place's card view by its name. Returns false if no place has that name.
+
+  card(name) { const p = moon.places.find(o => o.name === name); if (p) { ctl.minDistance = Math.min(60, p.min ?? 60); this.orbit(p.look ?? p.at, p.view); } return !!p; },
+
+  // A view of a site from layout.js.
+
+  async site(name, dist, az, pol) { const { SITES } = await import('./layout.js'), s = SITES[name]; if (!s) return false; this.orbit(new THREE.Vector3(s.x, moon.at(s.x, s.z) + 40, s.z), { dist, az, pol }); return true; },
+
+  // The home view, and the light mode.
+
+  home() { const h = moon.homeView(free.aspect), T = new THREE.Vector3(h.tx, 60, h.tz); this.orbit(T, { dist: h.dist, az: h.az * 180 / Math.PI, pol: h.pol * 180 / Math.PI }); },
+  relight: mode => moon.relight(mode),
+  info() { renderer.info.autoReset = false; renderer.info.reset(); frame(performance.now()); const { calls, triangles } = renderer.info.render; renderer.info.autoReset = true; return { calls, triangles, land: moon.ground.geometry.index.count / 3 }; },
 };
 (function loop() { frame(performance.now()); requestAnimationFrame(loop); })();
 document.body.classList.remove('busy');

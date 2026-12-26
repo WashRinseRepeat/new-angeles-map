@@ -28,6 +28,7 @@ import { CENTRE_API } from '../../../engine/api.js';
 import { groundAt } from '../../../engine/relief.js';
 import { SETTING } from '../../../engine/setting.js';
 import { flyTo, tuneGroup } from '../../../engine/ui.js';
+import { DISTRICTS as PLAN } from './moon/layout.js';
 import { EARTH, space } from './space.js';
 import { midway } from './station.js';
 import { AIM, BEATS, DEPART, DOCKED, END, ENTER, GLIDE, HANDOVER, HC, HS, IN, RIDE_BLOOM, climb } from './climb.js';
@@ -47,7 +48,6 @@ const BLOOM = {
   bay: { strength: .3, radius: .25, threshold: .8 },
   midway: { strength: .7, radius: .5, threshold: .68 },
   castle: { strength: .7, radius: .5, threshold: .68 },
-  moon: { strength: .6, radius: .5, threshold: .72 },
 };
 
 
@@ -78,11 +78,12 @@ $('helpPanel')?.insertAdjacentHTML('beforeend', `
 <div class="bsHelp" data-stop="castle"><h2>The Castle</h2>${MOVE}
   <p><b>Atlas</b> lists the Castle's places by district. Opening a district flies to it.</p>
   <p><b>Beanstalk</b> holds the flight to the Moon, the rides down and the home view.</p></div>
-<div class="bsHelp" data-stop="moon"><h2>Stillwater</h2>
+<div class="bsHelp" data-stop="moon"><h2>Heinlein</h2>
   <p class="desk"><b>Mouse:</b> drag to move over the ground, right-drag to turn and tilt, scroll to zoom.</p>
   <p class="touch"><b>Touch:</b> drag to move, pinch to zoom, turn two fingers to turn, slide them up or down to tilt.</p>
   <p>Click or tap a label to fly to the place and open its card. Closing the card flies back.</p>
-  <p><b>Atlas</b> lists the colony's places. <b>Beanstalk</b> holds the flight home.</p></div>`);
+  <p><b>Atlas</b> lists Heinlein's places by district. Opening a district flies to it.</p>
+  <p><b>Beanstalk</b> holds the flight home. <b>Settings</b> switches the light between sunrise and earthlight.</p></div>`);
 
 // The stops' Atlas, a body of its own in the map's menu beside the city's Atlas, which it stands in for at a stop.
 
@@ -498,6 +499,61 @@ async function buildCastle(body) {
   } catch (e) { unavailable(e); }
 }
 
+// The Moon's light: the sunrise, or lunar night under the Earth. ?moonlight= wins over the saved choice.
+
+const MOONLIGHT = { sun: 'Sunrise', earth: 'Earthlight' };
+function moonlight() {
+  let saved = null;
+  try { saved = localStorage.getItem('moonlight'); } catch {}
+  return [new URLSearchParams(location.search).get('moonlight'), saved].find(m => m && Object.hasOwn(MOONLIGHT, m)) ?? 'sun';
+}
+
+// The settings panel's Light row, shown at the Moon stop. A body without relight loads the page again at the Moon.
+
+function lightSwitch() {
+  const quality = $('quality')?.closest('#gfxPanel label');
+  if (!quality || $('bsLight')) return;
+  const label = Object.assign(document.createElement('label'), { className: 'bsLight' }), sel = Object.assign(document.createElement('select'), { id: 'bsLight' });
+  for (const [value, name] of Object.entries(MOONLIGHT)) sel.add(new Option(name, value));
+  sel.value = moonlight();
+  label.append('Light', sel);
+  quality.after(label);
+  let turn = Promise.resolve();
+  sel.onchange = () => {
+    const mode = sel.value, url = new URL(location.href);
+    try { localStorage.setItem('moonlight', mode); } catch {}
+    if (url.searchParams.has('moonlight')) { url.searchParams.set('moonlight', mode); history.replaceState(history.state, '', url); }
+    if (S?.moon?.relight) { turn = turn.then(() => S.moon.relight(mode)).then(() => moonTab()).catch(e => console.error('moonlight', e)); return; }
+    for (const k of ['trip', 'at', 'stop']) url.searchParams.delete(k);
+    url.searchParams.set('moonlight', mode);
+    url.searchParams.set('beanstalk', 'moon');
+    location.assign(url);
+  };
+}
+
+// The tuning panel's Moon tab. Each light mode has its own sliders, and the tab holds the current mode's. moonTab()
+// swaps them after a light switch.
+
+let moonTab = () => {};
+function moonTune(body) {
+  if (!body.tunes) return;
+  const cap = s => s[0].toUpperCase() + s.slice(1), sliders = $('sliders'), tabs = $('ttabs');
+  const sets = Object.entries(body.tunes).map(([mode, tune]) => {
+    const box = tuneGroup('Moon', Object.entries(tune).map(([k, t]) => [`moon${cap(mode)}${cap(k)}`, t.label ?? k, t.min, t.max, t.step, t.value, t.info ?? `${t.label ?? k}, in ${MOONLIGHT[mode]}.`, v => body.setTune(k, v, mode)]));
+    return { mode, box, tab: [...tabs.children].find(t => t.box === box) };
+  });
+  moonTab = () => {
+    const now = sets.find(s => s.mode === body.light), old = sets.find(s => s !== now && s.tab.isConnected);
+    if (!old) return;
+    const open = old.tab.classList.contains('on');
+    if (!now.tab.isConnected) { old.tab.before(now.tab); old.box.before(now.box); }
+    old.tab.remove(); old.box.remove();
+    if ($('tfind').value) $('tfind').oninput();
+    else if (open) now.tab.click();
+  };
+  moonTab();
+}
+
 // The Moon builds last, in quiet moments: its ground, the colony, the globe and the flight.
 
 async function buildMoon() {
@@ -505,7 +561,7 @@ async function buildMoon() {
   try {
     await calm();
     const [{ moon }, { flight }, { explore: roam }] = await Promise.all(['moon', 'flight', 'explorer'].map(f => import(`./moon/${f}.js`)));
-    const body = await moon(renderer, { quality: castleQuality(), wait: calm }), leg = flight(S.castle, body, S.far, camera.fov), ex = roam(body, S.far, renderer.domElement, camera.fov);
+    const body = await moon(renderer, { quality: castleQuality(), light: moonlight(), wait: calm }), leg = flight(S.castle, body, S.far, camera.fov), ex = roam(body, S.far, renderer.domElement, camera.fov);
     await leg.globe.bake(renderer, calm);
 
     // The flight's scene has the ferry's lights as well, so the colony's materials compile once for each scene.
@@ -521,7 +577,11 @@ async function buildMoon() {
     leg.leave();
     S.legs.moon = leg;
     S.ex.moon = ex;
+    S.moon = body;
+    body.views = Object.entries(PLAN).map(([district, d]) => ({ district, ...d.view }));
+    await lend(body.places, 'moon');
     atlas('moon', body, ex);
+    moonTune(body);
     ready();
     mark('moon-ready');
   } catch (e) {
@@ -582,11 +642,11 @@ async function draws(scn, c, parts, all = false) {
 
 // Each stop's search rows, its name and the search box's hint there.
 
-const ROWS = {}, STOPS = { midway: 'Midway Station', castle: 'The Castle', moon: 'Stillwater' }, HINTS = { midway: 'Search Midway', castle: 'Search the Castle', moon: 'Search Stillwater' };
+const ROWS = {}, STOPS = { midway: 'Midway Station', castle: 'The Castle', moon: 'Heinlein' }, HINTS = { midway: 'Search Midway', castle: 'Search the Castle', moon: 'Search Heinlein' };
 const DISTRICTS = {
   midway: { Docks: 'Docks', Core: 'Core', 'Upper deck': 'Upper deck', Underside: 'Underside', Satellites: 'Satellites' },
   castle: { terminal: 'Terminal', club: 'Castle Club', nearside: 'Nearside', farside: 'Farside', mines: 'Mines', mcnair: 'Port McNair', port: 'Shuttle Port', traffic: 'Around the rock' },
-  moon: {},
+  moon: Object.fromEntries(Object.entries(PLAN).map(([k, d]) => [k, d.title])),
 };
 const esc = t => String(t ?? '').replace(/[&<>"]/g, c => `&${{ '&': 'amp', '<': 'lt', '>': 'gt', '"': 'quot' }[c]};`);
 
@@ -679,6 +739,7 @@ export function open(body, hooks) {
   $('bsDown').onclick = () => depart('root');
   $('bsCDown').onclick = () => depart('midway');
   $('bsCEarth').onclick = () => depart('root');
+  lightSwitch();
   building ??= build().then(async () => {
     ready();
     if (!DEV) return;
@@ -1228,7 +1289,7 @@ function frame(dt, now) {
   if (ex) {
     const view = ex.frame(dt, now);
     renderer.toneMappingExposure = ex.exposure(view);
-    glow(Object.assign(bloom, BLOOM[trip.phase]));
+    glow(ex.bloom?.(bloom) ?? Object.assign(bloom, BLOOM[trip.phase]));
     if (!RV.dry) composer.render(dt);
     laySnapshot(1 - trip.fade / FADE);
     settle();

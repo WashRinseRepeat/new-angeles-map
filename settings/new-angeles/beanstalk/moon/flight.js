@@ -3,7 +3,10 @@
 //   16-41   down the tether to Earth, then the drive stops. Earth shrinks while the ferry pings it
 //   41-58   a slow turn through empty sky to the Moon, which grows until it fills the view
 //   58-68   behind the Moon: no sun, no Earth, no echo, only stars
-//   68-90   Earth rises, then the sun, and the ferry comes in low over the colony and lands
+//   68-90   Earth rises, then the sun, and the ferry comes in low over the colony and lands at Starport Kaguya
+//
+// In lunar night (moon.light 'earth') the sun never rises: Earth comes up nearly full, the colony's lights spread over
+// the dark plain, and the whole Moon on the way shows its night side with Heinlein's lights on it.
 //
 // Two sets of axes. Until SWITCH the trip runs in the Castle's: meters from the rock's center, y up the tether. From
 // SWITCH it runs in the colony's (ground.js). The switch happens in the dark behind the Moon, where the eye has only
@@ -22,6 +25,7 @@ import { DRIVE, ferryShip } from './ferry.js';
 import { plume as makePlume } from '../castle/port/fx.js';
 import { EARTH as EARTH_M, EARTH_WIDE, RM, SUN as SUN_M, bearing } from './ground.js';
 import { RK, globe as makeGlobe } from './globe.js';
+import { capped } from './kit.js';
 
 const { smoothstep: smooth, smootherstep: smoother, clamp, lerp } = THREE.MathUtils, D = Math.PI / 180, V = THREE.Vector3;
 
@@ -95,8 +99,8 @@ export function flight(body, moon, far, fov) {
   // From the southwest along a great circle, over ground the sun has not reached, to the pad. gap is the distance to
   // the pad along the ground and high the height over it.
 
-  const TOUCH = 87.2, port = moon.town.built.find(b => b.name === 'catchwater')?.api;
-  const PAD = moon.port, FROM = bearing(214, 0), GO = FROM.clone().negate();
+  const TOUCH = 87.2, port = moon.town.built.find(b => b.name === 'kaguya')?.api;
+  const PAD = moon.port, FROM = bearing(moon.town.approach, 0), GO = FROM.clone().negate();
   const a0 = 47 * D * RM, v0 = PSI * RM;
   const gap = keyed([[SWITCH, a0], [68, a0 - 3 * v0], [71, 7e5], [74, 2.6e5], [76.4, 8.8e4], [78.6, 2.7e4], [80.6, 8e3], [82.6, 2100], [84.4, 420], [85.8, 50], [86.6, 0]].map(([t, x]) => [t, Math.log(x + 60)]));
   const high = keyed([[SWITCH, LOW], [70, 7.4e4], [74, 3.4e4], [76.4, 1.35e4], [78.6, 5400], [80.6, 2300], [82.6, 900], [84.4, 370], [85.8, 165], [87.2, 108]].map(([t, x]) => [t, Math.log(x)]));
@@ -112,10 +116,33 @@ export function flight(body, moon, far, fov) {
   // ---------- the ferry ----------
 
   const ship = new THREE.Group(), hull = new THREE.Mesh(ferryShip(THREE), glowMaterial(THREE, { roughness: .55, metalness: .12 })), jet = makePlume(THREE);
+
+  // The hull's sunlit white stays under the bloom's threshold. Near the Moon at night it takes half the Earthlight.
+
+  const keyShare = { value: 1 }, paint = hull.material.onBeforeCompile;
+  hull.material.onBeforeCompile = s => {
+    paint(s);
+    s.uniforms.uKeyShare = keyShare;
+    s.fragmentShader = capped(s.fragmentShader, .3, .2).replace('#include <common>', '#include <common>\nuniform float uKeyShare;')
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse *= uKeyShare;\nreflectedLight.directSpecular = min(reflectedLight.directSpecular * uKeyShare, vec3(.1));');
+  };
+  hull.material.customProgramCacheKey = () => 'ferry hull';
   jet.mesh.position.set(0, 0, DRIVE.z - 3);
   ship.add(hull, jet.mesh);
   const spark = glint([2.6, 2.3, 1.8], 15);
-  const sun = new THREE.DirectionalLight(0xfff0dc, 2.6), sky = new THREE.HemisphereLight(0x33476e, 0x141414, .3);
+  const sun = new THREE.DirectionalLight(0xfff0dc, 2.6), sky = new THREE.HemisphereLight(0x33476e, 0x141414, .3), night = () => moon.light === 'earth';
+
+  // At night the sky's sun stands opposite Earth and under the horizon where the camera is, so Earth shows nearly full
+  // and the sun's disc stays hidden. The whole Moon's own sun puts Heinlein on its night side, with a thin crescent in
+  // the west. Both INVENTED for the look.
+
+  const NIGHT_GLOBE = new V(-.5, 0, -.866), skySun = new V(), _n = new V();
+  function nightSun(p, out) {
+    const u = upAt(p, _n), e = out.copy(EARTH_M).negate(), alt = Math.asin(clamp(e.dot(u), -1, 1));
+    const dip = Math.acos(RM / (RM + Math.max(0, p.y - moon.at(p.x, p.z)))), want = Math.min(alt - 18 * D, -dip - 6 * D);
+    e.addScaledVector(u, -e.dot(u)).normalize();
+    return e.multiplyScalar(Math.cos(want)).addScaledVector(u, Math.sin(want));
+  }
   scene.add(ship, spark, sun, sun.target, sky);
 
   // A soft dot that keeps its size on screen, in pixels.
@@ -332,7 +359,8 @@ export function flight(body, moon, far, fov) {
     // The sky.
 
     const lit = shade(t);
-    sun.position.copy(ship.position).addScaledVector(out ? SUN : SUN_M, 1000);
+    sun.position.copy(ship.position).addScaledVector(out ? SUN : night() ? moon.uniforms.uSun.value : SUN_M, 1000);
+    sun.color.setHex(!out && night() ? 0xb4caff : 0xfff0dc);
     sun.target.position.copy(ship.position);
     marks.visible = out;
     if (!out && moon.group.parent !== scene) scene.add(moon.group);
@@ -344,7 +372,8 @@ export function flight(body, moon, far, fov) {
       moonAt.set((center.x - ex) / 1000, (center.y - ey) / 1000, (center.z - ez) / 1000);
       globe.mesh.position.copy(moonAt);
       const U = globe.mesh.material.uniforms;
-      U.uSun.value.copy(globe.own(SUN));
+      if (night()) U.uSun.value.copy(NIGHT_GLOBE); else U.uSun.value.copy(globe.own(SUN));
+      U.uLamp.value = night() ? 1.7 : 1;
       U.uEarth.value.copy(globe.own(_a.copy(earthAt).sub(moonAt).normalize()));
 
       // The Castle's sky draws the Moon seven times too wide. It shrinks to its true size while the eye looks away.
@@ -370,13 +399,18 @@ export function flight(body, moon, far, fov) {
       castleOn = false;
       earthAt.copy(EARTH_M).multiplyScalar(384400);
       moonAt.set(-cam.position.x, -RM - cam.position.y, -cam.position.z).divideScalar(1000);
-      view = far.sail(cam, { earth: earthAt, sun: SUN_M, block: { at: moonAt, r: RK - 1.5 }, q: sunQ, belt: 0, wide: EARTH_WIDE, stars: lerp(1.2, .8, smooth(t, 69, 74)) });
+      view = far.sail(cam, { earth: earthAt, sun: night() ? nightSun(cam.position, skySun) : SUN_M, block: { at: moonAt, r: RK - 1.5 }, q: sunQ, belt: 0, wide: EARTH_WIDE, stars: lerp(1.2, night() ? 1 : .8, smooth(t, 69, 74)) });
       moon.update(now, dt, cam);
     }
-    sun.intensity = (out ? 2.4 : 1.7) * lit;
+    sun.intensity = (out ? 2.4 : night() ? .9 : 1.7) * lit;
     sky.intensity = lerp(.05, .32, lit);
+    keyShare.value = !out && night() ? .5 : 1;
 
-    return out && castleOn && dNear() < 3e4 ? body.exposure(castleCam, view) : lerp(1.15, .95, view);
+
+    // The exposure ends on the explorer's, so the handover shows no step.
+
+    if (!out) return lerp(night() ? 1.15 : lerp(1.15, .95, view), moon.tune.exposure.value, smooth(t, 80, END));
+    return castleOn && dNear() < 3e4 ? body.exposure(castleCam, view) : lerp(1.15, .95, view);
   }
   const dNear = () => castleCam.position.length();
 
@@ -387,8 +421,9 @@ export function flight(body, moon, far, fov) {
       const o = _a.copy(_p).sub(center), s = o.dot(SUN);
       return s > 0 ? 1 : smooth(o.addScaledVector(SUN, -s).length(), RM - 2e4, RM + 6e4);
     }
-    const o = _a.set(_p.x, _p.y + RM, _p.z), s = o.dot(SUN_M);
-    return s > 0 ? 1 : smooth(o.addScaledVector(SUN_M, -s).length(), RM - 2e4, RM + 2e4);
+    const L = night() ? EARTH_M : SUN_M, o = _a.set(_p.x, _p.y + RM, _p.z), s = o.dot(L);
+    return s > 0 ? 1 : smooth(o.addScaledVector(L, -s).length(), RM - 2e4, RM + 2e4);
+
   }
 
   // The tether as a hair of light from the Castle to Earth, with sparks at the Castle, Midway and the Root.
@@ -432,8 +467,8 @@ export function flight(body, moon, far, fov) {
     leave() { marks.visible = false; moon.group.visible = true; ferry?.(false); moon.town.berth(false); goal = null; },
     hold() {},
     bloom(t, o) {
-      const near = 1 - smooth(t, 2, 6);
-      Object.assign(o, { strength: lerp(.6, .3, near), radius: lerp(.5, .25, near), threshold: lerp(.72, .8, near) });
+      const near = 1 - smooth(t, 2, 6), end = smooth(t, 72, 82), b = moon.bloom;
+      Object.assign(o, { strength: lerp(lerp(.6, .3, near), b.strength, end), radius: lerp(lerp(.5, .25, near), b.radius, end), threshold: lerp(lerp(.72, .8, near), b.threshold, end) });
     },
     hud(t, d) {
       const e = earthKm(t);
