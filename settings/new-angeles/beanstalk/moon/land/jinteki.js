@@ -1,5 +1,6 @@
 // The Jinteki Development Complex. A garden under glass stands in a lotus of white petals. The gate and the garden face
-// south, toward the visitors. The sterile labs and the clone dormitories stand behind, to the north. Shapes INVENTED.
+// south, toward the visitors. The sterile labs stand behind, to the north, and reach
+// round both flanks in two rows of clean-room halls. Shapes INVENTED.
 
 import { SITES } from '../layout.js';
 import { station, person, folk } from './tranquility.js';
@@ -143,12 +144,73 @@ export function koi(K, ponds, count, dist = 700) {
   };
 }
 
+// Small lights and puffs that drift, all in one draw, moved in the shader. Each is { p, to: [x, y, z], mode, rate, phase,
+// size, rgb, day }. drift wanders up to the distance to round p and twinkles. rise goes from p by to, grows and fades,
+// then starts again. orbit circles p: to holds the radius, the tilt toward the south and the turns a second. day is the
+// share of the light left in sunlight.
+
+const MOTE = { drift: 0, rise: 1, orbit: 2 };
+
+export function motes(K, list) {
+  const { THREE } = K, g = new THREE.BufferGeometry(), put = (k, n, get) => g.setAttribute(k, new THREE.Float32BufferAttribute(list.flatMap(get), n));
+  put('position', 3, e => [e.p.x, e.p.y, e.p.z]); put('aTo', 3, e => e.to); put('aT', 4, e => [MOTE[e.mode ?? 'drift'], e.rate ?? .1, e.phase ?? 0, e.size]); put('aRgb', 4, e => [...e.rgb, e.day ?? 1]);
+  const size = new THREE.Vector2(), m = new THREE.Points(g, new THREE.ShaderMaterial({
+    uniforms: { uTime: K.light.uTime, uTall: K.light.uTall, uNight: K.light.uNight }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: `attribute vec3 aTo; attribute vec4 aT, aRgb; varying vec3 vC; uniform float uTime, uTall, uNight;
+      void main() {
+        vec3 p = position; float t = uTime * aT.y + aT.z, a = 6.2832 * t, k = 1., s = aT.w;
+        if (aT.x < .5) { p += aTo * vec3(sin(a + aT.z * 31.), sin(a * .7 + aT.z * 57.), cos(a * .83 + aT.z * 13.)); k = .35 + .65 * pow(.5 + .5 * sin(a * 3.1 + aT.z * 90.), 2.); }
+        else if (aT.x < 1.5) { float u = fract(t); p += aTo * u + vec3(sin(a + aT.z * 40.), 0., cos(a + aT.z * 23.)) * u * s * .5; k = smoothstep(0., .08, u) * (1. - u) * (1. - u); s *= .5 + 1.8 * u; }
+        else { float b = 6.2832 * (uTime * aTo.z + aT.z); p += vec3(sin(b), cos(b) * sin(aTo.y), cos(b) * cos(aTo.y)) * aTo.x; }
+        vec4 q = viewMatrix * modelMatrix * vec4(p, 1.); gl_Position = projectionMatrix * q;
+        float px = s * uTall * projectionMatrix[1][1] / max(-q.z, 1.), size = clamp(px, 1.6, 220.);
+        gl_PointSize = size; vC = aRgb.rgb * k * mix(aRgb.w, 1., uNight) * clamp(px / size, .25, 1.) * smoothstep(1., 7., -q.z);
+      }`,
+    fragmentShader: 'varying vec3 vC; void main() { float a = max(1. - length(gl_PointCoord - .5) * 2., 0.); gl_FragColor = vec4(vC * a * a * (1. + 2. * a * a), 1.); }',
+  }));
+  m.onBeforeRender = r => { K.light.uTall.value = r.getDrawingBufferSize(size).y; };
+  m.frustumCulled = false; m.userData.noShadow = true; m.renderOrder = 5; K.group.add(m);
+  return m;
+}
+
+// Glowing or solid pieces that slide or pulse, in one draw. Each is { p, size: [w, h, d] or g (a geometry), yaw, rgb,
+// slide: [x, y, z], mode, rate, phase, day }. Modes: swing goes there and back, loop runs one way and starts again,
+// breathe pulses in place, chase flashes once a turn. solid draws opaque cargo in place of light.
+
+const SLIDE = { swing: 0, loop: 1, breathe: 2, chase: 3 };
+
+export function slides(K, list, { solid = false } = {}) {
+  const { THREE } = K, a = { position: [], normal: [], aS: [], aT: [], aRgb: [] };
+  for (const e of list) {
+    let g = e.g ?? new THREE.BoxGeometry(...e.size); if (g.index) g = g.toNonIndexed(); if (e.yaw) g.rotateY(-e.yaw); if (e.p) g.translate(e.p.x, e.p.y, e.p.z);
+    a.position.push(...g.attributes.position.array); a.normal.push(...g.attributes.normal.array);
+    for (let i = g.attributes.position.count; i--;) { a.aS.push(...(e.slide ?? [0, 0, 0])); a.aT.push(SLIDE[e.mode ?? 'swing'], e.rate ?? .1, e.phase ?? 0, e.day ?? 1); a.aRgb.push(...e.rgb); }
+  }
+  const g = new THREE.BufferGeometry(); for (const [k, v] of Object.entries(a)) g.setAttribute(k, new THREE.Float32BufferAttribute(v, k === 'aT' ? 4 : 3));
+  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
+    uniforms: { uTime: K.light.uTime, uNight: K.light.uNight }, side: THREE.DoubleSide, ...(solid ? {} : { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }),
+    vertexShader: `attribute vec3 aS, aRgb; attribute vec4 aT; varying vec3 vC; uniform float uTime, uNight;
+      void main() {
+        float t = uTime * aT.y + aT.z, u = fract(t), k = 1.; vec3 p = position;
+        if (aT.x < .5) p += aS * smoothstep(0., 1., abs(u * 2. - 1.));
+        else if (aT.x < 1.5) { p += aS * u; k = ${solid ? '1.' : 'smoothstep(0., .06, u) * (1. - smoothstep(.94, 1., u))'}; }
+        else if (aT.x < 2.5) k = pow(.5 + .5 * sin(6.2832 * t), 2.);
+        else k = pow(1. - u, 9.);
+        vC = aRgb * k * mix(aT.w, 1., uNight)${solid ? ' * (.55 + .45 * abs(normal.y) + .2 * normal.x)' : ''};
+        gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(p, 1.);
+      }`,
+    fragmentShader: 'varying vec3 vC; void main() { gl_FragColor = vec4(vC, 1.); }',
+  }));
+  m.frustumCulled = false; m.userData.noShadow = true; if (!solid) m.renderOrder = 4; K.group.add(m);
+  return m;
+}
+
 export default function build(K) {
   const { THREE, V, HUE, at, rnd, lerp, TAU } = K, [X, Z] = K.center, R = 132, CZ = Z + 60, Y = at(X, CZ), near = K.near(1100);
   const white = { color: WHITE, kind: 4, gloss: .4 }, P = (x, h, z) => new V(x, at(x, z) + h, z);
 
   K.place({
-    name: 'Jinteki Development Complex', kicker: 'Clone design and offices', district: site.district, at: new V(X, Y + 28, CZ), view: { dist: 430, az: -24, pol: 64 },
+    name: 'Jinteki Development Complex', kicker: 'Clone design and offices', district: site.district, at: new V(X, Y + 28, CZ), view: { dist: 500, az: -26, pol: 60 },
     text: ['Clients smell the cherry trees before they see them. That is the first thing Jinteki sells here.',
       'The trees are gene-crafted, and so is every rainbow carp in the ponds. Jinteki holds the patent on each fish. The garden tells a visitor that home can be packed and carried to another world. Behind it stand the clean rooms, where airlessness outside the wall does half the work of the filters and keeps the curious at a distance.',
       'Most of the clones who mine for Melange are Henrys, and the Henry line is looked after here. New models go out among the workers now and then without an announcement. Somebody watches how long it takes the others to notice.'],
@@ -306,16 +368,55 @@ export default function build(K) {
   K.crew(X, N - 142, lab, { n: 5 }); K.pool(X, N - 142, 105, .45, [.85, .92, 1]);
   K.beacon(new V(X, lab.apex + 6, N - 142), HUE.ruby, { size: 1.2, mode: 'pulse', rate: .3 });
 
-  // The dormitories: identical gray slabs in two curved rows, cut into the same small windows, behind a wire and posts.
+  // ---------- the clean-room arms: low white halls with rounded ends in two curved rows on both flanks ----------
 
-  for (const g of [-1, 1]) for (let row = 0; row < 2; row++) for (let i = 0; i < 6; i++) {
-    const a = -Math.PI / 2 + g * (.86 + i * .145), r = 232 + row * 42, x = X + Math.cos(a) * r, z = CZ + Math.sin(a) * r, y = at(x, z) - .5, yaw = K.face(-Math.cos(a), -Math.sin(a));
-    K.box(x, y, z, 26, 19, 13, { yaw, color: 0x86857f, kind: 2, win: .75, gloss: .2 }); K.box(x, y + 18.9, z, 27, 1, 14, { yaw, color: 0x6a6964, kind: 2 });
-    for (const o of [-9, 0, 9]) K.box(x + Math.cos(yaw) * o, y + 19.9, z + Math.sin(yaw) * o, 4, 2, 4, { yaw, color: 0x5c5b57 });
-    K.box(x - Math.sin(yaw) * -6.8, y + 1, z + Math.cos(yaw) * -6.8, 3, 17, .6, { yaw, color: RED, glow: .5 });
-    if (row === 0 && i < 5) { const b = a + g * .0725, p = new V(X + Math.cos(b) * r, 0, CZ + Math.sin(b) * r); K.pool(p.x, p.z, 34, .8, [1, .85, .7]); }
+  // loft() draws a band round a hall from a profile of [out, up] steps; the hall is a stadium L long between its round ends.
+
+  const HL = 30, HW = 9, vents = [], tanks = [];
+  const wing = (a, r) => {
+    const x = X + Math.cos(a) * r, z = CZ + Math.sin(a) * r, y = at(x, z) - .4, o = [Math.cos(a), Math.sin(a)], t = [-o[1], o[0]], yaw = K.face(o[0], o[1]);
+    const rim = [], q = (u, v, h) => new V(x + t[0] * u + o[0] * v, y + h, z + t[1] * u + o[1] * v);
+    for (const e of [1, -1]) for (let k = 0; k <= 10; k++) { const b = k / 10 * Math.PI; rim.push([e * (HL / 2 + Math.sin(b) * HW), e * Math.cos(b) * HW, e * Math.sin(b), e * Math.cos(b)]); }
+    const loft = (S, prof, c) => { const p = []; for (let i = 0; i < rim.length; i++) { const A = rim[i], B = rim[(i + 1) % rim.length]; for (let k = 0; k < prof.length - 1; k++) { const v = (R, [d, h]) => q(R[0] + R[2] * d, R[1] + R[3] * d, h), a0 = v(A, prof[k]), b0 = v(B, prof[k]), a1 = v(A, prof[k + 1]), b1 = v(B, prof[k + 1]); for (const w of [a0, a1, b0, b0, a1, b1]) p.push(w.x, w.y, w.z); } } S.add(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(p, 3)), c); };
+    loft(K, [[1.6, -2], [1.6, .7], [.2, .8]], { color: 0x8d8b86, kind: 2 }); loft(K, [[.1, .7], [.1, 2.1], [-2.6, 2.1]], white);
+    loft(K, [[-2.6, 2], [-2.6, 7.4]], { color: 0xdfeaff, glow: .54 });
+    loft(K, [[-2.6, 7.3], [1.2, 7.3], [1.5, 7.9], [1.2, 9], [-.6, 10.2], [-3.4, 11.1], [-6.4, 11.6], [-9, 11.8]], { color: 0xdad7cf, kind: 4, gloss: .4, glow: .03 });
+    loft(K, [[1.5, 7.7], [1.62, 7.9], [1.5, 8.1]], { color: RED, glow: 1.5 }); loft(K, [[1.72, .55], [1.72, .8]], { color: 0xe8f0ff, glow: .9 });
+
+    // Tanks and staff stand behind the glazing. Every fourth bay is a bench with a technician.
+
+    const spots = []; for (const e of [1, -1]) { for (let k = 0; k < 9; k++) spots.push([e * (HL / 2 - (k + .5) / 9 * HL), e * -HW, 0, -e]); for (let k = 0; k < 8; k++) { const b = (k + .5) / 8 * Math.PI; spots.push([e * (HL / 2 + Math.sin(b) * HW), e * Math.cos(b) * HW, e * Math.sin(b), e * Math.cos(b)]); } }
+    spots.forEach(([u, v, du, dv], i) => {
+      const c = q(u - du * 1.3, v - dv * 1.3, 2.1), m = q(u - du * .05, v - dv * .05, 2.1), n = Math.atan2(-(t[0] * du + o[0] * dv), t[1] * du + o[1] * dv);
+      near.box(m.x, m.y, m.z, .16, 5.3, .16, { yaw: n, color: 0x9a9c9e, gloss: .6 });
+      if (i % 4 === 3) { near.box(c.x, c.y, c.z, 2.2, .9, .8, { yaw: n, color: 0xc9ced2, gloss: .5 }).box(c.x, c.y + .9, c.z, .9, .7, .1, { yaw: n, color: 0x7fd8ff, glow: 1.3 }); const w = q(u - du * 2 + dv * .7, v - dv * 2 + du * .7, 2.1); person(K, near, w.x, w.y, w.z, -n, 0xf4f4f4, { h: 1.35, head: 0xf0f0f0 }); return; }
+      near.drum(c.x, c.y, c.z, .85, .85, .6, { seg: 9, color: 0x46464c, gloss: .6 }).drum(c.x, c.y + .6, c.z, .7, .7, 3.7, { seg: 9, color: 0xff3434, glow: .75, open: true }).drum(c.x, c.y + 4.3, c.z, .85, .5, .6, { seg: 9, color: 0x46464c, gloss: .6 }).box(c.x + (m.x - c.x) * .55, c.y + 1.2, c.z + (m.z - c.z) * .55, .4, 1.9, .1, { yaw: n, color: 0x5a1010, glow: .4 });
+      tanks.push({ g: new THREE.CylinderGeometry(.78, .78, 3.6, 7, 1, true), p: new V(c.x, c.y + 2.4, c.z), rgb: [1.1, .1, .09], mode: 'breathe', rate: .16, phase: -a * 1.6 - u * .012 });
+    });
+
+    // A scanner bar runs along both long walls. Ducts, fans and skylights lie on the roof.
+
+    for (const e of [1, -1]) tanks.push({ p: q(-HL / 2, e * (HW - .3), 4.7), size: [.35, 5, .25], yaw, rgb: [1.6, 2, 2.4], slide: [t[0] * HL, 0, t[1] * HL], rate: .09, phase: a + e * .2 });
+    for (const [u, v, k] of [[-14, 2.4, 1], [-3, -2.6, .8], [9, 2.2, 1.1]]) { const c = q(u, v, 11.2); K.drum(c.x, c.y - .6, c.z, 1.5 * k, 1.5 * k, 2.4, { seg: 12, color: 0x8d8b86, kind: 2 }).drum(c.x, c.y + 1.8, c.z, 1.9 * k, 1.2 * k, .5, { seg: 12, color: 0x6d6b68 }).drum(c.x, c.y + 1.1, c.z, 1.56 * k, 1.56 * k, .3, { seg: 12, color: RED, glow: .9, open: true }); vents.push(c); }
+    for (const v of [-5, 5]) { const p = [-16, -5, 6, 17].map(u => q(u, v, 11)); for (let i = 0; i < 3; i++) K.bar(p[i], p[i + 1], .55, { color: 0xb9bcc0, gloss: .5, seg: 7 }); for (const w of p) near.bar(w, w.clone().setY(w.y - 1), .5, { color: 0x8d8b86, seg: 7 }); }
+    for (let k = 0; k < 6; k++) { const c = q(-12.5 + k * 5, 0, 11.65); K.box(c.x, c.y, c.z, 3.2, .4, 1.7, { yaw, color: 0xe8f0ff, glow: k % 4 === 2 ? .25 : .9 }); }
+    const g = q(0, HW + 9, 0); K.pool(g.x, g.z, 40, .4, [.8, .9, 1]);
+    return { q, x, z };
+  };
+
+  // Link bridges: a glazed corridor from hall to hall on slim legs.
+
+  const link = (a, b) => {
+    const u = b.clone().sub(a), n = Math.max(2, Math.round(u.length() / 3)), h = v => p => p.clone().setY(p.y + v), L = (w, t, v, c, S = K) => S.beam(h(v)(a), h(v)(b), w, t, c);
+    L(3.6, .4, 0, white); L(4, .5, 3.6, white); L(2.9, 2.8, 1.9, { color: 0xcfe0ff, glow: .4 }); L(4.1, .18, 3.3, { color: RED, glow: 1.3 });
+    for (let i = 0; i <= n; i++) { const c = a.clone().lerp(b, i / n); near.box(c.x, c.y, c.z, 3.3, 3.5, .2, { yaw: K.face(u.x, u.z), color: 0x9a9c9e }); if (i % 3 === 1) K.bar(new V(c.x, at(c.x, c.z) - .5, c.z), c, .35, { color: 0x8d8b86, seg: 6 }); }
+  };
+  for (const g of [-1, 1]) {
+    const seat = g < 0 ? [47, 60.4, 73.8, 87.2] : [44.5, 57.4, 71, 84.4], turn = d => -Math.PI / 2 + g * d * Math.PI / 180, rows = [238, 279].map((r, j) => seat.map(d => wing(turn(d + (j ? -.6 : 0)), r)));
+    for (const row of rows) for (let i = 0; i < 3; i++) link(row[i].q(g * (HL / 2 + HW - 1), 0, 4), row[i + 1].q(-g * (HL / 2 + HW - 1), 0, 4));
+    for (const i of [0, 1, 3]) link(rows[0][i].q(4, HW - 1, 4), rows[1][i].q(4, -HW + 1, 4));
+    for (let i = 0; i < 40; i++) { const f = d => { const a = turn(lerp(41, 91, d)), r = 258.5; return new V(X + Math.cos(a) * r, at(X + Math.cos(a) * r, CZ + Math.sin(a) * r) + .2, CZ + Math.sin(a) * r); }; K.beam(f(i / 40), f((i + 1) / 40), 5, .4, { color: 0x77746f, kind: 2 }); if (i % 4 === 2) { const c = f((i + .5) / 40); near.box(c.x, c.y + .2, c.z, 4.4, .1, .4, { yaw: turn(lerp(41, 91, i / 40)), color: 0xe8f0ff, glow: .8 }); } }
   }
-  for (const g of [-1, 1]) { const pts = []; for (let i = 0; i <= 5; i++) { const a = -Math.PI / 2 + g * (.8 + i * .17); pts.push([X + Math.cos(a) * 253, CZ + Math.sin(a) * 253]); } K.tube(pts, 2.4, { nodes: false, color: 0x9a978f, bandColor: HUE.white }); }
   const wire = []; for (let i = 0; i <= 26; i++) { const a = -Math.PI / 2 + (i / 26 - .5) * 3.5, x = X + Math.cos(a) * 306, z = CZ + Math.sin(a) * 306; wire.push(new V(x, at(x, z), z)); }
   wire.forEach((p, i) => { K.box(p.x, p.y - .3, p.z, .7, 6, .7, { color: 0x3a3b3e }); if (i) for (const h of [2, 3.6, 5.2]) K.bar(wire[i - 1].clone().setY(wire[i - 1].y + h), p.clone().setY(p.y + h), .05, { color: HUE.foil, px: .7, gone: 1500 }); if (i % 2 == 0) K.beacon(p.clone().add(new V(0, 6.2, 0)), HUE.ruby, { size: .6 }); });
 
@@ -330,9 +431,10 @@ export default function build(K) {
 
   water(K, ponds3, [1, .7, .6]);
   const swim = koi(K, ponds3, 60), blossom = trees.done(), petals = petalfall(K, boughs, 700, F + .3);
+  const pulses = slides(K, tanks), puffs = motes(K, vents.flatMap((p, i) => [0, .33, .66].map(k => ({ p, to: [2, 13, 1], mode: 'rise', rate: .13, phase: k + i * .17, size: 5, rgb: [.16, .18, .22] }))));
   return {
     update(t, dt, cam, d) {
-      blossom.visible = d < 1100; petals.visible = d < 900;
+      blossom.visible = d < 1100; petals.visible = d < 900; pulses.visible = d < 2600; puffs.visible = d < 1400;
       if (d > 1000) return;
       swim(t);
       for (let i = 0; i < GUEST; i++) { const [k0, v, o] = gait[i], u = (((k0 + t * v / 260) % 2) + 2) % 2, back = u > 1, k = (back ? 2 - u : u) * 43.9, j = Math.floor(k), a = line[j], b = line[j + 1], s = back === v > 0 ? -1 : 1; crowd.set(i, lerp(a.x, b.x, k - j) + o, F + .32 + .05 * Math.abs(Math.sin(t * 5 + i)), lerp(a.z, b.z, k - j), Math.atan2((b.x - a.x) * s, (b.z - a.z) * s)); }

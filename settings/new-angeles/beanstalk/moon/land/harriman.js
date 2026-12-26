@@ -256,6 +256,39 @@ export default function build(K) {
 
   const crowd = K.near(900);
 
+  // A dome's skin: a point at azimuth a and height angle b, e meters off the plates. d is the kit's dome, hex sided
+  // where hex is true, turned by yaw.
+
+  const skin = (d, { hex = false, yaw = 0 } = {}) => (a, b, e = .12) => {
+    const side = hex ? Math.cos(TAU / 12) / Math.cos((((a - yaw) % (TAU / 6)) + TAU / 6) % (TAU / 6) - TAU / 12) : 1, r = (d.r * side + e) * Math.cos(b);
+    return new V(d.x + Math.sin(a) * r, d.top - .3 + (d.H + e) * Math.sin(b), d.z + Math.cos(a) * r);
+  };
+
+  // Wear on a plascrete dome: welded seams, bolted patches, rust under the seams, a stenciled number, a ladder with
+  // rails up to a hatch, and vents round the top. The number faces a0.
+
+  const BARS = ['1110111', '0010010', '1011101', '1011011', '0111010', '1101011', '1101111', '1010010', '1111111', '1111011'];
+  const wear = (d, a0, num, o = {}) => {
+    const q = skin(d, o), S = K, m = 1 / d.r, dark = { color: 0x6f6a60, gloss: .25 }, line = (a, b, a1, b1, w, look) => S.beam(q(a, b), q(a1, b1), w, .16, look);
+    for (const b of [.42, .86]) for (let i = 0; i < 18; i++) line(i / 18 * TAU, b, (i + 1) / 18 * TAU, b, .2, dark);
+    for (let k = 0; k < 6; k++) for (let j = 0; j < 4; j++) line(a0 + .5 + k / 6 * TAU, .04 + j * .27, a0 + .5 + k / 6 * TAU, .31 + j * .27, .24, dark);
+    for (let i = 0; i < 11; i++) {
+      const a = rnd() * TAU, b = [.42, .86][i % 2] - .02, len = .12 + rnd() * .26;
+      line(a, b, a, Math.max(b - len, .02), .3 + rnd() * .7, { color: [0x7d6248, 0x8d8272, 0x9a7a58][i % 3], gloss: .05 });
+    }
+    for (let i = 0; i < 8; i++) { const a = rnd() * TAU, b = .1 + rnd() * .7, w = 1.6 + rnd() * 2; line(a, b, a, b + w * .8 * m, w, { color: [0x9aa0a2, 0x6f8288, 0xa8764a, 0xc9c4b6][i % 4], gloss: .4, kind: 2 }); }
+    [...String(num)].forEach((c, i, all) => {
+      const h = 2.5 * m, w = 2.1 * m, a = a0 + (i - (all.length - 1) / 2) * w * 1.75 - w / 2, b = .3, look = { color: o.paint ?? 0x20333c, gloss: .1 }, P2 = [[0, 2, 1, 2], [0, 1, 0, 2], [1, 1, 1, 2], [0, 1, 1, 1], [0, 0, 0, 1], [1, 0, 1, 1], [0, 0, 1, 0]];
+      P2.forEach(([x0, y0, x1, y1], k) => { if (BARS[c][k] === '1') S.beam(q(a + x0 * w, b + y0 * h, .22), q(a + x1 * w, b + y1 * h, .22), .75, .16, look); });
+    });
+    const al = a0 + 1.05, up = 9;
+    for (const s of [-1, 1]) for (let j = 0; j < up; j++) { const e = s * .7 * m; crowd.bar(q(al + e, .02 + j * .12, .8), q(al + e, .14 + j * .12, .8), .06, { px: .8, color: HUE.hazard }); crowd.bar(q(al + e, .02 + j * .12, 0), q(al + e, .02 + j * .12, .8), .05, { color: HUE.hazard }); }
+    for (let j = 0; j < up * 3; j++) crowd.beam(q(al - .6 * m, .04 + j * .04, .2), q(al + .6 * m, .04 + j * .04, .2), .12, .12, { color: HUE.iron });
+    const hatch = q(al, 1.18, 0); S.drum(hatch.x, hatch.y - .5, hatch.z, 1.5, 1.3, 1.1, { seg: 12, color: HUE.hazard, kind: 7 }); S.drum(hatch.x, hatch.y + .6, hatch.z, .9, .9, .15, { seg: 12, color: HUE.amber, glow: 1.4 });
+    for (let i = 0; i < 4; i++) { const v = q(a0 + 2.4 + i * .8, .98, 0); S.drum(v.x, v.y - .6, v.z, .7, .7, 2, { seg: 8, color: HUE.iron, gloss: .4 }); S.drum(v.x, v.y + 1.4, v.z, 1.1, .8, .5, { seg: 8, color: 0x8c8880 }); }
+    for (let i = 0; i < 14; i++) { const a = i / 14 * TAU; S.box(d.x + Math.sin(a) * (d.r + .5), d.y + 1, d.z + Math.cos(a) * (d.r + .5), 1.1, .7, .3, { color: i % 5 ? HUE.amber : 0x9fd4ff, glow: i % 4 ? 1.2 : .1, yaw: Math.atan2(-Math.sin(a), Math.cos(a)) }); }
+  };
+
   // ---------- topdome ----------
 
   // The lid: one faceted dome 75 m across with lower domes grown round its foot.
@@ -269,12 +302,35 @@ export default function build(K) {
 
   // The crown: a lit lantern over the spindle, with a mast.
 
-  K.drum(X, D.apex - 2.2, Z, 9, 8, 3, { seg: 6, color: HUE.iron, kind: 2, gloss: .4 });
-  K.drum(X, D.apex + .8, Z, 7.4, 7, 2.4, { seg: 6, color: HUE.amber, glow: 1.5 });
-  K.drum(X, D.apex + 3.2, Z, 8.2, 4, 1.8, { seg: 6, color: HUE.crete, kind: 4 });
-  K.bar(new V(X, D.apex + 5, Z), new V(X, D.apex + 21, Z), .3, { px: 1.2 });
+  K.drum(X, D.apex - 2.2, Z, 11, 9.6, 3, { seg: 12, color: HUE.iron, kind: 2, gloss: .4 });
+  K.drum(X, D.apex + .8, Z, 9.8, 9.8, .3, { seg: 12, color: HUE.hazard, kind: 7 });
+  K.drum(X, D.apex + 1, Z, 3.2, 3.2, 5.4, { seg: 12, color: 0xffd9a0, glow: 1.5 });
+  ring(12, a => { const q = (r, h) => new V(X + Math.cos(a) * r, D.apex + h, Z + Math.sin(a) * r); K.beam(q(8.2, .8), q(6.8, 6.6), .5, .5, { color: 0x4c4e52, kind: 2 }); K.bar(q(9.6, 1), q(9.6, 2.3), .06, { px: .7, gone: 1200 }); K.beam(q(6.9, 6.5), q(3, 8), .4, .4, { color: 0x4c4e52 }); });
+  for (const h of [2.6, 4.6]) ring(12, a => { const q = b => new V(X + Math.cos(b) * 7.6, D.apex + h, Z + Math.sin(b) * 7.6); K.beam(q(a), q(a + TAU / 12), .25, .25, { color: 0xffb561, glow: .8 }); });
+  K.drum(X, D.apex + 6.4, Z, 7.6, 4, 1.8, { seg: 12, color: HUE.crete, kind: 4 });
+  for (const k of [0, 1]) Air.beam(new V(X, D.apex + 3.6, Z), new V(X + (k ? -58 : 58), D.apex + 1, Z), 1, 7, 0xffd9a0, { k: .5, move: 'spin', to: new V(X, 0, Z), mrate: .05 });
+
+  // Projector ports throw NBN's program on the lid's plates. Riggers hang from the crown on ropes, and lamp trolleys
+  // run round a rail.
+
+  [[.15, 0xffd23a], [2.2, 0xffd23a], [4.3, 0x3ad0ff]].forEach(([a, c], i) => {
+    Air.add(new THREE.SphereGeometry(38.6, 14, 8, a, 1.25, .55, .62).scale(1, D.H / 37.5, 1).translate(X, D.top, Z), 'screen', c, { amp: 1.9, k: .75, rate: .2, phase: i * .31 });
+    const q = skin(D), m = Math.PI * 1.5 + a + .62;
+    for (const e of [-.35, .35]) { const p = q(m + e, .22, 0), n = q(m + e, .22, 3.2), f = q(m + e * .5, .7, .6); K.bar(p, n, .9, { r1: 1.2, color: HUE.basalt, seg: 10, open: false }); K.add(new THREE.SphereGeometry(.8, 10, 6), { color: c, glow: 2.6, at: n }); Air.beam(n, f, .7, 5, c, { k: .55 }); }
+  });
+  { const q = skin(D);
+    for (let i = 0; i < 30; i++) K.beam(q(i / 30 * TAU, 1.0, .8), q((i + 1) / 30 * TAU, 1.0, .8), .3, .3, { color: HUE.hazard });
+    for (let i = 0; i < 5; i++) F.put({ move: 'spin', to: new V(X, 0, Z), mrate: i % 2 ? .012 : -.009, mphase: 0 }, S => { const p = q(i * 1.3, 1.0, 1.5); S.box(p.x, p.y - .5, p.z, 1.8, 1, 1.8, { color: HUE.hazard, kind: 7 }); S.box(p.x, p.y + .5, p.z, .9, .6, .9, { color: 0xfff2d8, glow: 4 }); });
+    for (let i = 0; i < 9; i++) {
+      const a = i * .7 + .2, b = .35 + (i * .37 % 1) * .45, top = q(a, 1.3, .3), p = q(a, b, 1.1), e = q(a, b + .16, 1.1);
+      K.bar(top, e, .07, { px: 1, color: 0xe8d9a8, gone: 1500 });
+      F.put({ move: 'shuttle', to: e.clone().sub(p), mrate: .03, mphase: i * .23 }, S => { figure(S, K, p.x, p.y, p.z, face(-Math.sin(a), -Math.cos(a)), { s: 1.25, color: [0xffa040, 0xe8e4d8][i % 2], trim: 0xffe0a0, arms: 1 }); if (i % 3 === 0) S.box(p.x, p.y + 1, p.z, .5, .5, .5, { color: 0xbfe0ff, glow: 6 }); });
+      if (i % 3 === 0) K.beacon(q(a, b + .08, .5), 0xbfe0ff, { size: 1.6, mode: 'flicker' });
+    }
+  }
+  K.bar(new V(X, D.apex + 8, Z), new V(X, D.apex + 21, Z), .3, { px: 1.2 });
   K.beacon(new V(X, D.apex + 21.5, Z), HUE.ruby, { size: 1.1, mode: 'pulse', rate: .5 });
-  K.crew(X, Z, D, { n: 9 });
+  K.crew(X, Z, D, { n: 20 });
   for (const a of [.2, 1.3, 2.3, -1.5, -2.6]) { const p = pol(a, 62, 0); K.pool(p.x, p.z, 38, .16, [1, .84, .62]); }
   K.pool(X, Z, 110, .12, [1, .84, .62]);
 
@@ -371,7 +427,8 @@ export default function build(K) {
   const ry = at(RX, RZ), shell = new THREE.IcosahedronGeometry(23, 1).rotateY(.4);
   { const p = shell.attributes.position, out = [];
     for (let i = 0; i < p.count; i += 3) if (Math.max(p.getY(i), p.getY(i + 1), p.getY(i + 2)) > -7) for (let k = i; k < i + 3; k++) out.push(p.getX(k), Math.max(p.getY(k), -8), p.getZ(k));
-    K.add(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(out, 3)), { color: 0x8f9296, kind: 2, gloss: .45, at: [RX, ry + 9, RZ] });
+    const plate = out.filter((_, i) => { const j = Math.floor(i / 9) * 9, y = (out[j + 1] + out[j + 4] + out[j + 7]) / 3; return y < 1 || y > 20 || (j / 9) % 7 === 3; });
+    K.add(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(plate, 3)), { color: 0x8f9296, kind: 2, gloss: .45, at: [RX, ry + 9, RZ] });
     const seen = new Set(), key = v => v.toArray().map(n => n.toFixed(1)).join();
     for (let i = 0; i < out.length; i += 9) for (let k = 0; k < 3; k++) {
       const a = new V(...out.slice(i + k * 3, i + k * 3 + 3)), e = (k + 1) % 3, b = new V(...out.slice(i + e * 3, i + e * 3 + 3)), ka = key(a), kb = key(b);
@@ -386,6 +443,16 @@ export default function build(K) {
   }
   K.drum(RX, ry - 1, RZ, 26, 24.5, 4, { seg: 10, color: HUE.block, kind: 4 });
   K.drum(RX, ry + 3, RZ, 24.6, 24.6, .5, { seg: 10, color: HUE.red, glow: 1.6 });
+
+  // The core burns behind the open facets: a pulsing ball in turning rings, on a stem between magnets.
+
+  const core = new V(RX, ry + 15, RZ);
+  F.put({ fx: 'breathe', rate: .3, amp: 1.1 }, S => { S.add(new THREE.IcosahedronGeometry(6, 3), { color: 0xff5a26, glow: 1.5, at: core }); S.drum(RX, ry + 3.4, RZ, 21, 21, .3, { seg: 20, color: 0xff3a1a, glow: .3 }); });
+  F.put({ fx: 'run', rate: .3, amp: 2.4 }, S => S.drum(RX, ry + 4, RZ, 2.4, 1.6, 6, { seg: 10, color: 0xffa060, glow: 1.3 }));
+  [[9, .05, 0], [11.4, -.035, .9], [13.6, .024, -.8]].forEach(([r, mrate, tilt], i) => F.put({ move: 'spin', to: core, mrate }, S => { S.add(new THREE.TorusGeometry(r, .5, 6, 36).rotateX(Math.PI / 2 + tilt), { color: 0x8a8f98, gloss: .7, at: core }); for (let k = 0; k < 4; k++) { const a = k / 4 * TAU, p = new V(Math.cos(a) * r, 0, Math.sin(a) * r).applyAxisAngle(new V(1, 0, 0), tilt).add(core); S.box(p.x, p.y - .8, p.z, 1.8, 1.6, 1.8, { color: i ? 0xffb060 : 0xff5030, glow: 1.6 }); } }));
+  ring(8, a => { const p = new V(RX + Math.cos(a) * 17, ry + 3, RZ + Math.sin(a) * 17); K.beam(p, p.clone().add(new V(-Math.cos(a) * 5, 9, -Math.sin(a) * 5)), 1.6, 1.6, { color: 0x3a3c42, kind: 2 }); K.beam(p.clone().setY(p.y + 1), p.clone().add(new V(-Math.cos(a) * 4.4, 8, -Math.sin(a) * 4.4)), .4, 1.9, { color: 0xff4a22, glow: 1.2 }); });
+  Air.glow(core, 19, 0xff5a2a, { k: .55, rate: .3 });
+
   for (const R of [31, 36]) ring(18, (a, i) => {
     const b = a + TAU / 18, p = P(RX + Math.cos(a) * R, -1, RZ + Math.sin(a) * R), q = P(RX + Math.cos(b) * R, -1, RZ + Math.sin(b) * R), u = h => v => v.clone().setY(v.y + h);
     K.bar(p, u(6)(p), .2, { px: 1 });
@@ -394,7 +461,40 @@ export default function build(K) {
   });
   K.pool(RX, RZ, 66, .8, [1, .2, .13]);
   K.letters('POWER', { at: new V(RX, ry + 1.2, RZ).add(dir(-.45).multiplyScalar(26.2)), yaw: face(dir(-.45).x, dir(-.45).z), size: 2.6, color: HUE.red, mode: 'lit' });
-  for (let i = 0; i < 6; i++) K.fin(RX + 32 + i * 2.6, ry - .4, RZ - 38, 3, 7);
+
+  // Coolant runs to a radiator bank on legs. Its fins glow dull red at the root and the dust shimmers over them. Beside
+  // it stands the switchyard. Striped barriers close the site off.
+
+  { const bx = RX + 46, bz = RZ - 26, by = at(bx, bz), hot = { color: 0xff3a18 };
+    for (const k of [-1, 1]) {
+      const pts = [[RX + 22, RZ - 12 + k * 2], [RX + 32, RZ - 15 + k * 2], [bx - 17, bz + k * 5], [bx + 17, bz + k * 5]].map(([x, z], i) => new V(x, i > 1 ? by + 3.4 : at(x, z) + 2.4, z));
+      for (let i = 0; i < 3; i++) K.bar(pts[i], pts[i + 1], 1, { color: k > 0 ? 0xb8bcc0 : 0x9a4a34, seg: 10, open: false, gloss: .5 });
+      for (let i = 0; i < 9; i++) { const u = i / 3, p = pts[Math.floor(u)].clone().lerp(pts[Math.min(3, Math.floor(u) + 1)], u % 1); K.drum(p.x, p.y - 1.4, p.z, 1.3, 1.3, .5, { seg: 10, color: HUE.iron }); K.bar(p.clone().setY(p.y - 4), p, .3, { color: HUE.iron }); }
+      for (const e of [-15, 0, 15]) { K.bar(new V(bx + e, by - 1, bz + k * 6.4), new V(bx + e, by + 14.4, bz + k * 6.4), .35, { color: 0x54565c, px: 1 }); K.beam(new V(bx + e, by + 1, bz + k * 6.4), new V(bx + e, by + 13, bz - k * 6.4), .25, .25, { color: 0x54565c }); }
+      K.beam(new V(bx - 17, by + 14.2, bz + k * 6.4), new V(bx + 17, by + 14.2, bz + k * 6.4), .6, .6, { color: HUE.hazard, kind: 7 });
+      K.beam(new V(bx - 17, by + 4.6, bz + k * 6.4), new V(bx + 17, by + 4.6, bz + k * 6.4), .6, .6, { color: 0x54565c });
+    }
+    for (let i = 0; i < 13; i++) {
+      const x = bx - 15.6 + i * 2.6;
+      K.box(x, by + 4.8, bz, .3, 9.2, 12, { color: 0xc8c4ba, gloss: .1 });
+      F.put({ fx: 'breathe', rate: .3, phase: -i * .05, amp: .9 }, S => { S.box(x, by + 4.8, bz, .5, 2.2, 12.1, { ...hot, glow: 1.1 }); S.box(x, by + 7, bz, .42, 2, 12.1, { ...hot, glow: .4 }); S.box(x, by + 9, bz, .36, 1.6, 12.1, { ...hot, glow: .12 }); });
+    }
+    for (let i = 0; i < 9; i++) Air.glow(new V(bx - 14 + i * 3.6, by + 13, bz + (i % 3 - 1) * 3), 5.5, 0xff5a30, { k: .2, amp: 13, rate: .16, phase: i * .37 });
+    K.pool(bx, bz, 34, .5, [1, .3, .16]);
+    const sx = RX + 44, sz = RZ + 8, sy = at(sx, sz);
+    K.box(sx, sy - .6, sz, 26, 1, 17, { color: HUE.block, kind: 4 });
+    for (let i = 0; i < 6; i++) {
+      const x = sx - 9 + (i % 3) * 9, z = sz - 4 + Math.floor(i / 3) * 8;
+      K.box(x, sy + .4, z, 4.6, 3.8, 3.4, { color: 0x5b6a66, kind: 2, gloss: .3 }).box(x, sy + 1, z, 5.6, 2.6, 2.2, { color: 0x3c4644 }).box(x + 1.4, sy + 1.6, z + 1.75, .8, .8, .1, { color: 0xff4a2a, glow: 2 });
+      for (const e of [-1.4, 0, 1.4]) { for (let j = 0; j < 4; j++) K.drum(x + e, sy + 4.2 + j * .55, z, .42, .3, .4, { seg: 8, color: 0x8a5a3c }); K.sag(new V(x + e, sy + 6.6, z), new V(x + e, sy + 11, sz + (i < 3 ? -9 : 9)), .05, .06, 3, { px: .7, gone: 1200 }); }
+    }
+    for (const k of [-9, 9]) { for (const e of [-12, 12]) K.bar(new V(sx + e, sy - 1, sz + k), new V(sx + e, sy + 11.6, sz + k), .3, { px: 1 }); K.beam(new V(sx - 13, sy + 11.4, sz + k), new V(sx + 13, sy + 11.4, sz + k), .5, .5, { color: 0x54565c }); }
+    K.beacon(new V(sx, sy + 11.6, sz - 9), 0x8fc8ff, { size: 1.4, mode: 'flicker' });
+    K.pool(sx, sz, 28, .45, [.75, .87, 1]);
+    for (let i = 0; i < 26; i++) { const a = -2 + i / 26 * 4.6, r = i < 10 ? 41 : 74, p = P(RX + Math.cos(a) * r * (Math.cos(a) > 0 ? 1 : .56), -.2, RZ + Math.sin(a) * 41), l = Math.hypot(p.x - X, p.z - Z), g = Math.atan2(p.z - Z, p.x - X) * 180 / Math.PI; if (l < 60 || g > -25) continue; K.box(p.x, p.y, p.z, 6, 1.5, .5, { color: HUE.hazard, kind: 7, yaw: a + Math.PI / 2 }); if (i % 3 === 0) K.box(p.x, p.y + 1.5, p.z, .5, .5, .5, { color: HUE.red, glow: 3 }); }
+    for (const [x, z, a] of [[RX + 26, RZ + 30, 2], [bx - 4, bz + 16, .4], [bx + 6, bz + 15, -.5], [sx - 16, sz - 3, 1.7]]) figure(crowd, K, x, at(x, z), z, a, { s: 1.15, color: 0xffa040, trim: 0xffe0a0, arms: 1 });
+    { const x = bx + 27, z = bz - 2; rover(K, K, x, at(x, z), z, 2.2, { s: 1.4, load: 0xb23a28 }); }
+  }
   { const g = w(-47, 66), h = w(-47, 48); K.tube([g, h], 3, { bandColor: HUE.red, band: 1.6 }); }
 
   // Life on the surface: patches and hatches on the lid, screens at its foot, crews, rovers and taxis, and the club's
@@ -414,12 +514,98 @@ export default function build(K) {
 
   // ---------- service domes, old works and the way to the neighbors ----------
 
-  for (const [deg, r, R, t, poor] of [[203, 92, 15, 'hex', 0], [222, 74, 10, 'geo', 0], [168, 78, 12, 'geo', 1], [160, 118, 18, 'hex', 0], [192, 138, 12, 'geo', 1], [146, 92, 11, 'hex', 1], [212, 124, 9, 'rib', 0], [172, 176, 15, 'geo', 0], [150, 168, 11, 'rib', 1], [118, 118, 13, 'geo', 0], [-72, 112, 9, 'hex', 1], [-88, 86, 11, 'geo', 0]]) {
-    const [x, z] = w(deg, r);
-    K.dome(x, z, R, { type: t, poor: !!poor, locks: 1, yaw: rnd() * 6, ring: rnd() < .6 ? 1.3 : 0, ringColor: [HUE.amber, 0x9fd4ff, HUE.amber][Math.floor(rnd() * 3)], win: .7 });
+  let num = 11;
+  for (const [deg, r, R, t, poor] of [[222, 74, 10, 'geo', 0], [168, 78, 12, 'geo', 1], [192, 138, 12, 'geo', 1], [146, 92, 11, 'hex', 1], [212, 124, 9, 'rib', 0], [118, 118, 13, 'geo', 0], [-72, 112, 9, 'hex', 1], [-88, 86, 11, 'geo', 0]]) {
+    const [x, z] = w(deg, r), yaw = rnd() * 6, d = K.dome(x, z, R, { type: t, poor: !!poor, locks: 1, yaw, ring: rnd() < .6 ? 1.3 : 0, ringColor: [HUE.amber, 0x9fd4ff, HUE.amber][Math.floor(rnd() * 3)], win: .7 });
+    wear(d, deg > 200 || deg < 0 ? 2.6 : .2, num++, { hex: t === 'hex', yaw, paint: poor ? 0x8a2f20 : 0x20333c });
     K.pool(x, z, R * 2.5, .28, rnd() < .3 ? [.6, .8, 1] : [1, .72, .42]);
   }
-  for (const list of [[[182, 46], [186, 76], [203, 92], [212, 124]], [[186, 76], [160, 118], [150, 168]], [[222, 46], [222, 74]], [[160, 118], [172, 176]], [[-88, 46], [-88, 86], [-72, 112]]]) K.tube(list.map(p => w(...p)), 1.8, { windows: true });
+
+  // Four clear domes show what they hold. floor is the deck inside, i counts places on it.
+
+  const clear = (deg, r, R, tint, glow, floor) => {
+    const [x, z] = w(deg, r), d = K.glass(x, z, R, { h: .66, ribs: 12, rings: 2, tint, glow, collar: 2.4, ribGlow: .08, ribColor: 0x9aa4aa, win: 1 }), y = d.top - .2;
+    K.drum(x, y - 1.4, z, R * .97, R * .97, 1.4, { seg: 28, ...floor });
+    K.lock(x + Math.sin(2.7) * (R + 3), z + Math.cos(2.7) * (R + 3), face(Math.sin(2.7), Math.cos(2.7)), { s: .8 });
+    return { x, z, y, R, q: (a, k, h = 0) => new V(x + Math.sin(a) * R * k, y + h, z + Math.cos(a) * R * k) };
+  };
+
+  // Hydroponics: racks of green in pink light, a picker's cart and mist.
+
+  { const { x, z, y, q } = clear(160, 118, 18, 0xff8ad0, .3, { color: 0x3a3038, glow: .05 });
+    for (let i = -3; i <= 3; i++) {
+      const L = Math.sqrt(15.5 ** 2 - (i * 4.1) ** 2) * 2, bx = x + i * 4.1, tall = 7.6 - Math.abs(i) * 1.1;
+      for (let h = 0; h < tall; h += 1.9) {
+        K.box(bx, y + .5 + h, z, 1.9, .25, L, { color: 0xd8dce0, gloss: .4 }).box(bx, y + 2.1 + h, z, .35, .12, L, { color: 0xff5ac0, glow: 2 });
+        for (let u = -L / 2 + .8; u < L / 2; u += 1.5) K.add(new THREE.IcosahedronGeometry(.75, 0).scale(1, .75 + rnd() * .5, 1), { color: [0x4fc84a, 0x8ad83a, 0x2f9a58, 0xd84a5a][Math.floor(rnd() * 3.3)], glow: .34, at: [bx, y + 1.1 + h, z + u] });
+      }
+      for (const e of [-1, 1]) K.bar(new V(bx, y, z + e * (L / 2 - .3)), new V(bx, y + tall + 1, z + e * (L / 2 - .3)), .14, { color: 0xb8bcc0 });
+    }
+    for (const i of [-2.5, -.5, 1.5]) F.put({ move: 'shuttle', to: new V(0, 0, 17), mrate: .03, mphase: i * .3 }, S => { S.box(x + i * 4.1, y + .2, z - 8, 1.3, .8, 2, { color: HUE.hazard }); figure(S, K, x + i * 4.1, y + 1, z - 8, 0, { color: 0xf0f0ea, trim: 0xffb0e0, arms: 1 }); });
+    for (let i = 0; i < 7; i++) Air.glow(q(i * .9, .45, 2), 6, 0xff8ad8, { k: .12, amp: 6, rate: .07, phase: i * .29 });
+    K.pool(x, z, 48, .7, [1, .34, .75]);
+  }
+
+  // The pool hall: blue water with lanes, swimmers, a diving tower and palms.
+
+  { const { x, z, y, q, R } = clear(203, 92, 15, 0x8ae0ff, .22, { color: 0xc8c0ae, glow: .03 });
+    K.box(x, y - .1, z, 19, .25, 12.4, { color: 0xf4f6f4, glow: .2 }).box(x, y + .1, z, 17.6, .12, 11, { color: 0x189ac8, glow: .75, gloss: .9 });
+    for (const k of [-3.6, -1.2, 1.2, 3.6]) K.box(x, y + .24, z + k, 17.4, .1, .18, { color: k > 0 ? 0xffe0a0 : 0xffffff, glow: .7 });
+    Air.water(new V(x, y + .4, z), 6.4, 0x9ff0ff, { k: .5 });
+    for (let i = 0; i < 6; i++) F.put({ move: 'shuttle', to: new V(14, 0, 0), mrate: .04 + i * .006, mphase: i * .37 }, S => S.box(x - 7, y + .2, z - 4.8 + i * 1.9, 1.7, .35, .6, { color: [0xc89878, 0xa06a48, 0xe0b898][i % 3], glow: .2 }).box(x - 5.9, y + .3, z - 4.8 + i * 1.9, .45, .45, .45, { color: [0xff4a5a, 0xffd23a, 0xffffff][i % 3], glow: .8 }));
+    const t = q(-1.57, .72); K.box(t.x, t.y, t.z, 1.2, 6.4, 1.8, { color: 0xf2f0ea }).box(t.x + 1.8, t.y + 6.2, t.z, 4.6, .2, 1.4, { color: 0x3ad0ff, glow: .9 });
+    F.put({ move: 'loop', to: new V(3.4, -6, 0), mrate: .22 }, S => figure(S, K, t.x + 3, t.y + 6.4, t.z, -1.57, { color: 0xc89878, trim: 0xffd23a }));
+    for (let i = 0; i < 9; i++) { const p = q(i / 9 * TAU + .35, .83); if (i % 2) { K.bar(p, p.clone().setY(p.y + 3.4), .16, { color: 0x7a5a3a }); for (let k = 0; k < 6; k++) { const a = k / 6 * TAU; K.beam(p.clone().setY(p.y + 3.4), p.clone().add(new V(Math.cos(a) * 1.7, 2.8, Math.sin(a) * 1.7)), .55, .1, { color: 0x3fae58, glow: .16 }); } } else { figure(crowd, K, p.x, p.y, p.z, i, { color: [0xff8a5a, 0x3ad0ff, 0xffffff][i % 3] }); K.box(p.x + 1.4, p.y, p.z, .9, .5, 2, { color: 0xffd23a, glow: .2 }); } }
+    K.pool(x, z, R * 2.8, .6, [.4, .85, 1]);
+  }
+
+  // The workshop: a rover on a lift, benches, a robot arm that swings, and welding sparks.
+
+  { const { x, z, y, q } = clear(150, 168, 13, 0xffc27a, .16, { color: 0x4a4c50, kind: 2 });
+    for (const [a, b] of [[-1.7, -2.2], [1.7, -2.2], [-1.7, 2.2], [1.7, 2.2]]) K.bar(new V(x + a, y, z + b), new V(x + a, y + 3.2, z + b), .22, { color: HUE.hazard });
+    K.box(x, y + 3, z, 4.4, .4, 6.4, { color: HUE.hazard, kind: 7 }); rover(K, K, x, y + 3.4, z, .1, { s: 1.05, color: 0xe06a34, load: 0x5a7a84 });
+    for (let i = 0; i < 7; i++) { const p = q(i * .8 + 1.2, .74), yw = face(p.x - x, p.z - z); K.box(p.x, p.y, p.z, 4.2, 1.1, 1.4, { color: [0x2a6f78, 0x8a3a2c, 0x5a5c5e][i % 3], yaw: yw }); K.box(p.x, p.y + 2.8, p.z, 3.6, .14, .4, { color: 0xfff0d0, glow: 2.2, yaw: yw }); if (i % 2) figure(crowd, K, x + (p.x - x) * .8, y, z + (p.z - z) * .8, yw, { color: 0xffa040, trim: 0xffe0a0, arms: 1 }); else K.box(p.x, p.y + 1.1, p.z, 1.1, .9, .8, { color: 0xc8a03a, yaw: yw }); }
+    const b = q(2.2, .45); F.put({ move: 'rock', to: b, mphase: 0, mrate: .09, mamp: .3 }, S => { const e = b.clone().add(new V(-1.4, 4.4, -.6)), g = b.clone().add(new V(-3.2, 2.9, -1)); S.drum(b.x, b.y, b.z, .8, .6, .9, { color: 0xff8a2a, seg: 10 }).beam(b, e, .5, .5, { color: 0xff8a2a }).beam(e, g, .4, .4, { color: 0xff8a2a }); S.box(g.x, g.y - .5, g.z, .4, .5, .4, { color: 0xcfe6ff, glow: 7 }); });
+    for (const [a, h] of [[2.6, 3.4], [-.6, 4.4]]) { const p = q(a, .2, h); K.beacon(p, 0xcfe6ff, { size: 2, mode: 'flicker' }); Air.glow(p, 4.5, 0x9fc8ff, { k: .5, rate: 3.1 }); for (let i = 0; i < 6; i++) F.put({ move: 'loop', to: new V(Math.cos(i * 1.7) * 2.2, -2.6, Math.sin(i * 1.7) * 2.2), mrate: 1.1 + i * .13, mphase: i * .21 }, S => S.box(p.x, p.y, p.z, .14, .14, .14, { color: 0xffc060, glow: 6 })); }
+    K.pool(x, z, 36, .7, [1, .74, .42]);
+  }
+
+  // The school garden: a lawn with beds, a fruit tree, a slide and children who run in a ring.
+
+  { const { x, z, y, q } = clear(172, 176, 15, 0xfff0c0, .18, { color: 0x4a7a40, glow: .05 });
+    K.add(new THREE.RingGeometry(8.3, 9.9, 40).rotateX(-Math.PI / 2), { color: 0xe0c898, glow: .14, at: [x, y + .08, z] });
+    K.bar(q(0, 0), q(0, 0, 4.4), .5, { r1: .3, color: 0x6a4a30 });
+    for (let i = 0; i < 12; i++) { const a = i * 2.4, r = .06 + (i % 4) * .06; K.add(new THREE.IcosahedronGeometry(1.7 - (i % 3) * .3, 1), { color: [0x3f9a48, 0x58b84a, 0x2f7f48][i % 3], glow: .14, at: q(a, r * 1.2, 4.6 + (i % 5) * .7) }); if (i % 2) K.add(new THREE.SphereGeometry(.24, 6, 5), { color: 0xff5a3a, glow: 1, at: q(a, r * 1.2 + .13, 4.2 + (i % 5) * .7) }); }
+    for (let i = 0; i < 9; i++) { const p = q(i / 9 * TAU + .2, .82), yw = i / 9 * TAU + .2; K.box(p.x, p.y, p.z, 5, .7, 1.7, { color: 0xa8743e, yaw: -yw }); for (let k = -2; k <= 2; k++) K.add(new THREE.IcosahedronGeometry(.55, 0), { color: [0xff6a8a, 0xffd23a, 0x6ad04a, 0xb07aff][(i + k + 2) % 4], glow: .4, at: [p.x + Math.cos(yw) * k, p.y + 1, p.z - Math.sin(yw) * k] }); }
+    for (let i = 0; i < 9; i++) F.put({ move: 'spin', to: new V(x, 0, z), mrate: .055, mamp: .5 }, S => { const p = q(i * .38, .61); figure(S, K, p.x, p.y, p.z, face(Math.cos(i * .38), -Math.sin(i * .38)), { s: .72, color: [0xffc23a, 0xe0503a, 0x3a9ae0, 0xf4f0e4][i % 4], trim: 0xffffff }); });
+    { const a = q(1.2, .4, 3), b = q(1.75, .56, .3); K.beam(a, b, 1.2, .2, { color: 0xff4a3a, glow: .4 }); K.bar(a.clone().setY(y), a, .2, { color: 0xffd23a }); }
+    for (const a of [2.6, 3.3]) { const p = q(a, .42); figure(crowd, K, p.x, p.y, p.z, a, { color: 0x5a7390, trim: 0xffffff }); }
+    K.pool(x, z, 42, .6, [1, .93, .66]);
+  }
+
+  // Traffic between the domes: freight rovers, walkers with hand lamps, parked carts, crates and lamp posts.
+
+  [[[136, 112], [139, 205], 0xd8a83a], [[159, 152], [163, 208], 0x3f5a70], [[210, 196], [194, 196], 0x8a3a2e], [[180, 205], [178, 158], 0x6f8a62], [[216, 196], [206, 148], 0xb23a28]].forEach(([a, b, c], i) => { const p = P(...[w(...a)[0], .1, w(...a)[1]]), e = P(...[w(...b)[0], .1, w(...b)[1]]); F.put({ move: 'shuttle', to: e.clone().sub(p), mphase: i * .31, mrate: .012 }, S => rover(S, K, p.x, p.y, p.z, face(e.x - p.x, e.z - p.z), { s: 1.35, load: c })); });
+  const solid = [[222, 74, 10], [168, 78, 12], [192, 138, 12], [146, 92, 11], [212, 124, 9], [203, 92, 15], [160, 118, 18], [150, 168, 13], [172, 176, 15]].map(([g, r, R]) => [...w(g, r), ...w(g, r), R + 4]);
+  for (const [p, q] of [[[182, 46], [186, 76]], [[186, 76], [203, 92]], [[203, 92], [212, 124]], [[186, 76], [160, 118]], [[160, 118], [150, 168]], [[222, 46], [222, 74]], [[160, 118], [172, 176]]]) solid.push([...w(...p), ...w(...q), 5]);
+  for (const [tx, tz] of [[2625, -1500], [1125, -2375]]) { const L = Math.hypot(tx - X, tz - Z), e = r => [X + (tx - X) / L * r, Z + (tz - Z) / L * r]; solid.push([...e(40), ...e(200), 7], [...e(206), ...e(240), 14]); }
+  const free = (x, z) => solid.every(([a, b, c, d, r]) => { const u = Math.max(0, Math.min(1, ((x - a) * (c - a) + (z - b) * (d - b)) / ((c - a) ** 2 + (d - b) ** 2 || 1))); return Math.hypot(x - lerp(a, c, u), z - lerp(b, d, u)) > r; });
+  for (let i = 0, tries = 0; i < 40 && tries < 900; i++, tries++) {
+    const [x, z] = w(138 + rnd() * 84, 58 + rnd() * 128), y = at(x, z), a = rnd() * TAU, way = [0, .25, .5, .75, 1].map(k => [x - Math.sin(a) * 22 * k, z + Math.cos(a) * 22 * k]);
+    if (!(i < 18 ? way.every(p => free(...p)) : free(x, z) && free(x + Math.cos(a) * 6, z + Math.sin(a) * 6))) { i--; continue; }
+    const suit = { s: 1.15, color: [0xe8e4d8, 0xffa040, 0x8ab0c8, 0xc85a4a][i % 4], trim: 0xffe0b0 };
+    if (i < 18) { const e = P(x + Math.sin(a) * -22, 0, z + Math.cos(a) * 22); F.put({ move: 'shuttle', to: new V(e.x - x, e.y - y, e.z - z), mphase: rnd(), mrate: .02 }, S => { figure(S, K, x, y, z, a, suit); S.box(x + Math.cos(a) * .6, y + .8, z + Math.sin(a) * .6, .3, .3, .3, { color: 0xffe8b0, glow: 6 }); }); }
+    else if (i < 28) { K.bar(new V(x, y - .5, z), new V(x, y + 6.4, z), .14, { px: 1 }); K.box(x, y + 6.3, z, 1.5, .3, .6, { color: 0xffe2b0, glow: 4, yaw: a }); K.pool(x, z, 17, .5, [1, .8, .55]); }
+    else for (let k = 0; k < 3; k++) K.box(x + Math.cos(a) * k * 3, y - .2, z + Math.sin(a) * k * 3, 2.6, 2.4 + (k % 2) * 1.6, 2.6, { color: [0x8a5a34, HUE.foil, 0x3f5a70, 0x7a3428][(i + k) % 4], kind: 2, yaw: a });
+  }
+// Tubes stop at the collar of a clear dome.
+
+  const RIM = { '203,92': 15, '160,118': 18, '150,168': 13, '172,176': 15 };
+  for (const list of [[[182, 46], [186, 76], [203, 92]], [[203, 92], [212, 124]], [[186, 76], [160, 118]], [[160, 118], [150, 168]], [[222, 46], [222, 74]], [[160, 118], [172, 176]], [[-88, 46], [-88, 86], [-72, 112]]]) {
+    const pts = list.map(p => w(...p)), n = pts.length - 1;
+    for (const [e, f] of [[0, 1], [n, n - 1]]) { const r = RIM[list[e]]; if (r) { const a = pts[e], b = w(...list[f]), l = Math.hypot(b[0] - a[0], b[1] - a[1]); pts[e] = [a[0] + (b[0] - a[0]) / l * r, a[1] + (b[1] - a[1]) / l * r]; } }
+    K.tube(pts, 1.8, { windows: true });
+  }
 
   // The two stations at the edge: southwest to Lunacent, west to the arena. Each has a platform under a barrel of glass
   // lamps and a lock that faces the next site.
@@ -804,7 +990,10 @@ export default function build(K) {
   const haze = D2.done();
   { const f = dir(-.62); K.letters('STARBURST', { at: pol(-.62, 68, LEVELS[4][0] + 23), yaw: face(f.x, f.z), size: 3.6, color: 0xff7ac8, mode: 'holo', glow: 1.3 }); }
 
-  F.done(5000); Air.done(9000);
+
+  // Moving parts stay inside this ball, so the renderer may skip them when it is out of view.
+
+  for (const m of [F.done(5000), Air.done(9000)]) { m.geometry.boundingSphere = new THREE.Sphere(new V(X, Y - 60, Z), 520); m.frustumCulled = true; }
   let open = 0, want = 0;
   const smooth = k => k * k * (3 - 2 * k);
   return {

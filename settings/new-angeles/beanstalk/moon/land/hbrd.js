@@ -109,7 +109,7 @@ export default function build(K) {
 
     sheet(K, -1, 1, 0, 1, -4, { color: 0x4a4560, gloss: .4, glow: .05 });
     F.put({}, S => {
-      for (let j = 0; j < 7; j++) sheet(S, -1, 1, j / 7 + .004, (j + 1) / 7 - .004, 0, { color: [0xc6c2d2, 0xd0ccda, 0xbcb8c8][(j + n) % 3], gloss: .35, kind: 8, glow: .34 }, NU, 2);
+      for (let j = 0; j < 7; j++) sheet(S, -1, 1, j / 7 + .004, (j + 1) / 7 - .004, 0, { color: [0x918e9e, 0x9b98a8, 0x868394][(j + n) % 3], gloss: .04, kind: 8, glow: .62 }, NU, 2);
       for (const u of [-.84, -.56, -.28, 0, .28, .56, .84]) for (let j = 0; j < 9; j++) S.beam(shell(a, u, j / 9, .5), shell(a, u, (j + 1) / 9, .5), .9, 1.3, { color: 0x8a8698, gloss: .5 });
       for (let j = 1; j < 7; j++) for (let i = 0; i < 6; i++) S.beam(shell(a, i / 3 - 1, j / 7, .1), shell(a, (i + 1) / 3 - 1, j / 7, .1), .5, .6, { color: DARK });
     });
@@ -165,15 +165,15 @@ export default function build(K) {
 
   // The forecourt: pale paving, two long light strips, still pools of black glass and guests with their greeters.
 
-  K.box(X, Y - 3.6, Z + 296, 64, 4.05, 100, { color: PALE, gloss: .5, kind: 2 });
+  K.box(X, Y - 3.6, Z + 296, 64, 4.05, 100, { color: 0x6c6a75, gloss: .1, kind: 2 });
   for (const s of [-1, 1]) {
     for (let k = 0; k < 16; k++) F.put({ fx: 'run', phase: k / 16, rate: PULSE * 2, amp: 2 }, S => S.box(X + s * 11, Y + .55, Z + 251 + k * 6, .8, .2, 5.6, { color: VIO, glow: 3 }));
-    K.box(X + s * 23, Y + .55, Z + 292, 13, .3, 74, { color: 0x0c0a16, gloss: 1, glow: .05 });
+    K.box(X + s * 23, Y + .55, Z + 292, 13, .3, 74, { color: 0x0c0a16, gloss: .3, glow: .05 });
     for (const e of [-6.8, 6.8]) K.box(X + s * 23 + e, Y + .55, Z + 292, .3, .6, 74.4, { color: LILAC, glow: .9 });
-    for (let i = 0; i < 4; i++) { const p = new V(X + s * 23, Y + .8, Z + 264 + i * 19); K.drum(p.x, p.y, p.z, 1.6, 1.4, 2, { seg: 12, ...sm }); figure(K, K, p.x, p.y + 2, p.z, s * Math.PI / 2, { s: 3, color: 0xe9e6f4, glow: .22, arms: i % 2 }); K.pool(p.x, p.z, 20, .6, cool); }
+    for (let i = 0; i < 4; i++) { const p = new V(X + s * 23, Y + .8, Z + 264 + i * 19); K.drum(p.x, p.y, p.z, 1.6, 1.4, 2, { seg: 12, ...sm }); figure(K, K, p.x, p.y + 2, p.z, s * Math.PI / 2, { s: 3, color: 0xe9e6f4, glow: .22, arms: i % 2 }); K.pool(p.x, p.z, 20, .3, cool); }
   }
   for (let i = 0; i < 30; i++) figure(near, K, X + (rnd() - .5) * 20, Y + .46, Z + 250 + rnd() * 90, rnd() * TAU, { color: [0xf2f0f8, 0x55596a, 0xc9b49a, 0x7d4f5a][i % 4], trim: i % 4 ? 0xffe2b0 : VIO });
-  K.pool(X, Z + 270, 74, .26, cool); K.pool(X, Z + 330, 50, .4, cool);
+  K.pool(X, Z + 270, 74, .16, cool); K.pool(X, Z + 330, 50, .2, cool);
 
   // Two androids of light turn over the black pools, the newest models twenty times a day.
 
@@ -234,14 +234,14 @@ export default function build(K) {
 
   // ---------- test yards ----------
 
-  // West: crews raise a tower from numbered beams. East: a squad walks its laps round an obstacle ring.
+  // West: crews raise a mast from numbered beams. East: a crew builds a 25 m tower and strips it again against the clock.
 
   const yard = (x, z, r, name) => {
     const y = at(x, z);
-    K.drum(x, y - .3, z, r + 1, r, .8, { seg: 56, color: 0x7e8088, gloss: .3, kind: 2 });
+    K.drum(x, y - .3, z, r + 1, r, .8, { seg: 56, color: 0x4c4d56, gloss: .2, kind: 2 });
     K.add(new THREE.CylinderGeometry(r + .5, r + .5, .35, 56, 1, true), { color: VIO, glow: 2.2, at: [x, y + .1, z] });
     for (const q of [.5, .76]) K.add(new THREE.RingGeometry(r * q, r * q + .5, 56).rotateX(-Math.PI / 2), { color: LILAC, glow: .7, at: [x, y + .62, z] });
-    ring(6, a => { const p = new V(x + Math.cos(a) * r, y, z + Math.sin(a) * r); K.bar(p, p.clone().add(new V(0, 17, 0)), .35, { ...sm, px: 1 }); K.box(p.x - Math.cos(a) * 1.4, p.y + 16.6, p.z - Math.sin(a) * 1.4, 3.6, .8, 2, { color: 0xffffff, glow: 3.4, yaw: face(-Math.cos(a), -Math.sin(a)) }); K.pool(p.x - Math.cos(a) * 12, p.z - Math.sin(a) * 12, 34, .55, cool); }, .3);
+    ring(6, a => { const p = new V(x + Math.cos(a) * r, y, z + Math.sin(a) * r); K.bar(p, p.clone().add(new V(0, 17, 0)), .35, { ...sm, px: 1 }); K.box(p.x - Math.cos(a) * 1.4, p.y + 16.6, p.z - Math.sin(a) * 1.4, 3.6, .8, 2, { color: 0xffffff, glow: 2, yaw: face(-Math.cos(a), -Math.sin(a)) }); K.pool(p.x - Math.cos(a) * 12, p.z - Math.sin(a) * 12, 34, .3, cool); }, .3);
     K.letters(name, { at: new V(x, y + .66, z + r * .87), size: 4, flat: true, mode: 'lit', color: ICE, glow: 1.2 });
     return y + .55;
   };
@@ -257,8 +257,74 @@ export default function build(K) {
     F.put({ move: 'spin', to: c, mrate: .009 }, S => { const h = wy + hgt, q = (x, y) => new V(c.x + x, h + y, c.z); S.lattice(q(-16, 1), q(44, 1), { w: 2.4, r: .16, color: 0xb0adba, px: 1 }); S.box(c.x - 14, h - 3, c.z, 5, 4, 4, { color: DARK }); S.box(c.x + 1, h - 3.4, c.z + 2.4, 3, 3, 3, { color: 0xffe2b0, glow: .9 }); S.bar(q(0, 9), q(40, 1.6), .1, { px: .8 }); S.bar(q(0, 9), q(-14, 1.6), .1, { px: .8 }); S.bar(q(0, 0), q(0, 9), .3); S.bar(q(32, 0), q(32, -26), .09, { px: .8 }); S.beam(q(27, -26.5), q(37, -26.5), 1.1, 1.1, sm); S.box(c.x + 43, h + 2, c.z, 1, 1, 1, { color: HUE.ruby, glow: 5 }); S.box(c.x + 32, h - 1.4, c.z, 1.6, 1, 1.6, { color: 0xffffff, glow: 4 }); });
     A.beam(new V(c.x, wy + hgt - 6, c.z), new V(wx, wy, wz), 1, 14, 0xe8dcff, { k: .5 }); }
   for (let i = 0; i < 9; i++) { const a = i * .5 + 2.2; for (let k = 0; k < 3 - i % 3; k++) K.box(wx + Math.cos(a) * 34, wy + k * 1.2, wz + Math.sin(a) * 34, 10, 1, 1.2, { ...sm, yaw: a + k * .06 }); }
-  for (let i = 0; i < 6; i++) { const a = i / 6 * TAU; K.box(ex + Math.cos(a) * 14, ey, ez + Math.sin(a) * 14, 3 + i % 3 * 2, 3 + i % 2 * 5, 7, { color: i % 2 ? HUE.hazard : WHITE, kind: i % 2 ? 7 : 0, yaw: a }); }
-  K.drum(ex, ey, ez, 4, 3.4, 15, { seg: 16, ...sm, win: .8 }); K.drum(ex, ey + 15, ez, 5.4, 5, 3.4, { seg: 16, color: LILAC, glow: .9 }); K.drum(ex, ey + 18.5, ez, 6, 5.4, .8, { seg: 16, ...sm });
+
+  // Yard 2's tower takes 20 s to go up and 20 s to come down. Beams of light show where each piece belongs, two cranes
+  // feed the joints, and engineers time the crew from behind a glass screen.
+
+  const LAP = 40, TV = 5, STEP = 5, corner = (l, i) => { const w = 7.4 - l * .55, [a, b] = [[-1, -1], [1, -1], [1, 1], [-1, 1]][(i + 4) % 4]; return new V(ex + a * w, ey + .4 + l * STEP, ez + b * w); };
+  K.box(ex, ey - .1, ez, 21, .5, 21, { color: 0x2c2a38, kind: 2 }); for (const k of [-1, 1]) K.box(ex + k * 10.7, ey, ez, .7, .6, 22, { color: HUE.hazard, kind: 7 }).box(ex, ey, ez + k * 10.7, 22, .6, .7, { color: HUE.hazard, kind: 7 });
+  for (let l = 0; l < TV; l++) for (let i = 0; i < 4; i++) {
+    const a = corner(l, i), b = corner(l + 1, i), c = corner(l + 1, i + 1), d = corner(l, i + 1), ph = (l + i * .2) / TV, out = new V(a.x - ex, 0, a.z - ez).normalize(), side = b.clone().add(c).multiplyScalar(.5), fy = face(side.x - ex, side.z - ez);
+    F.put({ move: 'build', to: a, mphase: ph, mrate: 1 / LAP }, S => { S.beam(a, b, 1, 1, { color: 0xd2ceDE, gloss: .5, glow: .08 }); S.beam(b, c, .75, .75, { color: 0x8f8a9e, gloss: .5 }); S.bar(a, c, .16, { color: LILAC, px: 1 }); S.bar(d, b, .16, { color: LILAC, px: 1 }); });
+    F.put({ move: 'build', to: side, mphase: Math.min(ph + .05, 1), mrate: 1 / LAP }, S => { S.box(side.x, side.y - .2, side.z, i % 2 ? 1.5 : 7, .25, i % 2 ? 7 : 1.5, { color: 0x5b5670, kind: 2 }); S.box((ex + side.x) / 2, side.y - 2.4, (ez + side.z) / 2, .5, 1.8, .5, { color: VIO, glow: 2 }); });
+    F.put({ move: 'build', to: b, mphase: Math.min(ph + .03, 1), mrate: 1 / LAP }, S => { figure(S, K, b.x + out.x * .5, b.y + .5, b.z + out.z * .5, face(-out.x, -out.z), { s: 1.5, arms: 1, glow: .08 }); S.box(b.x, b.y + 3.6, b.z, .35, .35, .35, { color: 0xffd9a0, glow: 2.2 }); });
+    for (const [q, w] of [[a, b], [b, c]]) A.beam(q, w, .5, .5, i % 2 ? VIO : 0x7ab0ff, { k: .55 });
+    if ((l + i) % 3 === 0) {
+      K.beacon(b.clone().add(out), 0x9fc4ff, { size: .8, mode: 'flicker' });
+      F.put({ fx: 'rack', phase: ph, rate: 3 }, S => S.add(new THREE.OctahedronGeometry(.4), { color: 0x9fc4ff, glow: 3, at: b.clone().addScaledVector(out, 1.1) }));
+      for (let k = 0; k < 4; k++) F.put({ move: 'loop', to: new V(Math.cos(k * 1.6 + i) * 2.4, -4.6, Math.sin(k * 1.6 + i) * 2.4), mrate: .7 + k * .11, mphase: k * .27 + l * .1 }, S => S.box(b.x, b.y, b.z, .16, .16, .16, { color: 0xffc070, glow: 6 }));
+    }
+  }
+  for (const k of [-1, 1]) {
+    const c = new V(ex + k * 19, ey, ez - 13 * k), hgt = 33 + k * 3; K.box(c.x, ey, c.z, 5, 1.6, 5, { color: HUE.hazard, kind: 7 }); K.lattice(c, c.clone().setY(ey + hgt), { w: 1.8, r: .14, color: 0xb0adba, px: 1 });
+    F.put({ move: 'rock', to: c, mphase: 0, mrate: .025, mamp: .02 }, S => S.box(c.x, ey + hgt, c.z, 2.6, 2.4, 2.6, { color: DARK, win: 1 }));
+    F.put({ move: 'spin', to: c, mrate: k * .025, mphase: k > 0 ? .5 : 0 }, S => { const h = ey + hgt + 2, q = (x, y) => new V(c.x + x, h + y, c.z); S.lattice(q(-8, 0), q(24, 0), { w: 1.5, r: .1, color: 0xb0adba, px: 1 }); S.box(c.x - 7, h - 2, c.z, 3, 2.6, 2.6, { color: DARK }); S.bar(q(0, 5), q(22, .8), .07, { px: .8 }); S.bar(q(0, 5), q(-7, .8), .07, { px: .8 }); S.bar(q(0, 0), q(0, 5), .2); S.bar(q(18, 0), q(18, -13), .06, { px: .8 }); S.beam(q(15, -13.4), q(21, -13.4), .9, .9, sm); S.box(c.x + 24, h + .8, c.z, .8, .8, .8, { color: HUE.ruby, glow: 5 }); S.box(c.x + 18, h - 1, c.z, 1, .5, 1, { color: 0xffffff, glow: 3 }); });
+  }
+  for (let i = 0; i < 12; i++) { const a = i / 12 * TAU + .2, r = 17 + i % 3 * 2.4, x = ex + Math.cos(a) * r, z = ez + Math.sin(a) * r; if (i % 3) for (let k = 0; k < 3; k++) K.box(x, ey + k * .9, z, 6, .7, .8, { ...sm, yaw: a + k * .05 }); else K.box(x, ey, z, 3, 2, 2, { color: 0x5b5670, kind: 2, yaw: a }).box(x, ey + 2, z, 2.4, .15, 1.4, { color: VIO, glow: 1.8, yaw: a }); }
+
+  // The engineers' screen stands on the south rim. digits holds one set of bars per numeral: tens, then ones.
+
+  const SEG = ['1110111', '0010010', '1011101', '1011011', '0111010', '1101011', '1101111', '1010010', '1111111', '1111011'], bz = ez + 31, digits = [];
+  K.box(ex, ey, bz, 30, .5, 7, { color: PALE, kind: 2 }).box(ex, ey + .5, bz - 3, 30, 1.1, .4, sm).box(ex, ey + 8.6, bz - 3, 30.4, .5, .7, { color: VIO, glow: 1.8 });
+  for (let i = 0; i <= 6; i++) K.box(ex - 15 + i * 5, ey + .5, bz - 3, .3, 8.4, .5, sm);
+  A.add(new THREE.PlaneGeometry(30, 7).translate(ex, ey + 5, bz - 3), 'holo', VIO, { k: .12 });
+  K.box(ex, ey + 9.4, bz - 3, 11, 7, .7, { color: 0x14121c });
+  for (let i = 0; i < 9; i++) { const x = ex - 13 + i * 3.2; figure(near, K, x, ey + .5, bz + 1 + (i % 3) * .5, Math.PI + (i % 2) * .4 - .2, { s: 1.35, color: i % 3 ? 0xf2eefa : 0x3a3450, trim: 0xffd9a0, arms: i % 2 }); if (i % 2) near.box(x, ey + .5, bz - 1.2, 2.2, 1.3, .9, { color: DARK }).box(x, ey + 1.8, bz - 1.2, 1.9, .12, .7, { color: 0x7ab0ff, glow: 1.8 }); }
+  for (const place of [0, 1]) digits.push(SEG.slice(0, place ? 10 : 4).map(bits => K.part(S => [[0, 2, 1, 2], [0, 1, 0, 2], [1, 1, 1, 2], [0, 1, 1, 1], [0, 0, 0, 1], [1, 0, 1, 1], [0, 0, 1, 0]].forEach(([x0, y0, x1, y1], k) => { if (bits[k] === '1') for (const z of [-.45, .45]) { const q = (x, y) => new V(ex + (place ? .9 : -3.9) + x * 3 * 1, ey + 10.4 + y * 2.5, bz - 3 + z); S.beam(q(x0, y0), q(x1, y1), .55, .2, { color: 0xffb454, glow: 2.4 }); } }))));
+
+  // Two lanes of pulses carry the vaults' orders to the crew.
+
+  for (const m of [-5, 0, 5]) { const q0 = o(1.16, R + 27), q1 = new V(ex - 47, 0, ez - 20), n = 16, q = u => P(lerp(q0.x, q1.x, u), .5, lerp(q0.z, q1.z, u) + m * (1 - u * .4)); for (let i = 0; i < n; i++) F.put({ fx: 'run', phase: i / n, rate: .45, amp: 3 }, S => S.beam(q(i / n), q((i + 1) / n), m ? .5 : 1.1, .3, { color: m ? LILAC : VIO, glow: 1.8 })); }
+  for (let i = 0; i < 12; i++) F.put({ fx: 'run', phase: i / 12, rate: .45, amp: 3 }, S => S.beam(new V(ex - 47 + i * 3, ey + .15, ez - 20 + i * 1.2), new V(ex - 44 + i * 3, ey + .15, ez - 18.8 + i * 1.2), 1.1, .2, { color: VIO, glow: 1.8 }));
+
+  // Stepped white terraces fill the ground on both sides of the forecourt: pale trees, violet hedges, still water and
+  // staff on their break.
+
+  for (const [t0, t1] of [[.5, .9], [-.88, -.42]]) {
+    for (let j = 0; j < 4; j++) { const r = 251 + j * 11, h = 3.2 - j * .9; arc(K, r, r + 11.6, -5, 5 + h, t0, t1, { color: j % 2 ? 0x77747f : 0x86838f, kind: 2, gloss: .15 }); arc(K, r + 11.2, r + 11.8, h - .5, .4, t0, t1, { color: VIO, glow: 1.2 }); }
+    for (let i = 0; i < 15; i++) {
+      const a = lerp(t0 + .025, t1 - .025, i / 14), j = i % 4, h = 3.2 - j * .9, p = o(a, 256 + j * 11, h);
+      if (i % 5 === 2) { arc(K, 251 + j * 11 + 2.5, 251 + j * 11 + 8.5, h, .5, a - .034, a + .034, { color: PALE }); const q = o(a, 256.5 + j * 11, h + .55); K.drum(q.x, q.y - .4, q.z, 2.8, 2.8, .5, { seg: 18, color: 0x4a3a8a, gloss: .9, glow: .4 }); A.water(q.clone().setY(q.y + .15), 2.7, LILAC, { k: .7 }); }
+      else if (i % 5 === 4) { K.box(p.x, p.y, p.z, 4, .6, 1.2, { ...sm, yaw: -a }); for (const e of [-1, 1]) figure(near, K, p.x + e * 1.4 * Math.cos(a), p.y, p.z - e * 1.4 * Math.sin(a), rnd() * 6, { s: 1.2, color: e > 0 ? 0xe4dff0 : 0x5a4a88, trim: LILAC }); }
+      else { K.drum(p.x, p.y, p.z, 1.8, 1.9, .9, { seg: 12, ...sm }); K.bar(p, p.clone().setY(p.y + 4.6), .22, { color: 0xb8b2c4 }); for (let k = 0; k < 6; k++) K.add(new THREE.IcosahedronGeometry(1.5 - k * .14, 1), { color: [0xb28ae8, 0xd8c8f0, 0x8a62d0][k % 3], glow: .2, at: [p.x + Math.cos(k * 2.4) * 1.1, p.y + 4.2 + k * .55, p.z + Math.sin(k * 2.4) * 1.1] }); }
+      if (i % 3 === 0) for (let k = 0; k < 4; k++) { const q = o(a + .02 + k * .006, 252.4 + j * 11, h); K.add(new THREE.IcosahedronGeometry(.8, 0), { color: 0x7a52c8, glow: .25, at: [q.x, q.y + .5, q.z] }); }
+    }
+    for (let i = 0; i < 6; i++) { const a = lerp(t0 + .04, t1 - .1, i / 5), j = i % 4, p = o(a, 259 + j * 11, 3.25 - j * .9); F.put({ move: 'spin', to: new V(X, 0, Z), mrate: 0, mphase: 0 }, S => figure(S, K, p.x, p.y, p.z, -a + Math.PI / 2, { s: 1.25, color: 0xe4dff0 })); }
+    const c = o((t0 + t1) / 2, 272); K.pool(c.x, c.z, 60, .22, soft);
+  }
+
+  // Prototypes sprint round the test track, and delivery drones carry crates low over the campus.
+
+  for (let i = 0; i < 10; i++) { const a = i * .34, r = i % 2 ? 38.4 : 33.6, tx = X - 196, tz = Z + 292; F.put({ move: 'spin', to: new V(tx, 0, tz), mrate: i % 2 ? .034 : .03, mamp: .55 }, S => figure(S, K, tx + Math.cos(a) * r, at(tx, tz) + .9, tz + Math.sin(a) * r, a, { s: 1.9, arms: i % 3 ? 1 : 0, glow: .3, color: i % 4 ? 0xe9e6f4 : 0x4a4560 })); }
+  [[[292, 16, 128], [262, 14, 250]], [[-292, 20, 128], [-90, 24, 268]], [[70, 26, 262], [250, 18, 236]], [[180, 22, 196], [292, 34, 116]], [[-40, 24, 330], [-196, 20, 292]], [[220, 30, 30], [284, 22, 170]], [[140, 26, 230], [40, 20, 300]]].forEach(([a, b], i) => {
+    const q = new V(X + a[0], Y + a[1], Z + a[2]), e = new V(X + b[0], Y + b[1], Z + b[2]);
+    F.put({ move: 'shuttle', to: e.sub(q), mrate: .024 + i * .003, mphase: i * .29 }, S => { S.box(q.x, q.y, q.z, 2.4, .5, 1.4, { color: 0xe9e6f4, gloss: .5 }); S.box(q.x, q.y - 1.7, q.z, 1.7, 1.6, 1.5, { color: i % 2 ? 0x5b4a8c : 0xb8b2c4, kind: 2 }); for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) S.drum(q.x + u * 1.9, q.y + .2, q.z + v * 1.3, .8, .8, .15, { seg: 8, color: u > 0 ? VIO : ICE, glow: 2.6 }); S.box(q.x, q.y - .1, q.z + .8, .6, .3, .1, { color: HUE.ruby, glow: 5 }); });
+  });
+
+  // A thin ring of light climbs the glass, one pass every 18 s.
+
+  const scan = new THREE.Mesh(new THREE.TorusGeometry(1, .0045, 5, 120).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(VIO).multiplyScalar(1.8), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+  scan.userData.noShadow = true; K.group.add(scan);
 
   // ---------- fence, gates and pads ----------
 
@@ -287,7 +353,7 @@ export default function build(K) {
 
   arc(K, R + 12, R + 26, -4, 4.3, .2, TAU - .2, { color: PALE, gloss: .4 });
   arc(K, R + 26.2, R + 26.8, -.6, 1.2, .2, TAU - .2, { color: VIO, glow: 1.4 });
-  ring(16, a => { const p = o(a, R + 16); K.pool(p.x, p.z, 48, .32, soft); });
+  ring(16, a => { const p = o(a, R + 16); K.pool(p.x, p.z, 48, .2, soft); });
 
   // ---------- the ground inside the fence ----------
 
@@ -312,7 +378,7 @@ export default function build(K) {
 
   { const cx = X + 268, cz = Z + 252, cy = at(cx, cz); for (let i = 0; i < 60; i++) { const gx = cx - 42 + (i % 10) * 9.4, gz = cz - 24 + Math.floor(i / 10) * 9.6, y = at(gx, gz) - .2, t = (i * 7 + Math.floor(i / 10)) % 5; if (Math.floor(i / 10) === 3) continue; if (t < 2) for (let k = 0; k < 2 + i % 3; k++) K.box(gx, y + k * 1.7, gz, 7.4, 1.5, 3, { color: [0x8a8698, 0x5b5670, 0xaaa6b6][(i + k) % 3], kind: 2 }); else if (t === 2) for (let k = 0; k < 3; k++) K.beam(new V(gx - 3.6, y + .8 + k, gz + k * .2), new V(gx + 3.6, y + .8 + k, gz + k * .2), .8, .8, sm); else if (t === 3) K.bar(new V(gx, y + 2.2, gz - 1.6), new V(gx, y + 2.2, gz + 1.6), 2.4, { color: 0x4a4458, seg: 14, open: false }).bar(new V(gx, y + 2.2, gz - .9), new V(gx, y + 2.2, gz + .9), 2.5, { color: VIO, glow: .8, seg: 14 }); else figure(near, K, gx, y + .2, gz, rnd() * 6, { s: 1.4, arms: 1, color: 0xd8d4e4 }); }
     for (const z of [cz - 31, cz + 34]) K.beam(new V(cx - 48, cy + .3, z), new V(cx + 50, cy + .3, z), 1, .8, { color: HUE.iron }); F.put({ move: 'shuttle', to: new V(80, 0, 0), mrate: .02 }, S => { for (const z of [cz - 31, cz + 34]) { S.beam(new V(cx - 44, cy, z), new V(cx - 40, cy + 17, z), 1, 1, sm); S.beam(new V(cx - 36, cy, z), new V(cx - 40, cy + 17, z), 1, 1, sm); } S.lattice(new V(cx - 40, cy + 18, cz - 34), new V(cx - 40, cy + 18, cz + 37), { w: 3, r: .2, color: 0xb0adba, px: 1 }); S.box(cx - 40, cy + 14.5, cz + 6, 4, 3, 5, { color: DARK, win: 1 }); S.box(cx - 40, cy + 13.8, cz + 6, 3, .4, 4, { color: 0xffffff, glow: 4 }); S.bar(new V(cx - 40, cy + 14, cz + 6), new V(cx - 40, cy + 6, cz + 6), .12, { px: .8 }); S.box(cx - 40, cy + 4, cz + 6, 7, 2, 3, { color: 0x8a8698, kind: 2 }); });
-    K.pool(cx, cz, 62, .4, cool); }
+    K.pool(cx, cz, 62, .24, cool); }
 
   // Coolant fins for the vaults on the west side, with pumps, and rovers on the ring lane.
 
@@ -338,13 +404,18 @@ export default function build(K) {
 
   // Bioroids walk: a squad laps the east yard in step, and pairs carry beams across the west yard.
 
-  const M = 34, one = new THREE.Matrix4(), man = K.copies(S => { figure(S, K, 0, 0, 0, Math.PI, { s: 1.8, glow: .5, arms: 1 }); S.box(0, 3.9, -.3, .5, .4, .5, { color: 0xfff0d8, glow: 7 }); }, Array.from({ length: M }, () => one), { moving: true });
+  const M = 34, one = new THREE.Matrix4(), man = K.copies(S => { figure(S, K, 0, 0, 0, Math.PI, { s: 1.8, glow: .06, arms: 1, color: 0x9c98ac }); S.box(0, 3.9, -.3, .4, .3, .4, { color: 0xffe0b0, glow: 2.4 }); }, Array.from({ length: M }, () => one), { moving: true });
   const q4 = new THREE.Quaternion(), p = new V(), sc = new V(1, 1, 1), UP = new V(0, 1, 0), put = (i, x, y, z, dx, dz) => man.setMatrixAt(i, one.compose(p.set(x, y, z), q4.setFromAxisAngle(UP, Math.atan2(-dx, -dz)), sc));
-  F.done(9000); A.done(6000);
+
+  // Moving parts stay inside this ball, so the renderer may skip them when it is out of view.
+
+  for (const m of [F.done(9000), A.done(6000)]) { m.geometry.boundingSphere = new THREE.Sphere(new V(X, Y, Z), 900); m.frustumCulled = true; }
   return {
     update(t, dt, cam, d) {
       F.show(d); A.show(d);
       man.visible = d < 2200; halo.visible = d < 6000; halo.rotation.y = t * .12;
+      { const u = t / 18 % 1, b = u * 1.45, r = Math.cos(b) * (R + 1.2); scan.visible = d < 4000; scan.position.set(X, D.top + Math.sin(b) * (D.H + 1.2), Z); scan.scale.set(r, R, r); scan.material.opacity = Math.min(1, u * 8, (1 - u) * 5); }
+      { const n = Math.floor(t % LAP); digits.forEach((set, k) => set.forEach((m, i) => { m.visible = d < 1500 && i === (k ? n % 10 : Math.floor(n / 10)); })); }
       if (d > 2200) return;
       for (let i = 0; i < 24; i++) { const a = t * .045 + Math.floor(i / 3) * .13, r = 28 + (i % 3) * 3; put(i, ex + Math.cos(a) * r, ey + .35 * Math.abs(Math.sin(t * 1.5)), ez + Math.sin(a) * r, -Math.sin(a), Math.cos(a)); }
       for (let i = 24; i < M; i++) { const n = i - 24, k = n >> 1, a = 2.4 + k * .75, u = (t / 40 + k * .21) % 1, s = u < .5 ? 1 : -1, w = 1 - Math.abs(u * 2 - 1), r = lerp(32, 13, w) + (n % 2) * 5; put(i, wx + Math.cos(a) * r, wy + .3 * Math.abs(Math.sin(t * 1.5 + k)), wz + Math.sin(a) * r, -s * Math.cos(a), -s * Math.sin(a)); }

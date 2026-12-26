@@ -7,6 +7,7 @@ import { CanvasTexture, Color, Euler, Matrix4, Quaternion, SRGBColorSpace, Vecto
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SITES } from '../layout.js';
 import { haze } from './tycho.js';
+import { live } from './arena.js';
 
 export const site = { ...SITES.docklands, accent: 0xff3d6e };
 
@@ -438,7 +439,28 @@ function murals() {
   return t;
 }
 
-export default function build(K) {
+// Every sign with a back plate gets a rear side: a frame, ribs, a brace, cables to the ground and a dim work lamp.
+// Returns a kit whose letters() adds it to the shapes S.
+
+function backed(K, S) {
+  const { V, HUE } = K;
+  return Object.assign(Object.create(K), {
+    letters(text, o = {}) {
+      const w = K.letters(text, o), { at: p, yaw = 0, size = 2, back = null, mode = 'plain', flat = false } = o;
+      if (back === null || flat || mode === 'holo') return w;
+      const W = w + size * .8, h = size * 1.8, y0 = p.y - size * .9, f = [-Math.sin(yaw), Math.cos(yaw)], r = [Math.cos(yaw), Math.sin(yaw)], q = (a, b, y) => new V(p.x + r[0] * a - f[0] * b, y0 + y, p.z + r[1] * a - f[1] * b), n = Math.max(2, Math.round(W / 4)), rust = { color: 0x7a5a44, glow: .07 };
+      S.beam(q(-W / 2 + .1, .3, h / 2 - .02), q(W / 2 - .1, .3, h / 2 + .02), .12, h * .9, { color: 0x4a4138, glow: .1, kind: 2 });
+      for (const y of [.12, h - .12]) S.beam(q(-W / 2, .5, y), q(W / 2, .5, y), .34, .3, rust);
+      for (let i = 0; i <= n; i++) S.beam(q((i / n - .5) * W, .5, 0), q((i / n - .5) * W, .5, h), .26, .3, rust);
+      for (let i = 0; i < n; i++) S.beam(q((i / n - .5) * W, .56, i % 2 ? .1 : h - .1), q(((i + 1) / n - .5) * W, .56, i % 2 ? h - .1 : .1), .14, .16, rust);
+      S.beam(q(0, .4, h), q(0, 1.7, h + .5), .12, .12, rust); S.box(...q(0, 1.7, h + .3).toArray(), Math.min(2.4, W * .4), .22, .4, { yaw, color: 0xffc27a, glow: 1.5 }); S.beam(q(-W * .28, .39, h * .72), q(W * .28, .39, h * .72), .06, h * .42, { color: 0xffb060, glow: .16 });
+      return w;
+    },
+  });
+}
+
+export default function build(base) {
+  const wood = base.near(1100), K = backed(base, wood);
   const { THREE, V, HUE, P, at, rnd, lerp, ring, TAU, face } = K, [X, Z] = K.center;
   const pick = a => a[Math.floor(rnd() * a.length)], span = (a, b) => a + (b - a) * rnd(), up = (p, h) => new V(p.x, p.y + h, p.z);
   const near = K.near(2000);
@@ -687,7 +709,7 @@ export default function build(K) {
     const q = L.p(-150, -150), T = K.pad(q.x, q.z, 30, { light: 'ruby', mark: 'cross', h: 2 }); hopper(K, spot(K, q.x, q.z, gate + 2.2, T), 0, 0, 0, { s: 1.6, color: 0x33302e, trim: GOLD, dark: true }); keep(q.x, q.z, 55);
     K.pool(x, z, 175, .5, [1, .62, .25]); ring(8, t => K.pool(x + Math.cos(t) * 142, z + Math.sin(t) * 142, 52, .5, [1, .42, .22]));
     K.place({
-      name: "Katala Brothers' Dome", kicker: 'Private dome', district: site.district, at: new V(x, g.apex + 24, z), view: { dist: 620, az: 150, pol: 66 }, pri: 2,
+      name: "Katala Brothers' Dome", kicker: 'Private dome', district: site.district, at: new V(x, g.apex + 24, z), get look() { return innerWidth < innerHeight ? new V(x + 60, g.apex, z - 104) : this.at; }, view: { get dist() { return innerWidth < innerHeight ? 760 : 620; }, az: 150, pol: 66 }, pri: 2,
       text: [
         'The guards at the second gate are polite. They have already read your name off the list, or they have not.',
         "Sasha and Yevgeny Katala grew up at Leonovsk Station, where their father ran the mining consortium and most of what it touched. The sons do the same from the Docklands. Pestroka Technika is the name on the contracts, and its press office answers every question within the hour. Most He-3 work for the old Russian bloc is let from this dome, and the smaller crews in the crater pay it something each month.",
@@ -699,7 +721,7 @@ export default function build(K) {
   // ---------- the Weyland freeport ----------
 
   {
-    const L = pl, W = 235, D = 185, BLUE = HUE.bluesun, STEEL = 0x5f6a76, CARGO = [0x3a5f8c, 0x2c4a6e, 0x6c7782, 0x8c959c, 0x3a5f8c, 0xb8bcc0];
+    const L = spot(K, PORT[0], PORT[1], pl.yaw, pl.y, .085), W = 235, D = 185, BLUE = HUE.bluesun, STEEL = 0x5f6a76, CARGO = [0x3a5f8c, 0x2c4a6e, 0x6c7782, 0x8c959c, 0x3a5f8c, 0xb8bcc0];
     const pts = [[-W + 60, D], [-30, D], [30, D], [W - 60, D], [W, D - 60], [W, -D + 60], [W - 60, -D], [-W + 60, -D], [-W, -D + 60], [-W, D - 60]].map(([a, b]) => { const q = L.p(a, b); return [q.x, q.z]; });
     rampart(K, pts, 11, 2.6, { color: STEEL, strip: BLUE, glow: 2.2, gate: 1 });
     for (const [a, b] of [[-W, 20], [W, 20], [-W + 60, -D], [W - 60, -D], [-W + 60, D], [W - 60, D]]) { const q = L.p(a * 1.02, b * 1.02); watch(K, q.x, q.z, 24, face(q.x - L.x, q.z - L.z), { color: STEEL, trim: BLUE, beam: [.6, .8, 1] }); }
@@ -733,14 +755,14 @@ export default function build(K) {
       L.box(a, b, -1, 70, 13.4, 58, { color: 0x4a525a, kind: 2 });
       for (let i = 0; i < 6; i++) {
         const c = b + i * 10 - 25;
-        L.box(a, c, -1, 73, 15, 5, { color: SK, kind: 2 }); L.box(a, c, 14.1, 60, 3, 4.4, { color: 0x7a838c, kind: 2 }); L.box(a, c, 17.1, 48, .3, .4, { color: 0xdcecff, glow: .7 });
+        L.box(a, c, -1, 73, 15, 5, { color: SK, kind: 2 }); L.box(a, c, 14.1, 60, 3, 4.4, { color: 0x7a838c, kind: 2 }); L.box(a, c, 17.1, 58, .4, .8, { color: 0xdcecff, glow: 1.9 }); for (const e of [-1, 1]) L.box(a, c + e * 2.3, 14.3, 60, .5, .25, { color: 0x9cc8ff, glow: .8 });
         for (const e of [-1, 1]) { K.drum(...L.p(a + e * 26, c + 5, 12.4).toArray(), 1.5, 1.5, 3.4, { color: 0x6a737c, seg: 10 }); K.drum(...L.p(a + e * 26, c + 5, 15.8).toArray(), 2.2, .6, 1, { color: 0x9aa3ab, seg: 10 }); }
 
         // Dock doors on the long sides. Every other one stands open on a lit bay with a box in it.
 
         if (i < 5) for (const e of [-1, 1]) {
           const Q = L.turn(a + e * 35.2, c + 5, e > 0 ? -Math.PI / 2 : Math.PI / 2), open = (i + e + (b > 0)) % 2 === 0;
-          Q.box(0, 0, -.5, 4.8, 7.4, .5, { color: BLUE, glow: .35 }); Q.box(0, .3, 0, 4.2, 6.4, .4, open ? { color: 0xffd7a0, glow: 1.1 } : { color: 0x3c444c, kind: 2 }); Q.box(0, 2.2, 7.4, 5, .4, 4.4, { color: 0x9aa3ab }); Q.box(0, 2.2, 7.1, 4, .3, .8, { color: 0xeaf4ff, glow: 1.8 });
+          Q.box(0, 0, -.5, 4.8, 7.4, .5, { color: BLUE, glow: .35 }); Q.box(0, .3, 0, 4.2, 6.4, .4, open ? { color: 0xffd7a0, glow: .75 } : { color: 0x59646e, kind: 2 }); Q.box(0, 2.2, 7.4, 5, .4, 4.4, { color: 0x9aa3ab }); Q.box(0, 2.2, 7.1, 4, .3, .8, { color: 0xeaf4ff, glow: 1.8 });
           if (open) { const p = Q.p(0, 7); K.pool(p.x, p.z, 17, .45, [1, .85, .6]); Q.box(0, 1.2, 0, 2.6, 2.6, 2, { color: pick(CARGO), kind: 2 }); people.add(Q.p(span(-2, 2), span(4, 7)), rnd() * TAU, { color: 0xffa23a, sway: 1 }); }
         }
       }
@@ -760,6 +782,10 @@ export default function build(K) {
     for (const [a, b] of [[-10, 160], [-60, 130], [40, 130], [-92, 70], [-92, 0], [-92, -70], [12, 70], [12, 0], [12, -70], [70, 10], [76, -60], [130, 40], [150, -110], [100, -120], [-40, -100], [30, -110], [-170, -140], [-216, 20], [200, 60]]) { const q = L.p(a, b); K.pool(q.x, q.z, 58, .36, [.6, .78, 1]); }
     for (const [a, b] of [[-104, 100], [-104, 20], [-104, -60], [22, 44], [22, -90], [120, 130], [104, 40], [206, -70]]) { K.bar(L.p(a, b, -1), L.p(a, b, 24), .35, { px: .9, color: 0x9aa3ab }); L.box(a, b, 24, 5, .6, 1.4, { color: 0x3c444c }); for (const e of [-1.6, 0, 1.6]) L.box(a + e, b + .8, 23.6, 1.1, .8, .5, { color: 0xeaf4ff, glow: 2.4 }); }
 
+    // A cool line of light marks the edge of each container row.
+
+    for (const [a, b, na, nb] of [[32, -98, 4, 5], [34, -30, 3, 11], [-92, 128, 4, 8], [32, 30, 1, 14], [142, 60, 4, 6], [110, -128, 5, 8], [-196, 60, 6, 12], [-196, -30, 6, 12], [-196, -98, 6, 12]]) for (const [e, y] of [[-1, 2.6], [nb, 2.6]]) { const z = b + e * 3.4 + (e < 0 ? 1.95 : -1.95); K.beam(L.p(a - 6, z, .5), L.p(a - 6 + na * 13.6, z, .5), .3, .3, { color: 0x8cc4ff, glow: 1.5, px: .8 }); for (let i = 0; i <= na; i++) { L.box(a - 6.8 + i * 13.6, z, -.4, .4, 9.4, .4, { color: 0x8a96a2 }); L.box(a - 6.8 + i * 13.6, z, 9, .7, .5, .7, { color: 0xdcecff, glow: 2 }); } }
+
     // Straddle carriers and flatbeds run the lanes round the bonded sheds, and dockers check seals.
 
     const lap = path(K, [[-89, -70], [-90, 20], [-88, 108], [-60, 118], [-10, 118], [9, 106], [10, 20], [9, -70], [-10, -84], [-60, -84]].map(([a, b]) => L.p(a, b)), { ride: .2, bend: .35 });
@@ -768,7 +794,7 @@ export default function build(K) {
     for (let i = 0; i < 26; i++) { const a = pick([-104, -104, 24, 24, 60, 104]), p = L.p(a + span(-4, 4), span(-100, 130)); people.add(P(p.x, 0, p.z), rnd() * TAU, { color: pick([0xffa23a, 0x5f86b8, 0xd8d2c4]), sway: 1 }); }
     stacks(K, L, 110, -128, 5, 8, 4, CARGO);
     K.place({
-      name: 'Weyland Freeport', kicker: 'Bonded cargo', district: site.district, at: L.p(0, -30, 62), view: { dist: 640, az: -66, pol: 67 }, pri: 2,
+      name: 'Weyland Freeport', kicker: 'Bonded cargo', district: site.district, at: L.p(0, -30, 62), get look() { return innerWidth < innerHeight ? this.at.clone().add(new V(-110, -40, 49)) : this.at; }, view: { get dist() { return innerWidth < innerHeight ? 820 : 640; }, az: -66, pol: 67 }, pri: 2,
       text: [
         'Inside the blue line the cargo has not arrived anywhere yet. That is the whole business.',
         "A freeport is ground that customs agrees to look past. Weyland keeps several in the Docklands and guards them with its own people. Containers land, change owners two or three times and leave again, and no port on Earth or Luna has charged them a credit. Melange ships through these gates at rates no other miner has been offered.",
@@ -989,6 +1015,7 @@ export default function build(K) {
       if (rnd() < .35) { const q = Q.p(0, 0, h + .4); K.bar(q, up(q, span(5, 11)), .16, { px: .9, seg: 4 }); K.beacon(up(q, 11), pick([HUE.ruby, HUE.amber, hue]), { size: 1, rate: .4 }); }
     });
   };
+  const built = [];
   let made = 0, last = null;
   for (let r = 100; r < 1080; r += 80) for (let i = 0, n = Math.floor(TAU * r / 81); i < n; i++) {
     const deg = (i + (Math.floor(r / 80) % 2) * .5 + span(-.1, .1)) / n * 360, q = r + span(-9, 9), [x, z] = B(deg, q), out = Math.max(0, (q - 780) / 300);
@@ -997,6 +1024,7 @@ export default function build(K) {
     if (onWay(x, z) || !free(x, z, R * .74)) { R = 17; if (onWay(x, z) || !free(x, z, R)) { last = null; continue; } }
     const L = spot(K, x, z, face(Math.sin(deg * D2R), -Math.cos(deg * D2R)) + span(-.2, .2), undefined, .085), g = B(deg + 360 / n * .5, q);
     if (R < 20) { if (rnd() < .5) hab(L, 34); else stacks(K, L, -4, -5, 1, 4, 4, [...PAINT, ...GRIME], { lit: .5 }); } else clump(L, R, out > .2);
+    built.push([x, z, R < 20 ? 14 : R * 1.04]);
 
     // A pipe bridge over the lane to the last clump, a lamp in the lane, and light on the ground.
 
@@ -1014,14 +1042,14 @@ export default function build(K) {
 
   // The street round the club: food stalls in rows, cable drums, parked hoppers, vents that steam, and lamps on wires overhead.
 
-  const steam = haze(K);
+  const steam = haze(K), plaza = [];
   {
     let seed = 77; const r = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }, some = a => a[r() * a.length | 0], [cx, cz] = CLUB, L0 = spot(K, cx, cz, face(.55, .83)), put = [], room = (q, m) => !onWay(q.x, q.z) && put.every(([x, z, e]) => Math.hypot(x - q.x, z - q.z) > e + m) && taken.every(([x, z, e]) => (x === cx && z === cz) || Math.hypot(x - q.x, z - q.z) > e * .66 + m), dim = c => new THREE.Color(c).multiplyScalar(.7);
     const door = t => Math.abs(t - Math.PI / 2 - .1) < .34;
     for (let i = 0; i < 2400 && put.length < 190; i++) {
       const t = r() * TAU, k = r(), q = L0.p(Math.cos(t) * lerp(200, 292, k), Math.sin(t) * lerp(168, 262, k)), kind = put.length % 15 < 9 ? 0 : [1, 1, 2, 3, 3, 4][put.length % 15 - 9], m = [4, 3, 11, 2.6, 5][kind];
       if (door(t) || !room(q, m)) continue;
-      put.push([q.x, q.z, m]);
+      put.push([q.x, q.z, m]); plaza.push([q.x, q.z, m]);
       const Q = spot(K, q.x, q.z, L0.yaw + (r() < .7 ? Math.round(r() * 4) * Math.PI / 2 : r() * TAU), undefined, .1), b = (...a) => Q.box(...a, near), c = some(NEON), hue = some(PAINT);
       if (kind === 0) {
 
@@ -1079,24 +1107,125 @@ export default function build(K) {
     const wire = (a, b, s) => { const len = a.distanceTo(b), n = Math.max(3, Math.round(len / 7)); near.sag(a, b, .07, .06, 8, { color: 0x1c1c1e, px: .6 }); for (let j = 1; j < n; j++) { const e = j / n, p = a.clone().lerp(b, e); p.y -= 4 * .06 * len * e * (1 - e) + .5; near.drum(p.x, p.y - .3, p.z, .5, .2, .4, { seg: 6, color: 0x2a2826 }); K.beacon(p, dim(j % 4 === s % 4 ? NEON[s % NEON.length] : 0xffc27a), { size: .55, mode: (j + s) % 11 ? 'steady' : 'flicker', gone: 900 }); } };
     pole.forEach(([t, a, b], i) => { if (onWay(a.x, a.z) || onWay(b.x, b.z)) return; for (const p of [a, b]) { K.bar(P(p.x, -.5, p.z), top(p, 12.6), .2, { color: RUST, px: .8 }); near.box(p.x, at(p.x, p.z) + 11, p.z, 1.1, 1.4, .8, { color: 0x6a5f52, kind: 2 }); } wire(top(a, 12), top(b, 12), i); const [, c, d] = pole[(i + 1) % 22]; if (!door(t)) wire(top(a, 12), top(i % 2 ? d : c, 11.5), i + 3); });
   }
+
+  // The open ground between the blocks. Vignettes fill it where there is room, most of them near a street or a block.
+  // They sit in square cells, and each cell shows only near the camera. INVENTED.
+
+  const walks = [];
+  {
+    let seed = 4242; const r = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }, some = a => a[r() * a.length | 0], put = [], cells = new Map(), CELL = 300, [cx, cz] = CLUB, SKIN = [0xb0785a, 0x7a4e38, 0xd0a080];
+    const clear = (x, z, m) => !onWay(x, z) && built.every(([a, b, e]) => Math.hypot(a - x, b - z) > e + m) && put.every(([a, b, e]) => Math.hypot(a - x, b - z) > e + m) && taken.every(([a, b, e], i) => Math.hypot(a - x, b - z) > (i === 0 ? 292 : i === 1 ? 0 : i === 3 ? e * .7 : e) + m);
+    const edge = (x, z) => built.reduce((m, [a, b, e]) => Math.min(m, Math.hypot(a - x, b - z) - e), 1e9), street = (x, z) => { const dx = x - X, dz = z - Z, R = Math.hypot(dx, dz), d = Math.atan2(dx, -dz) / D2R; return Math.min(...AV.map(a => Math.cos((d - a) * D2R) > 0 ? Math.abs(Math.sin((d - a) * D2R)) * R : 1e9)); };
+    const body = (Q, a, b, t, S, { pose: how = 0, h = 0, color = some(SUITS) } = {}) => { const q = Q.turn(a, b, t), y = h + (how === 1 ? -.45 : 0), o = { color, glow: .2 }; if (how !== 1) for (const e of [-.2, .2]) q.box(e, 0, y, .26, .85, .3, { color: 0x4a4640, glow: .12 }, S); else q.box(0, .35, y + .85, .6, .28, .9, o, S); q.box(0, 0, y + .85, .64, .8, .42, o, S); for (const e of [-1, 1]) S.beam(q.p(e * .42, 0, y + 1.55), q.p(e * (how === 2 ? .8 : .5), how === 2 ? .5 : .28, y + (how === 2 ? 1.9 : 1)), .18, .18, o); q.box(0, 0, y + 1.7, .44, .46, .44, { color: how === 1 ? some(SKIN) : 0xe4ded0, glow: .22 }, S); q.box(0, .2, y + 1.8, .34, .2, .1, { color: HUE.amber, glow: 1.2 }, S); };
+    const lampRow = (S, a, b, n) => { for (const p of [a, b]) S.bar(p.clone().setY(p.y - 4.6), p, .09, { color: RUST, seg: 4 }); let was = a; for (let i = 1; i <= n; i++) { const e = i / n, p = a.clone().lerp(b, e); p.y -= 4 * .9 * e * (1 - e); S.beam(was, p, .05, .05, { color: 0x1c1c1e }); if (i < n) S.box(p.x, p.y - .35, p.z, .3, .34, .3, { color: i % 3 ? 0xffc27a : some(NEON), glow: 2.8 }); was = p; } };
+    const crates = (Q, a, b, n, S) => { for (let i = 0; i < n; i++) { const w = 1 + r() * .9; Q.box(a + (i % 3) * 1.7 + r() * .4, b + Math.floor(i / 3) % 2 * 1.6, i > 4 ? 1.4 : -.2, w, 1.5, w, { color: some(PAINT), kind: 2, glow: .08 }, S); } };
+    const puff = (q, k) => { const f = r(); steam.grid(8, 5, (u, v) => new V(q.x + Math.cos(u * TAU) * .5 * (1 + v * 3) + v * 1.2, q.y + v * 7, q.z + Math.sin(u * TAU) * .5 * (1 + v * 3)), 0xffe0c0, (u, v) => k * (1 - v) ** 1.5, { soft: 1, beat: [f, .3, .6] }); };
+    const make = [
+
+      // A food stall: a counter under a striped awning, a pot that steams, goods on shelves, stools and customers.
+
+      (Q, S) => {
+        const c = some(NEON), hue = some(PAINT), b = (...a) => Q.box(...a, S);
+        b(0, -1.7, -.4, 6.4, 3.8, .4, { color: hue, kind: 5, glow: .1 }); b(0, 1.2, -.3, 6, 1.5, 1.2, { color: some(GRIME), kind: 2 }); b(0, 1.2, 1.2, 6.4, .14, 1.7, { color: 0xb09a78, glow: .2 }); b(0, -1.4, 1.4, 5.4, 1.5, .2, { color: 0xffb060, glow: .9 }); b(0, 1.7, 3.2, 5.8, .18, .2, { color: 0xffe0b0, glow: 2.4 });
+        for (let j = 0; j < 7; j++) S.beam(Q.p(-2.9 + j * .97, -1.9, 3.9), Q.p(-2.9 + j * .97, 3.4, 3.1), .94, .12, { color: j % 2 ? 0xe4dac4 : hue, glow: .28 }); for (const e of [-3.1, 3.1]) S.bar(Q.p(e, 3.2), Q.p(e, 3.2, 3.2), .09, { color: RUST, seg: 4 });
+        for (let j = 0; j < 7; j++) b(-2.6 + j * .85, -1.3, 1.6, .5, .4 + r() * .5, .5, { color: some([0xd86a3a, 0x8ab04a, 0xe8d8b0, 0x5a8ab0, 0xc84a5a]), glow: .5 }); Q.drum(1.6, 1.1, 1.34, .55, .6, .6, { color: 0x9aa0a4, seg: 10, glow: .15 }, S); Q.drum(1.6, 1.1, 1.95, .5, .5, .06, { color: 0xffa050, seg: 10, glow: 1.6 }, S); puff(Q.p(1.6, 1.1, 2), .2);
+        b(3.9, 1.2, 1.6, .3, 3.2, 1.4, { color: 0x15161a }); for (const e of [-.2, .2]) b(3.9 + e, 1.2, 1.8, .1, 2.8, 1.1, { color: c, glow: 1.7 });
+        body(Q, 0, .1, 0, S); for (let j = 0; j < 3; j++) { Q.drum(-2 + j * 1.8, 2.9, -.1, .3, .3, .8, { color: 0x8a6a48, seg: 7 }, S); if (r() < .8) body(Q, -2 + j * 1.8, 2.9, Math.PI + r() - .5, S, { pose: j % 2, h: j % 2 ? .4 : 0 }); }
+        lampRow(S, Q.p(-7, 5, 4.6), Q.p(7, 5.5, 4.8), 8); const p = Q.p(0, 4); K.pool(p.x, p.z, 13, .28, rgb(r() < .6 ? HUE.amber : c));
+      },
+
+      // A tarp stretched from a wall of crates: somebody lives or sells under it.
+
+      (Q, S) => {
+        const hue = some(PAINT); for (let i = 0; i < 6; i++) S.beam(Q.p(-4 + i * 1.6, -3, 3.6 - Math.sin(i * 1.3) * .2), Q.p(-4 + i * 1.6, 3, 2.5 + Math.sin(i * 2.1) * .3), 1.62, .1, { color: i % 3 === 1 ? some(PAINT) : hue, glow: .16 }); for (const e of [-4.7, 4.7]) { S.bar(Q.p(e, 3.1), Q.p(e, 3.1, 2.8), .1, { color: RUST, seg: 4 }); S.beam(Q.p(e, 3.1, 2.7), Q.p(e * 1.3, 6, 0), .06, .06, { color: 0xb0a890 }); }
+        crates(Q, -4, -3.6, 6, S); crates(Q, 1, -3.4, 5, S); Q.box(0, .2, -.1, 3.4, .5, 1.8, { color: 0x6a5a48, glow: .1 }, S); Q.box(.6, .2, .45, .5, .7, .5, { color: 0xffc070, glow: 2.8 }, S); body(Q, -2.2, 1, 1.5, S, { pose: 1 }); body(Q, 2.6, .8, -1.4, S, { pose: 1 }); if (r() < .5) body(Q, 0, 4.6, Math.PI, S); K.pool(Q.x, Q.z, 11, .22, [1, .62, .3]);
+      },
+
+      // A cargo sled on lit skids, its load strapped down, with a porter who pushes and a pile that waits.
+
+      (Q, S) => { const c = some(NEON); Q.box(0, 0, .5, 3, .5, 6.4, { color: 0x8a8f94, kind: 2, glow: .06 }, S); for (const e of [-1.5, 1.5]) Q.box(e, 0, .3, .24, .24, 6.6, { color: c, glow: 2.2 }, S); for (let i = 0; i < 5; i++) Q.box((i % 2 - .5) * 1.4, -2 + Math.floor(i / 2) * 1.9, 1, 1.3, 1.2 + r(), 1.7, { color: some(PAINT), kind: 2, glow: .1 }, S); for (const b of [-1.6, 1.4]) S.beam(Q.p(-1.5, b, 2.7), Q.p(1.5, b, 2.7), .2, .06, { color: HUE.hazard, glow: .3 }); S.beam(Q.p(0, 3.2, .8), Q.p(0, 4.4, 1.7), .1, .1, {}); body(Q, 0, 4.8, Math.PI, S, { pose: 2 }); body(Q, 4, 0, 1.6, S); crates(Q, 4.6, -3, 7, S); },
+
+      // A dice game on a cable drum, seven people round one hanging lamp.
+
+      (Q, S) => { Q.drum(0, 0, -.1, .7, .7, 1, { color: 0x6a5a48, seg: 9 }, S); Q.drum(0, 0, .9, 1.5, 1.5, .16, { color: 0x3f8a5a, glow: .5, seg: 14 }, S); for (let i = 0; i < 4; i++) Q.box(-.6 + i * .4, .2 * (i % 2 ? 1 : -1), 1.06, .16, .16, .16, { color: 0xffffff, glow: 1 }, S); for (let i = 0; i < 7; i++) { const a = i / 7 * TAU; body(Q, Math.sin(a) * 2.5, -Math.cos(a) * 2.5, a, S, { pose: i % 3 }); } S.bar(Q.p(3.6, -2.6), Q.p(3.6, -2.6, 5), .1, { color: RUST, seg: 4 }); S.beam(Q.p(3.6, -2.6, 5), Q.p(0, 0, 4.4), .07, .07, {}); Q.drum(0, 0, 4, .9, .2, .45, { color: 0x2f6a5a, seg: 10 }, S); Q.drum(0, 0, 3.9, .5, .5, .1, { color: 0xffe0a8, glow: 4, seg: 10 }, S); crates(Q, -5, -4, 4, S); K.pool(Q.x, Q.z, 11, .35, [1, .8, .48]); },
+
+      // Oil drums, hoses and a neon sign on a post over a slick that shines.
+
+      (Q, S) => { const c = some(NEON); Q.drum(0, 0, -.25, 4.6, 4.4, .36, { color: 0x15161a, gloss: 1, seg: 18 }, S); Q.drum(.8, .4, .1, 2.6, 2.6, .05, { color: c, glow: .3, gloss: 1, seg: 16 }, S); for (let i = 0; i < 5; i++) Q.drum(-5 + i * 1.3, -3.8 + (i % 2), -.1, .6, .6, 1.6, { color: some(PAINT), seg: 9, glow: .09 }, S); S.bar(Q.p(4.4, -3), Q.p(4.4, -3, 7), .14, { color: RUST, seg: 5 }); for (const [y, w] of [[6.2, 2.6], [5.4, 1.7], [4.6, 2.2]]) Q.box(4.4, -2.7, y, w, .3, .2, { color: c, glow: 2.6 }, S); body(Q, 5.6, 0, 1.2, S); if (r() < .6) body(Q, 5.2, 1.9, -1.8, S); K.pool(Q.x, Q.z, 12, .28, rgb(c)); },
+    ];
+
+    // The brawl ring: posts, ropes, two fighters under four lamps, and a crowd on crates.
+
+    const brawl = (Q, S) => {
+      Q.box(0, 0, -.3, 11, 1.1, 11, { color: 0x7a6a56, kind: 2, glow: .1 }, S); Q.box(0, 0, .8, 10.4, .08, 10.4, { color: 0xc8b088, glow: .3 }, S); for (const a of [-5.2, 5.2]) for (const b of [-5.2, 5.2]) { S.bar(Q.p(a, b, .8), Q.p(a, b, 7), .16, { color: 0xe5342b, seg: 6 }); S.beam(Q.p(a, b, 7), Q.p(a * .5, b * .5, 7.4), .14, .14, {}); Q.box(a * .5, b * .5, 7, 1.4, .3, 1.4, { color: 0xfff0d0, glow: 4 }, S); } for (const y of [1.6, 2.3, 3]) for (const [a, b, c, d] of [[-1, -1, 1, -1], [1, -1, 1, 1], [1, 1, -1, 1], [-1, 1, -1, -1]]) S.beam(Q.p(a * 5.2, b * 5.2, y), Q.p(c * 5.2, d * 5.2, y), .1, .1, { color: y > 2 && y < 2.5 ? 0xffd23a : 0xff2f7a, glow: 1.2 });
+      body(Q, -.9, 0, -Math.PI / 2, S, { pose: 2, h: .86, color: 0xe5342b }); body(Q, .9, .2, Math.PI / 2, S, { pose: 2, h: .86, color: 0x3a8cff });
+      for (let i = 0; i < 34; i++) { const a = i / 34 * TAU, q = 8.6 + (i % 3) * 1.5; if (i % 3 === 2) Q.box(Math.sin(a) * q, -Math.cos(a) * q, -.2, 1.2, .9, 1.2, { color: some(PAINT), kind: 2, glow: .06 }, S); body(Q, Math.sin(a) * q, -Math.cos(a) * q, a, S, { pose: i % 4 === 0 ? 2 : 0, h: i % 3 === 2 ? .7 : 0 }); } K.pool(Q.x, Q.z, 26, .6, [1, .8, .55]);
+    };
+
+    // Two rings first, near the streets that people walk, then the rest.
+
+    const drop = (x, z, m, fill) => { put.push([x, z, m]); const k = `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`; if (!cells.has(k)) cells.set(k, []); cells.get(k).push([x, z, fill, r() * TAU]); };
+    for (let i = 0, n = 0; i < 3000 && n < 3; i++) { const [x, z] = B(r() * 360, 300 + r() * 330); if (clear(x, z, 14) && street(x, z) < 70 && put.every(([a, b]) => Math.hypot(a - x, b - z) > 300)) { drop(x, z, 14, brawl); n++; } }
+    const [lx, lz] = [X - 296, Z + 392];
+    for (let i = 0; i < 26000 && put.length < 520; i++) {
+      const deep = i < 5000, [x, z] = deep ? [lx + (r() - .5) * 330, lz + (r() - .5) * 330] : B(r() * 360, 250 + 600 * Math.sqrt(r())), k = put.length % 9;
+      if (clear(x, z, 7.4) && (deep || street(x, z) < 48 || edge(x, z) < 22 || r() < .12)) drop(x, z, 7.4, make[k < 3 ? 0 : k < 5 ? 1 : k < 6 ? 2 : k < 7 ? 3 : k < 8 ? 4 : 2]);
+    }
+
+    // The plaza before the club's wall, up to the door's own path.
+
+    { const L0 = spot(K, cx, cz, face(.55, .83)); for (let i = 0, n = 0; i < 3000 && n < 46; i++) { const t = r() * TAU, k = 1.12 + r() * .5, a = Math.cos(t) * 150 * k, b = Math.sin(t) * 108 * k, q = L0.p(a, b); if ((b > 0 && Math.abs(a + b * .1) < 15) || onWay(q.x, q.z) || [...plaza, ...put, ...built].some(([x, z, e]) => Math.hypot(x - q.x, z - q.z) < e + 6)) continue; drop(q.x, q.z, 6.4, make[[0, 3, 1, 4, 2][n++ % 5]]); } }
+
+    // Tire marks run beside the streets and cross the open ground.
+
+    const marks = [];
+    for (let i = 0; i < 130; i++) { let [x, z] = i < 34 ? [lx + (r() - .5) * 260, lz + (r() - .5) * 260] : B(r() * 360, 260 + 560 * Math.sqrt(r())), a = r() * TAU, bend = (r() - .5) * .16; const pts = []; for (let k = 0; k < 13; k++) { if (built.some(([p, q, e]) => Math.hypot(p - x, q - z) < e) || taken.some(([p, q, e], n) => n !== 1 && n !== 0 && Math.hypot(p - x, q - z) < e * .9)) break; pts.push([x, z, a]); x += Math.sin(a) * 6; z += Math.cos(a) * 6; a += bend; } if (pts.length > 4) marks.push(pts); }
+    for (const pts of marks) { const [x, z] = pts[pts.length >> 1], k = `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`; if (cells.has(k)) cells.get(k).push([x, z, (Q, S) => { for (let i = 1; i < pts.length; i++) for (const e of [-1.3, 1.3]) { const [ax, az, a] = pts[i - 1], [bx, bz, b] = pts[i]; S.beam(P(ax + Math.cos(a) * e, .04, az - Math.sin(a) * e), P(bx + Math.cos(b) * e, .04, bz - Math.sin(b) * e), .5, .08, { color: 0x514a41 }); } }, 0]); }
+    for (const [k, list] of cells) { const [i, j] = k.split(',').map(Number), x = (i + .5) * CELL, z = (j + .5) * CELL; detail(P(x, 0, z), 620, S => { for (const [a, b, fill, yaw] of list) fill(spot(K, a, b, yaw), S); }); }
+
+    // Walkers go from stall to stall.
+
+    const stops = put.filter(([, , m]) => m < 10);
+    for (let i = 0; i < 60 && i < stops.length; i++) { const [x, z] = stops[i * 37 % stops.length], next = stops.filter(([a, b]) => { const d = Math.hypot(a - x, b - z); return d > 18 && d < 75; }), to = next.length ? next[i % next.length] : null; if (!to) continue; const d = Math.hypot(to[0] - x, to[1] - z), sx = -(to[1] - z) / d * 8, sz = (to[0] - x) / d * 8; walks.push({ a: P(x + sx, 0, z + sz), b: P(to[0] + sx, 0, to[1] + sz), d, ph: r() * 2, id: people.add(P(x, 0, z), 0, { color: some(SUITS) }) }); }
+  }
+
+  // The freeport's scan gates stand over the carriers' lane. A sheet of blue light sweeps through each one.
+
+  const sweep = live(K);
+  for (const [a, b, t] of [[-90, 52, 0], [-89, -34, 0], [10, 62, 0], [9.5, -30, 0], [-34, 118, Math.PI / 2]]) {
+    const Q = pl.turn(a, b, t), o = { move: 'shuttle', to: new V(Q.f.x * 13, 0, Q.f.z * 13), mphase: (a + b) * .01, mrate: .11 };
+    for (const f of [-7, 7]) { for (const e of [-6, 6]) { Q.box(e, f, -.5, 1.1, 9.5, 1.1, { color: 0x8a96a2, kind: 2, glow: .08 }); Q.box(e * .885, f, .4, .5, 8, 1.4, { color: HUE.bluesun, glow: 2 }); } Q.box(0, f, 8.8, 13.4, 1, 1.3, { color: 0x8a96a2, kind: 2, glow: .08 }); Q.box(0, f, 8.3, 10.6, .5, 1.5, { color: HUE.bluesun, glow: 2 }); }
+    for (const e of [-6, 6]) Q.box(e, 0, 8.9, .6, .6, 14, { color: 0x8a96a2, glow: .08 });
+    sweep.put(o, S => { const g = Q.turn(0, -6.5); S.beam(g.p(-5.4, 0, .5), g.p(5.4, 0, .5), .4, .12, { color: 0x9ad0ff, glow: 3 }); for (const e of [-5.4, 5.4]) S.beam(g.p(e, 0, .5), g.p(e, 0, 8.4), .2, .2, { color: 0x9ad0ff, glow: 3 }); });
+    const p = Q.p(0, 0); K.pool(p.x, p.z, 26, .3, [.2, .5, 1]);
+  }
+  sweep.done(1500);
   steam.mesh();
 
   // ---------- everything that moves ----------
 
   people.build();
+
+  // Guard drones patrol the freeport with a search cone each.
+
+  const GUARDS = 5, guards = K.copies(S => { S.box(0, -.3, 0, 2.2, .8, 3, { color: 0x59646e, kind: 2, glow: .15 }); S.box(0, -.7, .8, 1, .5, 1, { color: 0xeaf4ff, glow: 4 }); for (const a of [-1, 1]) for (const b of [-1, 1]) { S.beam(new V(0, .1, 0), new V(a * 2.4, .3, b * 2.2), .2, .2, {}); S.drum(a * 2.4, .2, b * 2.2, 1.1, 1.1, .25, { seg: 12, color: HUE.bluesun, glow: 1.4 }); } }, Array.from({ length: GUARDS }, () => new THREE.Matrix4()), { moving: true });
   const lifts = hoists(K, lifting.length + turning.length, [0x3a6fb0, 0xb8bcc0, 0x3a5f8c, 0xa9a397, 0xc85f2c, 0xd8d2c4]);
   const jibs = turning.length ? K.copies(jib, turning.map(() => new THREE.Matrix4()), { moving: true }) : null;
   const wheels = K.copies(truck, rolling.map(() => new THREE.Matrix4()), { moving: true }), o = {};
   rolling.forEach((r, i) => wheels.setColorAt(i, new THREE.Color(r.color)));
-  const fx = effects(K, { cones: beams.length + flying.length * 2, discs: flying.length * 2 + rolling.length + welds.length, dots: flying.length * 3, welds });
-  const beam0 = fx.take('cone', beams.length), lamp0 = fx.take('disc', rolling.length), weld0 = fx.take('disc', welds.length), fly = flights(K, fx, flying);
+  const fx = effects(K, { cones: beams.length + flying.length * 2 + GUARDS, discs: flying.length * 2 + rolling.length + welds.length + GUARDS, dots: flying.length * 3, welds });
+  const beam0 = fx.take('cone', beams.length), lamp0 = fx.take('disc', rolling.length), weld0 = fx.take('disc', welds.length), fly = flights(K, fx, flying), guard0 = fx.take('cone', GUARDS), spot0 = fx.take('disc', GUARDS);
 
   return {
     update(t, dt, cam, d) {
       palace.visible = d < 6000;
       for (const [m, p, far] of gates) m.visible = cam.position.distanceTo(p) < far;
       web(t, dt, cam);
-      people.update(t, cam);
+      for (const w of walks) { const u = (t * 1.1 / w.d + w.ph) % 2, k = u > 1 ? 2 - u : u; o.x = lerp(w.a.x, w.b.x, k); o.z = lerp(w.a.z, w.b.z, k); o.y = lerp(w.a.y, w.b.y, k) + Math.abs(Math.sin(k * w.d * .9)) * .3; o.yaw = Math.atan2(w.b.x - w.a.x, w.b.z - w.a.z) + (u > 1 ? Math.PI : 0); people.set(w.id, o, { s: 1.15 }); }
+      people.update(t, cam); sweep.show(d);
+      guards.visible = d < 2600;
+      for (let i = 0; i < GUARDS; i++) { const a = t * .06 * (i % 2 ? 1 : -1) + i * 1.257, q = pl.p(Math.cos(a) * (120 + i * 18), Math.sin(a * 2 + i) * 110, 27 + i * 2 + Math.sin(t * .6 + i) * 1.5), sx = Math.sin(t * .5 + i * 2) * 13, sz = Math.cos(t * .37 + i) * 13, k = d < 2600 ? 1 : 0; o.x = q.x; o.y = q.y; o.z = q.z; o.yaw = a; pose(guards, i, o); fx.cone(guard0 + i, q.x, q.y - 1, q.z, sx, pl.y - q.y, sz, 34, 9, .16 * k, .28 * k, .48 * k); fx.disc(spot0 + i, q.x + sx, q.z + sz, 10, .22 * k, .36 * k, .58 * k); }
+      guards.instanceMatrix.needsUpdate = true;
       fx.show(d < 7000); fly(t, d < 7000);
       lifting.forEach((g, i) => work(lifts, i, g, t, 34, i * .31));
 

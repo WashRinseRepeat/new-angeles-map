@@ -139,7 +139,7 @@ export function flight(body, moon, far, fov) {
   const NIGHT_GLOBE = new V(-.5, 0, -.866), skySun = new V(), _n = new V();
   function nightSun(p, out) {
     const u = upAt(p, _n), e = out.copy(EARTH_M).negate(), alt = Math.asin(clamp(e.dot(u), -1, 1));
-    const dip = Math.acos(RM / (RM + Math.max(0, p.y - moon.at(p.x, p.z)))), want = Math.min(alt - 18 * D, -dip - 6 * D);
+    const dip = Math.acos(Math.min(1, RM / Math.hypot(p.x, p.y + RM, p.z))), want = Math.min(alt - 18 * D, -dip - 6 * D);
     e.addScaledVector(u, -e.dot(u)).normalize();
     return e.multiplyScalar(Math.cos(want)).addScaledVector(u, Math.sin(want));
   }
@@ -231,15 +231,15 @@ export function flight(body, moon, far, fov) {
 
   // The eye's distance from the ferry, and the ferry's place in the picture in shares of that distance: right, up.
 
-  const away = keyed([[0, 175], [4, 230], [9, 420], [14, 240], [22, 210], [30, 900], [38, 5200], [44, 3400], [52, 420], [58, 230], [SWITCH, 210], [72, 230], [78, 260], [82, 380], [86, 520], [90, 700]].map(([t, x]) => [t, Math.log(x)]));
+  const away = keyed([[0, 175], [4, 230], [9, 420], [14, 240], [22, 210], [30, 600], [38, 800], [44, 740], [52, 420], [58, 230], [SWITCH, 210], [72, 230], [78, 260], [82, 380], [86, 520], [90, 700]].map(([t, x]) => [t, Math.log(x)]));
   const PLACE = { x: keyed([[0, .06], [4, .1], [14, -.16], [34, -.12], [45, .14], [58, .05], [78, -.1], [90, 0]]), y: keyed([[0, -.02], [9, -.1], [22, .13], [34, .02], [45, -.14], [62, -.2], [90, -.2]]) };
   const right = new V(), over = new V(), off = new V(), eye = new V();
 
   function frameShip(t, p, look, vertical) {
     right.crossVectors(look, vertical).normalize();
     over.crossVectors(right, look);
-    const d = Math.exp(away(t));
-    off.copy(look).multiplyScalar(-d).addScaledVector(right, -d * PLACE.x(t)).addScaledVector(over, -d * PLACE.y(t));
+    const d = Math.exp(away(t)), x = PLACE.x(t) * lerp(1, Math.min(1, cam.aspect / 1.2), smooth(t, 66, 72) * (1 - smooth(t, 80, 85)));
+    off.copy(look).multiplyScalar(-d).addScaledVector(right, -d * x).addScaledVector(over, -d * PLACE.y(t));
     eye.copy(p).add(off);
     _m.makeBasis(right, over, _z.copy(look).negate());
     cam.quaternion.setFromRotationMatrix(_m);
@@ -367,7 +367,11 @@ export function flight(body, moon, far, fov) {
 
     // The sky.
 
-    const lit = shade(t);
+    // Behind the Moon there is no light. In lunar night the ground and the ferry brighten as Earth rises. In sunrise
+    // the ferry waits for the first sunlit ground.
+
+    const rise = out ? 1 : night() ? smooth(t, SWITCH, 71) : smooth(t, 69, 73), lit = shade(t) * rise;
+    if (!out) moon.dawn(night() ? rise : 1, lit);
     sun.position.copy(ship.position).addScaledVector(out ? SUN : night() ? moon.uniforms.uSun.value : SUN_M, 1000);
     sun.color.setHex(!out && night() ? 0xb4caff : 0xfff0dc);
     sun.target.position.copy(ship.position);
@@ -383,6 +387,7 @@ export function flight(body, moon, far, fov) {
       const U = globe.mesh.material.uniforms;
       if (night()) U.uSun.value.copy(NIGHT_GLOBE); else U.uSun.value.copy(globe.own(SUN));
       U.uLamp.value = night() ? 1.7 : 1;
+      U.uDay.value = night() ? 1 - smooth(t, 59, 63.5) : 1;
       U.uEarth.value.copy(globe.own(_a.copy(earthAt).sub(moonAt).normalize()));
 
       // The Castle's sky draws the Moon seven times too wide. It shrinks to its true size while the eye looks away.
@@ -414,7 +419,6 @@ export function flight(body, moon, far, fov) {
     sun.intensity = (out ? 2.4 : night() ? .9 : 1.7) * lit;
     sky.intensity = lerp(.05, .32, lit);
     keyShare.value = !out && night() ? .5 : 1;
-
 
     // The exposure ends on the explorer's, so the handover shows no step.
 

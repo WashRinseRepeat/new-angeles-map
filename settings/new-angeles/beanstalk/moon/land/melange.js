@@ -573,7 +573,28 @@ export default function build(K) {
 
   for (let i = 0; i < 48; i++) { const a = i / 48 * TAU, b = (i + 1) / 48 * TAU; K.beam(at3(a, 134, 70), at3(b, 134, 70), 2, 3, { color: 0x6b655a, kind: 2 }); K.beam(at3(a, 36, 72), at3(b, 36, 72), 2.4, 2, { color: YEL }); }
   ring(9, a => { K.beam(at3(a, 134, 0), at3(a, 134, 69), 3, 3, { color: 0x4e4a43, kind: 2 }); K.beam(at3(a, 124, 60), at3(a, 134, 69), 1.4, 1.4, { color: YEL }); spoke(K, a, 134, 0, 0, 6, 3, 6, { color: HUE.hazard, kind: 7 }); }, TAU / 18);
-  lift(K, dark0, .13);
+
+  // Between the furnaces three ladles tip into molds, one every four seconds. Drums sort the ore by the tower, and
+  // condensers along the wall hold the cold blue helium.
+
+  const casts = [2, 5, 8].map((i, n) => {
+    const a = i / 9 * TAU - .2, r = 154, p = at3(a, r, 0), o = (f, sd, h) => at3(a, r + f, h).add(new V(-Math.sin(a) * sd, 0, Math.cos(a) * sd));
+    spoke(K, a, r, 0, 0, 34, 1.2, 40, { color: 0x3a362f, kind: 2 }); for (const e of [-1, 1]) { spoke(K, a, r, e * 13, 1, 3, 30, 3, { color: YEL, kind: 2 }); spoke(K, a, r, e * 13, 30, 5, 2, 5, { color: IRON }); spoke(K, a, r, e * 20, 1, 34, .5, .5, { color: HUE.hazard, glow: .3 }); }
+    K.beam(o(0, -14, 32), o(0, 14, 32), 3, 3, { color: IRON, kind: 2 });
+    for (let k = -2; k <= 2; k++) { spoke(K, a, r + 10, k * 7, 1.2, 9, 3.4, 5.6, { color: 0x4a453d, kind: 2 }); spoke(K, a, r + 10, k * 7, 4.5, 7.4, .3, 4, { color: [0xff8a2a, 0xe0561a, 0xa83410, 0x702008, 0x4a1a08][(k + 2 + n) % 5], glow: 1.7 - (k + 2 + n) % 5 * .3 }); }
+    const phase = 12 - n * 4;
+    for (const [d, k] of [[0, 1], [.7, .9], [1.4, .8], [2.1, .7], [2.8, .5]]) lights_.push({ p: o(5, 0, 9), r: 26, rgb: [.7 * k, .26 * k, .05 * k], mode: 'flash', period: 12, phase: phase - d });
+    for (const d of [0, 1.2, 2.4]) lights_.push({ p: at3(a, r + 24, 44), r: 74, rgb: [.1, .036, .008], mode: 'flash', period: 12, phase: phase - d }, { p: o(8, 0, .3), r: 48, rgb: [.36, .13, .025], flat: 1, level: 1, mode: 'flash', period: 12, phase: phase - d });
+    for (let k = 0; k < 60; k++) { const b = rnd() * TAU, v = 2 + rnd() * 7; embers_.push({ p: o(8, 0, 6), v: [Math.cos(b) * v, 3 + rnd() * 7, Math.sin(b) * v], period: 12, phase: phase - rnd() * 3, life: 1.6 + rnd() * 3.4, size: .34, rgb: [3.4, 1.5, .3] }); }
+    return { a, p: o(0, 0, 25), q: o(7, 0, 5.4), phase };
+  });
+  ring(3, (_, i) => { const a = (i * 3 + 1) / 9 * TAU, o = (sd, f, h) => at3(a, 62 + f, h).add(new V(-Math.sin(a) * sd, 0, Math.cos(a) * sd)); for (const e of [-11, 11]) { spoke(K, a, 62, e, 0, 13, 7, 2.6, { color: IRON, kind: 2 }); K.drum(o(e, 0, 0).x, HF + 7, o(e, 0, 0).z, 1.4, 1.4, 2, { color: YEL }); } spoke(K, a, 62, 21, 0, 9, 13, 7, { color: GRIME, kind: 2, win: .6 }); spoke(K, a, 62, -20, 0, 14, 1.2, 9, { color: 0x6d6456, kind: 3 }); K.beam(o(-15, 0, 10), o(-24, 0, 2), 5, .8, { color: YEL }); });
+  const heR = 187; for (let i = 0; i < 27; i++) { const a = (i + .5) / 27 * TAU, x = X + Math.cos(a) * heR, z = Z + Math.sin(a) * heR; if (i % 3 === 2) { spoke(K, a, heR, 0, 0, 9, 9, 15, { color: GRIME, kind: 2 }); spoke(K, a, heR - 4.7, 0, 4, .4, 3.4, 13, { color: 0x9fd8ff, glow: .9 }); spoke(K, a, heR, 0, 9, 10, .8, 16, { color: YEL }); for (const e of [-4, 1, 5]) spoke(K, a, heR - 5, e, 3.4, .3, 2.2, 1, { color: DARK }); continue; }
+    K.drum(x, HF, z, 4, 3.6, 3, { seg: 14, color: IRON, kind: 2 }).drum(x, HF + 3, z, 2.6, 2.6, 17, { seg: 14, color: 0x4fb8ff, glow: .85 }).drum(x, HF + 20, z, 3.4, 2, 4, { seg: 14, color: IRON }); for (const h of [6, 11, 16]) K.drum(x, HF + h, z, 3.1, 3.1, .8, { seg: 14, color: 0x6b655a }); if (i % 3 === 0) lights_.push({ p: at3(a, heR - 6, 11), r: 19, rgb: [.12, .42, .85], mode: 'breathe', period: 5, phase: i }); K.bar(new V(x, HF + 23, z), at3(a, 168, 40), .5, { color: 0x4fb8ff, glow: .5, seg: 6 }); }
+  lift(K, dark0, .16);
+  const ladles = casts.map(({ a, p }) => { const m = K.part(S => { S.drum(0, -10, 0, 4.6, 6, 11, { seg: 16, color: 0x3a3631, kind: 2 }).drum(0, .4, 0, 5.4, 5.4, .6, { seg: 16, color: 0xff8a2a, glow: 3 }).drum(0, -4.6, 0, 6, 6, 1.4, { seg: 16, color: YEL }); S.box(5.4, .2, 0, 3.4, 1, 3, { color: 0x3a3631 }); for (const e of [-1, 1]) S.box(0, -1, e * 7.4, 1.6, 9, 1.4, { color: IRON }); }), g = new THREE.Group(); K.group.add(g); g.add(m); g.position.copy(p); g.rotation.y = -a; return m; });
+  const streams = K.copies(S => S.drum(0, 0, 0, 1.2, .7, 1, { seg: 8, color: 0xffa23a, glow: 4.5 }), casts.map(() => new THREE.Matrix4()), { moving: true });
+  const trommel = K.copies(S => { S.add(new THREE.CylinderGeometry(6.6, 6.6, 22, 16, 1, true).rotateX(Math.PI / 2), { color: 0x8d8272, kind: 2, gloss: .5 }); for (const z of [-10, -5, 0, 5, 10]) S.add(new THREE.CylinderGeometry(7.1, 7.1, .9, 16, 1, true).rotateX(Math.PI / 2), { color: YEL, at: [0, 0, z] }); for (let k = 0; k < 6; k++) { const b = k / 6 * TAU; S.box(Math.cos(b) * 6.9, Math.sin(b) * 6.9 - .5, 0, 1, 1, 21, { color: k % 2 ? 0xff9a3a : DARK, glow: k % 2 ? 1.4 : 0 }); } }, [0, 1, 2].map(() => new THREE.Matrix4()), { moving: true });
   const crane = K.part(S => {
     for (const e of [-4, 4]) S.box(85, 0, e, 104, 4, 1.8, { color: YEL, kind: 2 });
     for (let i = 0; i < 9; i++) S.box(36 + i * 12, 3.8, 0, 1, .8, 9, { color: IRON });
@@ -589,9 +610,11 @@ export default function build(K) {
     S.bar(new V(0, 0, -11.6), new V(0, 0, 11.6), 5, { color: 0x6e6a62, gloss: .6, seg: 14, open: false });
     for (let j = 0; j < 7; j++) for (let k = 0; k < 9; k++) { const a = (k + j % 2 * .5) / 9 * TAU; S.add(new THREE.BoxGeometry(2.4, 1.2, 1.6).translate(5.6, 0, 0).rotateZ(a), { color: k % 3 ? 0x8d887c : YEL, gloss: .7, at: [0, 0, (j - 3) * 3.3] }); }
   }, rollers.map(() => new THREE.Matrix4()), { moving: true }), tm = new THREE.Matrix4(), ts = new THREE.Matrix4();
-  const grind = t => { rollers.forEach(([p, a, e], i) => teeth.setMatrixAt(i, tm.makeRotationY(-a).multiply(ts.makeRotationZ(-e * t * 1.6)).setPosition(p))); teeth.instanceMatrix.needsUpdate = true; crane.rotation.y = Math.sin(t * .021) * 2.6; };
+  const grind = t => { rollers.forEach(([p, a, e], i) => teeth.setMatrixAt(i, tm.makeRotationY(-a).multiply(ts.makeRotationZ(-e * t * 1.6)).setPosition(p))); teeth.instanceMatrix.needsUpdate = true; crane.rotation.y = Math.sin(t * .055) * 2.6;
+    casts.forEach(({ a, q, phase }, i) => { const u = (t + phase) % 12, k = THREE.MathUtils.smoothstep(u, 11.2, 12) + (1 - THREE.MathUtils.smoothstep(u, 3, 4.4)), on = u < 3.4 ? Math.min(1, u * 4, (3.4 - u) * 3) : 0; ladles[i].rotation.z = -1.05 * Math.min(1, k); streams.setMatrixAt(i, tm.makeScale(on, on ? 15.5 : 0, on).setPosition(q)); trommel.setMatrixAt(i, tm.makeRotationY(-(i * 3 + 1) / 9 * TAU).multiply(ts.makeRotationZ(t * 1.1)).setPosition(at3((i * 3 + 1) / 9 * TAU, 62, 9))); });
+    streams.instanceMatrix.needsUpdate = trommel.instanceMatrix.needsUpdate = true; };
 
-  // Forty-eight Henry clones walk the lanes and the catwalks, and the belts carry their ore in.
+  // Seventy Henry clones in orange suits walk the lanes and the catwalks, and the belts carry their ore in.
 
   const loop = (r, h, n = 60) => Array.from({ length: n + 1 }, (_, i) => at3(i / n * TAU, r, h));
   const feed = train(K, S => { S.add(new THREE.IcosahedronGeometry(1.5, 0).scale(1.2, .7, 1), { color: 0x8d8272, kind: 3 }); S.add(new THREE.IcosahedronGeometry(1, 0), { color: 0x6d6456, at: [1.4, .1, 1.6] }); S.add(new THREE.IcosahedronGeometry(.8, 0), { color: 0xa09480, at: [-1.3, 0, -1.7] }); }, feeds);
@@ -777,8 +800,24 @@ export default function build(K) {
     [-432, 178, 48, 0, 1, 'LACUS CO.'], [-338, 300, 42, 1, 2, ''], [-196, 392, 54, 2, 1, 'KEEL & ROWE'], [-20, 446, 46, 2, 2, ''], [118, 438, 60, 3, 1, 'MARE NOSTRUM'], [272, 388, 40, 4, 0, ''], [-520, 70, 38, 0, 2, ''], [-452, 316, 34, 7, 0, '']];
   // Each keeps its old house color, and its floor still shows what the company did.
 
-  const HOUSE = [0x5a747a, 0x86523f, 0x5f7355, 0x7d7240, 0x6f5d78, 0x4c667f, 0x8a6444, 0x6a6a66, 0x4d746e, 0x82606a, 0x545f80, 0x86806a, 0x5f7f5a, 0x6a6a66], TRADE = ['silo', 'drill', 'office', '', 'tank', 'rig', 'silo', '', 'office', '', 'drill', 'tank', '', ''];
+  const HOUSE = [0x5a747a, 0x86523f, 0x5f7355, 0x7d7240, 0x6f5d78, 0x4c667f, 0x8a6444, 0x6a6a66, 0x4d746e, 0x82606a, 0x545f80, 0x86806a, 0x5f7f5a, 0x6a6a66], TRADE = ['cans', 'drill', 'bunks', '', 'shopfloor', 'rig', 'silo', '', 'office', '', 'drill', 'tank', '', ''];
+  // Three of them were cleaned and show their work: helium canisters, bunks and a vehicle shop. CLEAR holds the glass's tint.
+
+  const CLEAR = { 0: 0x4fb4ff, 2: 0xffb070, 4: 0x9fe0d0 }, fills = [];
   const inside = {
+    cans(p, r, b) {
+      for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) { if (Math.hypot(i, j) > 3.4 || !j) continue; const c = p(i * r * .22, j * r * .22 + (j > 0 ? -r * .04 : r * .04)); K.drum(c.x, c.y, c.z, r * .07, r * .07, 1.6, { seg: 12, color: IRON }).drum(c.x, c.y + r * .2, c.z, r * .072, r * .03, r * .05, { seg: 12, color: FOIL, gloss: .6 }); ring(3, a => K.box(c.x + Math.cos(a) * r * .066, c.y, c.z + Math.sin(a) * r * .066, .8, r * .2, .8, { color: 0x7a8084 }), i + j); fills.push({ c, r: r * .058, h: r * .19, f: ((i * 5 + j * 3) % 11 + 11) % 11 / 11 }); }
+      for (const j of [-2, 2]) { b(0, j * r * .22, r * .3, r * 1.4, 1, 1, { color: 0x3fa8ff, glow: .8 }); } b(0, 0, .6, r * 1.6, 2, r * .1, { color: YEL, kind: 2 }); b(0, 0, r * .33, 3, 2, r * 1.5, { color: YEL, kind: 2 });
+      const c = p(0, 0); lights_.push({ p: c.clone().add(new V(0, r * .2, 0)), r: r * .9, rgb: [.03, .12, .26], mode: 'breathe', period: 6 });
+    },
+    bunks(p, r, b) {
+      for (const [q, hh] of [[.86, 3], [.62, 4], [.38, 5]]) { const n = Math.round(TAU * r * q / 5.4); for (let i = 0; i < n; i++) { if (i % 11 === 0) continue; const a = i / n * TAU, c = p(Math.cos(a) * r * q, Math.sin(a) * r * q); for (let f = 0; f < hh; f++) { const on = rnd() < .62; K.box(c.x, c.y + f * 3.4, c.z, 4.6, 3, 6, { color: 0x8d8272, kind: 2, glow: .13, yaw: K.face(c.x - p(0, 0).x, c.z - p(0, 0).z) }); const o = 3.1 / Math.hypot(c.x - p(0, 0).x, c.z - p(0, 0).z), z0 = p(0, 0); for (const e of [-1, 1]) K.box(c.x + (c.x - z0.x) * o * e, c.y + f * 3.4 + .8, c.z + (c.z - z0.z) * o * e, 3.4, 1.5, .3, { color: on ? [HUE.amber, 0xffd9a0, 0xff8a6a, 0x8fd0ff][(i + f) % 4] : DARK, glow: on ? .9 : 0, yaw: K.face(c.x - z0.x, c.z - z0.z) }); } } }
+      const c = p(0, 0); K.drum(c.x, c.y, c.z, r * .2, r * .2, 5, { seg: 18, color: 0xffb466, glow: .7 }).drum(c.x, c.y + 5, c.z, r * .23, r * .12, 3, { seg: 18, color: YEL });
+    },
+    shopfloor(p, r, b) {
+      inside.rig(p, r, b); for (const [u, w] of [[-.42, -.3], [0, .3], [.42, -.3]]) { const c = p(u * r, w * r).add(new V(3, 8, 2)); lights_.push({ p: c, r: 11, rgb: [1.2, 1.9, 3.1], mode: 'spark', period: 2.7, phase: u * 9 + w }); for (let k = 0; k < 14; k++) { const a = rnd() * TAU, v = 1 + rnd() * 3; embers_.push({ p: c, v: [Math.cos(a) * v, rnd() * 3, Math.sin(a) * v], period: 2.7, phase: u * 9 + w - rnd() * .9, life: 1 + rnd() * 1.6, size: .3, rgb: [3.2, 2, .9] }); } }
+      for (let i = 0; i < 9; i++) b((i - 4) * r * .16, 0, 0, r * .09, 2 + i % 3 * 2, r * .08, { color: [0x8a4a32, 0x5d6f7c, 0xa9a59c][i % 3], kind: 2 });
+    },
     silo(p, r, b) { for (let i = 0; i < 7; i++) { const a = i * TAU / 6, q = i ? r * .46 : 0, h = r * (i ? .3 : .42), c = p(Math.cos(a) * q, Math.sin(a) * q); K.drum(c.x, c.y, c.z, r * .15, r * .15, h, { seg: 14, color: i % 2 ? 0x9a9184 : DUST, kind: 2, win: .3 }).drum(c.x, c.y + h, c.z, r * .15, r * .04, r * .08, { seg: 14, color: IRON }).drum(c.x, c.y + h * .7, c.z, r * .156, r * .156, 1, { seg: 14, open: true, color: HUE.amber, glow: 1.6 }); } b(0, 0, r * .4, r * 1.1, 1.2, 2.4, { color: YEL }); b(0, 0, r * .4, 2.4, 1.2, r * 1.1, { color: YEL }); },
     drill(p, r, b) { for (const k of [-1, 0, 1]) { const h = r * (k ? .36 : .5), c = p(k * r * .42, k * k * r * .1); K.lattice(c, c.clone().add(new V(0, h, 0)), { w: r * .08, r: .3, color: YEL }); K.bar(c, c.clone().add(new V(0, h, 0)), .8, { color: FOIL, gloss: .8 }); K.drum(c.x, c.y, c.z, r * .13, r * .1, 4, { seg: 12, color: DARK }); K.drum(c.x, c.y + 4, c.z, r * .1, r * .1, .5, { seg: 12, color: 0xff8a2e, glow: 1.8 }); K.box(c.x, c.y + h, c.z, 4, 3, 4, { color: IRON, win: 1.2 }); } for (let i = 0; i < 8; i++) b(-r * .5 + i * r * .13, r * .5, 0, 1.2, 1.4, r * .3, { color: FOIL, gloss: .7 }); },
     office(p, r, b) { for (let t = 0; t < 4; t++) { const c = p(0, 0), q = r * (.72 - t * .16), h = r * .1; K.drum(c.x, c.y + t * h, c.z, q, q, h * .86, { seg: 20, color: 0x8d8472, kind: 2 }).drum(c.x, c.y + t * h + h * .25, c.z, q + .15, q + .15, h * .42, { seg: 20, open: true, color: HUE.amber, glow: .75 }).drum(c.x, c.y + t * h + h * .86, c.z, q + .8, q + .8, .7, { seg: 20, color: YEL }); ring(20, a => { const o = q + .3; K.box(c.x + Math.cos(a) * o, c.y + t * h, c.z + Math.sin(a) * o, .8, h * .8, .8, { color: DARK, yaw: a }); }); } },
@@ -793,9 +832,9 @@ export default function build(K) {
     } else {
       K.drum(x, y, z, r * 1.06, r * 1.01, collar + .5, { seg: 36, color: style ? DUST : 0x8f8675, kind: 5, win: dead ? 0 : .8 });
       K.drum(x, y + collar - 1.2, z, r * 1.022, r * 1.022, .8, { seg: 36, open: true, color: YEL, glow: dead ? 0 : 1, kind: 6 });
-      smoke.push({ x, z, r, h: style ? .62 : .48, y: y + collar, glow: dead ? 0 : .5, seed: .5 });
+      const clear = CLEAR[i]; if (clear) K.glass(x, z, r, { h: .48, y: y + collar - 1.4, collar: 1.6, ribs: 14, rings: 2, tint: clear, glow: .5, ribGlow: .2, ribColor: 0x6b655a, win: 0 }); else smoke.push({ x, z, r, h: style ? .62 : .48, y: y + collar, glow: dead ? 0 : .5, seed: .5 });
       const H = r * (style ? .62 : .48), n = style ? 10 : 14;
-      for (let k = 0; k < n; k++) for (let j = 0; j < 5; j++) { const a = k / n * TAU, q = e => { const b = e / 5 * 1.45; return new V(x + Math.cos(a) * r * 1.008 * Math.cos(b), y + collar + H * 1.01 * Math.sin(b), z + Math.sin(a) * r * 1.008 * Math.cos(b)); }; K.beam(q(j), q(j + 1), style ? 1.5 : 1, .9, { color: 0x4a463f, gloss: .4 }); }
+      if (!clear) for (let k = 0; k < n; k++) for (let j = 0; j < 5; j++) { const a = k / n * TAU, q = e => { const b = e / 5 * 1.45; return new V(x + Math.cos(a) * r * 1.008 * Math.cos(b), y + collar + H * 1.01 * Math.sin(b), z + Math.sin(a) * r * 1.008 * Math.cos(b)); }; K.beam(q(j), q(j + 1), style ? 1.5 : 1, .9, { color: 0x4a463f, gloss: .4 }); }
       K.drum(x, y + collar + H * .985, z, r * .17, r * .11, r * .09, { seg: 10, color: IRON, kind: 2 });
 
       // The floor stands at the top of the collar, so the glass shows what is on it.
@@ -814,6 +853,12 @@ export default function build(K) {
       K.letters(name, { at: dir(0, rr + .5, y0 + hh / 2), yaw: face, size: hh * .56, color: 0xb3a994, glow: .12, around: rr + .5 });
       for (let k = 0; k <= 6; k++) { const a = (k / 3 - 1) * half; K.beam(dir(a, rr - .4, y0 + hh), dir(a, rr - hh * .7, y0 + 1), .8, .8, { color: IRON }); if (k % 2) { const q = dir(a, rr + 2.4, y0 + hh + 1.6); K.beam(dir(a, rr, y0 + hh), q, .3, .3, { color: IRON }); K.box(q.x, q.y, q.z, 2, .5, 1, { color: HUE.white, glow: dead ? 0 : 2.4, yaw: face + a }); } }
     }
+
+    // Dust drifts against the foot, an ochre band runs round the wall, and stencils number the bays.
+
+    for (let k = 0; k < 5; k++) { const a = rnd() * TAU, q = r * 1.07; heap(K, x + Math.cos(a) * q, z + Math.sin(a) * q, r * (.12 + rnd() * .12), r * (.04 + rnd() * .05), 0x857c6e); }
+    K.drum(x, y + collar * .1, z, r * 1.062, r * 1.056, collar * .16, { seg: 36, open: true, color: YEL, glow: .1 });
+    for (let k = 1; k < 8; k++) { const a = face + k / 8 * TAU, q = r * 1.045; K.letters(`${i + 1}${'ABCDEFG'[k - 1]}`, { at: new V(x - Math.sin(a) * q, y + collar * .62, z + Math.cos(a) * q), yaw: a, size: collar * .3, color: 0xd8c9a0, glow: .1 }); }
 
     // The new owner's mark is lit on the collar below.
 
@@ -838,6 +883,11 @@ export default function build(K) {
     if (h > 80) { K.beacon(new V(x, y + h + 4, z), HUE.ruby, { size: 1.6, mode: 'pulse', phase: i * .2 }); K.drum(x, y + h + 1, z, r * .5, r * .42, 1.4, { seg: 12, color: 0xff7a2a, glow: 2.4 }); }
     if (i) K.beam(new V(x, y + 24 + i * 3, z), new V(SX, y + 24 + i * 3, SZ), 2.2, 2.2, { color: DUST });
   });
+  for (const [dx, dz, h] of [[0, 0, 128], [30, 14, 104], [18, -30, 146], [-46, -10, 92]]) {
+    const p = new V(SX + dx, at(SX + dx, SZ + dz) + h + 2, SZ + dz); lights_.push({ p, r: 20, rgb: [1, .36, .07], mode: 'flicker', phase: h });
+    for (let k = 0; k < 26; k++) embers_.push({ p, v: [(rnd() - .5) * 3, 6 + rnd() * 6, (rnd() - .5) * 3], period: 8, phase: k / 26 * 8, life: 6 + rnd() * 2, size: k % 2 ? 7 : .5, rgb: k % 2 ? [.1, .045, .015] : [2.6, .9, .16] });
+  }
+  for (const b of DOCKS) { const [x, z] = polar(b * DEG, 290); lights_.push({ p: P(x, 12, z), r: 40, rgb: [.2, .11, .04], mode: 'breathe', period: 7, phase: b, wander: [22, 22] }); }
   K.pool(SX, SZ, 130, 1.3, [1, .62, .3]); K.pool(SX + 30, SZ + 60, 90, .7);
 
   // ---------- conveyors and heaps ----------
@@ -918,7 +968,7 @@ export default function build(K) {
     ...DOCKS.map(b => [...polar(b * DEG, 285), 16, 48, .42, .35]),
     [SX, SZ, 40, 80, .5, .6], [SX + 40, SZ + 40, 24, 70, .4, .3], ...[14, -22, 31, 68, 100].map(b => [...polar(b * DEG, 480), 28, 80, .4, .12]),
     [X - 180, Z + 330, 18, 90, .28, .25], [X + 60, Z + 390, 18, 100, .28, .25], [X + 260, Z + 330, 16, 90, .25, .2], [X - 400, Z + 230, 18, 90, .28, .2],
-    [X - 60, Z + 40, 60, 80, .4, .9], [X + 80, Z - 50, 56, 80, .4, .9], [X + 30, Z + 90, 40, 70, .4, .9],
+    [X - 60, Z + 40, 60, 80, .2, .7], [X + 80, Z - 50, 56, 80, .2, .7], [X + 30, Z + 90, 40, 70, .2, .7],
   ]);
   const drive = fleet(K, [
     ...echelon(X, Z, 1010, -12, 2, { amp: 200, lag: 20 }), ...echelon(X, Z, 1560, 8, 2, { amp: 240, lag: 130 }), ...echelon(X, Z, 2500, -20, 2, { lag: 260 }), ...echelon(X, Z, 3380, 2, 2, { lag: 60 }),
@@ -936,11 +986,17 @@ export default function build(K) {
     }
     buckets.instanceMatrix.needsUpdate = true;
   };
-  const crowd = train(K, S => figure(S, { suit: 0xb9b0a0, lamp: 4 }), [
+  const crowd = train(K, S => figure(S, { suit: 0xd4682a, trim: 0xe8a23a, lamp: 5 }), [
+    { pts: loop(104, .1), n: 10, v: 1.7, loop: 1, hop: .3 }, { pts: loop(172, .1), n: 12, v: 1.4, loop: 1, hop: .3 },
     { pts: loop(121.6, .1), n: 14, v: 1.6, loop: 1, hop: .3 }, { pts: loop(177.6, .1).reverse(), n: 14, v: 1.5, loop: 1, hop: .3 }, { pts: loop(118, 27.4), n: 8, v: 1.2, loop: 1, hop: .12 }, { pts: loop(168, 46.4, 72).reverse(), n: 8, v: 1.3, loop: 1, hop: .12 }, { pts: loop(60, .1), n: 6, v: 1.4, loop: 1, hop: .3 },
   ]);
   const sparks = embers(K, embers_), glare = glows(K, lights_);
-  drive(0); hoist(0); grind(0);
+
+  // Helium climbs in the canisters. A full one empties and starts again.
+
+  const level = K.copies(S => S.drum(0, 0, 0, 1, 1, 1, { seg: 10, color: 0x2f9cff, glow: .75 }), fills.map(() => M4()), { moving: true });
+  const fill = t => { fills.forEach(({ c: p, r, h, f }, i) => { const u = (t / 15 + f) % 1, k = u < .86 ? u / .86 : (1 - u) / .14; level.setMatrixAt(i, m.makeScale(r, Math.max(.02, k) * h, r).setPosition(p.x, p.y + 1.6, p.z)); }); level.instanceMatrix.needsUpdate = true; };
+  drive(0); hoist(0); grind(0); fill(0);
 
   return {
     update(t, dt, cam, d) {
@@ -949,7 +1005,8 @@ export default function build(K) {
       buckets.visible = d < 3500;
       if (buckets.visible) hoist(t);
       sparks.visible = glare.visible = d < 2600;
-      if (crane.visible = teeth.visible = d < 1700) grind(t);
+      if (crane.visible = teeth.visible = streams.visible = trommel.visible = d < 1900) grind(t);
+      if (level.visible = d < 2600) fill(t);
       feed(t, d < 1700); wipers(t, d < 3000); crowd(t, d < 1000);
     },
   };

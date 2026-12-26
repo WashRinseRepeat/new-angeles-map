@@ -3,6 +3,8 @@
 
 import { SITES } from '../layout.js';
 import { figure, train, embers, glows } from './melange.js';
+import { motes } from './jinteki.js';
+import { path, pose, effects } from './docklands.js';
 
 export const site = { ...SITES.ruins, accent: 0x8fa9b8 };
 
@@ -47,7 +49,7 @@ export default function build(K) {
     quad(pos.out, O[0], O[3], O[2], O[1]); quad(pos.in, I[0], I[1], I[2], I[3]);
     [[0, 1, i, j - 1], [1, 2, i + 1, j], [2, 3, i, j + 1], [3, 0, i - 1, j]].forEach(([p, q, m, n]) => { if (n >= 0 && n < NV && !has(m, n)) quad(pos.rim, O[p], O[q], I[q], I[p]); });
   }
-  for (const [l, o] of [[pos.out, { color: CRETE, kind: 5, gloss: .1 }], [pos.in, { color: INNER, kind: 2, gloss: .1, glow: .1 }], [pos.rim, { color: TORN, gloss: .2 }]]) K.add(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(l, 3)), o);
+  for (const [l, o] of [[pos.out, { color: CRETE, kind: 9, gloss: .1, glow: .1 }], [pos.in, { color: INNER, kind: 2, gloss: .1, glow: .1 }], [pos.rim, { color: 0xb4c6d8, gloss: .2, kind: 6, glow: .55 }]]) K.add(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(l, 3)), o);
 
   // Ribs run on where the shell is gone. The lower stumps bend outward, the upper ends hang down into the hole.
 
@@ -69,7 +71,7 @@ export default function build(K) {
   for (let i = 0; i < 72; i++) {
     const a = (i + .5) / 72 * TAU, w = Math.abs(wrap(a - BREACH)), h = w < .75 ? Math.max(0, span(-3, 7) * (.3 + w)) : WALL + 1, L = TAU * (R + 2) / 72 + .6, x = X + Math.cos(a) * (R + 1.6), z = Z + Math.sin(a) * (R + 1.6);
     if (h < 1) continue;
-    K.box(x, at(x, z) - 2, z, L, h + 2, 5, { color: w < .9 ? 0x57524c : CRETE, kind: 5, yaw: a - Math.PI / 2 });
+    K.box(x, at(x, z) - 2, z, L, h + 2, 5, { color: w < .9 ? 0x57524c : CRETE, kind: 9, glow: .09, yaw: a - Math.PI / 2 });
     if (h > WALL) K.box(x + Math.cos(a) * 2.5, at(x, z) + 8.6, z + Math.sin(a) * 2.5, L, 1.6, .5, { color: BAND, yaw: a - Math.PI / 2 });
     if (h > WALL && i % 6 === 0) K.box(x + Math.cos(a) * 3, at(x, z) - 2, z + Math.sin(a) * 3, 5, WALL + 5, 5, { color: 0x6f6a62, kind: 2, yaw: a - Math.PI / 2 });
   }
@@ -84,11 +86,25 @@ export default function build(K) {
     if (w < .92 + k * .06 || r1 - r0 < 12 || rnd() < .05 * k) continue;
     const o = new V(Math.cos(a), 0, Math.sin(a)), mid = (r0 + r1) / 2, yaw = a - Math.PI / 2, W = r => TAU * r / 40, tilt = rnd() < .14 ? span(-3, -1) : 0;
     K.beam(new V(X + o.x * r0, h + tilt, Z + o.z * r0), new V(X + o.x * r1, h, Z + o.z * r1), W(mid) * 1.03, .9, { color: 0x6a665f, kind: 2, glow: .24 });
-    K.box(X + o.x * (r0 + 16), h + .5, Z + o.z * (r0 + 16), W(r0 + 16) * 1.02, 8, .8, { color: [0x57707c, 0x6b7a7c, 0x7a7568][(i + k) % 3], glow: .34, yaw });
+    K.box(X + o.x * (r0 + 16), h + .5, Z + o.z * (r0 + 16), W(r0 + 16) * 1.02, 8, .8, { color: [0x57707c, 0x6b7a7c, 0x7a7568][(i + k) % 3], glow: .17, yaw });
     if (rnd() < .7) K.box(X + o.x * (r0 + 15.4), h + .6, Z + o.z * (r0 + 15.4), 2.2, 4, .4, { color: 0x0b0c0e, yaw });
     if (i % 2) K.beam(new V(X + o.x * (r0 + 2), h + 4.3, Z + o.z * (r0 + 2)), new V(X + o.x * (r0 + 15), h + 4.3, Z + o.z * (r0 + 15)), .6, 8, { color: 0x5e6d74, glow: .22 });
     if (rnd() < .45) { const p = new V(X + o.x * r0, h, Z + o.z * r0); K.bar(p, p.clone().addScaledVector(o, -span(2, 7)).add(new V(span(-2, 2), -span(1, 6), span(-2, 2))), .28, { color: TORN, gloss: .6, seg: 4 }); }
     if (rnd() < .5) near.box(X + o.x * (r0 + 8), h + .5, Z + o.z * (r0 + 8), 2.4, span(.8, 2), 1.2, { color: [0x9a5a3a, 0xb9ab90, BAND][i % 3], yaw: rnd() * 6, glow: .06 });
+  }
+
+  // What the crews left on the open side of each room: bunks, lockers, a table with stools, frozen laundry, loose cables.
+
+  for (let k = 0; k < 5; k++) for (let i = 0; i < 40; i++) {
+    const a = (i + .5) / 40 * TAU, w = Math.abs(wrap(a - BREACH)), r1 = (R - 6) * Math.cos(Math.asin(Math.min(.98, k * 9 / H))) - 3, r0 = Math.max(30, 74 - k * 6 + 5 * rough(a, k)), use = (i * 7 + k * 3) % 5;
+    if (w < 1 + k * .06 || r1 - r0 < 16) continue;
+    const yaw = a - Math.PI / 2, h = Y + 3.5 + k * 9, q = (u, v, e) => new V(X + Math.cos(a) * (r0 + v) - Math.sin(a) * u, h + e, Z + Math.sin(a) * (r0 + v) + Math.cos(a) * u), b = (u, v, e, x, y, z, color, glow = .16) => { const p = q(u, v, e); near.box(p.x, p.y, p.z, x, y, z, { color, glow, yaw }); };
+    const CLOTH = [0x8a4a3a, 0x9a8f78, 0x4c6f7c, 0x7a7a4a, 0xb9ab90];
+    if (use === 0) for (const u of [-2.6, 1.6]) { for (const e of [.7, 2.9]) { b(u, 9, e, 2.2, .25, 5, 0x7d858a); b(u, 9.3, e + .25, 1.9, .3, 4.2, CLOTH[(i + k + (e > 1 ? 2 : 0)) % 5], .22); } for (const s of [-1.05, 1.05]) for (const z of [6.6, 11.4]) b(u + s, z, 0, .16, 4.4, .16, 0x5b6064); }
+    if (use === 1) { b(0, 7, 1.7, 4.4, .2, 2.4, 0x94784f, .2); for (const s of [-1.8, 1.8]) b(s, 7, 0, .3, 1.7, 1.8, 0x5b6064); for (const s of [-1.4, 1.2]) { b(s, 4.6, 0, 1, 1, 1, 0x8a4a3a); b(s * .6, 7, 1.9, .4, .5, .4, 0xc6dbe8, .4); } }
+    if (use === 2) { near.bar(q(-4, 3, 6.6), q(4, 3, 6.2), .07, { color: TORN, px: .7, gone: 900 }); for (let n = 0; n < 5; n++) b(-3.2 + n * 1.6, 3, 4.2 + n % 2 * .5, 1.1, 2 - n % 2 * .5, .1, CLOTH[(n + i) % 5], .28); }
+    if (use === 3) for (let n = 0; n < 6; n++) { const out = (n + i) % 4 === 0; b(-3.4 + n * 1.3, 14.4, 0, 1.2, 4.2, 1, n % 2 ? 0x5f7d8a : 0x6f8a94, .2); if (out) b(-3 + n * 1.3, 13.2, .1, .1, 4, 1.2, 0x86a0aa, .24); }
+    if (use === 4) for (let n = 0; n < 3; n++) near.sag(q(-3 + n * 2.6, 1 + n, 8), q(-1 + n * 1.4, 13, 7.6), .12, .5 + n * .2, 6, { color: 0x24262a, px: .7, gone: 900 });
   }
 
   // The lift spindle leans in the middle, its cage cables slack.
@@ -113,7 +129,7 @@ export default function build(K) {
   const fan = (r, w) => { const a = BREACH + (rnd() + rnd() - 1) * w; return [X + Math.cos(a) * r, Z + Math.sin(a) * r, a]; };
   plates.forEach((_, i) => {
     const inside = i % 3 === 0, [x, z] = inside ? fan(span(25, 105), 1.6) : fan(R + span(4, 120) * (i % 5 ? 1 : 1.5), .75), s = span(4, 11), y = at(x, z);
-    K.add(new THREE.BoxGeometry(s, .9, s * span(.4, 1.1)).rotateX(span(-.5, .5)).rotateZ(span(-.6, .6)).rotateY(rnd() * 6), { color: i % 4 ? CRETE : INNER, kind: i % 4 ? 5 : 2, at: [x, y + span(.2, 2), z] });
+    K.add(new THREE.BoxGeometry(s, .9, s * span(.4, 1.1)).rotateX(span(-.5, .5)).rotateZ(span(-.6, .6)).rotateY(rnd() * 6), { color: i % 4 ? CRETE : INNER, kind: i % 4 ? 9 : 2, glow: i % 4 ? .16 : 0, at: [x, y + span(.2, 2), z] });
   });
   for (let i = 0; i < 170; i++) { const [x, z] = fan(span(70, 330), .62 + .1 * Math.sin(i)), s = span(.6, 3.4); K.add(new THREE.TetrahedronGeometry(s, 0).rotateY(rnd() * 6), { color: rnd() < .3 ? TORN : 0x4d4a46, at: [x, at(x, z) + s * .2, z] }); }
   for (let i = 0; i < 9; i++) streak(X, Z, BREACH + (rnd() + rnd() - 1) * .7, R + span(2, 40), R + span(50, 130), span(5, 14));
@@ -122,7 +138,7 @@ export default function build(K) {
 
   for (let i = 0; i < 90; i++) {
     const a = BREACH + .5 + (rnd() + rnd() - 1) * .5, r = span(R - 26, R + 58), x = X + Math.cos(a) * r, z = Z + Math.sin(a) * r, h = span(3, 13) * (1 - Math.abs(r - R - 8) / 80), p = P(x, -1, z);
-    K.bar(p, p.clone().add(new V(Math.cos(a) * h * 1.4 + span(-2, 2), h + 1, Math.sin(a) * h * 1.4 + span(-2, 2))), span(.9, 2.6), { r1: .08, color: FROST, gloss: .85, glow: .045, seg: 5 });
+    K.bar(p, p.clone().add(new V(Math.cos(a) * h * 1.4 + span(-2, 2), h + 1, Math.sin(a) * h * 1.4 + span(-2, 2))), span(.9, 2.6), { r1: .08, color: FROST, gloss: .85, glow: .3, kind: 6, seg: 5 });
   }
 
   // ---------- frozen modules ----------
@@ -144,7 +160,7 @@ export default function build(K) {
 
   // Two zigzag lines with thrown-up banks, a dark floor and firing steps. The War's trenches ran like this on the Moon.
 
-  const bank = (a, b, w, h) => { const d = b.clone().sub(a), L = d.length(), g = new THREE.CylinderGeometry(w * .16, w * .62, h, 4, 1).rotateY(Math.PI / 4).scale(1, 1, L / w * 1.12); K.add(g.rotateY(Math.atan2(d.x, d.z)), { color: [0x7b766e, 0x6d6861, 0x837d74][Math.floor(rnd() * 3)], kind: 3, gloss: 0, at: [(a.x + b.x) / 2, (a.y + b.y) / 2 + h / 2 - .5, (a.z + b.z) / 2] }); };
+  const bank = (a, b, w, h) => { const d = b.clone().sub(a), L = d.length(), up = new V(0, h - .42, 0); K.beam(a.clone().add(up), b.clone().add(up), w * .34, .2, { color: 0x7d848c, glow: .06, kind: 6 }); const g = new THREE.CylinderGeometry(w * .16, w * .62, h, 4, 1).rotateY(Math.PI / 4).scale(1, 1, L / w * 1.12); K.add(g.rotateY(Math.atan2(d.x, d.z)), { color: [0x7b766e, 0x6d6861, 0x837d74][Math.floor(rnd() * 3)], kind: 3, gloss: 0, at: [(a.x + b.x) / 2, (a.y + b.y) / 2 + h / 2 - .5, (a.z + b.z) / 2] }); };
   const trench = pts => {
     for (let i = 0; i < pts.length - 1; i++) {
       const [a, b] = [pts[i], pts[i + 1]], L = Math.hypot(b[0] - a[0], b[1] - a[1]), s = [-(b[1] - a[1]) / L, (b[0] - a[0]) / L];
@@ -155,7 +171,8 @@ export default function build(K) {
     }
   };
   const zig = (a0, a1, r0, r1, n, amp) => Array.from({ length: n + 1 }, (_, i) => { const a = lerp(a0, a1, (i + span(-.22, .22)) / n) * D, r = lerp(r0, r1, i / n) + (i % 2 ? amp : -amp) * span(.45, 1.25); return [X + Math.cos(a) * r, Z + Math.sin(a) * r]; });
-  trench(zig(-14, 128, 268, 236, 17, 15));
+  const FRONT = zig(-14, 128, 268, 236, 17, 15);
+  trench(FRONT);
   trench(zig(24, 84, 334, 322, 9, 16));
   trench(zig(168, 236, 262, 280, 9, 14));
 
@@ -184,7 +201,7 @@ export default function build(K) {
     K.sag(on(.86), P(b.x - 96, 0, b.z - 30), .2, .3, 9, { px: .9 });
     for (const [dx, dz] of [[-50, 60], [40, 70]]) K.anchor(b.x + dx, b.z + dz, t, .5);
 K.add(new THREE.OctahedronGeometry(1.5, 1), { color: 0x7a1420, glow: .5, at: t.clone().addScaledVector(u, 2) });
-    lights.push({ p: t.clone().addScaledVector(u, 2), r: 15, rgb: [4.4, .3, .42], mode: 'dying', period: 17 }, { p: t.clone().addScaledVector(u, 2), r: 3.4, rgb: [9, 1.2, 1.4], mode: 'dying', period: 17 }, { p: P(t.x, 0, t.z), r: 95, rgb: [.55, .03, .05], mode: 'dying', period: 17, flat: 1 }); }
+    lights.push({ p: t.clone().addScaledVector(u, 2), r: 15, rgb: [2.4, .16, .22], mode: 'dying', period: 9 }, { p: t.clone().addScaledVector(u, 2), r: 3.4, rgb: [7, .9, 1.1], mode: 'dying', period: 9 }, { p: P(t.x, 0, t.z), r: 32, rgb: [.4, .025, .04], mode: 'dying', period: 9, flat: 1 }); }
 
   // ---------- wrecks ----------
 
@@ -226,10 +243,10 @@ K.add(new THREE.OctahedronGeometry(1.5, 1), { color: 0x7a1420, glow: .5, at: t.c
   const rb = (u, h, w, a, b, d, o) => { const q = rm(u, h, w); K.box(q.x, q.y, q.z, a, b, d, { yaw: ry, ...o }); };
   rb(0, -1, 0, 17, 1, 13, { color: 0x6a665f, kind: 2 }); rb(0, 0, 6, 17, 8, .6, { color: 0x8fb4c8, glow: .55 }); rb(0, 8, 0, 17.6, .8, 13.6, { color: 0x57707c, kind: 2 });
   for (const k of [-1, 1]) rb(k * 8.3, 0, 0, .5, 8, 13, { color: 0x7fa2b4, glow: .4 });
-  rb(-5, 0, 3.6, 5, 1.4, 2.4, { color: 0xb9ab90, glow: .35 }); rb(3, 0, 2.6, 3, 2, 2, { color: 0x6b4a38, glow: .3 }); rb(3, 2, 2.6, .8, 1, .8, { color: 0xdff0ff, glow: 5 }); rb(6.4, 0, 4.6, 1.6, 5, 1.6, { color: 0x9a5a3a, glow: .3 }); rb(0, 7.4, 1, 9, .4, .6, { color: 0xcfe8ff, glow: 4 });
+  rb(-5, 0, 3.6, 5, 1.4, 2.4, { color: 0xb9ab90, glow: .35 }); rb(3, 0, 2.6, 3, 2, 2, { color: 0x6b4a38, glow: .3 }); rb(3, 2, 2.6, .8, 1, .8, { color: 0xdff0ff, glow: 2.6 }); rb(6.4, 0, 4.6, 1.6, 5, 1.6, { color: 0x9a5a3a, glow: .3 }); rb(0, 7.4, 1, 9, .4, .6, { color: 0xcfe8ff, glow: 2 });
   for (let k = -3; k <= 3; k++) rb(k * 2.6, 0, -6.2, .2, 1.8, .2, { color: TORN }); rb(0, 1.8, -6.2, 16, .2, .2, { color: TORN });
-  lights.push({ p: rm(0, 5, -3), r: 22, rgb: [.15, .24, .36], mode: 'flicker', phase: 3 }, { p: rm(0, 0, 0), r: 72, rgb: [.05, .085, .13], mode: 'breathe', period: 11 });
-  for (const [deg, r, h, q] of [[215, 74, 20, 40], [265, 72, 12, 42], [300, 78, 22, 36], [180, 80, 14, 34]]) lights.push({ p: spot(deg, r, h), r: q, rgb: [.05, .075, .11], mode: 'breathe', period: 13, phase: deg });
+  lights.push({ p: rm(0, 5, -3), r: 20, rgb: [.08, .13, .2], mode: 'flicker', phase: 3 }, { p: rm(0, 0, 0), r: 60, rgb: [.028, .046, .07], mode: 'breathe', period: 11 });
+  for (const [deg, r, h, q] of [[215, 74, 20, 40], [265, 72, 12, 42], [300, 78, 22, 36], [180, 80, 14, 34]]) lights.push({ p: spot(deg, r, h), r: q, rgb: [.028, .042, .062], mode: 'breathe', period: 13, phase: deg });
   K.pool(X - 20, Z - 26, 110, .5, [.5, .75, 1]); K.pool(X + 30, Z + 78, 150, .3, [.5, .72, 1]);
 
   // ---------- the torn cable ----------
@@ -237,8 +254,8 @@ K.add(new THREE.OctahedronGeometry(1.5, 1), { color: 0x7a1420, glow: .5, at: t.c
   // A cable still carries power to the edge of the breach. It arcs against the ribs every seven seconds.
 
   const grains = [], arcAt = (p, period, phase) => {
-    lights.push({ p, r: 13, rgb: [3.4, 4.6, 7], mode: 'spark', period, phase }, { p, r: 62, rgb: [.42, .56, .85], mode: 'spark', period, phase });
-    for (let i = 0; i < 90; i++) { const a = BREACH + span(-1.6, 1.6), v = span(1, 9); grains.push({ p, v: [Math.cos(a) * v, span(-1, 7), Math.sin(a) * v], period, phase: phase - span(0, 1.1), life: span(2, 7), size: .55, rgb: i % 4 ? [2.2, 2.8, 4] : [4, 2.6, 1.1] }); }
+    lights.push({ p, r: 8, rgb: [1.7, 2.3, 3.5], mode: 'spark', period, phase }, { p, r: 46, rgb: [.18, .25, .38], mode: 'spark', period, phase });
+    for (let i = 0; i < 90; i++) { const a = BREACH + span(-1.6, 1.6), v = span(1, 9); grains.push({ p, v: [Math.cos(a) * v, span(-1, 7), Math.sin(a) * v], period, phase: phase - span(0, 1.1), life: span(2, 7), size: .55, rgb: i % 4 ? [1.2, 1.5, 2.2] : [2.6, 1.6, .7] }); }
   };
   const c0 = spot(48, 116, 46), c1 = spot(112, 108, 34);
   K.sag(spot(20, 112, 52), c0, .32, .2, 7, { color: SCORCH, px: 1 }); K.sag(spot(150, 100, 48), c1, .32, .24, 7, { color: SCORCH, px: 1 });
@@ -253,15 +270,42 @@ K.add(new THREE.OctahedronGeometry(1.5, 1), { color: 0x7a1420, glow: .5, at: t.c
     b(0, 1.6, 0, 5.4, 1, 12, { color: 0x4a4846 }); b(0, 2.6, 3, 5, 3.4, 4.6, { color: 0xa8622e, kind: 5 }); b(0, 3.8, 5.4, 4.2, 1.6, .3, { color: 0x9fd4ff, glow: .5 }); b(0, 2.6, -3, 5.2, 1.8, 6, { color: 0x6b4a38, kind: 2 });
     for (const [u, w, h] of [[-1.2, -4, 1.4], [1, -2, 2], [0, -4.6, 2.4]]) b(u, 4.4, w, 1.8, h, 1.8, { color: [CRETE, BAND, RUST][Math.round(h) % 3], kind: 2 });
     for (const k of [-1, 1]) { for (const w of [-4.4, 0, 4.4]) { const q = new V(x + n[0] * k * 3 + f[0] * w, y + 1.4, z + n[1] * k * 3 + f[1] * w); K.bar(q.clone().add(new V(n[0] * -.6, 0, n[1] * -.6)), q.clone().add(new V(n[0] * .6, 0, n[1] * .6)), 1.5, { color: 0x232325, seg: 11, open: false }); }
-      b(k * 1.7, 2.9, 5.5, .9, .8, .4, { color: 0xfff0d0, glow: 7 }); b(k * 1.8, 6.1, 4.6, .8, .6, .5, { color: 0xfff0d0, glow: 6 });
-      for (const [d, q, g] of [[24, 20, .5], [52, 32, .34], [92, 48, .2]]) lights.push({ p: P(x + f[0] * d + n[0] * k * d * .16, 0, z + f[1] * d + n[1] * k * d * .16), r: q, rgb: [g * 1.2, g, g * .7], flat: 1 }); }
-    lights.push({ p: new V(x + f[0] * 8, y + 4, z + f[1] * 8), r: 17, rgb: [1.1, .9, .62] }, { p: spot(262, 60, 14), r: 58, rgb: [.17, .14, .1] });
-    K.pool(x, z, 40, .8, [1, .8, .55]);
+      b(k * 1.7, 2.9, 5.5, .9, .8, .4, { color: 0xfff0d0, glow: 3 }); b(k * 1.8, 6.1, 4.6, .8, .6, .5, { color: 0xfff0d0, glow: 2.4 });
+      for (const [d, q, g] of [[24, 18, .24], [52, 28, .16], [92, 40, .09]]) lights.push({ p: P(x + f[0] * d + n[0] * k * d * .16, 0, z + f[1] * d + n[1] * k * d * .16), r: q, rgb: [g * 1.2, g, g * .7], flat: 1 }); }
+    lights.push({ p: new V(x + f[0] * 8, y + 4, z + f[1] * 8), r: 11, rgb: [.5, .41, .28] }, { p: spot(262, 60, 14), r: 50, rgb: [.09, .075, .05] });
+    K.pool(x, z, 34, .4, [1, .8, .55]);
     for (let i = 0; i < 9; i++) { const u = span(-9, 9), w = span(-16, -8); b(u, 0, w, span(1, 2.6), span(.8, 2), span(1, 2.6), { color: [CRETE, BAND, 0x9a5a3a][i % 3], kind: 2 }); } }
   const way = (a0, a1, r, h) => Array.from({ length: 9 }, (_, i) => spot(lerp(a0, a1, i / 8), r, h));
   const crew = train(K, S => { figure(S, { suit: 0x8a7f6c, trim: 0xa8622e, lamp: 4, tool: 7 }); S.add(new THREE.OctahedronGeometry(.9, 1), { color: 0xfff0d0, glow: 2.2, at: [.45, 1.2, 1.1] }); }, [
     { pts: way(196, 246, 80, 12.6), n: 1, v: 1.1, hop: .3 }, { pts: way(260, 312, 76, 21.6), n: 1, v: .9, hop: .3, phase: 20 }, { pts: way(232, 290, 82, 3.6), n: 1, v: 1.2, hop: .3 }, { pts: [P(X + 4, .2, Z + R + 34), P(X + 2, 1, Z + 96), spot(80, 40, 1)], n: 2, v: 1.3, hop: .4 },
   ]);
+
+  // Two scavengers walk with headlamps, one through the wreckage and one along the front trench. A third cuts a rib.
+
+  const arc = (a0, a1, r0, r1, n = 9) => Array.from({ length: n }, (_, i) => { const a = lerp(a0, a1, i / (n - 1)) * D, r = lerp(r0, r1, i / (n - 1)) + 7 * Math.sin(i * 2.3); return P(X + Math.cos(a) * r, 0, Z + Math.sin(a) * r); });
+  const rounds = [[arc(58, 116, 158, 182), 46], [arc(6, 78, 285, 262, 11), 96]].map(([p, T]) => ({ path: path(K, [...p, ...p.slice(1, -1).reverse()], { ride: .1, n: 160 }), T }));
+  const walk = K.copies(S => figure(S, { suit: 0xa89c86, trim: 0xa8622e, lamp: 4 }), rounds.map(() => new THREE.Matrix4()), { moving: true, dist: 1500 }), step = {}, ra = 66 * D, cut = P(X + Math.cos(ra) * (R + 6), 9, Z + Math.sin(ra) * (R + 6)), fx = effects(K, { cones: 2, discs: 3, dots: 2, welds: [cut.toArray()] });
+  K.beam(cut.clone().add(new V(1, -10, 1)), cut.clone().add(new V(-2, 7, -1)), 2.2, 1.4, { color: 0x3c3b3b, kind: 2 }); K.box(cut.x + 2.4, cut.y - 9.5, cut.z + 2, 3, 6.6, 3, { color: RUST, kind: 2 });
+
+  // A cold emergency strip flickers on one deck and a battery lamp dies in the trench.
+
+  const em = spot(286, 74, 28.4), bat = FRONT[8], bp = P(bat[0], 1.6, bat[1]);
+  K.box(em.x, em.y, em.z, 7, .35, .5, { color: 0xbfe4ff, glow: .8, yaw: 286 * D - Math.PI / 2 }); near.box(bp.x, bp.y - 1.4, bp.z, .8, 1.2, .8, { color: HUE.hazard, glow: .3 });
+  lights.push({ p: em, r: 5, rgb: [.7, 1, 1.4], mode: 'flicker', phase: 5 }, { p: em, r: 26, rgb: [.06, .1, .15], mode: 'flicker', phase: 5 }, { p: bp, r: 5, rgb: [1.5, .8, .28], mode: 'dying', period: 11 }, { p: bp, r: 24, rgb: [.42, .22, .07], mode: 'dying', period: 11, flat: 1 });
+
+  // Dust hangs in the torn hall and frost glints on the ice.
+
+  const haze = [], few = i => (i * .618) % 1, rare = i => (i * .7549) % 1;
+  for (let i = 0; i < 110; i++) { const a = BREACH + (few(i) - .5) * 2.4, r = 30 + rare(i) * 150; haze.push({ p: P(X + Math.cos(a) * r, 5 + 44 * ((i * .37) % 1) * (r > R ? .4 : 1), Z + Math.sin(a) * r), to: [9, 4, 9], rate: .012 + .01 * few(i), phase: rare(i), size: i % 9 ? .5 : 18, rgb: i % 9 ? [.2, .21, .24] : [.011, .013, .017] }); }
+  for (let i = 0; i < 90; i++) { const a = BREACH + .5 + (few(i) + few(i * 3 + 1) - 1) * .5, r = R - 24 + rare(i) * 78; haze.push({ p: P(X + Math.cos(a) * r, 1.5 + 8 * few(i * 5) * (1 - Math.abs(r - R - 8) / 80), Z + Math.sin(a) * r), to: [.05, .05, .05], rate: .1 + .2 * few(i), phase: rare(i), size: .5, rgb: [.8, 1.1, 1.5] }); }
+  const dust = motes(K, haze);
+
   const glow = glows(K, lights), sparks = embers(K, grains);
-  return { update(t, dt, cam, d) { crew(t, d < 1800); sparks.visible = d < 2500; glow.visible = d < 9000; } };
+  return { update(t, dt, cam, d) {
+    crew(t, d < 1800); fx.show(d < 2500); dust.visible = d < 1500;
+    if (d < 2500) {
+      rounds.forEach((r, i) => { r.path.get(t / r.T + i * .3, step); const s = Math.sin(step.yaw), c = Math.cos(step.yaw), look = .5 * Math.sin(t * .6 + i * 2), u = s * Math.cos(look) + c * Math.sin(look), v = c * Math.cos(look) - s * Math.sin(look); pose(walk, i, step, { s: 1.6, lift: .35 * Math.abs(Math.sin(t * 2.6 + i)) }); fx.cone(i, step.x, step.y + 3, step.z, u, -.11, v, 40, 9, .55, .5, .4); fx.disc(i, step.x + u * 26, step.z + v * 26, 15, .5, .45, .34); fx.dot(i, step.x + u * .5, step.y + 3.1, step.z + v * .5, 1.6, 1, .92, .74); });
+      walk.instanceMatrix.needsUpdate = true; fx.weld(2, 0, t, 22); fx.flush();
+    } sparks.visible = d < 2500; glow.visible = d < 9000;
+  } };
 }

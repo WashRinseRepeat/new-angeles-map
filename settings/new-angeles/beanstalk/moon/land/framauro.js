@@ -124,28 +124,31 @@ export default function build(K) {
   const disc = (p, x, y, r, d, o, z = 0) => { const f = on(p); return B.bar(f(x, y, z - d / 2), f(x, y, z + d / 2), r, { seg: 28, open: false, ...o }); };
   const arcs = (r, a0, a1, n, cx = 0, cy_ = 0) => Array.from({ length: n + 1 }, (_, i) => { const a = lerp(a0, a1, i / n); return [cx + Math.cos(a) * r, cy_ + Math.sin(a) * r]; });
   const INK = { color: 0x201a18 }, post = p => part(p, {}, () => { line(p, [[0, 4], [0, -1]], .5, { color: HUE.iron }); B.drum(p.x, p.y - .8, p.z, 1.6, 1, 1, { seg: 10, color: HUE.iron }); });
+  let ball = null;
   const EMBLEM = {
 
     // The clock runs, but it is wrong.
 
     clock(p) {
       const f = on(p), c = f(0, 7);
-      part(p, {}, () => { disc(p, 0, 7, 6.6, 1.4, { color: BRASS, gloss: .7, glow: .2 }); disc(p, 0, 7, 5.8, 1.8, { color: 0xfff0d0, glow: .85 }); for (let i = 0; i < 12; i++) { const a = i / 12 * TAU; line(p, [[Math.cos(a) * 4.5, 7 + Math.sin(a) * 4.5, 1.15], [Math.cos(a) * 5.4, 7 + Math.sin(a) * 5.4, 1.15]], .35, INK); } for (const k of [-1, 1]) B.add(new THREE.SphereGeometry(1.6, 12, 8), { color: BRASS, glow: .3, gloss: .7, at: f(k * 4, 13) }); });
+      part(p, {}, () => { disc(p, 0, 7, 6.6, 1.4, { color: BRASS, gloss: .7, glow: .2 }); disc(p, 0, 7, 5.8, 1.8, { color: 0xb8a888, glow: .16 }); disc(p, 0, 7, 4.1, 1.82, { color: 0x9a8a6c, glow: .12 }); for (let i = 0; i < 12; i++) { const a = i / 12 * TAU; line(p, [[Math.cos(a) * 4.5, 7 + Math.sin(a) * 4.5, 1.15], [Math.cos(a) * 5.4, 7 + Math.sin(a) * 5.4, 1.15]], i % 3 ? .3 : .6, INK); }
+        [['12', 0, 1], ['3', 1, 0], ['6', 0, -1], ['9', -1, 0]].forEach(([n, x, y]) => K.letters(n, { at: f(x * 3.6, 7 + y * 3.5 - .65, 1.2).sub(p).multiplyScalar(SIZE).add(p), yaw: SHOW, size: 1.3 * SIZE, color: 0x201a18 }));
+        for (const k of [-1, 1]) B.add(new THREE.SphereGeometry(1.6, 12, 8), { color: BRASS, glow: .3, gloss: .7, at: f(k * 4, 13) }); });
       part(p, { move: 'hand', to: c, mrate: 1 / 480, mphase: .6, mamp: SHOW }, () => line(p, [[0, 6, 1.3], [0, 10, 1.3]], .6, INK)); part(p, { move: 'hand', to: c, mrate: 1 / 40, mamp: SHOW }, () => line(p, [[0, 5.6, 1.6], [0, 11.8, 1.6]], .38, INK)); part(p, { move: 'hand', to: c, mrate: -1 / 9, mamp: SHOW }, () => line(p, [[0, 5, 1.9], [0, 12.2, 1.9]], .16, { color: 0xe03a2a, glow: 1.2 }));
       post(p);
     },
     tooth(p) {
-      const o = { color: 0xd8d2c4, glow: .12, gloss: .6 }, f = on(p);
+      const o = { color: 0xc8c2b4, glow: .1, gloss: .3 }, f = on(p);
       part(p, { move: 'rock', to: f(0, 0), mphase: SHOW, mrate: .1, mamp: .07 }, () => { B.add(new THREE.SphereGeometry(4.4, 18, 12).scale(1, .8, .75), { ...o, at: f(0, 9) }); for (const k of [-1, 1]) { B.add(new THREE.SphereGeometry(2.4, 14, 10), { ...o, at: f(k * 2, 11.6) }); B.spindle(f(k * 2.2, 9.5), f(k * 2.9, .5), 1.9, o); } });
       part(p, { fx: 'run', phase: .3, rate: .35, amp: 3 }, () => { for (let i = 0; i < 4; i++) { const a = i / 4 * Math.PI; line(p, [[-2.4 - Math.cos(a) * 1.8, 12 - Math.sin(a) * 1.8, 2.6], [-2.4 + Math.cos(a) * 1.8, 12 + Math.sin(a) * 1.8, 2.6]], .18, { color: 0xffffff, glow: 2 }); } });
     },
     globe(p) {
-      const f = on(p), c = f(0, 7.5);
-      part(p, { move: 'spin', to: c, mrate: .05 }, () => {
-        B.add(new THREE.SphereGeometry(4.6, 24, 16), { color: 0x2f6ec0, glow: .6, at: c });
-        for (let i = 0; i < 11; i++) { const a = i * 2.4, y = -.7 + 1.4 * ((i * 7) % 11) / 10, w = 1.1 + (i * 5 % 4) * .35, h = Math.sqrt(1 - y * y); B.add(new THREE.SphereGeometry(w, 9, 7).scale(1, .8, 1), { color: i % 4 ? 0x6ab05a : 0xc8b070, glow: .5, at: [c.x + Math.cos(a) * h * (4.75 - w * .8), c.y + y * (4.75 - w * .8), c.z + Math.sin(a) * h * (4.75 - w * .8)] }); }
+      ball = { at: on(p)(0, 7.5).sub(p).multiplyScalar(SIZE).add(p), r: 4.9 * SIZE };
+      part(p, {}, () => {
+        line(p, arcs(6.1, -1.2, 1.9, 20, 0, 7.5), .5, { color: BRASS, glow: .5, gloss: .7 }); line(p, [[0, .4], [0, 2.6]], .5, { color: BRASS, gloss: .7 }); line(p, [[0, 12.4], [0, 14.2]], .4, { color: BRASS, gloss: .7 });
+        for (let i = 0; i <= 12; i++) { const a = -1.2 + i / 12 * 3.1; line(p, [[Math.cos(a) * 5.6, 7.5 + Math.sin(a) * 5.6, .3], [Math.cos(a) * 5.95, 7.5 + Math.sin(a) * 5.95, .3]], .1, { color: 0xffe0a0, glow: 1.4 }); }
+        B.drum(p.x, p.y - 1, p.z, 3, .8, 3, { seg: 16, color: BRASS, gloss: .7 }).drum(p.x, p.y - 1, p.z, 3.4, 3.2, .7, { seg: 16, color: 0x3a2a1c });
       });
-      part(p, {}, () => { line(p, arcs(6, -1.2, 1.9, 16, 0, 7.5), .5, { color: BRASS, glow: .5, gloss: .7 }); B.drum(p.x, p.y - 1, p.z, 3, .8, 3, { seg: 12, color: BRASS, gloss: .7 }); });
     },
     key(p) { part(p, { move: 'spin', to: p, mrate: .07 }, () => { const o = { color: BRASS, glow: .9, gloss: .7 }; line(p, arcs(2.8, 0, TAU, 18, 0, 11), .9, o); line(p, arcs(1.3, 0, TAU, 10, 0, 11), .35, { color: 0xffe0a0, glow: 1.6 }); line(p, [[0, 8.2], [0, -1]], 1, o); line(p, [[0, 2], [2.8, 2]], .9, o); line(p, [[0, 4], [2, 4]], .9, o); }); },
 
@@ -302,6 +305,38 @@ export default function build(K) {
 
   { const a = spot(.05, -104), b = spot(.68, -100); a.y = at(a.x, a.z) + .1; b.y = at(b.x, b.z) + .1; F.put({ move: 'shuttle', to: b.clone().sub(a), mrate: .018 }, S => rover(S, K, a.x, a.y, a.z, face(b.x - a.x, b.z - a.z), { s: 1.3, color: 0xc87a3a, load: 0x6b3a2e })); }
   A.glow(new V(EP.x, ED.apex + 4, EP.z), 16, ROSE, { k: .4, rate: .8 }); { const p = bay(0, 5, 24); A.glow(p, 14, 0xff9ac0, { k: .22, rate: .1 }); }
-  F.done(9000); A.done(9000);
-  return { update(t, dt, cam, d) { F.show(d); A.show(d); } };
+
+  // Old Earth's globe is a hologram: today's map under turning clouds, city lights on the night side, scan lines and a
+  // thin blue rim of air. The pictures are the sky's own, drawn small, and load when the camera comes near.
+
+  const tex = () => { const c = document.createElement('canvas'); c.width = 1024; c.height = 512; const t = new THREE.CanvasTexture(c); t.wrapS = THREE.RepeatWrapping; t.anisotropy = 4; return t; };
+  const maps = { uDay: { value: tex() }, uNightMap: { value: tex() }, uCloud: { value: tex() } };
+  const holo = new THREE.Mesh(new THREE.SphereGeometry(ball.r, 48, 32), new THREE.ShaderMaterial({
+    uniforms: { uTime: K.light.uTime, uNight: K.light.uNight, ...maps },
+    vertexShader: 'varying vec2 vUv; varying vec3 vN, vP; void main() { vUv = uv; vN = mat3(modelMatrix) * normal; vec4 w = modelMatrix * vec4(position, 1.); vP = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+    fragmentShader: `uniform float uTime, uNight; uniform sampler2D uDay, uNightMap, uCloud; varying vec2 vUv; varying vec3 vN, vP;
+      float h(float x) { return fract(sin(x * 91.7) * 43758.5); }
+      void main() {
+        vec3 n = normalize(vN), eye = normalize(cameraPosition - vP); float nv = max(dot(n, eye), 0.), turn = uTime * .02;
+        vec2 u = vec2(vUv.x - turn, vUv.y); vec2 dx = dFdx(vUv), dy = dFdy(vUv);
+        vec3 day = textureGrad(uDay, u, dx, dy).rgb, lamps = textureGrad(uNightMap, u, dx, dy).rgb; float cl = textureGrad(uCloud, vec2(vUv.x - turn * 1.3, vUv.y), dx, dy).r;
+        vec3 side = normalize(cross(vec3(0., 1., 0.), eye)), sun = normalize(eye * .3 - side * .85 + vec3(0., .35, 0.)); float lit = smoothstep(-.12, .35, dot(n, sun));
+        day = day * day * vec3(1.5, 1.45, 1.5) + day * .12;
+        vec3 c = mix(lamps * vec3(2.2, 1.6, .9) + vec3(.01, .02, .05), day + cl * .3, lit) + vec3(.12, .4, 1.) * pow(1. - nv, 3.) * .9;
+        float px = fwidth(vP.y) * 3.4, line = mix(.84 + .16 * sin(vP.y * 21. - uTime * 3.), .9, smoothstep(.8, 2.4, px * 6.)), band = exp(-40. * abs(fract(vP.y * .03 - uTime * .08) - .5));
+        c = c * line + vec3(.05, .16, .3) * band; c *= .96 + .04 * h(floor(uTime * 12.));
+        gl_FragColor = vec4(c * mix(.62, .8, uNight), 1.);
+        #include <colorspace_fragment>
+      }`,
+  }));
+  holo.position.copy(ball.at); holo.rotation.z = -.3; holo.userData.noShadow = true; K.group.add(holo);
+  A.add(new THREE.SphereGeometry(ball.r * 1.07, 32, 20).translate(ball.at.x, ball.at.y, ball.at.z), 'holo', 0x4a9aff, { k: .1 });
+  let asked = false;
+  const load = () => { asked = true; for (const [k, f] of [['uDay', 'earth-day-4096'], ['uNightMap', 'earth-night-4096'], ['uCloud', 'earth-clouds-2048']]) { const im = new Image(); im.onload = () => { const t = maps[k].value; t.image.getContext('2d').drawImage(im, 0, 0, 1024, 512); t.needsUpdate = true; }; im.src = new URL(`../../${f}.jpg`, import.meta.url).href; } };
+
+
+  // Moving parts stay inside this ball, so the renderer may skip them when it is out of view.
+
+  for (const m of [F.done(9000), A.done(9000)]) { m.geometry.boundingSphere = new THREE.Sphere(new V(K.center[0], at(...K.center), K.center[1]), 640); m.frustumCulled = true; }
+  return { update(t, dt, cam, d) { F.show(d); A.show(d); holo.visible = d < 6000; if (!asked && d < 4000) load(); } };
 }

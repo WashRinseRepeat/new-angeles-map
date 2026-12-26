@@ -711,16 +711,18 @@ function ready() {
 }
 
 // The seconds of each ride up from the Root, once both legs are built. The Castle's ride is the lower leg to the dock,
-// the change of pods and the upper leg. The menu shows these times from the start (RIDE in menu.js).
+// the change of pods and the upper leg. A trip to the Moon leaves the upper leg at its TOP. The menu shows these times from the start (RIDE in menu.js).
 
 function rideTimes() {
   const up = S.legs.upper, run = layered(up) ? handover(up) : { t: 0, T: RUN }, hall = S.board ? S.board.U.J - S.board.tJ : 0;
-  return { midway: Math.round(END + hall), castle: Math.round(GLIDE + WAIT + run.T + up.END - run.t + hall), ...(S.legs.moon && { moon: S.legs.moon.END }) };
+  const castle = GLIDE + WAIT + run.T + up.END - run.t + hall;
+  return { midway: Math.round(END + hall), castle: Math.round(castle), ...(S.legs.moon && { moon: Math.round(castle - up.END + up.TOP + S.legs.moon.END) }) };
 }
 
 // nav.js calls open each time the tab opens, with the tab's body and the menu's hooks: stop ends the map's own
 // tours and cards, show opens the tab and hide shuts the menu. ?beanstalk=castle or ?beanstalk=midway (or &stop=)
-// opens that stop as soon as it is built. Until then a line in the tab says so and the city stays in view.
+// opens that stop as soon as it is built. Until then a line in the tab says so and the city stays in view. While the
+// welcome card is up, the line stands there, and the tab opens when the card shuts.
 
 const DEV = (q => ['castle', 'midway', 'moon'].find(s => q.get('beanstalk') === s || q.get('stop') === s))(new URLSearchParams(location.search));
 export function open(body, hooks) {
@@ -743,7 +745,17 @@ export function open(body, hooks) {
   $('bsCEarth').onclick = () => depart('root');
   lightSwitch();
   const wait = DEV && !building && Object.assign(document.createElement('p'), { className: 'bsWait', role: 'status', textContent: `Preparing ${{ castle: 'the Castle', midway: 'Midway Station', moon: 'the Moon' }[DEV]}… The view goes there when it is ready.` });
-  if (wait) body.querySelector('.bsStops')?.prepend(wait);
+  const hello = $('welcome'), stops = body.querySelector('.bsStops');
+  if (wait && hello && !hello.hidden) {
+    hello.querySelector('.row').before(wait);
+    new MutationObserver((_, seen) => {
+      if (!hello.hidden) return;
+      seen.disconnect();
+      if (!wait.isConnected) return;
+      stops?.prepend(wait);
+      ctx.show();
+    }).observe(hello, { attributeFilter: ['hidden'] });
+  } else if (wait) stops?.prepend(wait);
   building ??= build().then(async () => {
     ready();
     if (!DEV) return;
@@ -1008,13 +1020,13 @@ const ROUTES = {
   'moon>castle': [['moon', -1]], 'moon>root': [['moon', -1], ['upper', -1], ['lower', -1]],
 };
 
-// What the guided tour says at each stop (guideAt in engine/onboard.js).
+// What the guided tour says at each stop (guideAt in engine/onboard.js), and the welcome card's title and text there.
 
 const ORBIT = { turns: true, drag: 'Drag to turn.', mouse: 'Scroll to zoom, right-click-drag to slide along the tether.', touch: 'Pinch to zoom, slide two fingers to move along the tether.' };
 const GUIDE = {
-  midway: { ...ORBIT, rides: 'Beanstalk has the rides up to the Castle and down to New Angeles.' },
-  castle: { ...ORBIT, rides: 'Beanstalk has the flight to the Moon and the rides down to Midway Station and New Angeles.' },
-  moon: { drag: 'Drag to move.', mouse: 'Scroll to zoom, right-click-drag to turn.', touch: 'Pinch to zoom, twist to turn.', rides: 'Beanstalk has the flight to the Castle and the trip home to New Angeles.' },
+  midway: { ...ORBIT, title: 'Welcome to Midway Station', text: 'The station halfway up the Beanstalk, in geostationary orbit. Pick a place or look around.', rides: 'Beanstalk has the rides up to the Castle and down to New Angeles.' },
+  castle: { ...ORBIT, title: 'Welcome to the Castle', text: 'The asteroid at the top of the Beanstalk. Pick a place or look around.', rides: 'Beanstalk has the flight to the Moon and the rides down to Midway Station and New Angeles.' },
+  moon: { title: 'Welcome to Heinlein', text: 'The Moon\'s city, on the Sea of Tranquility. Pick a place or look around.', drag: 'Drag to move.', mouse: 'Scroll to zoom, right-click-drag to turn.', touch: 'Pinch to zoom, twist to turn.', rides: 'Beanstalk has the flight to the Castle and the trip home to New Angeles.' },
 };
 
 // A hidden caption turns transparent, so a stale one never fades out over the next trip's first frames.
@@ -1215,10 +1227,10 @@ function finish(how = 'back') {
 
 const landing = () => ({ C: new THREE.Vector3(...SETTING.camera.position), T: new THREE.Vector3(...SETTING.camera.target) });
 
-// The menu opens shut at every stop. On a phone it would cover the stop, so it shuts again when the visitor picks
+// The menu opens shut at every stop. On a phone, upright or sideways, it would cover the stop, so it shuts again when the visitor picks
 // a place or a view, as the map's own menu does.
 
-const phone = () => matchMedia('(max-width: 600px)').matches;
+const phone = () => matchMedia('(max-width: 600px), (max-height: 500px)').matches;
 
 // Skip jumps to the route's final stop. The plain ride up to Midway runs to its end, where the glide hands over.
 // A skip to the Castle before it is built waits for it.

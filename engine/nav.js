@@ -20,7 +20,7 @@ const esc = t => String(t ?? '').replace(/[&<>"]/g, c => `&${{ '&': 'amp', '<': 
 // ui.js imports this module, so its bindings are read only after it loads.
 
 const site = () => LOCAL ? 'http://localhost:1313/' : '../';
-const PHONE = matchMedia('(max-width: 600px)').matches;
+const phone = () => matchMedia('(max-width: 600px), (max-height: 500px)').matches;
 const V = (x, z, y = 0) => new THREE.Vector3(x, y, z);
 
 // District outlines and tour routes take the theme's accent colour from ui.css.
@@ -343,7 +343,7 @@ function startTour(recap) {
     route = new THREE.Line(new THREE.BufferGeometry().setFromPoints(curve.getPoints(stops.length * 24)), new THREE.LineBasicMaterial({ color: ACCENT, fog: false }));
     scene.add(route);
   }
-  if (PHONE) tab('');
+  if (phone()) tab('');
   drawMinimap();
   showStop();
 }
@@ -423,7 +423,7 @@ const GATE = OFF?.gate && Q.get(OFF.gate), LINK = OFF && Q.get(OFF.link ?? OFF.g
 if (OFF && (!OFF.gate || (GATE && GATE !== '0'))) {
   const b = Object.assign(document.createElement('button'), { textContent: OFF.tab });
   const body = Object.assign(document.createElement('div'), { className: 'body', id: 'offworld' });
-  const hooks = { stop: () => { stopAudioTour(); endTour(); endOnboard(); hideCard(); }, show: () => tab('offworld', true), hide: () => tab(''), search: searchIn, guide: guideAt };
+  const hooks = { stop: () => { stopAudioTour(); endTour(); endOnboard(); hideCard(); }, show: () => tab('offworld', true), hide: () => tab(''), search: searchIn, guide: at => { guideAt(at); welcomeAt(at); } };
   b.dataset.tab = 'offworld';
   rail.querySelector('.tabs').append(b);
   rail.append(body);
@@ -446,9 +446,10 @@ if (OFF && (!OFF.gate || (GATE && GATE !== '0'))) {
     if (rail.dataset.tab === 'offworld') load();
   };
 
-  // A named gate value, such as ?beanstalk=castle, opens the tab at once.
+  // A named gate value, such as ?beanstalk=castle, opens the tab at once. Under the welcome card the tab stays shut and
+  // only the module loads.
 
-  if (LINK && LINK !== '0' && LINK !== '1') setTimeout(() => b.click());
+  if (LINK && LINK !== '0' && LINK !== '1') setTimeout(() => (welcome.hidden ? b.click() : load()));
 }
 if (SCH) rail.querySelector('[data-tab=ride]').onclick = () => {
   stopAudioTour(); endTour(); endOnboard(); hideCard(); tab('');
@@ -484,6 +485,12 @@ if ($('wTour')) {
   $('wTour').hidden = !EPISODES.length;
   $('wTour').onclick = () => { closeWelcome(); startAudioTour(EPISODES[0]); };
 }
+
+// A stop's guide may bring its own title and text for the card. null brings the city's back.
+
+const wText = [welcome.querySelector('h2'), welcome.querySelector('p')], CITY_TEXT = wText.map(e => e?.textContent);
+function welcomeAt(at) { [at?.title, at?.text].forEach((t, i) => { if (wText[i]) wText[i].textContent = t ?? CITY_TEXT[i]; }); }
+
 if ($('wShow')) $('wShow').onclick = () => { closeWelcome(); startOnboard(); };
 $('wSkip').onclick = closeWelcome;
 // The tour's Tours step names only what the Tours tab holds.

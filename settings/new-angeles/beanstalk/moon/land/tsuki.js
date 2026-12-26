@@ -5,7 +5,7 @@
 
 import { SITES } from '../layout.js';
 import { station, person, folk } from './tranquility.js';
-import { grove, petalfall, water, koi, leafy } from './jinteki.js';
+import { grove, petalfall, water, koi, leafy, motes } from './jinteki.js';
 
 export const site = { ...SITES.tsuki, accent: 0xff6a5a };
 
@@ -46,9 +46,13 @@ export default function build(K) {
     for (let i = 0; i < 3; i++) for (let k = 0; k < 6; k++) for (const l of [0, -.45]) { const a = v(E[i], k, l), b = v(E[i + 1], k, l), c = v(E[i + 1], k + 1, l), e = v(E[i], k + 1, l); for (const q of [a, b, c, a, c, e]) pos.push(q.x, q.y, q.z); }
     for (const e of [-1, 1]) for (let k = 0; k < 6; k++) for (const q of [v(e, k), v(e, k, -.45), v(e, k + 1), v(e, k + 1), v(e, k, -.45), v(e, k + 1, -.45)]) pos.push(q.x, q.y, q.z);
     for (const k of [0, 6]) for (let i = 0; i < 3; i++) for (const q of [v(E[i], k), v(E[i], k, -.45), v(E[i + 1], k), v(E[i + 1], k), v(E[i], k, -.45), v(E[i + 1], k, -.45)]) pos.push(q.x, q.y, q.z);
-    S.add(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)), { gloss: .4, ...o });
-    S.beam(v(-1, 3, .15), v(1, 3, .15), h * .16 + .2, h * .12 + .3, { color: o.ridge ?? 0x6d747a, gloss: .4 });
-    if (o.ribs) for (let i = 0, n = w / 1.8 | 0; i < n; i++) for (const k of [1, 2, 3, 4]) { const e = ((i + .5) / n * 2 - 1) * .96; near.beam(v(e, k, .06), v(e, k + 1, .06), .22, .16, { color: 0x6b7681, gloss: .4 }); }
+    S.add(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)), { gloss: .75, ...o });
+
+    // The lanterns under the eaves warm the lowest tiles.
+
+    if (o.town) { const g = S.parts.at(-1), q = g.attributes.position, l = g.attributes.aLook, c = g.attributes.color, warm = new THREE.Color(0xb07a48); for (let i = 0; i < q.count; i++) { const k = (1 - THREE.MathUtils.clamp((q.getY(i) - y) / h, 0, 1)) ** 1.6; l.setY(i, .05 + .3 * k); c.setXYZ(i, lerp(c.getX(i), warm.r, k * .55), lerp(c.getY(i), warm.g, k * .55), lerp(c.getZ(i), warm.b, k * .55)); } for (const k of [0, 6]) S.beam(v(-1, k, -.3), v(1, k, -.3), .14, .2, { color: 0xffa65c, glow: .9 }); }
+    S.beam(v(-1, 3, .15), v(1, 3, .15), h * .16 + .2, h * .12 + .3, { color: o.ridge ?? 0xa3adb5, gloss: .7, glow: o.ridge ? 0 : .16 });
+    if (o.ribs) for (let i = 0, n = w / 1.8 | 0; i < n; i++) for (const k of [1, 2, 3, 4]) { const e = ((i + .5) / n * 2 - 1) * .96; near.beam(v(e, k, .06), v(e, k + 1, .06), .22, .16, { color: o.town ? 0x8797a6 : 0x6b7681, gloss: .7, glow: o.town ? .1 : 0 }); }
     return v;
   };
   const house = (x, y, z, w, d, two, yaw) => {
@@ -58,7 +62,7 @@ export default function build(K) {
     pane(.5, 2.1, .5 + rnd() * .8); if (two) pane(4.4, 1.5, rnd() < .3 ? .1 : .4 + rnd() * .6);
     const [bx, bz] = q(-d / 2 - .05, 0); K.box(bx, y + h * .55, bz, w * .5, 1, .2, { yaw, color: PAPER, glow: .5 });
     if (two) { const [ex, ez] = q(d / 2 + .7, 0); K.beam(new V(ex - s[0] * w * .5, y + 3.4, ez - s[1] * w * .5), new V(ex + s[0] * w * .5, y + 3.4, ez + s[1] * w * .5), 2.2, .3, { color: pick(TILE), gloss: .4 }); }
-    roof(K, x, y + h, z, w + 1.5, d + 2.8, 2.6 + rnd() * .9, yaw, { color: pick(TILE), ribs: true });
+    roof(K, x, y + h, z, w + 1.5, d + 2.8, 2.6 + rnd() * .9, yaw, { color: pick(TILE), ribs: true, town: true });
     if (shop) { const [nx, nz] = q(d / 2 + 1.3, 0); near.box(nx, y + 2.3, nz, w * .55, .9, .08, { yaw, color: pick([0x24406e, 0x7a2430, 0x2f5a42]) }); }
     for (const o of shop ? [-.42, .42] : [.42]) { const [lx, lz] = q(d / 2 + 1.3, w * o); K.drum(lx, y + 2, lz, .42, .42, 1, { seg: 8, color: shop ? 0xff4a2c : 0xffd9a0, glow: 1.9 }); }
   };
@@ -99,6 +103,12 @@ export default function build(K) {
   }, hung.map(([x, y, z]) => new THREE.Matrix4().setPosition(x, y, z)), { moving: true, dist: 1700 });
   hung.forEach((h, i) => lamps.setColorAt(i, new THREE.Color([0xff4a2c, 0xffb45e, 0xffb45e][h[4]])));
 
+  // Larger lanterns rise slowly through the thin gravity, hang under the glass and sink again.
+
+  const FLOAT = 46, floats = Array.from({ length: FLOAT }, (_, i) => { const r = Math.sqrt((i + .5) / FLOAT) * 100, a = i * 2.4; return [X + Math.cos(a) * r, Y + level(r) + 8, Z + Math.sin(a) * r, (i * .618) % 1, 20 + 26 * (1 - (r / 128) ** 2) + (r > 50 ? 6 : 14)]; });
+  const sky = K.copies(S => { S.add(new THREE.LatheGeometry([[.9, 0], [1.25, .7], [1.2, 2], [.7, 2.7], [.05, 2.8]].map(q => new THREE.Vector2(...q)), 9), { color: 0xffffff, glow: 1 }); S.drum(0, -.05, 0, .92, .92, .16, { seg: 9, color: 0x5a2a18, open: true }); S.box(0, .1, 0, .5, .4, .5, { color: 0xffe0a0, glow: 3 }); }, floats.map(([x, y, z]) => new THREE.Matrix4().setPosition(x, y, z)), { moving: true, dist: 1700 }), SM = sky.instanceMatrix.array;
+  floats.forEach((_, i) => sky.setColorAt(i, new THREE.Color([0xff9a4a, 0xffb868, 0xff7a4a][i % 3])));
+
   // Street things: food stalls, vending machines, benches, bicycles, sacks and pots of flowers along the house fronts.
 
   const spot = (r, a, f) => { const x = X + Math.cos(a) * r, z = Z + Math.sin(a) * r, y = Y + level(r), c = [Math.cos(a), Math.sin(a)]; f((o, i, h) => [x - c[1] * o - c[0] * i, y + h, z + c[0] * o - c[1] * i], K.face(-c[0], -c[1]), -a - TAU / 4); };
@@ -123,9 +133,9 @@ export default function build(K) {
 
   // Bamboo stands along the stairs and lanes. One stalk glows, as in the tale.
 
-  const bamboo = (x, h, z, n, w) => { for (let i = 0; i < n; i++) { const a = rnd() * TAU, r = Math.sqrt(rnd()) * w, H = 8 + rnd() * 8, A = p(x + Math.cos(a) * r, h - .1, z + Math.sin(a) * r), B = A.clone().add(new V((rnd() - .5) * 2, H, (rnd() - .5) * 2)); K.bar(A, B, .16, { color: 0x6f9a48, seg: 4, glow: .06 }); 
+  const bamboo = (x, h, z, n, w) => { for (let i = 0; i < n; i++) { const a = rnd() * TAU, r = Math.sqrt(rnd()) * w, H = 8 + rnd() * 8, A = p(x + Math.cos(a) * r, h - .1, z + Math.sin(a) * r), B = A.clone().add(new V((rnd() - .5) * 2, H, (rnd() - .5) * 2)); K.bar(A, B, .12, { color: 0x6f9a48, seg: 5, glow: .06, r1: .05 });
     const leaf = [], put = (...v) => { for (const q of v) leaf.push(q.x, q.y, q.z); };
-    for (let k = 0; k < 20; k++) { const u = .42 + .58 * Math.sqrt(k / 19), b = rnd() * TAU, L = (1.4 + rnd() * 1.6) * (1.25 - u * .5), q = A.clone().lerp(B, u), d = new V(Math.cos(b), 0, Math.sin(b)), s = new V(-d.z, 0, d.x).multiplyScalar(.34 + rnd() * .2), m = q.clone().addScaledVector(d, L * .5).add(new V(0, .5, 0)), e = q.clone().addScaledVector(d, L).add(new V(0, -.7, 0)); put(q, m.clone().add(s), m.clone().sub(s), m.clone().add(s), e, m.clone().sub(s)); }
+    for (let k = 0; k < 46; k++) { const u = .34 + .66 * Math.sqrt(k / 45), b = rnd() * TAU, L = (1.4 + rnd() * 1.6) * (1.25 - u * .5), q = A.clone().lerp(B, u), d = new V(Math.cos(b), 0, Math.sin(b)), s = new V(-d.z, 0, d.x).multiplyScalar(.1 + rnd() * .07), m = q.clone().addScaledVector(d, L * .5).add(new V(0, .5, 0)), e = q.clone().addScaledVector(d, L).add(new V(0, -.7, 0)); put(q, m.clone().add(s), m.clone().sub(s), m.clone().add(s), e, m.clone().sub(s)); }
     K.add(leafy(K, new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(leaf, 3)), pick([0x6c9f45, 0x86b556, 0x5a8c40])), { gloss: 0, glow: .1 });
   } };
   for (const [x, h, z] of groves) bamboo(x, h, z, 8, 3.4);
@@ -236,12 +246,27 @@ export default function build(K) {
 
   // The path bends toward the Earth's bearing, so the Earth hangs in the gate for people who walk out of the lock.
 
-  const NZ = Z - 236, NX = X + 14, NY = at(NX, NZ), bend = z => (Z - R - z) / (236 - R) * 14;
+  const P0 = (x, z, h) => new V(x, at(x, z) + h, z), NZ = Z - 236, NX = X + 14, NY = at(NX, NZ), bend = z => (Z - R - z) / (236 - R) * 14;
   torii(NX, NY, NZ, 62, { color: 0xc8371f, gloss: .3, glow: .16 });
   for (const s of [-1, 1]) { K.pool(NX + s * 20, NZ + 8, 42, 1.1, [1, .5, .34]); K.drum(NX + s * 30, NY - .2, NZ + 9, 1.6, 1.3, 1.6, { seg: 12, color: HUE.iron }); K.drum(NX + s * 30, NY + 1.5, NZ + 9, 1.1, 1.1, .3, { seg: 12, color: 0xffd0a0, glow: 3 }); }
   K.lock(X, Z - R - 2, Math.PI, { s: 1.6 });
   for (let i = 0; i < 9; i++) for (const s of [-1, 1]) { const z = Z - R - 14 - i * 9.4, x = X + bend(z) + s * 6, y = at(x, z); K.box(x, y - .3, z, 1.2, 2.6, 1.2, { color: 0x8f897c, gloss: 0 }); K.box(x, y + 2.3, z, 1.6, 1.3, 1.6, { color: PAPER, glow: 2 }); K.box(x, y + 3.65, z, 2.6, .5, 2.6, { color: 0x7c776c }); if (s > 0 && i % 2 == 0) K.pool(X + bend(z), z, 20, 1.1, [1, .68, .4]); }
   for (let i = 0; i < 9; i++) { const z = Z - R - 12 - i * 9.4, x = X + bend(z), y = at(x, z); K.box(x, y - .3, z, 6, .5, 6.5, { color: 0xa09a8e, gloss: 0 }); }
+
+  // Stone foxes with red bibs sit in pairs along the path, banners stand between them, and a low stone fence and raked
+  // gravel close the court round the gate.
+
+  const fox = (x, z, yaw, s = 1.5) => {
+    const y = at(x, z) - .2, c = { color: 0xb9b3a6, gloss: .1, glow: .05 }, f = [-Math.sin(yaw), Math.cos(yaw)], q = (u, h, w = 0) => new V(x + (f[0] * u - f[1] * w) * s, y + h * s, z + (f[1] * u + f[0] * w) * s);
+    K.box(x, y - .4, z, 1.7 * s, 1.1 * s, 2.3 * s, { yaw, color: 0x86807a, kind: 3, gloss: 0 });
+    K.bar(q(-.35, .6), q(.3, 2.1), .5 * s, { ...c, r1: .3 * s, seg: 8, open: false }); K.bar(q(.2, 2.2), q(.95, 2.1), .32 * s, { ...c, r1: .07 * s, seg: 7, open: false }); K.bar(q(.45, .6, .28), q(.4, 1.6, .25), .13 * s, c); K.bar(q(.45, .6, -.28), q(.4, 1.6, -.25), .13 * s, c); K.bar(q(-.6, .7), q(-1, 2.2), .16 * s, { ...c, r1: .34 * s, open: false }); K.bar(q(-1, 2.2), q(-.75, 2.9), .34 * s, { ...c, r1: .03 * s, open: false });
+    for (const w of [-.17, .17]) K.bar(q(.2, 2.4, w), q(.15, 2.95, w * 1.2), .13 * s, { ...c, r1: .02 * s, seg: 4 }); K.bar(q(.12, 1.75), q(.45, 1.7), .42 * s, { color: RED, glow: .35, r1: .36 * s, seg: 8 });
+  };
+  for (let i = 0; i < 5; i++) for (const s of [-1, 1]) { const z = Z - R - 18.7 - i * 18.8; fox(X + bend(z) + s * 9.5, z, s * Math.PI / 2); }
+  for (let i = 0; i < 6; i++) for (const s of [-1, 1]) { const z = Z - R - 9 - i * 15, x = X + bend(z) + s * 14, y = at(x, z); K.bar(new V(x, y - .3, z), new V(x, y + 9, z), .12, { color: 0x5a4232, px: .8, gone: 1200 }); K.box(x + s * .95, y + 2.6, z, 1.7, 6, .1, { color: i % 2 ? 0xe9dcc4 : RED, glow: .3 }); }
+  for (let j = 0; j < 7; j++) { const r = 14 + j * 5, l = []; for (let i = 0; i < 48; i++) { const f = (a, q) => P0(NX + Math.cos(a) * q, NZ + 6 + Math.sin(a) * q, .12), a = i / 48 * TAU, b = (i + 1) / 48 * TAU, w = [f(a, r), f(b, r), f(b, r + 3.6), f(a, r + 3.6)]; for (const e of [w[0], w[2], w[1], w[0], w[3], w[2]]) l.push(e.x, e.y, e.z); } K.add(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(l, 3)), { color: j % 2 ? 0x938c80 : 0xa39b8d, kind: 10 }); }
+  for (let i = 0; i < 64; i++) { const a = (i + .5) / 64 * TAU; if (Math.abs(Math.atan2(Math.sin(a - TAU / 4), Math.cos(a - TAU / 4))) < .4 || Math.abs(Math.atan2(Math.sin(a + TAU / 4), Math.cos(a + TAU / 4))) < .45) continue; const q = P0(NX + Math.cos(a) * 51, NZ + 6 + Math.sin(a) * 51, -.3); K.box(q.x, q.y, q.z, 1, 2.6, 1, { yaw: a, color: 0x9a9385, kind: 3 }); K.box(q.x, q.y + 1.5, q.z, .5, .5, 5.2, { yaw: a, color: 0x8a8376 }); if (i % 6 === 0) { K.box(q.x, q.y + 2.6, q.z, 1.3, 1.1, 1.3, { yaw: a, color: PAPER, glow: 1.6 }); K.box(q.x, q.y + 3.7, q.z, 2, .4, 2, { yaw: a, color: 0x7c776c }); K.pool(q.x, q.z, 26, .55, [1, .66, .4]); } }
+  for (let i = 0; i < 22; i++) { const a = rnd() * TAU, r = 6 + rnd() * 34, q = P0(NX + Math.cos(a) * r, NZ + 6 + Math.sin(a) * r, .1); person(K, near, q.x, q.y, q.z, i % 3 ? Math.PI : rnd() * 6, pick([0xd8d2c4, 0x9fb0c0, 0xc88a5a]), { h: 1.15, head: 0xffc890 }); }
 
   // The air plant, the vat farms and the food stores hug the west and south rim. The stop stands on the east side.
 
@@ -258,11 +283,38 @@ export default function build(K) {
   const dx = SITES.jinteki.x - X, dz = SITES.jinteki.z - Z, L = Math.hypot(dx, dz), st = station(K, X + dx / L * 252, Z + dz / L * 252, dx, dz, { color: 0xc4b8a4, glow: 0xff8a4a });
   K.tube([[st.back.x, st.back.z], [X + dx / L * (R + 2), Z + dz / L * (R + 2)]], 3.6, { windows: true, lift: 4.5, nodes: false, color: 0xb9ae9c });
 
-  const blossom = trees.done(), petals = petalfall(K, boughs, 380, Y - 21.4), swim = koi(K, pond, 16), M = lamps.instanceMatrix.array;
+  const blossom = trees.done(), petals = petalfall(K, boughs, 680, Y - 21.4), swim = koi(K, pond, 32), M = lamps.instanceMatrix.array;
+
+  // Fireflies keep round the glowing stalk and the pond. Incense smokes on the shrine's deck and at the stair's foot.
+
+  const few = i => (i * .618) % 1, rare = i => (i * .7549) % 1, sparks = [];
+  for (let i = 0; i < 90; i++) { const stalk = i < 50, a = few(i) * TAU, r = stalk ? 1 + 8 * rare(i) : 20 + 26 * rare(i); sparks.push({ p: p(stalk ? -33 + Math.cos(a) * r : Math.cos(a) * r, -20 + (stalk ? 13 : 6) * few(i * 3), stalk ? 34 + Math.sin(a) * r : -14 + Math.sin(a) * r), to: [3.5, 2.2, 3.5], rate: .07 + .05 * few(i), phase: rare(i * 5), size: .75, rgb: [1.5, 1.9, .45] }); }
+  for (const [x, y, z] of [[-4.5, DECK + 1.6, SZ + 11.8], [4.5, DECK + 1.6, SZ + 11.8], [9, -20.5, 40]]) { K.drum(X + x, Y + y - .9, Z + z, .5, .75, .9, { seg: 10, color: 0x8a6a3a, gloss: .7 }); for (let k = 0; k < 9; k++) sparks.push({ p: p(x, y, z), to: [1.6, 11, 1], mode: 'rise', rate: .06, phase: k / 9, size: 2.6, rgb: [.13, .12, .11] }); }
+  const flies = motes(K, sparks);
+
+  // The glass: warm streaks from the lanterns below.
+
+  const H = R * .54, skin = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 20, 0, TAU, 0, Math.PI / 2).scale(R - .8, H - .6, R - .8).translate(X, Y + 5, Z), new THREE.ShaderMaterial({
+    uniforms: { uTime: K.light.uTime, uNight: K.light.uNight, uC: { value: new V(X, Y + 5, Z) } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    vertexShader: 'varying vec3 vP; void main() { vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+    fragmentShader: `uniform float uTime, uNight; uniform vec3 uC; varying vec3 vP;
+      float h(vec2 p) { return fract(sin(dot(p, vec2(12.99, 78.23))) * 43758.5); }
+      float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + 1.), f.x), f.y); }
+      void main() {
+        vec3 d = normalize((vP - uC) / vec3(${R.toFixed(1)}, ${H.toFixed(1)}, ${R.toFixed(1)})), N = normalize((vP - uC) / vec3(${(R * R).toFixed(1)}, ${(H * H).toFixed(1)}, ${(R * R).toFixed(1)})), E = normalize(cameraPosition - vP);
+        float fres = pow(1. - abs(dot(N, E)), 2.5), a = atan(d.x, d.z), near = smoothstep(18., 120., distance(cameraPosition, vP));
+        float streak = pow(n(vec2(a * 26., d.y * 5. - uTime * .02)), 4.) * (1. - d.y);
+        vec3 c = vec3(1., .5, .24) * (fres * .13 + streak * .16) * mix(.8, 1., uNight);
+        gl_FragColor = vec4(c * near, 1.);
+      }`,
+  }));
+  skin.userData.noShadow = true; skin.renderOrder = 5; K.group.add(skin);
   return {
     update(t, dt, cam, d) {
-      blossom.visible = d < 1300; petals.visible = d < 900;
+      blossom.visible = d < 1300; petals.visible = d < 900; flies.visible = d < 900; skin.visible = d < 4000;
       if (d > 900) return;
+      for (let i = 0; i < FLOAT; i++) { const [x, y, z, ph, H1] = floats[i], o = i * 16, k = (t / 70 + ph) % 1; SM[o] = SM[o + 5] = SM[o + 10] = 1.3; SM[o + 12] = x + 3 * Math.sin(t * .11 + i); SM[o + 13] = y + H1 * (.5 - .5 * Math.cos(k * TAU)); SM[o + 14] = z + 3 * Math.cos(t * .09 + i * 2); }
+      sky.instanceMatrix.needsUpdate = true;
 
       // A lantern swings on two axes round its hook. Small angles need no true rotation.
 

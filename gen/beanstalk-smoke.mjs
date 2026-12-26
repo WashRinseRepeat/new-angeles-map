@@ -103,6 +103,8 @@ try {
       });
       const bad = [!card.districts && 'the atlas has no districts', !card.open && 'did not open', !/^Heinlein( · |$)/.test(card.kicker) && `kicker "${card.kicker}"`, !card.p && 'no text', !card.shut && 'did not close'].filter(Boolean);
       say(!bad.length, `moon atlas card "${card.h2}"`, bad.join(', '));
+      const time = await page.evaluate(async () => [(await import('./settings/new-angeles/beanstalk/beanstalk.js')).debug().rideTimes().moon, (await import('./settings/new-angeles/beanstalk/menu.js')).RIDE.moon]);
+      say(time[0] === time[1], 'the ride time to the Moon matches the built ride', `menu.js ${time[1]}, built ${time[0]}`);
       for (const mode of ['earth', 'sun']) {
         const how = await page.evaluate(async v => {
           const { S } = (await import('./settings/new-angeles/beanstalk/beanstalk.js')).debug(), sel = document.getElementById('bsLight'), real = S.moon.relight;

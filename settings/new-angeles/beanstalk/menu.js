@@ -5,13 +5,13 @@
 // RIDE holds the seconds of each ride up from the Root. The real times come from the built hall and legs (rideTimes in
 // beanstalk.js), and gen/beanstalk-smoke.mjs fails when the two differ.
 
-export const RIDE = { midway: 50, castle: 104, moon: 90 };
+export const RIDE = { midway: 50, castle: 104, moon: 182 };
 
 const go = (id, cls = '') => `<button id="${id}"${cls && ` class="${cls}"`} disabled aria-busy="true">Loading…</button>`;
 export const menu = `
 <div class="bsStops">
   <ol>
-    <li><span class="dot"></span><div><b>The Moon</b><small>Heinlein · 376,000 km · ${RIDE.castle + RIDE.moon} s</small></div>${go('bsGoMoon', 'go')}</li>
+    <li><span class="dot"></span><div><b>The Moon</b><small>Heinlein · 376,000 km · ${RIDE.moon} s</small></div>${go('bsGoMoon', 'go')}</li>
     <li><span class="dot"></span><div><b>The Castle</b><small>70,000 km · counterweight · ${RIDE.castle} s</small></div>${go('bsGoCastle', 'go')}</li>
     <li><span class="dot"></span><div><b>Midway Station</b><small>35,786 km · geostationary · ${RIDE.midway} s</small></div>${go('bsGo', 'go')}</li>
     <li class="here"><span class="dot"></span><div><b>The Root</b><small>New Angeles</small></div><span class="tag">You are here</span></li>

@@ -1304,14 +1304,40 @@ export default function build(K) {
   let seat = [1e9, 0];
   const shy = new THREE.Matrix4().makeScale(0, 0, 0);
   let grown = false;
+
+  // Trees, stalls and walkers behind the camera or beside its view are left out of the draw. The margin covers a fast
+  // turn between two frames.
+
+  const flocks = new Map([[copse, 20], [stalls, 12], [walks, 12]].map(([m, r]) => [m, { r, n: 0, at: m.instanceMatrix.array.slice(), tint: m === copse ? m.instanceColor.array.slice() : null }]));
+  const view = new THREE.Frustum(), eye = new THREE.Matrix4();
+  function cull(cam) {
+    cam.updateMatrixWorld();
+    view.setFromProjectionMatrix(eye.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+    for (const [m, f] of flocks) {
+      if (!m.visible) continue;
+      const to = m.instanceMatrix.array, tint = m.instanceColor?.array;
+      let k = 0;
+      for (let i = 0; i < f.n; i++) {
+        const o = i * 16;
+        p4.set(f.at[o + 12], f.at[o + 13], f.at[o + 14]);
+        const room = -(f.r + .06 * p4.distanceTo(cam.position));
+        if (view.planes[0].distanceToPoint(p4) < room || view.planes[1].distanceToPoint(p4) < room || view.planes[2].distanceToPoint(p4) < room || view.planes[3].distanceToPoint(p4) < room) continue;
+        for (let j = 0; j < 16; j++) to[k * 16 + j] = f.at[o + j];
+        if (f.tint) for (let j = 0; j < 3; j++) tint[k * 3 + j] = f.tint[i * 3 + j];
+        k++;
+      }
+      m.count = k; m.instanceMatrix.needsUpdate = true; if (f.tint) m.instanceColor.needsUpdate = true;
+    }
+  }
   function forest(cam, x, z, on) {
     copse.visible = on;
     if (!on) { if (grown) { trees.forEach((p, i) => grove.setMatrixAt(i, p.far)); grove.instanceMatrix.needsUpdate = true; grown = false; } return; }
     grown = true;
     const order = trees.map((p, i) => [Math.hypot(p[0] - x, p[2] - z, F + p[1] - cam.position.y), i]).sort((a, b) => a[0] - b[0]);
+    const crop = flocks.get(copse);
     let n = 0;
-    for (const [d, i] of order) { const p = trees[i], near = n < NEAR_TREES && d < 460; grove.setMatrixAt(i, near ? shy : p.far); if (near) { copse.setMatrixAt(n, p.m); copse.setColorAt(n++, p.leaf); } }
-    copse.count = n; copse.instanceMatrix.needsUpdate = copse.instanceColor.needsUpdate = grove.instanceMatrix.needsUpdate = true;
+    for (const [d, i] of order) { const p = trees[i], near = n < NEAR_TREES && d < 460; grove.setMatrixAt(i, near ? shy : p.far); if (near) { p.m.toArray(crop.at, n * 16); p.leaf.toArray(crop.tint, n++ * 3); } }
+    crop.n = n; grove.instanceMatrix.needsUpdate = true;
   }
   function settle(cam) {
     const x = cam.position.x - CX, z = cam.position.z - CZ, h = cam.position.y - F;
@@ -1327,8 +1353,9 @@ export default function build(K) {
 
     const best = streets.map(s => [((s[0] - x) ** 2 + (s[1] - z) ** 2) * (s.square ? .2 : 1), s]).sort((a, b) => a[0] - b[0]);
     for (const [m, list] of [[stalls, best.filter(b => b[1].stall)], [walks, best.filter(b => !b[1].stall)]]) {
-      for (let i = 0; i < m.count; i++) { const [, [u, w, yaw]] = list[i]; m.setMatrixAt(i, m4.makeRotationY(-yaw).setPosition(W(u, .06, w))); }
-      m.instanceMatrix.needsUpdate = true;
+      const f = flocks.get(m), n = f.at.length / 16;
+      for (let i = 0; i < n; i++) { const [, [u, w, yaw]] = list[i]; m4.makeRotationY(-yaw).setPosition(W(u, .06, w)).toArray(f.at, i * 16); }
+      f.n = n;
     }
   }
 
@@ -1372,6 +1399,7 @@ export default function build(K) {
       cars.visible = d < 3000; skiffs.visible = strobes.visible = d < 2600;
       if (!on) return;
       settle(cam);
+      cull(cam);
       let i = 0;
       for (let k = 0; k < TRAINS; k++) for (let c = 0; c < CARS; c++) {
         const dir = k % 2 ? 1 : -1, a = dir * (t * 26 / LOOP + (k >> 1) * TAU / 5 - c * 14 / LOOP), r = LOOP + dir * 3;

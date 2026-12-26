@@ -62,25 +62,33 @@ export async function moon(renderer, { quality = 'high', only = null, light: mod
   const ground = land(baked, light, { detail, holes: town.holes, cut });
   group.add(ground, town.group);
 
+  // The key light, scaled for the flight's dawn: on the ground, and on the buildings and the ferry.
+
+  const dawn = { ground: 1, town: 1, held: false };
+  function keyLight() {
+    const L = LOOK[mode], k = tunes[mode].key.value;
+    light.uKeyCol.value.set(...L.land).multiplyScalar(k * dawn.ground);
+    light.uFillCol.value.set(...L.fill).multiplyScalar(dawn.ground);
+    light.uFillAmb.value.set(...L.amb).multiplyScalar(dawn.ground);
+    town.sun.intensity = L.key[1] * k * dawn.town;
+    town.sky.intensity = L.sky[2] * dawn.town;
+  }
+
   // Sets the uniforms and lights of the current mode from its look and tune.
 
   function apply() {
-    const L = LOOK[mode], T = tunes[mode], k = T.key.value, key = keyOf(mode);
+    const L = LOOK[mode], T = tunes[mode], key = keyOf(mode);
     light.uSun.value.copy(key);
-    light.uKeyCol.value.set(...L.land).multiplyScalar(k);
-    light.uFillCol.value.set(...L.fill);
-    light.uFillAmb.value.set(...L.amb);
+    keyLight();
     light.uNight.value = L.night;
     light.uPoolK.value = T.pools.value;
     light.uWin.value = T.win.value;
     light.uGlass.value = T.glass.value;
     ground.userData.pitBake(renderer, T.pits.value);
     town.sun.color.setHex(L.key[0]);
-    town.sun.intensity = L.key[1] * k;
     town.sun.position.copy(key).multiplyScalar(1e4);
     town.sky.color.setHex(L.sky[0]);
     town.sky.groundColor.setHex(L.sky[1]);
-    town.sky.intensity = L.sky[2];
   }
   apply();
   town.whole();
@@ -118,6 +126,16 @@ export async function moon(renderer, { quality = 'high', only = null, light: mod
     get tune() { return tunes[mode]; },
     get bloom() { return { strength: tunes[mode].bloom.value, ...BLOOM[mode] }; },
 
+    // Dims the key light, 0 to 1, for one frame, so the flight calls this before each update. An update without it
+    // has the full light.
+
+    dawn(ground, onTown) {
+      dawn.held = true;
+      if (ground === dawn.ground && onTown === dawn.town) return;
+      dawn.ground = ground; dawn.town = onTown;
+      keyLight();
+    },
+
     // Switches the light mode. Resolves once the ground and the shadows are baked again.
 
     relight(next) {
@@ -153,6 +171,10 @@ export async function moon(renderer, { quality = 'high', only = null, light: mod
       out.quat.setFromRotationMatrix(new THREE.Matrix4().lookAt(out.pos, t, new THREE.Vector3(0, 1, 0)));
       return out;
     },
-    update(now, dt, cam) { town.update(now, dt, cam); },
+    update(now, dt, cam) {
+      if (!dawn.held) this.dawn(1, 1);
+      dawn.held = false;
+      town.update(now, dt, cam);
+    },
   };
 }

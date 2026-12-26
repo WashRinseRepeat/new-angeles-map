@@ -4,7 +4,9 @@
 // This file builds its own tube-lev halt. The city's line meets the platform's outer end at [1000, 13955], north.
 
 import { RELIEF, SITES } from '../layout.js';
+import { person } from './tranquility.js';
 import { figure, hopper } from './arena.js';
+import { embers } from './melange.js';
 
 export const site = { ...SITES.tycho, accent: 0x8fe0b0 };
 
@@ -50,19 +52,29 @@ export function garden(K) {
     },
     tree(x, y, z, h = 13, colors = [0x4a8f3a, 0x6aa84a, 0x8cc25a]) {
       G.stem(x, y, z, x, y + h * .75, z, h * .025, 0x7a6248);
-      for (let i = 0; i < 3; i++) { const a = rnd() * TAU, r = h * (i ? .17 : 0); G.blob(x + Math.cos(a) * r, y + h * (.92 - i * .15), z + Math.sin(a) * r, h * (.24 - i * .03), h * .13, pick(colors)); }
+      for (let i = 0; i < 3; i++) { const a = rnd() * TAU, r = h * (i ? .17 : 0); const X = x + Math.cos(a) * r, Y = y + h * (.92 - i * .15), Z = z + Math.sin(a) * r, c = pick(colors), R = h * (.24 - i * .03); G.blob(X, Y, Z, R * .62, h * .09, c); for (let k = 0; k < 9; k++) G.blade(X, Y - h * .02, Z, k * .7 + rnd(), R * (1 + rnd() * .5), h * (.03 + (k % 3) * .055), h * .09, R * .3, c, colors[(k + 1) % colors.length], 2); }
     },
-    bush(x, y, z, r = 2.4, hex = 0) { G.blob(x, y + r * .4, z, r, r * .7, hex || pick([0x3f7f36, 0x5c9a40, 0x8fb84e, 0xd86a8a, 0xf0a04a])); },
+    // A shrub of leaf blades, with a few glowing blossoms on most.
+
+    bush(x, y, z, r = 2.4, hex = 0) {
+      const leaf = hex || pick([0x3f7f36, 0x5c9a40, 0x8fb84e, 0x2f7450]), tip = pick([0x9fd066, 0xb8e070, 0x7fc057]), n = 9;
+      for (let i = 0; i < n; i++) G.blade(x, y, z, i * .7 + rnd() * .5, r * (.5 + rnd() * .6), r * (.5 + (i % 3) * .5), r * .5, r * .22, leaf, tip, 2);
+      if (!hex && rnd() < .75) { const c = pick([0xff8ab0, 0xffb45a, 0xfff0d0, 0xb89aff, 0xff6a6a]); for (let i = 0; i < 6; i++) { const a = rnd() * TAU, d = r * (.2 + rnd() * .7), X = x + Math.cos(a) * d, Y = y + r * (.7 + rnd() * .6), Z = z + Math.sin(a) * d, w = r * .11; for (let k = 0; k < 4; k++) { const b = k * Math.PI / 2 + a, e = b + 1.1; pos.push(X, Y, Z, X + Math.cos(b) * w, Y + w * .5, Z + Math.sin(b) * w, X + Math.cos(e) * w, Y + w * .5, Z + Math.sin(e) * w); paint(c, 3, 2.6); } } }
+    },
+
+    // A tree fern: a rough trunk under a wide crown of drooping fronds.
+
+    crown(x, y, z, h = 8) { G.stem(x, y, z, x, y + h, z, h * .05, 0x5a4636); for (let i = 0; i < 12; i++) G.blade(x, y + h, z, i / 12 * TAU + rnd() * .2, h * (.55 + rnd() * .15), h * (.14 + (i % 3) * .09), h * .36, h * .06, pick([0x3f8a3a, 0x57a044]), 0xc6ea86, 3); },
     fern(x, y, z, s = 3) { for (let i = 0; i < 6; i++) G.blade(x, y, z, i + rnd() * .5, s, s * .9, s * .7, s * .16, pick([0x57a044, 0x7fc057]), 0xb8e070); },
 
     // Jinteki's lunar foliage: silver blades with red tips, out in the vacuum.
 
-    lunar(x, y, z, s = 3) { const n = 5 + Math.floor(rnd() * 3), t = pick([0xff5a4a, 0xff7a6a, 0xf04a7a]); for (let i = 0; i < n; i++) G.blade(x, y - .2, z, i / n * TAU + rnd() * .7, s * (.35 + rnd() * .4), s * (.9 + rnd() * .7), s * .1, s * .11, pick([0x9fb0ac, 0x7f9896, 0xb6c0b8]), t, 2); },
+    lunar(x, y, z, s = 3) { s *= pick([.6, .95, .95, 1.6]); const n = 5 + Math.floor(rnd() * 3), t = pick([0xff5a4a, 0xff7a6a, 0xf04a7a]); for (let i = 0; i < n; i++) G.blade(x, y - .2, z, i / n * TAU + rnd() * .7, s * (.35 + rnd() * .4), s * (.9 + rnd() * .7), s * .1, s * .11, pick([0x9fb0ac, 0x7f9896, 0xb6c0b8]), t, 2); },
     into(S, look = {}) {
       if (!pos.length) return;
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-      S.add(g, { kind: 6, glow: .42, gloss: 0, ...look });
+      S.add(g, { kind: 0, glow: .3, gloss: 0, ...look });
       pos.length = col.length = 0;
     },
   };
@@ -329,7 +341,7 @@ export default function build(K) {
     band(K, THREE, X, cz, r0, r1, a0, a1, Y + .9, Y + h, { color: 0xa39b8a, win: 0 }, 14); band(K, THREE, X, cz, r0 + 1, r1 - 1, a0 + .02, a1 - .02, Y + h - .4, Y + h + .3, { color: 0x34481f, gloss: 0 }, 14);
     band(K, THREE, X, cz, r0 - .25, r0 - .05, a0, a1, Y + h - .9, Y + h - .5, { color: WARM, glow: 2, kind: 6 }, 14);
     for (let k = 0; k < (r0 > 50 ? 9 : 6); k++) { const a = lerp(a0 + .06, a1 - .06, (k + rnd() * .6) / 9 * (r0 > 50 ? 1 : 1.4)), r = lerp(r0 + 3, r1 - 5, rnd()), x = X + Math.cos(a) * r, z = cz + Math.sin(a) * r, room = Math.sqrt(Math.max(.1, 1 - (r / R) ** 2)) * R * .62; if (k % 3) G.palm(x, Y + h, z, Math.min(room * .8, 13 + rnd() * 12)); else G.tree(x, Y + h, z, Math.min(room * .8, 12 + rnd() * 7)); }
-    for (let k = 0; k < 14; k++) { const a = lerp(a0 + .05, a1 - .05, rnd()), r = lerp(r0 + 2, r1 - 2.5, rnd()); (k % 2 ? G.bush : G.fern)(X + Math.cos(a) * r, Y + h, cz + Math.sin(a) * r, 1.8 + rnd() * 1.8); }
+    for (let k = 0; k < 14; k++) { const a = lerp(a0 + .05, a1 - .05, rnd()), r = lerp(r0 + 2, r1 - 2.5, rnd()); [G.bush, G.fern, G.bush, G.crown][k % 4](X + Math.cos(a) * r, Y + h, cz + Math.sin(a) * r, k % 4 === 3 ? 5 + rnd() * 4 : 1.8 + rnd() * 1.8); }
   }
   K.drum(X, Y + .6, cz, 26, 26, 1.4, { seg: 40, color: 0xa39b8a }); pond.disc(X, Y + 2.1, cz, 24.8, { tint: 0x22a09a });
   for (let i = 0; i < 12; i++) { const a = i / 12 * TAU + .2, r = 30; near.drum(X + Math.cos(a) * r, Y + 1.1, cz + Math.sin(a) * r, 1.3, 1.3, .8, { seg: 10, color: 0xffffff, glow: .4 }); figure(near, K, X + Math.cos(a + .07) * 31.5, Y + 1.1, cz + Math.sin(a + .07) * 31.5, rnd() * TAU, { color: [0xf4f0e6, 0x7a2f4a, 0x2b4a6a][i % 3], trim: 0xffe9b0 }); }
@@ -370,9 +382,10 @@ export default function build(K) {
       for (let i = 0; i < m; i++) { const f = [i, i + 1].map(v => edge(lerp(from, to, v / m))), b = d1 === null ? [F + 24.5, F + 24.5] : f.map(v => v + d1), a = f.map(v => v + d0); quad(q(i, a[0], y1), q(i + 1, a[1], y1), q(i + 1, b[1], y1), q(i, b[0], y1)); quad(q(i, a[0], y0), q(i + 1, a[1], y0), q(i + 1, a[1], y1), q(i, a[0], y1)); if (d1 !== null) quad(q(i + 1, b[1], y0), q(i, b[0], y0), q(i, b[0], y1), q(i + 1, b[1], y1)); else quad(q(i, b[0], y0), q(i + 1, b[1], y0), q(i + 1, a[1], y0), q(i, a[0], y0)); }
       K.add(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)), o);
     };
-    strip(1.6, null, T - 7.6, T - .9, { color: 0x8f8779 });
-    strip(-2.2, null, T - .9, T, { color: 0x8d8475, gloss: .2 });
-    strip(-2.5, -2.25, T - .7, T - .25, { color: WARM, glow: 2.4, kind: 6 });
+    strip(1.6, null, T - 7.6, T - .9, { color: 0x8f8779, glow: .09 });
+    strip(-2.2, null, T - .9, T, { color: 0x8d8475, gloss: .2, glow: .1 });
+    strip(-2.5, -2.25, T - .7, T - .25, { color: WARM, glow: 1.5 });
+    strip(1.2, 1.5, T - 1.5, T - 1.2, { color: 0xffb468, glow: 1.3 });
     strip(-2.1, -2, T + .1, T + 1.2, { color: 0x9fd0ea, glow: .5, kind: 6, gloss: .8 });
     if (k) arc(K, F + 13, F + 13.6, s - 14, T + .1, T + .25, { color: 0xffb866, glow: 1, kind: 6 }, 30);
 
@@ -382,7 +395,8 @@ export default function build(K) {
       const u = lerp(-s + 22, s - 22, (i + .5) / m), a = on(F + 9.5 + (i % 2) * 3, u, T), q = (dx, dz) => [a.x + dx, a.z + dz], put = i % 4;
       near.bar(a, a.clone().add(new V(0, 2.6, 0)), .08, { color: 0x6a665c }); near.drum(a.x, T + 2.6, a.z, .5, .3, .5, { seg: 8, color: WARM, glow: 2.6, kind: 6 });
       if (put < 2) { near.drum(q(2.6, 0)[0], T, a.z, .2, 1.1, .95, { seg: 10, color: 0xd9d2c2, glow: .12 }); near.drum(q(2.6, 0)[0], T + .95, a.z, .3, .3, .25, { seg: 6, color: 0xffb060, glow: 2 }); for (const e of [-1, 1]) { near.box(a.x + 2.6 + e * 1.8, T, a.z, .8, .6, .8, { color: 0x7a4a34 }); if ((i + e) % 3) figure(near, K, a.x + 2.6 + e * 1.8, T + .1, a.z, e * Math.PI / 2, { s: 1.15, color: [0xe8e2d4, 0xb04a5a, 0x3f6a9a, 0xd8a040][(i + e + 4) % 4], trim: 0xffe9b0, glow: .2 }); } }
-      else { for (const e of [0, 2.4]) { near.box(a.x + 2 + e, T + .35, a.z, 1.1, .3, 3, { color: 0xc9bfa8 }); near.box(a.x + 2 + e, T + .5, a.z - 1.3, 1.1, .9, .3, { color: 0xc9bfa8 }); } if (put === 2) { near.bar(new V(a.x + 3.2, T, a.z), new V(a.x + 3.2, T + 4, a.z), .07); near.add(new THREE.ConeGeometry(2.8, 1.1, 10), { color: [0xe8b85a, 0xd8705a, 0x7fc0b0][k % 3], glow: .35, at: [a.x + 3.2, T + 4.2, a.z] }); } }
+      else { for (const e of [0, 2.4]) { near.box(a.x + 2 + e, T + .35, a.z, 1.1, .3, 3, { color: 0xc9bfa8 }); near.box(a.x + 2 + e, T + .5, a.z - 1.3, 1.1, .9, .3, { color: 0xc9bfa8 });
+          if ((i + e) % 2 < 1.2) { const c = [0xb04a5a, 0x3f6a9a, 0xe8e2d4, 0xd8a040][i % 4]; near.box(a.x + 2 + e, T + .65, a.z - .3, .6, .3, .9, { color: c, glow: .2 }).box(a.x + 2 + e, T + .65, a.z + .7, .5, .22, 1.2, { color: 0xc09a7c, glow: .15 }).box(a.x + 2 + e, T + .8, a.z - 1, .32, .32, .32, { color: 0xc09a7c, glow: .15 }); } } if (put === 2) { near.bar(new V(a.x + 3.2, T, a.z), new V(a.x + 3.2, T + 4, a.z), .07); near.add(new THREE.ConeGeometry(2.8, 1.1, 10), { color: [0xe8b85a, 0xd8705a, 0x7fc0b0][k % 3], glow: .35, at: [a.x + 3.2, T + 4.2, a.z] }); } }
     }
     for (let i = 0; i < n; i++) {
       const u = -s + (i + .5) * 2 * s / n, m = (edge(u + .5) - edge(u - .5)), yaw = u / rho0 - Math.atan(m); if (Math.abs(m) > 2.2) continue;
@@ -391,7 +405,8 @@ const e0 = on(edge(u - s / n) + 1.4, u - s / n), e1 = on(edge(u + s / n) + 1.4, 
       const f = on(edge(u + s / n) - .1, u + s / n, T - 7.6); K.box(f.x, f.y, f.z, .4, 6.8, 3.4, { yaw, color: 0xb9b3a6 });
     }
     for (let i = 0, m = Math.round(s / 11); i < m; i++) { const w = s / m * .7, u = lerp(-s + 16, s - 16, (i + .5) / m); strip(1, 5.4, T + .1, T + 1.1, { color: 0x4f5a44, gloss: 0 }, u - w, u + w, 4); for (let j = 0; j < 6; j++) { const v = u + (j / 5 - .5) * w * 1.7, p = on(edge(v) + 2 + rnd() * 2.6, v); N.lunar(p.x, T + 1, p.z, 2.4 + rnd() * 1.8); } }
-    if (k % 2) for (const u of [-.62, .1, .7]) { const p = on(F + 9, u * s); K.glass(p.x, p.z, 7, { y: T - .1, h: .62, ribs: 8, rings: 1, collar: 1, tint: 0x7fe8ff, glow: 1.6 }); K.drum(p.x, T + .1, p.z, 5.6, 5.6, .8, { seg: 18, color: 0x38c8d0, glow: 1.1 }); }
+    if (k % 2) for (const u of [-.62, .1, .7]) { const p = on(F + 9, u * s); K.glass(p.x, p.z, 7, { y: T - .1, h: .62, ribs: 8, rings: 1, collar: 1, tint: 0x7fe8ff, glow: 1.6 }); pond.disc(p.x, T + 1, p.z, 5.9, { tint: 0x38c8d0, k: 1.3 }); }
+    else for (const u of [-.76, -.34, .04, .36, .8]) { const q = (a, v) => on(F + 8.4 + v * 3.6, u * s + (a - .5) * 9, T + .5); pond.sheet(8, 4, q, { tint: 0x4fd8e8, k: 1.3 }); for (const [a, b] of [[q(0, 0), q(1, 0)], [q(1, 0), q(1, 1)], [q(1, 1), q(0, 1)], [q(0, 1), q(0, 0)]]) { K.beam(a, b, .7, 1.1, { color: 0xb9b3a6, glow: .1 }); K.beam(a.clone().setY(T + 1.1), b.clone().setY(T + 1.1), .16, .12, { color: 0x9ff0ff, glow: 1.4 }); } const c = q(.3, .5); person(K, near, c.x, T - .3, c.z, rnd() * 6, 0xc09a7c); }
   });
   for (let i = -2; i <= 2; i++) { const p = on(front(5) - 8, i * 48); K.pool(p.x, p.z, 52, .2, [1, .76, .44]); }
 
@@ -475,7 +490,16 @@ const e0 = on(edge(u - s / n) + 1.4, u - s / n), e1 = on(edge(u + s / n) + 1.4, 
 
   // Water drops through the gap and the stem at the Moon's pace, and a lift car climbs beside it.
 
-  const DROPS = 12, fall = Math.sqrt(2 * (CROWN - FOOT) / 1.62), m4 = new THREE.Matrix4(), drops = K.copies(S => S.add(new THREE.IcosahedronGeometry(1, 1), { color: 0x9fe8ff, glow: 1.5, gloss: .9 }), Array.from({ length: DROPS }, () => new THREE.Matrix4()), { moving: true });
+  const DROPS = 54, fall = Math.sqrt(2 * (CROWN - FOOT) / 1.62), m4 = new THREE.Matrix4(), drops = K.copies(S => S.add(new THREE.IcosahedronGeometry(1, 1), { color: 0x9fe8ff, glow: 1.5, gloss: .9 }), Array.from({ length: DROPS }, () => new THREE.Matrix4()), { moving: true });
+  const beads = Array.from({ length: DROPS }, (_, i) => ({ u: (Math.floor(i / 3) + rnd() * .5) / (DROPS / 3), a: rnd() * TAU, r: rnd() * 2, s: .35 + rnd() * .75 }));
+
+  // Mist rises where they land, with a faint bow in it. Petals drift down under the glass, and butterflies wander between the beds.
+
+  const spray = embers(K, Array.from({ length: 70 }, (_, i) => { const a = rnd() * TAU, v = .4 + rnd() * 1.6; return { p: new V(X + Math.cos(a) * 2, FOOT + .5, cz + Math.sin(a) * 2), v: [Math.cos(a) * v, 1.6 + rnd() * 2.6, Math.sin(a) * v], period: 5, phase: i / 70 * 5, life: 4.6, size: i % 3 ? 3.4 : .4, rgb: i % 3 ? [.05, .085, .09] : [.8, 1.5, 1.7] }; }));
+  [0xff5a5a, 0xffb04a, 0xf4f07a, 0x6adf7a, 0x5aa8ff, 0xb07aff].forEach((c, i) => field.grid(28, 1, (u, v) => { const b = Math.PI * u, r = 15.6 - i * .55 - v * .55; return new V(X + Math.cos(b) * r, FOOT + .4 + Math.sin(b) * r, cz + 7); }, c, u => .16 * Math.sin(Math.PI * u) ** .6, { beat: [0, .07, .5] }));
+  const FLY = 90, wing = K.copies(S => { for (const e of [-1, 1]) S.add(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 0, -.5, e * 1.1, .15, -.75, e * .9, .1, .55, 0, 0, -.5, e * .9, .1, .55, 0, 0, .5], 3)), { color: 0xffffff, glow: .85 }); }, Array.from({ length: FLY }, () => new THREE.Matrix4()), { moving: true }), hues = [0xffb0c8, 0xffd0dc, 0xffe8b0, 0x8ac8ff, 0xffa040, 0xc8a0ff];
+  const flies = Array.from({ length: FLY }, (_, i) => { wing.setColorAt(i, new THREE.Color(hues[i % 6])); return { a: rnd() * TAU, r: 14 + rnd() * 58, h: rnd(), v: .5 + rnd(), petal: i % 6 < 3 }; }), e3 = new THREE.Euler(), q3 = new THREE.Quaternion(), v3 = new V(), s3 = new V();
+  const flutter = t => { flies.forEach((f, i) => { const roof = R * .62 * Math.sqrt(1 - (f.r / R) ** 2) - 6, a = f.a + (f.petal ? .1 * Math.sin(t * .3 + i) : t * .05 * f.v + .3 * Math.sin(t * .7 + i)), y = f.petal ? roof * (1 - (t * .03 * f.v + f.h) % 1) : 6 + (roof - 12) * .5 * f.h + 1.6 * Math.sin(t * 1.3 * f.v + i), k = f.petal ? .42 : .6; q3.setFromEuler(f.petal ? e3.set(t * .7 * f.v + i, t * .4, t * .5 + i) : e3.set(.2, -a, Math.sin(t * 11 + i) * .25)); wing.setMatrixAt(i, m4.compose(v3.set(X + Math.cos(a) * f.r, Y + 3 + y, cz + Math.sin(a) * f.r), q3, s3.set(k * (f.petal ? .6 : .55 + .45 * Math.abs(Math.sin(t * 9 * f.v + i))), k, k))); }); wing.instanceMatrix.needsUpdate = true; };
   const car = K.part(S => { S.drum(0, 0, 0, 1.5, 1.5, 3.4, { seg: 12, color: 0xffe2b0, glow: 1.8, kind: 6 }); S.drum(0, 3.4, 0, 1.7, 1.2, .6, { seg: 12, color: 0x8f8e88 }); });
 
   // ---------- arrival side ----------
@@ -517,16 +541,18 @@ const e0 = on(edge(u - s / n) + 1.4, u - s / n), e1 = on(edge(u + s / n) + 1.4, 
 
   const walks = [];
   for (let k = 1; k < 6; k++) for (const e of [-1, 1]) walks.push({ at: [.08, .3, .55, .78].map(u => on(front(k) + 16, e * u * HALF[k], top(k))), v: 1.6, phase: k * .37 + e * .2, color: 0xe9e6de });
-  for (let k = 0; k < 6; k++) walks.push({ at: Array.from({ length: 7 }, (_, i) => new V(X + Math.cos(k + i * .28) * 33.5, Y + 1.1, cz + Math.sin(k + i * .28) * 33.5)), v: 1, phase: k * .31, color: [0xb04a5a, 0x3f6a9a, 0xd8a040][k % 3] });
-  const people = strollers(K, walks, { s: 1.2 });
+  const guests = [];
+  for (let k = 0; k < 6; k++) guests.push({ at: Array.from({ length: 7 }, (_, i) => new V(X + Math.cos(k + i * .28) * 33.5, Y + 1.1, cz + Math.sin(k + i * .28) * 33.5)), v: 1, phase: k * .31, color: [0xb04a5a, 0x3f6a9a, 0xd8a040][k % 3] });
+  const waiters = strollers(K, walks, { s: 1.2, arms: 1, extra: S => { S.box(0, 1.62, .78, .9, .06, .6, { color: 0xd8dcdc, gloss: .9, glow: .2 }).box(-.2, 1.68, .75, .14, .3, .14, { color: 0xffc070, glow: 1.4 }).box(.18, 1.68, .8, .2, .16, .2, { color: 0xffffff, glow: .5 }); } }), stroll = strollers(K, guests, { s: 1.2 }), people = (t, d) => { waiters(t, d); stroll(t, d); };
   return {
     update(t, dt, cam, d) {
       const lift = 1.8 * Math.sin(t * TAU / 14), HEAD = CROWN + lift;
       air.position.y = LEVEL + lift; air.rotation.y = t * .012;
       people(t, d);
-      const on = d < 3500; drops.visible = car.visible = on;
+      const on = d < 3500; drops.visible = car.visible = on; if (!on) spray.visible = wing.visible = false;
       if (!on) return;
-      for (let i = 0; i < DROPS; i++) { const u = (t / fall + i / DROPS) % 1, s = 1.1 + 1.6 * u; drops.setMatrixAt(i, m4.makeScale(1.5 - .6 * u, s * 1.6, 1.5 - .6 * u).setPosition(X, HEAD - (HEAD - FOOT) * u * u, cz)); }
+      beads.forEach((b, i) => { const u = (t / fall + b.u) % 1, w = b.s * (1.25 - .4 * u), r = b.r * (.4 + .6 * u); drops.setMatrixAt(i, m4.makeScale(w, b.s * (1.2 + 1.8 * u), w).setPosition(X + Math.cos(b.a) * r, HEAD - (HEAD - FOOT) * u * u, cz + Math.sin(b.a) * r)); });
+      spray.visible = wing.visible = d < 1500; if (wing.visible) flutter(t);
       drops.instanceMatrix.needsUpdate = true;
       const k = (t % 70) / 35, u = THREE.MathUtils.smootherstep(k > 1 ? 2 - k : k, .06, .94);
       car.position.set(X + 5.8, lerp(FOOT, HEAD - 4, u), cz);

@@ -1,5 +1,5 @@
 // Exploring the colony on the Moon. The camera moves freely over the ground, as over New Angeles: drag slides, right-
-// drag or two fingers turn and tilt, the wheel or a pinch zooms. A label flies to its landmark and opens its card, and
+// drag turns and tilts, the wheel zooms, and two fingers do all of it. A label flies to its landmark and opens its card, and
 // closing the card flies back. It gives beanstalk.js the same calls as midway.js explore().
 
 import * as THREE from 'three';
@@ -19,6 +19,7 @@ const HEADS = new Set(Object.values(DISTRICTS).map(d => d.head));
 export function explore(body, far, canvas, fov) {
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(fov, innerWidth / innerHeight, 2, 4e6), ctl = new MapControls(cam, canvas);
   Object.assign(ctl, { enabled: false, enableDamping: true, dampingFactor: .08, minDistance: NEAR, maxDistance: body.maxDistance ?? 15000, maxPolarAngle: 88.5 * Math.PI / 180, zoomToCursor: true });
+  const hands = twoFingers(cam, ctl, canvas);
   const earth = EARTH.clone().multiplyScalar(384400), under = new THREE.Vector3(), v = new THREE.Vector3(), home = { pos: new THREE.Vector3(), quat: new THREE.Quaternion() };
   let fly = null, chosen = null, before = null, dragged = false, down = null;
 
@@ -43,7 +44,7 @@ export function explore(body, far, canvas, fov) {
   const labels = body.places.map(p => {
     const text = p.label ?? p.name;
     const el = Object.assign(document.createElement('div'), { className: `lbl off${p.pri > 1 ? ' minor' : ''}`, textContent: text });
-    el.onclick = () => dragged || select(p);
+    el.onclick = () => dragged || p === chosen || select(p);
     layer.append(el);
     return { p, el, w: text.length * 6.6 + 10, d: 0, on: false };
   });
@@ -91,11 +92,26 @@ export function explore(body, far, canvas, fov) {
     }
   }
 
-  // Any press or wheel stops a flight, so the visitor always has the camera.
+  // Any press or wheel stops a flight, so the visitor always has the camera. A second finger makes the press a drag.
 
-  const press = e => { fly = null; down = [e.clientX, e.clientY]; }, lift = e => { dragged = !!down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6; };
+  const held = new Set();
+  const press = e => { fly = null; held.add(e.pointerId); dragged = held.size > 1; down = held.size > 1 ? null : { x: e.clientX, y: e.clientY, l: hit }; hit = null; };
+  const lift = e => {
+    if (!held.delete(e.pointerId) || !down) return;
+    dragged = e.type === 'pointercancel' || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6;
+    if (!dragged && down.l) select(down.l.p);
+    down = null;
+  };
+
+  // A press or a wheel on a label goes on to the canvas, so a drag, a pinch or a zoom can start there. The canvas then
+  // holds the pointer and the label gets no click, so lift() picks the label.
+
+  let hit = null;
+  layer.addEventListener('pointerdown', e => { hit = labels.find(l => l.el === e.target && e.button === 0); canvas.dispatchEvent(new PointerEvent('pointerdown', e)); });
+  layer.addEventListener('wheel', e => { e.preventDefault(); canvas.dispatchEvent(new WheelEvent('wheel', e)); }, { passive: false });
+  layer.addEventListener('contextmenu', e => e.preventDefault());
   const keys = e => { if (e.key === 'Escape' && chosen && !e.target.closest?.('input, textarea, select')) select(null, true); }, wheel = () => { fly = null; };
-  const listen = add => { const f = add ? 'addEventListener' : 'removeEventListener'; canvas[f]('pointerdown', press); window[f]('pointerup', lift); window[f]('keydown', keys); canvas[f]('wheel', wheel, { passive: true }); };
+  const listen = add => { const f = add ? 'addEventListener' : 'removeEventListener'; canvas[f]('pointerdown', press); window[f]('pointerup', lift); window[f]('pointercancel', lift); hands[add ? 'on' : 'off'](); window[f]('keydown', keys); canvas[f]('wheel', wheel, { passive: true }); };
 
   return {
     scene, cam, layer, select,
@@ -131,7 +147,7 @@ export function explore(body, far, canvas, fov) {
       listen(true);
       layer.hidden = false;
     },
-    exit() { ctl.enabled = false; fly = null; select(null); listen(false); layer.hidden = true; },
+    exit() { ctl.enabled = false; fly = down = null; held.clear(); select(null); listen(false); layer.hidden = true; },
     resize() { cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); },
 
     // The current light mode's exposure and bloom. The flight ends on the same values.
@@ -166,4 +182,80 @@ export function explore(body, far, canvas, fov) {
       return { sun };
     },
   };
+}
+
+// Two fingers move the view as over New Angeles (twoFingers in engine/render.js): they slide, zoom and twist it with
+// the ground under them, and tilt it when both go up or both go down. MapControls keeps the mouse and the single finger.
+
+const LATE = 150, STEEP = 1.1, UP = new THREE.Vector3(0, 1, 0);
+
+function twoFingers(cam, ctl, canvas) {
+  const pts = new Map(), ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), plane = new THREE.Plane(UP.clone()), was = new THREE.Vector3(), is = new THREE.Vector3(), wasB = new THREE.Vector3(), isB = new THREE.Vector3(), arm = new THREE.Vector3(), orbit = new THREE.Spherical();
+  let first = null, prev = null, mode = null, moved = 0;
+  ctl.touches.TWO = -1;
+
+  const pair = () => {
+    const [a, b] = pts.values();
+    return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(b.x - a.x, b.y - a.y), a: Math.atan2(b.y - a.y, b.x - a.x), ax: a.x, ay: a.y, bx: b.x, by: b.y };
+  };
+
+  // The gesture picks tilt or map once both fingers have moved, or LATE ms after the first one did.
+
+  const pick = (c, at) => {
+    const ax = c.ax - first.ax, ay = c.ay - first.ay, bx = c.bx - first.bx, by = c.by - first.by, a = Math.hypot(ax, ay), b = Math.hypot(bx, by);
+    if (Math.max(a, b) < 6) return null;
+    moved ||= at;
+    if (Math.min(a, b) < 6) return at - moved > LATE ? 'map' : null;
+    return Math.abs(Math.sin(first.a)) < .77 && Math.abs(ay) > Math.abs(ax) && Math.abs(by) > Math.abs(bx) && ay * by > 0 ? 'tilt' : 'map';
+  };
+
+  // The point of the pivot's level under the screen point. Near the horizon it lies too far off to hold on to.
+
+  const ground = (x, y, out) => {
+    ray.setFromCamera(ndc.set(x / innerWidth * 2 - 1, 1 - y / innerHeight * 2), cam);
+    plane.constant = -ctl.target.y;
+    return ray.ray.intersectPlane(plane, out) && out.distanceTo(cam.position) < 3 * cam.position.distanceTo(ctl.target);
+  };
+  const move = c => {
+    const T = ctl.target;
+    if (mode === 'tilt') {
+      orbit.setFromVector3(arm.subVectors(cam.position, T));
+      orbit.phi = clamp(orbit.phi - (c.y - prev.y) * .006, .05, ctl.maxPolarAngle);
+      cam.position.copy(T).add(arm.setFromSpherical(orbit));
+    } else {
+
+      // From above, the ground under both fingers stays under them. A low view would turn a plain twist into a zoom that
+      // way, so there the fingers' own angle and spread turn and zoom it about the ground between them, or about the
+      // pivot where the horizon is too close.
+
+      let k = prev.d / Math.max(c.d, 1), turn = c.a - prev.a;
+      if (ctl.getPolarAngle() < STEEP && ground(prev.ax, prev.ay, was) && ground(prev.bx, prev.by, wasB) && ground(c.ax, c.ay, is) && ground(c.bx, c.by, isB)) {
+        k = was.distanceTo(wasB) / Math.max(is.distanceTo(isB), .01);
+        turn = Math.atan2(is.z - isB.z, is.x - isB.x) - Math.atan2(was.z - wasB.z, was.x - wasB.x);
+      } else if (!ground(prev.x, prev.y, was) || !ground(c.x, c.y, is)) { was.copy(T); is.copy(T); }
+      const dist = cam.position.distanceTo(T);
+      k = clamp(k, ctl.minDistance / dist, ctl.maxDistance / dist);
+      for (const p of [cam.position, T]) p.sub(is).multiplyScalar(k).applyAxisAngle(UP, turn).add(was);
+    }
+    cam.lookAt(T);
+    cam.updateMatrixWorld();
+  };
+
+  const start = e => {
+    if (e.pointerType !== 'touch') return;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pts.size === 2) { mode = null; moved = 0; first = prev = pair(); }
+  };
+  const drag = e => {
+    const p = pts.get(e.pointerId);
+    if (!p) return;
+    p.x = e.clientX; p.y = e.clientY;
+    if (pts.size !== 2) return;
+    const c = pair();
+    if (!mode && (mode = pick(c, e.timeStamp))) prev = c;
+    if (mode) { move(c); prev = c; }
+  };
+  const end = e => { pts.delete(e.pointerId); mode = null; if (pts.size === 2) first = prev = pair(); };
+  const listen = f => { canvas[f]('pointerdown', start); window[f]('pointermove', drag); window[f]('pointerup', end); window[f]('pointercancel', end); };
+  return { on: () => listen('addEventListener'), off: () => { pts.clear(); listen('removeEventListener'); } };
 }

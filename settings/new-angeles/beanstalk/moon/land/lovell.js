@@ -6,6 +6,7 @@ import { SITES } from '../layout.js';
 import { figure, hopper } from './arena.js';
 import { flood, observatories, scope } from './monswolff.js';
 import { garden, haze, strollers } from './tycho.js';
+import { motes, slides } from './jinteki.js';
 
 export const site = { ...SITES.lovell, accent: 0xffcf7a };
 
@@ -66,7 +67,7 @@ export default function build(K) {
     K.dome(e.x, e.z, 13, { type: 'rib', y: Y + 11, color: COPPER, kind: 2, ribs: 12, ribColor: GOLD, collar: 2, ring: 2, ringColor: WARM });
   }
 
-  const domes = observatories(K, eyes, { ...copper, kind: 0, elev: .8, period: 58, turn: .9 });
+  const domes = observatories(K, eyes, { ...copper, kind: 0, elev: .8, period: 32, turn: .9 });
 
   // The court: a star chart in gold on dark stone. The brightest stars are lamps.
 
@@ -85,22 +86,23 @@ export default function build(K) {
 
   const HZ = Z + 62, HR = 74;
   K.drum(X, Y - 1, HZ, HR + 8, HR + 6, 3, { seg: 64, color: 0xb9b1a0, kind: 4 });
-  K.drum(X, Y + 2.1, HZ, HR - 2, HR - 2, .4, { seg: 64, color: 0x4a2a1c, gloss: .8, glow: .25 });
+  K.drum(X, Y + 2.1, HZ, HR - 2, HR - 2, .4, { seg: 64, color: 0x4a2a1c, gloss: .6, glow: .16 });
   for (const [a, b] of [[60, 61], [40, 41], [25, 25.6]]) band(K, X, HZ, a, b, Y + 2.6, .15, 0, TAU, gold(.8));
-  K.drum(X, Y + 2.6, HZ, 24, 24, .3, { seg: 48, color: 0xffd79a, glow: .28 });
+  K.drum(X, Y + 2.6, HZ, 24, 24, .3, { seg: 48, color: 0xc99a5c, glow: .14 });
   band(K, X, HZ, 52, 68, Y + 11, 1.1, -2.6, 2.6, { color: CREAM, glow: .16, gloss: .3 });
-  band(K, X, HZ, 51.6, 52, Y + 11.4, 1, -2.6, 2.6, { color: WARM, glow: 2 });
+  band(K, X, HZ, 51.6, 52, Y + 11.4, 1, -2.6, 2.6, { color: WARM, glow: 1 });
   ring(22, a => { if (Math.abs(((a + PI) % TAU) - PI) < 2.6) K.drum(X + Math.sin(a) * 54, Y + 2.5, HZ + Math.cos(a) * 54, .9, .7, 8.6, { seg: 8, color: GOLD, glow: .5 }); });
-  for (const s of [-1, 1]) for (let i = 0; i < 14; i++) { const a = s * (2.62 + i * .012), r = 60 - i * 2; K.box(X + Math.sin(a) * r, Y + 2.4, HZ + Math.cos(a) * r, 7, 9 - i * .62, 2.1, { color: CREAM, glow: .3, yaw: face(-Math.sin(a), -Math.cos(a)) }); }
-  band(K, X, HZ, 9, 12, Y + 2.9, 2.6, 0, TAU, { color: 0x6d3a1c, gloss: .7, glow: .4 }); band(K, X, HZ, 8.6, 12.4, Y + 5.6, .3, 0, TAU, { color: 0xffe0a8, glow: 1.4 });
-  K.drum(X, Y + 2.9, HZ, 3, 1.2, 15, { seg: 10, color: GOLD, glow: .7 });
-  for (const [r, h] of [[22, 25], [15, 21], [8, 17]]) { K.add(new THREE.TorusGeometry(r, .35, 6, 48).rotateX(PI / 2), { color: 0xffe3b0, glow: 2, at: [X, Y + h, HZ] }); ring(12, a => K.bar(new V(X + Math.sin(a) * r, Y + h, HZ + Math.cos(a) * r), new V(X, Y + 39, HZ), .06, { color: GOLD, px: .5, gone: 700, seg: 3 })); }
-  ring(20, (a, i) => { const r = 32 + i % 2 * 13, x = X + Math.sin(a) * r, z = HZ + Math.cos(a) * r; K.drum(x, Y + 2.6, z, 1.8, 1.8, 1.1, { seg: 12, color: 0xfff0d8, glow: .8 }); });
+  for (const s of [-1, 1]) for (let i = 0; i < 14; i++) { const a = s * (2.62 + i * .012), r = 60 - i * 2; K.box(X + Math.sin(a) * r, Y + 2.4, HZ + Math.cos(a) * r, 7, 9 - i * .62, 2.1, { color: CREAM, glow: .18, yaw: face(-Math.sin(a), -Math.cos(a)) }); }
+  band(K, X, HZ, 9, 12, Y + 2.9, 2.6, 0, TAU, { color: 0x6d3a1c, gloss: .7, glow: .4 }); band(K, X, HZ, 8.6, 12.4, Y + 5.6, .3, 0, TAU, { color: 0xffe0a8, glow: .42 });
+  K.drum(X, Y + 2.9, HZ, 3, 1.2, 15, { seg: 10, color: GOLD, glow: .3 });
+  for (const [r, h] of [[22, 25], [15, 21], [8, 17]]) { K.add(new THREE.TorusGeometry(r, .35, 6, 48).rotateX(PI / 2), { color: 0xffe3b0, glow: .55, at: [X, Y + h, HZ] }); ring(12, a => K.bar(new V(X + Math.sin(a) * r, Y + h, HZ + Math.cos(a) * r), new V(X, Y + 39, HZ), .06, { color: GOLD, px: .5, gone: 700, seg: 3 })); }
+  ring(20, (a, i) => { const r = 32 + i % 2 * 13, x = X + Math.sin(a) * r, z = HZ + Math.cos(a) * r; K.drum(x, Y + 2.6, z, 1.8, 1.8, 1.1, { seg: 12, color: 0xfff0d8, glow: .3 }); });
+  const guests = [];
   const GOWN = [0xd8344a, 0x2f63c8, 0xe9e4da, 0x1c1c22, 0x9a5cff, 0x2f8f78];
-  for (let i = 0; i < 70; i++) { const a = rnd() * TAU, r = i % 4 ? 15 + rnd() * 33 : 54 + rnd() * 11, up = i % 4 === 0; if (up && Math.abs(((a + PI) % TAU) - PI) > 2.5) continue; figure(near, K, X + Math.sin(a) * r, Y + (up ? 12.1 : 2.6), HZ + Math.cos(a) * r, rnd() * TAU, { s: 1.5, color: GOWN[i % 6], trim: GOLD, glow: .5 }); }
-  const D = K.glass(X, HZ, HR, { h: .5, tint: 0xffb45a, glow: 2.4, ribs: 24, rings: 3, ribColor: 0xf0cf95, ribGlow: .7, collar: 3, y: Y + 1.6, win: .6 });
-  for (let k = 0; k < 12; k++) for (let i = 0; i < 9; i++) { const p = j => { const b = j / 9 * PI / 2, l = (HR + .9) * Math.cos(b), a = k / 12 * TAU; return new V(X + Math.sin(a) * l, D.top + Math.sin(b) * (D.H + .9), HZ + Math.cos(a) * l); }; K.bar(p(i), p(i + 1), .75, { ...gold(.45), px: 1.3, seg: 5, open: true }); }
-  for (const b of [.42, .86]) K.add(new THREE.TorusGeometry((HR + .9) * Math.cos(b), .6, 5, 72).rotateX(PI / 2), { ...gold(.45), at: [X, D.top + Math.sin(b) * (D.H + .9), HZ] });
+  for (let i = 0; i < 70; i++) { const a = rnd() * TAU, r = i % 4 ? 15 + rnd() * 33 : 54 + rnd() * 11, up = i % 4 === 0; if (up && Math.abs(((a + PI) % TAU) - PI) > 2.5) continue; guests.push(new V(X + Math.sin(a) * r + .7, Y + (up ? 12.1 : 2.6) + 2.7, HZ + Math.cos(a) * r)); figure(near, K, X + Math.sin(a) * r, Y + (up ? 12.1 : 2.6), HZ + Math.cos(a) * r, rnd() * TAU, { s: 1.5, color: GOWN[i % 6], trim: GOLD, glow: .5 }); }
+  const D = K.glass(X, HZ, HR, { h: .5, tint: 0xffb45a, glow: 1.5, ribs: 24, rings: 3, ribColor: 0xf0cf95, ribGlow: .4, collar: 3, y: Y + 1.6, win: .6 });
+  for (let k = 0; k < 12; k++) for (let i = 0; i < 9; i++) { const p = j => { const b = j / 9 * PI / 2, l = (HR + .9) * Math.cos(b), a = k / 12 * TAU; return new V(X + Math.sin(a) * l, D.top + Math.sin(b) * (D.H + .9), HZ + Math.cos(a) * l); }; K.bar(p(i), p(i + 1), .75, { ...gold(.2), px: 1.3, seg: 5, open: true }); }
+  for (const b of [.42, .86]) K.add(new THREE.TorusGeometry((HR + .9) * Math.cos(b), .6, 5, 72).rotateX(PI / 2), { ...gold(.2), at: [X, D.top + Math.sin(b) * (D.H + .9), HZ] });
   K.drum(X, D.apex - .4, HZ, 7, 6, 1.6, { seg: 24, ...gold(.4) }); K.drum(X, D.apex + 1.2, HZ, .8, .1, 11, { seg: 6, ...gold(.6) });
   K.tube([[X, HZ - HR - 2], [X, court + 56]], 3, { nodes: false, windows: true, color: CREAM });
   for (const s of [-1, 1]) K.tube([[X + s * (HR + 3), HZ - 6], [o(s * .93, 116).x, o(s * .93, 116).z]], 2.6, { nodes: false, windows: true, color: CREAM });
@@ -199,25 +201,79 @@ export default function build(K) {
     K.pool(x, z, 24, .2, [.45, .62, 1]); spots.push(new THREE.Matrix4().makeTranslation(x, Y + 3, z));
   }
 
-  // The lamps in the pods go out one after another, stay out for a while and come back.
+  // The lamps in the pods go out in a wave along the terrace, stay out for a while and come back.
 
   const dims = K.copies(S => { S.drum(0, 0, 0, 6.6, 6.6, .15, { seg: 24, color: 0xffffff, glow: .7 }); S.add(new THREE.TorusGeometry(7, .16, 5, 32).rotateX(PI / 2), { color: 0xffffff, glow: 2.4, at: [0, .3, 0] }); S.add(new THREE.IcosahedronGeometry(.5, 1), { color: 0xffffff, glow: 4, at: [2.6, 1.6, 2.4] }); }, spots, { dist: 2600 }), hue = new THREE.Color();
   spots.forEach((_, i) => dims.setColorAt(i, hue.set(BLUE)));
 
   // ---------- the orrery ----------
 
-  // Six brass rings turn round a lamp for the Sun, high enough to walk under. Every planet is lit from inside.
+  // Six brass rings turn round a lamp for the Sun, high enough to walk under. The inner three turn against the outer three.
 
-  const OZ = HZ + 112, OY = Y + 40, tilt = .3, RINGS = [9, 13.5, 18.5, 23.5, 31, 38];
+  const OZ = HZ + 112, OY = Y + 40, tilt = .3, RINGS = [9, 13.5, 18.5, 23.5, 31, 38], O = new V(X, OY, OZ);
   K.drum(X, Y + 6.2, OZ, 13, 11, 1.6, { seg: 32, color: CREAM, kind: 4 }); K.drum(X, Y + 7.8, OZ, 9, 8, 1.4, { seg: 32, color: NIGHT, gloss: .6 }); K.drum(X, Y + 9.2, OZ, 2.6, .9, 30, { seg: 12, color: 0xa87f3c, gloss: .6, glow: .1 });
-  for (const k of [0, 1, 2]) { const a = k / 3 * TAU; K.beam(new V(X + Math.sin(a) * 10, Y + 8, OZ + Math.cos(a) * 10), new V(X, Y + 24, OZ), .9, .9, gold(.3)); }
-  K.add(new THREE.IcosahedronGeometry(4.4, 3), { color: 0xffc45a, glow: 2, at: [X, OY, OZ] });
-  const plane = (r, a) => new V(X + Math.sin(a) * r, OY + Math.cos(a) * r * Math.sin(tilt), OZ + Math.cos(a) * r * Math.cos(tilt));
-  for (const [i, r] of RINGS.entries()) for (let k = 0; k < 64; k++) K.beam(plane(r, k / 64 * TAU), plane(r, (k + 1) / 64 * TAU), .5, .5, gold(i % 2 ? .22 : .35));
-  for (const k of [0, 1, 2, 3]) K.beam(plane(4, k / 4 * TAU + .4), plane(38, k / 4 * TAU + .4), .4, .6, gold(.3));
-  const SIZE = [1.2, 1.7, 1.9, 1.5, 3.8, 3.1], HUES = [0xc9b8a4, 0xffdf9a, 0x5aa2ff, 0xff6a3c, 0xffb978, 0xf2d79c];
-  const balls = K.copies(S => S.add(new THREE.IcosahedronGeometry(1, 3), { color: 0xffffff, glow: .8 }), RINGS.map(() => new THREE.Matrix4()), { moving: true }), m = new THREE.Matrix4();
-  HUES.forEach((h, i) => balls.setColorAt(i, new THREE.Color(h)));
+  for (const k of [0, 1, 2]) { const a = k / 3 * TAU; K.beam(new V(X + Math.sin(a) * 10, Y + 8, OZ + Math.cos(a) * 10), new V(X, Y + 24, OZ), .9, .9, gold(.2)); }
+  const plane = (r, a) => new V(X + Math.sin(a) * r, OY + Math.cos(a) * r * Math.sin(tilt), OZ + Math.cos(a) * r * Math.cos(tilt)), lean = new THREE.Quaternion().setFromAxisAngle(new V(1, 0, 0), -tilt), turn = new THREE.Quaternion(), UP = new V(0, 1, 0);
+  const wheels = [RINGS.slice(0, 3), RINGS.slice(3)].map((set, j) => {
+    const m = K.part(S => {
+      const f = (r, a, h = 0) => new V(Math.sin(a) * r, h, Math.cos(a) * r);
+      for (const r of set) { const n = Math.round(r * 1.6); for (let k = 0; k < 64; k++) S.beam(f(r, k / 64 * TAU), f(r, (k + 1) / 64 * TAU), .42, .7, gold(.2)); for (let k = 0; k < n; k++) { const a = k / n * TAU, big = k % 6 === 0; S.beam(f(r - (big ? 1.1 : .5), a, .4), f(r + (big ? 1.1 : .5), a, .4), .18, .2, gold(big ? .7 : .35)); } }
+      for (let k = 0; k < (j ? 5 : 3); k++) { const a = k / (j ? 5 : 3) * TAU; S.beam(f(j ? 19.5 : 5, a), f(set[2], a), .4, .5, gold(.2)); }
+    });
+    m.position.copy(O); return m;
+  });
+
+  // The planets carry their own faces: craters, swirls, seas, bands and rings, lit by the lamp in the middle.
+
+  const BODY = [[4.4, 0, 0], [1.3, 1, 9], [1.8, 2, 13.5], [2.1, 3, 18.5], [1.6, 4, 23.5], [4.2, 5, 31], [3.2, 6, 38], [.6, 1, 0]], n = BODY.length, skin = new THREE.SphereGeometry(1, 36, 22).toNonIndexed(), disk = new THREE.RingGeometry(1.35, 2.25, 56, 3).rotateX(-Math.PI / 2 + .35).toNonIndexed(), globe = new THREE.BufferGeometry();
+  globe.setAttribute('position', new THREE.Float32BufferAttribute([...skin.attributes.position.array, ...disk.attributes.position.array], 3)); globe.setAttribute('aRing', new THREE.Float32BufferAttribute([...new Array(skin.attributes.position.count).fill(0), ...new Array(disk.attributes.position.count).fill(1)], 1));
+  globe.setAttribute('aId', new THREE.InstancedBufferAttribute(new Float32Array(BODY.map(b => b[1])), 1));
+  const balls = new THREE.InstancedMesh(globe, new THREE.ShaderMaterial({
+    uniforms: { uTime: K.light.uTime, uNight: K.light.uNight, uO: { value: O } }, side: THREE.DoubleSide,
+    vertexShader: `attribute float aRing, aId; varying vec3 vP, vN, vW; varying float vR, vI;
+      void main() { vP = position; vR = aRing; vI = aId; vec4 w = instanceMatrix * vec4(position * (aRing > .5 && abs(aId - 6.) > .5 ? 0. : 1.), 1.); vW = w.xyz; vN = position; gl_Position = projectionMatrix * viewMatrix * w; }`,
+    fragmentShader: `uniform float uTime, uNight; uniform vec3 uO; varying vec3 vP, vN, vW; varying float vR, vI;
+      float h(vec3 p) { p = fract(p * vec3(.1031, .103, .0973)); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }
+      float n3(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(mix(h(i), h(i + vec3(1, 0, 0)), f.x), mix(h(i + vec3(0, 1, 0)), h(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(h(i + vec3(0, 0, 1)), h(i + vec3(1, 0, 1)), f.x), mix(h(i + vec3(0, 1, 1)), h(i + vec3(1, 1, 1)), f.x), f.y), f.z); }
+      float fbm(vec3 p) { return .55 * n3(p) + .28 * n3(p * 2.1 + 7.) + .17 * n3(p * 4.3 + 3.); }
+      void main() {
+        float s = uTime * .25, cs = cos(s), sn = sin(s); vec3 q = vec3(vP.x * cs - vP.z * sn, vP.y, vP.x * sn + vP.z * cs), N = normalize(vN), E = normalize(cameraPosition - vW), L = normalize(uO - vW), c;
+        if (vI < .5) { float f = fbm(q * 4. + uTime * .1), m = max(dot(N, E), 0.); gl_FragColor = vec4(mix(vec3(1., .36, .06), vec3(1., .78, .36), f * .7 + m * .4) * mix(.62, 1.15, uNight) * (.7 + .5 * f), 1.); return; }
+        if (vR > .5) { float r = length(vP); c = mix(vec3(.72, .58, .38), vec3(.95, .85, .66), n3(vec3(r * 14., 1., 1.))) * (abs(r - 1.86) < .05 ? .12 : 1.); gl_FragColor = vec4(c * .62, 1.); return; }
+        float f = fbm(q * 5. + vI * 9.), lat = q.y;
+        vec3 rim = vec3(.5, .4, .25);
+        if (vI < 1.5) c = mix(vec3(.3, .28, .26), vec3(.72, .68, .62), f);
+        else if (vI < 2.5) c = mix(vec3(.85, .6, .3), vec3(1., .88, .62), fbm(vec3(q.x * 2., lat * 7. + q.x, q.z * 2.)));
+        else if (vI < 3.5) { float land = smoothstep(.5, .56, fbm(q * 2.6 + 4.)); c = mix(vec3(.02, .14, .5), mix(vec3(.12, .4, .14), vec3(.6, .5, .28), f), land); c = mix(c, vec3(.95), max(smoothstep(.55, .7, fbm(q * vec3(3., 6., 3.) + uTime * .02)), smoothstep(.82, .9, abs(lat)))); rim = vec3(.3, .6, 1.4); }
+        else if (vI < 4.5) { c = mix(vec3(.5, .16, .06), vec3(.95, .42, .2), f); c = mix(c, vec3(.95), smoothstep(.86, .9, lat)); }
+        else if (vI < 5.5) { float b = lat * 9. + (f - .5) * 1.6; c = mix(vec3(.58, .32, .17), vec3(.97, .85, .68), smoothstep(-.35, .35, sin(b * 1.6))); vec2 d = vec2(atan(q.z, q.x) * 1.1, (lat + .32) * 2.4); c = mix(c, vec3(.8, .22, .1), 1. - smoothstep(.2, .32, length(d))); }
+        else c = mix(vec3(.72, .55, .32), vec3(1., .88, .62), .5 + .5 * sin(lat * 15. + f));
+        float lit = max(dot(N, L), 0.), edge = pow(1. - max(dot(N, E), 0.), 3.);
+        gl_FragColor = vec4(c * (.1 + .85 * smoothstep(0., 1., lit * 1.2)) + rim * edge * (.12 + .5 * lit), 1.);
+      }`,
+  }), n), m = new THREE.Matrix4();
+  balls.frustumCulled = false; balls.userData.noShadow = true; K.group.add(balls);
+
+  // A spark runs along every ring. Gold motes drift through the hall and the guests raise their glasses.
+
+  const few = i => (i * .618) % 1, rare = i => (i * .7549) % 1, lights = [], WAY = r => 1.1 / Math.sqrt(r) / TAU;
+  RINGS.forEach((r, i) => { for (let k = 0; k < 7; k++) lights.push({ p: O, to: [r, tilt, WAY(r) * 2.6], mode: 'orbit', phase: i * .23 - k * .055 / Math.sqrt(r), size: 2.4 - k * .25, rgb: [1.7, 1.15, .45].map(v => v * (1 - k / 7)), day: .4 }); });
+  lights.push({ p: O, to: [0, 0, 0], rate: .05, size: 34, rgb: [.2, .1, .03], day: .35 });
+  for (let i = 0; i < 190; i++) { const a = few(i) * TAU, r = Math.sqrt(rare(i)) * 60; lights.push({ p: new V(X + Math.sin(a) * r, Y + 6 + 24 * few(i * 7) * (1 - r / 90), HZ + Math.cos(a) * r), to: [5, 3.5, 5], rate: .035, phase: rare(i * 3), size: .8, rgb: [1.5, .95, .35], day: .7 }); }
+  guests.forEach((p, i) => lights.push({ p, to: [.12, .5, .12], rate: .11, phase: few(i) * .3, size: .75, rgb: [2, 1.5, .8], day: .8 }));
+  const drift = motes(K, lights);
+
+  // Constellations stand over the court. Each fades in, holds and gives way to the next.
+
+  const rod = (a, b, w) => { const d = b.clone().sub(a), g = new THREE.BoxGeometry(w, w, d.length()); return g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new V(0, 0, 1), d.normalize())).translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2); };
+  const FIG = [[[0, 0], [.18, .1], [.36, .08], [.5, .2], [.8, .22], [.84, .02], [.54, -.02], [.5, .2]], [[0, .5], [.2, .2], [.45, .4], [.65, .08], [.9, .36]], [[.1, .6], [.3, .32], [.4, .3], [.5, .28], [.75, .55], [.5, .28], [.7, -.1], [.3, .32], [.2, -.06]], [[0, .2], [.25, .3], [.5, .25], [.7, .05], [.75, -.2], [.6, -.34], [.45, -.25]], [[.5, .7], [.5, .35], [.5, 0], [.5, -.3], [.5, .35], [.15, .42], [.5, .35], [.88, .25]]], sky = [];
+  FIG.forEach((fig, i) => { const b0 = i / 5 * TAU + .4, pt = ([u, v]) => { const b = b0 + (u - .5) * 1.5, e = .6 + v * .6; return new V(X + Math.sin(b) * 44 * Math.cos(e), Y + 20 + 40 * Math.sin(e), court + Math.cos(b) * 44 * Math.cos(e)); }, o = { mode: 'breathe', rate: .045, phase: -i / 5 * .8, day: .75 }; fig.forEach((p, k) => { sky.push({ ...o, g: new THREE.OctahedronGeometry(.75 + .35 * few(k + i)), p: pt(p), rgb: [1.3, 1.7, 2.6] }); if (k) sky.push({ ...o, g: rod(pt(fig[k - 1]), pt(p), .16), rgb: [.35, .5, .95] }); }); });
+  const chart = slides(K, sky);
+
+  // The main telescope fires a laser guide star. The beam follows the dome.
+
+  const E0 = .8, ray = slides(K, [8, 5, 2.5].map((w, i) => ({ g: new THREE.CylinderGeometry(w * .05, w * .09, 620, 8, 1, true).translate(0, 355, 0).rotateX(Math.PI / 2 - E0), mode: 'breathe', rate: .09, rgb: [[.02, .07, .035], [.04, .16, .08], [.2, .8, .4]][i] })));
+  ray.position.copy(eyes[0].c);
 
   // ---------- arrivals ----------
 
@@ -228,7 +284,7 @@ export default function build(K) {
     const f = Math.hypot(x, z), q = z > 0 ? [-240, -52] : [o(-2.3, R + 9).x - X, o(-2.3, R + 9).z - Z], L = Math.hypot(q[0] - x, q[1] - z);
     K.tube([[X + x + (q[0] - x) / L * (r + 6), Z + z + (q[1] - z) / L * (r + 6)], [X + q[0], Z + q[1]]], 2, { nodes: f < 0, color: CREAM }); K.pool(X + x, Z + z, r * 2, .7, SOFT);
   }
-  for (const [x, z, r, k] of [[0, -66, 90, .5], [0, 62, 160, .5], [M.x - X, -205, 90, .7], [165, -45, 100, .5], [-165, -45, 100, .5], [118, 76, 90, .5], [-118, 76, 90, .5]]) K.pool(X + x, Z + z, r, k, SOFT);
+  for (const [x, z, r, k] of [[0, -66, 90, .5], [0, 62, 160, .34], [M.x - X, -205, 90, .7], [165, -45, 100, .5], [-165, -45, 100, .5], [118, 76, 90, .5], [-118, 76, 90, .5]]) K.pool(X + x, Z + z, r, k, SOFT);
   for (let k = 0; k < 7; k++) { const a = lerp(-1.1, 1.1, k / 6); K.pool(X + Math.sin(a) * 190, HZ + Math.cos(a) * 190, 170, .16, SOFT); }
 
   N.into(near, { glow: .7, gloss: .3 }); air.mesh();
@@ -237,10 +293,14 @@ export default function build(K) {
 
   const ship = K.part(S => hopper(S, K, 0, 0, 0, 0, { s: 1.7, color: 0x2f3b58, trim: GOLD })), smooth = THREE.MathUtils.smootherstep;
   const update = (t, dt, cam, d = 0) => {
-    RINGS.forEach((r, i) => { const p = plane(r, i * 2.1 + t * 1.1 / Math.sqrt(r)); balls.setMatrixAt(i, m.makeScale(SIZE[i], SIZE[i], SIZE[i]).setPosition(p)); });
-    balls.instanceMatrix.needsUpdate = true;
+    if (d < 3500) {
+      BODY.forEach(([s, , r], i) => { const e = i === 7 ? plane(18.5, 2 * 2.1 + t * WAY(18.5) * TAU).add(new V(Math.sin(t * .9) * 3.6, .6, Math.cos(t * .9) * 3.6)) : r ? plane(r, (i - 1) * 2.1 + t * WAY(r) * TAU) : O; balls.setMatrixAt(i, m.makeScale(s, s, s).setPosition(e)); });
+      balls.instanceMatrix.needsUpdate = true;
+      wheels.forEach((w, j) => w.quaternion.copy(lean).multiply(turn.setFromAxisAngle(UP, t * (j ? -.07 : .16))));
+    }
+    drift.visible = d < 1500; chart.visible = d < 2500; balls.visible = d < 3500; ray.rotation.y = -domes.yaw(0, t);
     domes.update(t); stroll(t, d);
-    for (let i = 0; i < spots.length; i++) { const k = (t / 48 + i * 4 % 11 / 11) % 1, on = 1 - smooth(k, .45, .5) + smooth(k, .93, 1); dims.setColorAt(i, hue.set(i % 3 ? BLUE : 0xffc27a).multiplyScalar(.02 + .98 * on)); }
+    for (let i = 0; i < spots.length; i++) { const k = (t / 26 + 1 - i / 11) % 1, on = 1 - smooth(k, .45, .5) + smooth(k, .93, 1); dims.setColorAt(i, hue.set(i % 3 ? BLUE : 0xffc27a).multiplyScalar(.02 + .98 * on)); }
     dims.instanceColor.needsUpdate = true;
     const c = (t + 70) % 90, k = c < 25 ? 1 - smooth(c, 0, 25) : c < 60 ? 0 : smooth(c, 60, 85), way = c < 40 ? 1 : -1;
     ship.position.set(berth.x - 640 * k * k, berth.y + 230 * Math.sqrt(k) * (.3 + .7 * k), berth.z - way * 420 * k * k);

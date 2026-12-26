@@ -3,6 +3,7 @@
 // serve the landmarks that import them.
 
 import { SITES } from '../layout.js';
+import { embers } from './melange.js';
 
 export const site = { ...SITES.arena, accent: 0xffc23a };
 
@@ -262,7 +263,9 @@ const HB = 0xa06cff, JIN = 0xff3b45, GOLD = 0xffc23a, WHITE = 0xf1efe8;
 export default function build(K) {
   const { THREE, V, HUE, P, at, rnd, ring, TAU, lerp, face } = K, [X, Z] = K.center, Y = at(X, Z), near = K.near(900), F = live(K), A = air(K);
   K.place({
-    name: 'Angel Arena', kicker: 'Low-gravity sports', district: site.district, at: P(X, 34, Z), view: { dist: 500, az: 14, pol: 65 },
+    name: 'Angel Arena', kicker: 'Low-gravity sports', district: site.district, at: P(X, 34, Z), // A narrow screen stands farther back, so both wings fit.
+
+    view: { get dist() { return innerWidth < innerHeight ? 820 : 500; }, az: 14, get pol() { return innerWidth < innerHeight ? 68 : 65; } },
     text: [
       'A forward jumps at one goal, turns over twice under the stars and comes down at the other.',
       'Heinlein plays Earth\'s games by its own rules. In g-ball a good jump lasts ten seconds, so a defender has time to see the shot coming and no way to change course. Visiting teams train for months to stop overshooting. The home side, the Lunar Leopards, goes the other way: they spend the off-season on Earth, putting on muscle in full gravity.',
@@ -321,7 +324,15 @@ export default function build(K) {
 
         float age = uTime - uGoal.x, from = abs(atan(sin(a - uGoal.z), cos(a - uGoal.z)));
         c += mix(vec3(.55, .32, 1.), vec3(1., .22, .2), uGoal.y) * exp(-5. * abs(from - age * .8)) * step(age, 6.) * step(.35, h) * 1.6;
-        lum += 9. * step(.9994, cell(id + floor(uTime * 2.5) * 1.7)) * step(.3, h);
+
+        // Fans sway in their seats. A color wave runs round every 24 seconds, and scarves go up block by block after a goal.
+
+        c *= 1. + .3 * k * step(.24, h) * sin(uTime * (2. + 3. * h) + h * 40.);
+        float lap = mod(a / 6.2832 - uTime / 9., 1.) * 6.2832, tour = step(mod(uTime, 24.), 18.);
+        c += mix(vec3(1., .72, .2), vec3(.3, .85, 1.), step(.5, fract(uTime / 48.))) * exp(-7. * lap) * tour * step(.3, h) * (.5 + .5 * h);
+        float scarf = step(mod(id.y, 3.), .5) * step(.3, fract(sect * 6.)) * step(age, 14.) * smoothstep(1., 2.5, age) * (1. - smoothstep(10., 14., age)) * k;
+        c = mix(c, mix(vec3(.6, .3, 1.), vec3(1., .18, .16), uGoal.y) * (.8 + .35 * sin(uTime * 4. + id.x * .3)), scarf * .8);
+        lum += 9. * step(.9975 - .02 * step(age, 5.), cell(id + floor(uTime * 2.5) * 1.7)) * step(.3, h);
       }
       diffuseColor.rgb = c * .6;
       totalEmissiveRadiance += c * lum * mix(.8, .62, uNight);`,
@@ -481,8 +492,8 @@ export default function build(K) {
     const a = k * .15, big = 2 - Math.abs(k), r = 9 + big * 2.2, len = 30 + big * 4, dir = new V(Math.sin(a), 0, Math.cos(a)), q = (d, h = 0, m = 0) => new V(X + dir.x * d + dir.z * m, Y + 1 + h, Z + dir.z * d - dir.x * m);
     K.bar(q(R - 1), q(R + len), r, { color: 0x6b6862, kind: 2, gloss: .35, seg: 28, open: true });
     for (let i = 0; i < 4; i++) K.bar(q(R + 4 + i * (len - 6) / 3), q(R + 5.4 + i * (len - 6) / 3), r + .5, { color: i === 3 ? GOLD : HUE.iron, glow: i === 3 ? .9 : 0, gloss: .4, seg: 28, open: true });
-    K.beam(q(R + 6, r + .3), q(R + len - 4, r + .3), 1.6, .7, { color: 0xffe2ae, glow: 1.7 });
-    K.bar(q(R + len - 3), q(R + len - 2.6), r - .1, { color: 0xffd48a, glow: .9, seg: 28, open: false });
+    K.beam(q(R + 6, r + .3), q(R + len - 4, r + .3), 1.6, .7, { color: 0xffe2ae, glow: 1.05 });
+    K.bar(q(R + len - 3), q(R + len - 2.6), r - .1, { color: 0xffd48a, glow: 0.558, seg: 28, open: false });
     for (let m = -2; m <= 2; m++) { const w = m * r * .36, h = Math.sqrt(r * r - w * w) - .4; K.beam(q(R + len - 2, -1.2, w), q(R + len - 2, h, w), .4, .5, { color: HUE.iron }); }
     for (const h of [4.2, 8]) if (h < r - 1) K.beam(q(R + len - 1.9, h, -Math.sqrt(r * r - h * h) + .5), q(R + len - 1.9, h, Math.sqrt(r * r - h * h) - .5), .35, .45, { color: HUE.iron });
   }
@@ -490,8 +501,8 @@ export default function build(K) {
 
   const sgn = new V(X, Y + 29, gz + 36);
   K.box(X, sgn.y - 7, sgn.z - 1.2, 66, 14, 1.4, { color: 0x15130f, gloss: .4 }); K.box(X, sgn.y + 7, sgn.z - 1.2, 69, .8, 2.4, { color: 0x4a4844, gloss: .5 }); K.box(X, sgn.y - 7.8, sgn.z - 1.2, 69, .8, 2.4, { color: 0x4a4844, gloss: .5 });
-  K.letters('ANGEL ARENA', { at: new V(X, sgn.y, sgn.z - .4), size: 6.7, mode: 'lit', color: 0xffe2b0, glow: 1.7 });
-  for (const e of [0, 1]) for (let i = 0; i < 72; i++) { const u = i / 72 * 160 + e, w = 32.2 - e * 1.3, h = 6.2 - e * 1.3, k = u % 160, q = k < 66 ? [k - 33, 1] : k < 80 ? [33, 1 - (k - 66) / 7] : k < 146 ? [33 - (k - 80), -1] : [-33, (k - 146) / 7 - 1]; F.put({ fx: 'run', phase: (i % 6) / 6, rate: e ? -1.1 : 1.1, amp: 2.4 }, S => S.box(X + q[0] / 33 * w, sgn.y + q[1] * h - .3, sgn.z - .3, .6, .6, .5, { color: e ? GOLD : 0xffe6b0, glow: 1.7 })); }
+  K.letters('ANGEL ARENA', { at: new V(X, sgn.y, sgn.z - .4), size: 6.7, mode: 'lit', color: 0xffe2b0, glow: 1.05 });
+  for (const e of [0, 1]) for (let i = 0; i < 72; i++) { const u = i / 72 * 160 + e, w = 32.2 - e * 1.3, h = 6.2 - e * 1.3, k = u % 160, q = k < 66 ? [k - 33, 1] : k < 80 ? [33, 1 - (k - 66) / 7] : k < 146 ? [33 - (k - 80), -1] : [-33, (k - 146) / 7 - 1]; F.put({ fx: 'run', phase: (i % 6) / 6, rate: e ? -1.1 : 1.1, amp: 2.4 }, S => S.box(X + q[0] / 33 * w, sgn.y + q[1] * h - .3, sgn.z - .3, .6, .6, .5, { color: e ? GOLD : 0xffe6b0, glow: 1.05 })); }
   for (const m of [-30, -10, 10, 30]) { const lo = new V(X + m, Y + (Math.abs(m) > 11 ? 3 : 12), gz + 27); K.lattice(lo, new V(X + m, sgn.y - 4, sgn.z - 2.4), { w: 1.6, r: .14, color: 0x77746e, px: .9 }); }
   for (const s of [-1, 1]) { const b = new V(X + s * 38, Y + 26, sgn.z - 2); A.screen(b, s * -.25, 9, 14, s < 0 ? HB : JIN, { k: 1.1, rate: .3, phase: .3 + s * .2 }); K.box(b.x, b.y - 7.4, b.z - .6, 9.6, 14.8, .5, { color: 0x100f12, yaw: s * -.25 }); K.bar(new V(b.x, Y, b.z - 1), new V(b.x, b.y, b.z - 1), .5, { color: HUE.iron }); }
   K.box(X, Y - .4, gz + 66, 40, .75, 64, { color: 0x5d5a55, kind: 2 });
@@ -501,21 +512,21 @@ export default function build(K) {
 
   for (const s of [-1, 1]) for (let i = 0; i < 5; i++) {
     const x = X + s * 29, z = gz + 44 + i * 11.5, c = [0xffb23a, 0xff5a4a, 0x9a6cff, 0x4ad0c0, 0xffd98a][(i + (s > 0 ? 2 : 0)) % 5], y = at(x, z);
-    K.box(x, y - .3, z, 5, 4, 7, { color: 0x6b655c, kind: 2 }); K.box(x - s * 2.6, y + 1.2, z, .2, 1.8, 5.8, { color: 0xffe0a8, glow: 1.5 }); K.box(x - s * 2.8, y + .9, z, .9, .25, 6.2, { color: 0x33302c });
-    for (let k = 0; k < 6; k++) K.beam(new V(x - s * 2.3, y + 3.9, z - 2.9 + k * 1.16), new V(x - s * 4.6, y + 3.2, z - 2.9 + k * 1.16), 1.16, .15, { color: k % 2 ? 0xf3ead8 : c, glow: .35 });
-    F.put({ fx: i === 3 ? 'fail' : 'breathe', phase: i * .23 + s, rate: .7, amp: .35 }, S => { S.box(x, y + 4.1, z, .5, 2, 5.6, { color: c, glow: 1.7 }); });
+    K.box(x, y - .3, z, 5, 4, 7, { color: 0x6b655c, kind: 2 }); K.box(x - s * 2.6, y + 1.2, z, .2, 1.8, 5.8, { color: 0xffe0a8, glow: 0.93 }); K.box(x - s * 2.8, y + .9, z, .9, .25, 6.2, { color: 0x33302c });
+    for (let k = 0; k < 6; k++) K.beam(new V(x - s * 2.3, y + 3.9, z - 2.9 + k * 1.16), new V(x - s * 4.6, y + 3.2, z - 2.9 + k * 1.16), 1.16, .15, { color: k % 2 ? 0xf3ead8 : c, glow: 0.217 });
+    F.put({ fx: i === 3 ? 'fail' : 'breathe', phase: i * .23 + s, rate: .7, amp: .35 }, S => { S.box(x, y + 4.1, z, .5, 2, 5.6, { color: c, glow: 1.05 }); });
     K.box(x - s * .1, y + 3.9, z, .4, 2.4, 6.2, { color: 0x1a1714 });
   }
   for (let i = 0; i < 26; i++) { const x = X + (rnd() - .5) * 34, z = gz + 38 + rnd() * 20; F.put({ move: 'shuttle', to: new V((rnd() - .5) * 12, 0, 30 + rnd() * 10), mrate: .012 + rnd() * .014, mphase: rnd() }, S => figure(S, K, x, Y + .35, z, rnd() < .5 ? 0 : Math.PI, { color: [0xe0aa3a, 0xb9bcc2, 0x7d5a96, 0xa33a3a, 0x54606c][i % 5], trim: 0xffe0a0 })); }
   for (const s of [-1, 1]) for (let i = 0; i < 6; i++) {
     const x = X + s * 21.5, z = gz + 40 + i * 11;
     K.bar(new V(x, Y - 1, z), new V(x, Y + 7, z), .22, { color: HUE.iron, px: 1 });
-    K.box(x, Y + 7, z, .9, 1.2, .9, { color: GOLD, glow: 3 });
-    if (i % 2) K.pool(x - s * 5, z, 20, .4, [1, .8, .45]);
+    K.box(x, Y + 7, z, .9, 1.2, .9, { color: GOLD, glow: 1.86 });
+    if (i % 2) K.pool(x - s * 5, z, 20, .24, [1, .8, .45]);
 
     // Leopard banners: gold cloth with dark spots.
 
-    if (i % 2 === 0) { K.box(x + s * 1.5, Y + 1.6, z, 2.4, 5, .16, { color: GOLD, glow: .5 }); for (let j = 0; j < 7; j++) near.box(x + s * (1.5 + (j % 2 ? .6 : -.5)), Y + 2 + j * .6, z, .55, .4, .4, { color: 0x1a1208 }); }
+    if (i % 2 === 0) { K.box(x + s * 1.5, Y + 1.6, z, 2.4, 5, .16, { color: GOLD, glow: 0.31 }); for (let j = 0; j < 7; j++) near.box(x + s * (1.5 + (j % 2 ? .6 : -.5)), Y + 2 + j * .6, z, .55, .4, .4, { color: 0x1a1208 }); }
   }
   for (let i = 0; i < 48; i++) figure(near, K, X + (rnd() - .5) * 34, Y + .35, gz + 38 + rnd() * 58, rnd() * TAU, { color: [0xe0aa3a, 0xc9ccd2, 0x7d5a96, 0xa33a3a, 0x54606c][i % 5], trim: 0xffe0a0 });
 
@@ -560,8 +571,8 @@ export default function build(K) {
   K.pool(sx, sz, 40, .6);
   K.tube([[X + 121, Z + 30], [X + 160, Z + 30], [X + 238, Z + 8]], 2.6, { windows: true });
   K.lock(X + 243, Z + 8, face(1, 0), { s: 1.1 });
-  K.pool(X, Z + 150, 60, .42, [1, .82, .52]);
-  ring(14, a => K.pool(X + Math.cos(a) * 128, Z + Math.sin(a) * 128, 34, .28, [1, .84, .58]));
+  K.pool(X, Z + 150, 60, .2, [1, .82, .52]);
+  ring(14, a => K.pool(X + Math.cos(a) * 128, Z + Math.sin(a) * 128, 34, .18, [1, .84, .58]));
 
   // ---------- the game ----------
 
@@ -587,7 +598,13 @@ export default function build(K) {
   }, Array.from({ length: N }, () => one), { moving: true });
   for (let i = 0; i < N; i++) squad.setColorAt(i, new THREE.Color(i < TEAM ? HB : JIN));
   const orb = K.part(S => S.add(new THREE.IcosahedronGeometry(1, 2), { color: 0xfff2c0, glow: 4 }));
-  const tails = trails(K, [...Array.from({ length: N }, (_, i) => i < TEAM ? 0xa58cff : 0xff8a78), 0xfff0b8]), O = new V(X, Y - DEEP, Z);
+  const tails = trails(K, [...Array.from({ length: N }, (_, i) => i < TEAM ? 0xa58cff : 0xff8a78), 0xfff0b8], 24), O = new V(X, Y - DEEP, Z);
+
+  // A goal lets confetti fall under the crown for ten seconds and sends a ring of light down the glass. Goals fall 15 seconds into every 20.
+
+  const paper = embers(K, Array.from({ length: 340 }, (_, i) => { const a = rnd() * TAU, r = 58 * Math.sqrt(rnd()), v = rnd() * 1.6; return { p: new V(X + Math.cos(a) * r, Y + 30 + rnd() * 12, Z + Math.sin(a) * r), v: [Math.cos(a * 3) * v, .5 + rnd() * 2.6, Math.sin(a * 3) * v], period: 20, phase: 5 - rnd() * 2.2, life: 7 + rnd() * 3.5, size: .9, rgb: [[1.5, .8, .1], [.8, .4, 2], [2, .3, .3], [1.6, 1.5, 1.3]][i % 4] }; }));
+  const shock = new THREE.Mesh(new THREE.TorusGeometry(1, .012, 5, 96).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); shock.userData.noShadow = true; K.group.add(shock);
+  const TONE = [new THREE.Color(1.1, .7, 2), new THREE.Color(2, .5, .45)];
   const p = new V(), p2 = new V(), q4 = new THREE.Quaternion(), sc = new V(), AX = new V(0, 1, 0);
   let last_ = -1, shown = -1, hb = 0, jnt = 0;
   F.done(9000); A.done(9000);
@@ -595,7 +612,8 @@ export default function build(K) {
     update(t, dt, cam, d) {
       const on = d < 2600;
       F.show(d); A.show(d); drum.visible = d < 4000;
-      for (const m of [squad, orb, tails.mesh]) m.visible = on;
+      for (const m of [squad, orb, tails.mesh, paper]) m.visible = on;
+      shock.visible = false;
       if (!on) return;
       const grow = 1.6 + 1.7 * THREE.MathUtils.smoothstep(d, 160, 700);
       for (let i = 0; i <= N; i++) {
@@ -611,7 +629,8 @@ export default function build(K) {
 
       const n = Math.floor((t / PASS + 1) / 4), hit = (n * 4 - 1) * PASS, side = end(n * 4 - 1), sec = Math.floor(t);
       if (n !== last_) { last_ = n; hb = 2; jnt = 1; for (let i = 0; i < n % 30; i++) end(Math.floor(n / 30) * 120 + i * 4 + 3) > 0 ? hb++ : jnt++; if (n > 0) { mat.userData.uniforms.uGoal.value.set(hit, side > 0 ? 0 : 1, side > 0 ? 0 : Math.PI, 0); F.kick(side > 0 ? 0 : 1, hit); } }
-      const goal = n > 0 && t - hit < 4;
+      const goal = n > 0 && t - hit < 4, w = (t - hit) / 2.4;
+      if (n > 0 && w < 1) { const b = Math.PI / 2 * (1 - w) + .02; shock.visible = true; shock.position.set(X, G0.top + G0.H * Math.sin(b) + .6, Z); shock.scale.set((R + .8) * Math.cos(b), 60, (R + .8) * Math.cos(b)); shock.material.color.copy(TONE[side > 0 ? 0 : 1]).multiplyScalar((1 - w) * 1.6); }
       if (sec !== shown) { shown = sec; const c = 900 - sec % 900; board(String(hb), String(jnt), `${String(Math.floor(c / 60)).padStart(2, '0')}:${String(c % 60).padStart(2, '0')}`, goal && (sec % 2 ? '#7a4af0' : '#ffb020')); }
     },
   };

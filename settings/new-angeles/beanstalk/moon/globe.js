@@ -41,13 +41,13 @@ export function globe(nearSide) {
   const mat = new THREE.ShaderMaterial({
     uniforms: {
       uBump: { value: target.texture }, uNear: { value: nearSide }, uSun: { value: new THREE.Vector3() }, uEarth: { value: new THREE.Vector3(0, 0, 1) },
-      uLights: { value: LIGHTS.map(([lon, lat, k]) => { const [x, y] = onDisc(lon, lat); return new THREE.Vector3(x, y, k); }) }, uLamp: { value: 1 },
+      uLights: { value: LIGHTS.map(([lon, lat, k]) => { const [x, y] = onDisc(lon, lat); return new THREE.Vector3(x, y, k); }) }, uLamp: { value: 1 }, uDay: { value: 1 },
     },
     vertexShader: 'varying vec3 vN, vW; void main() { vN = position; vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
     fragmentShader: `
       uniform sampler2D uBump, uNear;
       uniform vec3 uSun, uEarth, uLights[${LIGHTS.length}];
-      uniform float uLamp;
+      uniform float uLamp, uDay;
       uniform mat4 modelMatrix;
       varying vec3 vN, vW;
       void main() {
@@ -63,8 +63,8 @@ export function globe(nearSide) {
         vec3 alb = mix(back, face, smoothstep(.04, .3, n.z)) * (.86 + .28 * b.b);
         vec3 v = normalize(transpose(mat3(modelMatrix)) * (cameraPosition - vW));
         float s0 = dot(n, uSun), mu0 = max(dot(q, uSun), 0.) * smoothstep(-.03, .03, s0), mu = max(dot(q, v), .03);
-        vec3 col = alb * vec3(1.36, 1.33, 1.28) * (.4 * mu0 + 1.2 * mu0 / max(mu0 + mu, 1e-3));
-        col += alb * vec3(.05, .062, .088) * (.25 + .75 * max(dot(q, uEarth), 0.));
+        vec3 col = alb * uDay * vec3(1.36, 1.33, 1.28) * (.4 * mu0 + 1.2 * mu0 / max(mu0 + mu, 1e-3));
+        col += alb * vec3(.05, .062, .088) * (.25 * uDay + .75 * max(dot(q, uEarth), 0.));
         float px = max(length(fwidth(n.xy)), 1e-5), dark = 1. - smoothstep(-.05, .02, s0);
         if (n.z > 0.) for (int i = 0; i < ${LIGHTS.length}; i++) {
           vec2 d = n.xy - uLights[i].xy;
@@ -115,6 +115,17 @@ export function globe(nearSide) {
       }
       target.scissorTest = false;
       m.dispose();
+
+      // One tiny draw builds the globe's shader and loads its maps before the flight starts.
+
+      await wait();
+      const was = renderer.getRenderTarget(), tiny = new THREE.WebGLRenderTarget(64, 64, { type: THREE.HalfFloatType }), solo = new THREE.Scene(), twin = new THREE.Mesh(mesh.geometry, mat), eye = new THREE.PerspectiveCamera(50, 1, 10, 1e4);
+      eye.position.z = RK * 3;
+      solo.add(twin);
+      renderer.setRenderTarget(tiny);
+      renderer.render(solo, eye);
+      renderer.setRenderTarget(was);
+      tiny.dispose();
     },
   };
 }

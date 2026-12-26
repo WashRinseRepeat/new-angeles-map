@@ -5,6 +5,7 @@
 import { SITES } from '../layout.js';
 import { figure, hopper } from './arena.js';
 import { station } from './tranquility.js';
+import { embers, glows, heap } from './melange.js';
 import { haze, strollers } from './tycho.js';
 
 export const site = { ...SITES.monswolff, accent: 0x9fd4ff };
@@ -82,12 +83,12 @@ export function scope(K, S, x, y, z, r, { h = r * .6, yaw = 0, elev = .9, slit =
 // Several domes at work: each turns to a new bearing, waits, and shuts its slit now and then. list holds scope()'s base
 // results with r, yaw and phase; turn is how far they swing. All heads are one draw call, all shutters another.
 
-export function observatories(K, list, { period = 52, turn = 1.1, shutters = true, nod = 0, ...look } = {}) {
+export function observatories(K, list, { period = 52, turn = 1.1, shutters = true, nod = 0, drift = 0, trim = null, ...look } = {}) {
   const { THREE } = K, R0 = 30, blank = () => list.map(() => new THREE.Matrix4()), o = { ...look, h: 0 }, y = -.25 * R0;
-  const heads = K.copies(S => scope(K, S, 0, y, 0, R0, { ...o, part: 'head' }), blank()), doors = shutters && K.copies(S => scope(K, S, 0, y, 0, R0, { ...o, part: 'shutter' }), blank());
+  const heads = K.copies(S => { scope(K, S, 0, y, 0, R0, { ...o, part: 'head' }); trim?.(S, R0); }, blank()), doors = shutters && K.copies(S => scope(K, S, 0, y, 0, R0, { ...o, part: 'shutter' }), blank());
   for (const m of [heads, doors]) if (m) m.frustumCulled = false;
   const spin = new THREE.Quaternion(), tip = new THREE.Quaternion(), e = new THREE.Euler(), at = new THREE.Matrix4(), size = new K.V(), smooth = THREE.MathUtils.smootherstep;
-  const aim = (i, n) => list[i].yaw + turn * Math.sin(n * 2.4 + i * 1.7), yaw = (i, t) => { const k = t / period + (list[i].phase ?? i * .37), n = Math.floor(k); return K.lerp(aim(i, n), aim(i, n + 1), smooth(k - n, 0, .34)); };
+  const aim = (i, n) => list[i].yaw + turn * Math.sin(n * 2.4 + i * 1.7), yaw = (i, t) => { const k = t / period + (list[i].phase ?? i * .37), n = Math.floor(k); return K.lerp(aim(i, n), aim(i, n + 1), smooth(k - n, 0, .34)) + drift * t; };
   const update = t => {
     for (let i = 0; i < list.length; i++) {
       const { c, r } = list[i], k = t / period + (list[i].phase ?? i * .37), n = Math.floor(k), f = k - n;
@@ -169,7 +170,19 @@ export default function build(K) {
   for (let k = 0; k < 24; k++) { const a = (k + .5) / 24 * TAU; K.beam(g(a, 88.5, -3), g(a, 84, 11), 2.2, 3.4, { color: WHITE, kind: 4 }); flood(K, Y, 9, .3); }
   const mid = scope(K, K, X + 112, Y + 1, Z - 84, 31, { h: 24, part: 'base', wash: .25 });
   const small = scope(K, K, X + 172, Y, Z - 18, 20, { h: 17, part: 'base', wash: .25 });
-  const eyes = observatories(K, [{ ...big, r: 58, yaw: face(.55, .85) }, { ...mid, r: 31, yaw: face(.9, .3) }, { ...small, r: 20, yaw: face(.2, .9) }], { elev: .85, wash: .25, ribs: 3, ribColor: 0x7c7d80, kind: 0 });
+  // Plate seams, a caged ladder and rail lamps on each shell. A dim red fill keeps the shaded half in sight.
+
+  const trim = (S, r) => {
+    const on = (a, b, off = 0) => new V(Math.sin(a) * (r + off) * Math.cos(b), Math.sin(b) * (r + off), Math.cos(a) * (r + off) * Math.cos(b));
+    for (const g of S.parts) { const l = g.attributes.aLook, v = g.attributes.position, c = g.attributes.color; if (l.getY(0) > .4) continue; for (let i = 0; i < l.count; i++) if (l.getY(i) < .3) { const f = Math.max(0, -v.getZ(i) / r); l.setY(i, l.getY(i) + .1 + .05 * f); c.setXYZ(i, c.getX(i), c.getY(i) * .9, c.getZ(i) * .84); } }
+    for (let k = 0; k < 18; k++) { const a = Math.PI * .34 + k / 17 * Math.PI * 1.32; for (let j = 0; j < 7; j++) { const b = -.2 + j * .2; S.beam(on(a, b, .06), on(a, b + .2, .06), .14, .16, { color: 0x5d5f62 }); } }
+    for (const b of [.12, .42, .72]) for (let k = 0; k < 40; k++) { const a = Math.PI * .34 + k / 40 * Math.PI * 1.32, c = a + Math.PI * 1.32 / 40; S.beam(on(a, b, .06), on(c, b, .06), .14, .16, { color: 0x5d5f62 }); if (b < .2 && k % 2) S.add(new THREE.OctahedronGeometry(.28), { color: RED, glow: 3, at: on(a, b, .5) }); }
+    for (const s of [-.018, .018]) for (let j = 0; j < 12; j++) S.bar(on(Math.PI * .62 + s, -.2 + j * .12, .5), on(Math.PI * .62 + s, -.08 + j * .12, .5), .07, { color: STEEL, seg: 4 });
+    for (let j = 0; j < 26; j++) S.bar(on(Math.PI * .62 - .018, -.2 + j * .055, .5), on(Math.PI * .62 + .018, -.2 + j * .055, .5), .05, { color: STEEL, seg: 3 });
+    for (let j = 1; j < 11; j += 2) { const b = -.2 + j * .12, p = [-.03, -.022, .022, .03].map((e, i) => on(Math.PI * .62 + e, b, i % 3 ? 1.6 : .4)); for (let i = 0; i < 3; i++) S.bar(p[i], p[i + 1], .06, { color: 0xc98a2c, seg: 3 }); S.add(new THREE.OctahedronGeometry(.2), { color: RED, glow: 3, at: on(Math.PI * .62 + .03, b, 1) }); }
+    for (let k = 0; k < 9; k++) { const a = Math.PI * (.4 + .13 * k), b = .2 + (k * 5 % 4) * .17; S.beam(on(a, b, .05), on(a, b + .12, .05), 2.6, .3, { color: k % 3 ? 0x8a867c : 0x6f5a4a, glow: .12 }); }
+  };
+  const eyes = observatories(K, [{ ...big, r: 58, yaw: face(.55, .85) }, { ...mid, r: 31, yaw: face(.9, .3) }, { ...small, r: 20, yaw: face(.2, .9) }], { elev: .85, wash: .25, ribs: 3, ribColor: 0x7c7d80, kind: 0, period: 22, turn: 1.5, drift: .012, trim });
   for (const s of [big, mid, small]) K.beacon(new V(s.c.x, s.top + 2, s.c.z), RED, { size: 1.4, mode: 'pulse', rate: .2 });
 
   const ear = [X - 150, Z + 18];
@@ -198,7 +211,7 @@ export default function build(K) {
     }
   }
 
-  const field = observatories(K, buds, { period: 34, turn: .9, shutters: false, nod: .5, elev: .9, wash: .4, kind: 0 });
+  const field = observatories(K, buds, { period: 16, turn: 1.1, shutters: false, nod: .5, elev: .9, wash: .4, kind: 0 });
 
   // ---------- the summit's edge ----------
 
@@ -326,7 +339,7 @@ export default function build(K) {
 
   // Cabins circulate, up on one rope and down on the other.
 
-  const N = 8, cars = K.copies(S => {
+  const N = 14, cars = K.copies(S => {
     S.box(0, -11, 0, 5.2, 5.4, 9.4, { color: WHITE, kind: 2, gloss: .4 });
     S.box(0, -9, 0, 5.5, 2, 8, { color: WARM, glow: 1.6 }); S.box(0, -8.9, 0, 4.2, 1.8, 9.8, { color: WARM, glow: 1.6 });
     for (const x of [-1, 1]) for (const z of [-2.6, 0, 2.6]) S.box(x * 2.72, -9.1, z, .3, 2.2, .5, { color: WHITE });
@@ -342,19 +355,69 @@ export default function build(K) {
 
   // The great dome steadies its mirror on a guide star, a thin beam it lights itself. INVENTED.
 
-  const guide = haze(K); guide.grid(8, 24, (u, v) => new V(Math.cos(u * TAU) * 1.1, Math.sin(u * TAU) * 1.1, 30 + v * v * 1500), 0xff7a3a, (u, v) => .8 * (1 - v) ** 1.6, { soft: 1, beat: [0, .13, .35] });
+  const guide = haze(K); guide.grid(8, 24, (u, v) => new V(Math.cos(u * TAU) * 1.1, Math.sin(u * TAU) * 1.1, 30 + v * v * 1500), 0xff7a3a, (u, v) => .8 * (1 - v) ** 1.6, { soft: 1, beat: [0, .55, .6] }); guide.grid(14, 16, (u, v) => new V(Math.cos(u * TAU) * (3 + v * 5), Math.sin(u * TAU) * (3 + v * 5), 30 + v * 700), 0xff6a2a, (u, v) => .13 * (1 - v) ** 1.4, { soft: 1, beat: [.2, .55, .5] });
   const ray = guide.mesh(); ray.position.copy(big.c); ray.rotation.order = 'YXZ'; ray.frustumCulled = false;
 
-  const m = new THREE.Matrix4(), RUN = LOW - TOP;
+  // Each cabin drops a lamp's light on the slope below it.
+
+  const drop = haze(K); drop.grid(20, 4, (u, v) => new V(Math.cos(u * TAU) * v * 15, 0, Math.sin(u * TAU) * v * 19), 0xffb070, (u, v) => .42 * (1 - v) ** 1.5); drop.grid(12, 6, (u, v) => new V(Math.cos(u * TAU) * (1 + v * 9), 26 - v * 24, Math.sin(u * TAU) * (1.6 + v * 11)), 0xffb070, (u, v) => .05 * (1 - v), { soft: 1 });
+  const pool = drop.mesh(K.group, N);
+
+  const P0 = (x, z) => new V(x, at(x, z) + 1.6, z);
+
+  // Dust shines where it drifts through the guide beam, and light from the nine small mirrors runs down the pipes to the hut.
+
+  const ends = [[-86, 72], [96, 56], [10, -66]], flash = ends.map(([dx, dz]) => ({ p0: P0(H0[0] + dx * .98, H0[1] + dz * .98), p1: P0(H0[0] + dx * .1, H0[1] + dz * .1) }));
+  const PULSE = 5, pulseM = K.copies(S => { S.add(new THREE.SphereGeometry(1.7, 10, 6).scale(1, .8, 2.6), { color: 0xffc27a, glow: 3.4 }); }, Array.from({ length: flash.length * PULSE }, () => new THREE.Matrix4()), { moving: true });
+  const specks = []; for (let i = 0; i < 46; i++) specks.push({ s: rnd(), a: rnd() * TAU, r: .5 + rnd() * 5, v: .012 + rnd() * .02 });
+  const speckM = K.copies(S => S.add(new THREE.OctahedronGeometry(.62), { color: 0xffb27a, glow: 3.2 }), specks.map(() => new THREE.Matrix4()), { moving: true });
+
+  // The rim lamps blink one after another, so a red point runs round the plateau. The paths' lamps run toward the domes.
+
+  for (let i = 0; i < 40; i++) { const a = lerp(W0, W1, i / 39), p = edge(a, .4); K.beacon(new V(p[0], Y + 4.4, p[1]), RED, { size: 1.5, mode: 'chase', rate: .22, phase: i / 40 * 2 }); }
+  const lane = (n, ...p) => { for (let j = 0; j < p.length - 1; j++) for (let i = 0; i < n; i++) for (const e of [-1, 1]) { const u = i / n, dx = p[j + 1][0] - p[j][0], dz = p[j + 1][1] - p[j][1], L = Math.hypot(dx, dz), x = X + p[j][0] + dx * u - dz / L * 2.6 * e, z = Z + p[j][1] + dz * u + dx / L * 2.6 * e; near.bar(new V(x, at(x, z) - .4, z), new V(x, at(x, z) + 1, z), .1, { color: STEEL, seg: 4 }); K.beacon(new V(x, at(x, z) + 1.2, z), RED, { size: .8, mode: 'chase', rate: .5, phase: (i + j * n) / (n * (p.length - 1)) * 1.5, gone: 2200 }); } };
+  const paths = [[[60, 178], [24, 118], [10, 40], [-6, 20]], [[-6, 20], [-60, 36], [-104, 34]], [[10, 40], [62, 6], [104, -30]], [[-60, 36], [-74, 110], [-72, 168]]];
+  paths.forEach((p, i) => lane(i === 0 ? 7 : 6, ...p));
+
+  // Boots and sleds have worn the paths pale. Trenches hold the cables, their covers off where a crew works.
+
+  for (const p of paths) for (let j = 0; j < p.length - 1; j++) { const [a, b] = [p[j], p[j + 1]], n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 6), q = (k, h) => { const x = X + lerp(a[0], b[0], k / n), z = Z + lerp(a[1], b[1], k / n); return new V(x, at(x, z) + h, z); }; for (let k = 0; k < n; k++) K.beam(q(k, -.02), q(k + 1, -.02), 3.6 + (k * 7 % 5) * .22, .3, { color: 0xa39c90, kind: 10 }); }
+  for (const [a, b] of [[[-30, -2], [-34, 74]], [[34, 34], [92, 48]], [[-96, 56], [-40, 92]]]) { const n = 12, q = (k, s, h) => { const x = X + lerp(a[0], b[0], k / n), z = Z + lerp(a[1], b[1], k / n), L = Math.hypot(b[0] - a[0], b[1] - a[1]); return new V(x - (b[1] - a[1]) / L * s, at(x, z) + h, z + (b[0] - a[0]) / L * s); }; for (let k = 0; k < n; k++) { for (const s of [-1.5, 1.5]) K.beam(q(k, s, .2), q(k + 1, s, .2), .5, .7, { color: 0x8d8a83, kind: 4 }); K.beam(q(k, 0, .05), q(k + 1, 0, .05), 2.4, .2, { color: 0x17181b }); if (k > 3 && k < 7) for (const s of [-.6, 0, .6]) near.bar(q(k, s, .4), q(k + 1, s, .4), .2, { color: [0x9a3a2a, 0x3a3d42, 0xa8822e][Math.round(s / .6) + 1], seg: 5 }); else near.beam(q(k + .08, 0, .5), q(k + .92, 0, .5), 3, .25, { color: 0x6f7376, kind: 2 }); } }
+
+  // Antenna masts with guy wires, a sled of crates, cable drums and swept heaps.
+
+  for (const [dx, dz, h] of [[-176, -40, 46], [-60, -150, 58], [196, 40, 40], [40, 168, 28]]) { const x = X + dx, z = Z + dz, y = at(x, z); K.lattice(new V(x, y - 1, z), new V(x, y + h, z), { w: 1.8, r: .14, px: .8, color: 0xb0aca2 }); for (let k = 0; k < 3; k++) { const a = k / 3 * TAU + dx, gx = x + Math.sin(a) * h * .45, gz = z + Math.cos(a) * h * .45; K.bar(new V(x, y + h * .85, z), new V(gx, at(gx, gz), gz), .06, { color: 0xb8bcc0, px: .7, seg: 3 }); K.box(gx, at(gx, gz) - .4, gz, 1.6, 1.4, 1.6, { color: 0x8d8a83, kind: 4 }); } for (const f of [.4, .62, .84]) K.box(x, y + h * f, z, 5, .3, .3, { color: STEEL, yaw: f * 7 }); K.beacon(new V(x, y + h + .6, z), RED, { size: 1.3, mode: 'blink', rate: .45, phase: h / 60 }); }
+  { const x = X - 26, z = Z + 66, y = at(x, z); K.box(x, y + .5, z, 4, .5, 9, { color: STEEL, kind: 2, yaw: .5 }); for (const s of [-1, 1]) K.box(x + s * 1.8 * Math.cos(.5), y - .1, z + s * 1.8 * Math.sin(.5), .4, .7, 10, { color: 0xc98a2c, yaw: .5 }); for (let k = 0; k < 4; k++) K.box(x + (k % 2 - .5) * 1.7, y + 1, z + (k > 1 ? 2 : -2), 1.6, 1.5 + k % 3 * .4, 2.6, { color: [0x8a4a32, 0xa9a59c, 0x5d6f7c, 0xc9a24a][k], kind: 2, yaw: .5 }); }
+  for (const [dx, dz] of [[-44, 80], [70, 60], [-120, 74], [30, 26]]) { const x = X + dx, z = Z + dz, y = at(x, z); for (const s of [-1, 1]) K.add(new THREE.CylinderGeometry(2.4, 2.4, .3, 16).rotateZ(Math.PI / 2), { color: 0x8a5a32, kind: 2, at: [x + s * 1.2, y + 2.3, z] }); K.add(new THREE.CylinderGeometry(1.7, 1.7, 2.2, 12).rotateZ(Math.PI / 2), { color: 0x23252a, at: [x, y + 2.3, z] }); }
+  for (const [dx, dz, r] of [[-150, 88, 9], [116, 96, 7], [186, -76, 8]]) heap(K, X + dx, Z + dz, r, r * .34, 0x8a857b);
+  const crews = [[-32, 34, .4], [-35, 40, 2.6], [58, 41, 1.2], [62, 45, 4], [-70, 72, .8], [-66, 78, 3.4], [-22, 62, 5]];
+  for (const [dx, dz, a] of crews) { const x = X + dx, z = Z + dz; figure(near, K, x, at(x, z), z, a, { s: 2, arms: dx % 2 ? 1 : 0, glow: .25, trim: RED }); K.beacon(new V(x + .6, at(x, z) + 3.2, z), RED, { size: .9, mode: 'steady', gone: 1800 }); }
+
+  // Work light: a red lamp by each trench, and a cutter's sparks at the dish's foot.
+
+  const cut = new V(ear[0] + 30, at(ear[0] + 30, ear[1] + 12) + 5, ear[1] + 12);
+  const sparks = [glows(K, [{ p: cut, r: 6, rgb: [3, 1.5, .7], mode: 'spark', period: 2.4 }, ...crews.map(([dx, dz], i) => ({ p: new V(X + dx, Y + 2, Z + dz), r: 9, rgb: [.75, .13, .06], flat: true, mode: 'breathe', period: 5, phase: i * .7 }))]), embers(K, Array.from({ length: 16 }, () => { const a = rnd() * TAU, v = .6 + rnd() * 2.4; return { p: cut, v: [Math.cos(a) * v, rnd() * 2, Math.sin(a) * v], period: 2.4, phase: -rnd() * .9, life: 1.2 + rnd(), size: .22, rgb: [3.4, 1.5, .5] }; }))];
+
+  const m = new THREE.Matrix4(), RUN = LOW - TOP, spot = new V(), axis = new V(), way = new V(), side = new V(), size = new V(), turnQ = new THREE.Quaternion(), fwd = new V(0, 0, 1);
   const update = (t, dt, cam, d = 0) => {
     eyes.update(t); field.update(t); dust(t, d);
+    const close = d < 2600;
+    pulseM.visible = speckM.visible = close; for (const s of sparks) s.visible = close;
+    if (close) {
+      flash.forEach((f, i) => { way.subVectors(f.p1, f.p0).normalize(); turnQ.setFromUnitVectors(fwd, way); for (let k = 0; k < PULSE; k++) { const u = ((t * .16 + k / PULSE + i * .07) % 1 + 1) % 1; pulseM.setMatrixAt(i * PULSE + k, m.compose(spot.lerpVectors(f.p0, f.p1, u), turnQ, size.setScalar(Math.min(1, 6 * u, 12 * (1 - u))))); } });
+      pulseM.instanceMatrix.needsUpdate = true;
+      const b = -eyes.yaw(0, t); axis.set(Math.sin(b) * -Math.sin(-.85) , Math.cos(-.85), Math.cos(b) * -Math.sin(-.85)).multiply(size.set(-1, 1, -1)); side.set(Math.cos(b), 0, -Math.sin(b));
+      specks.forEach((s, i) => { const u = (s.s + t * s.v) % 1, h = 50 + u * 560; spot.copy(big.c).addScaledVector(axis, h).addScaledVector(side, Math.cos(s.a + t * .3) * s.r); spot.y += Math.sin(s.a + t * .2) * s.r; speckM.setMatrixAt(i, m.makeScale(1, 1, 1).scale(size.setScalar(Math.sin(u * Math.PI) * (.5 + .5 * Math.sin(t * 2 + s.a * 9)) + .15)).setPosition(spot)); });
+      speckM.instanceMatrix.needsUpdate = true;
+    }
     ray.rotation.set(-.85, -eyes.yaw(0, t), 0);
 
     // The dish slews to a source, then tracks it slowly.
 
-    const k = t / 46, n = Math.floor(k), f = THREE.MathUtils.smootherstep(k - n, 0, .4), aim = (i, a, b) => a + b * Math.sin(i * 2.4 + a), yaw = lerp(aim(n, .6, .9), aim(n + 1, .6, .9), f) + .04 * (k - n), up = lerp(aim(n, .85, .32), aim(n + 1, .85, .32), f);
+    const k = t / 24, n = Math.floor(k), f = THREE.MathUtils.smootherstep(k - n, 0, .62), aim = (i, a, b) => a + b * Math.sin(i * 2.4 + a), yaw = lerp(aim(n, .6, .9), aim(n + 1, .6, .9), f) + .04 * (k - n), up = lerp(aim(n, .8, .45), aim(n + 1, .8, .45), f);
     mount.rotation.y = pan.rotation.y = -yaw - face(.5, .75); pan.rotation.x = -up;
-    for (let i = 0; i < N; i++) { const u = (i / N * 2 + t * 13 / RUN) % 2, up = u > 1; cars.setMatrixAt(i, m.makeRotationY(-cy).setPosition(line(TOP + RUN * (up ? 2 - u : u), up ? 1 : -1))); }
+    for (let i = 0; i < N; i++) { const u = (i / N * 2 + t * 15 / RUN) % 2, up = u > 1; const r = TOP + RUN * (up ? 2 - u : u), q = line(r, up ? 1 : -1); cars.setMatrixAt(i, m.makeRotationY(-cy).setPosition(q)); pool.setMatrixAt(i, m.makeRotationY(-cy).setPosition(q.x, Math.max(at(q.x, q.z) + .5, r < TOP + 24 ? Y - 40 : -1e4), q.z)); }
+    pool.instanceMatrix.needsUpdate = true;
     cars.instanceMatrix.needsUpdate = true;
   };
   update(0);
