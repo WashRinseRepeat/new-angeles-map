@@ -55,10 +55,44 @@ export function war(K, { mid = 1700, close = 800 } = {}) {
 
   // ---------- broken domes ----------
 
+  // A great dome's cell as it was built: small ribbed panes in a lattice of mullions. Panes near a torn edge are gone or
+  // scorched, some are blown to a ring of splinters you see through, and bars there bend outward.
+
+  let ps = 11; const prn = () => { ps = (ps * 16807) % 2147483647; return ps / 2147483647; };
+  const TONES = [[0x84938c, 2], [0x707e77, 2], [0x555a56, 5], [0x2c2a28, 5]], lots = TONES.map(() => ({ o: [], n: [] })), shards = [];
+  function paned(c, open, skin, core) {
+    const U = 4, W = 3, on = (s, t, off = 0) => skin(lerp(lerp(c[0][0], c[1][0], s), lerp(c[3][0], c[2][0], s), t), lerp(lerp(c[0][1], c[1][1], s), lerp(c[3][1], c[2][1], s), t), off);
+    const edge = (s, t) => Math.min(open[0] ? t : 9, open[1] ? 1 - s : 9, open[2] ? 1 - t : 9, open[3] ? s : 9), here = Array.from({ length: U }, () => []);
+    for (let i = 0; i < U; i++) for (let j = 0; j < W; j++) {
+      const e = edge((i + .5) / U, (j + .5) / W), q = prn(), kind = here[i][j] = e < .2 ? q < .34 ? 0 : q < .72 ? 2 : 1 : q < .1 ? 0 : q < .36 ? 2 : 1;
+      if (!kind) continue;
+      const s0 = (i + .03) / U, s1 = (i + .97) / U, t0 = (j + .04) / W, t1 = (j + .96) / W, lot = lots[e < .2 ? prn() < .55 ? 3 : 2 : prn() * 2.6 | 0];
+      const put = (list, a, b, d, l) => { const N = b.clone().sub(a).cross(d.clone().sub(a)).normalize(); if (N.dot(a.clone().sub(core)) < 0) { N.negate(); [b, d] = [d, b]; } list.push(a.x, a.y, a.z, b.x, b.y, b.z, d.x, d.y, d.z); if (l) for (let k = 0; k < 3; k++) l.push(N.x, N.y, N.z); };
+      if (kind === 1) {
+
+        // A whole pane sags a little and is ribbed down its height.
+
+        const dip = -.5 * prn(), n = 5; for (let k = 0; k < n; k++) { const a = lerp(s0, s1, k / n), b = lerp(s0, s1, (k + 1) / n), h0 = k % 2 ? dip : dip - .7, h1 = k % 2 ? dip - .7 : dip, A = on(a, t0, h0), B = on(b, t0, h1), C = on(b, t1, h1), D = on(a, t1, h0); put(lot.o, A, B, C, lot.n); put(lot.o, A, C, D, lot.n); }
+        if (prn() < .4) { let a = lerp(s0, s1, prn()), b = t0; for (let k = 0; k < 4; k++) { const a1 = Math.min(s1, Math.max(s0, a + (prn() - .5) * .12)), b1 = b + (t1 - t0) / 4, p = on(a, b, .12), q1 = on(a1, b1, .12), w = on(a + .012 * (4 - k) / 2, b, .12); put(shards, p, q1, w); a = a1; b = b1; } }
+        if (prn() < .16) { const a = lerp(s0, s1, .3 + prn() * .4), b = lerp(t0, t1, .3 + prn() * .4); for (let k = 0; k < 7; k++) { const g = k / 7 * TAU, g1 = (k + 1) / 7 * TAU, z0 = .022 + prn() * .02; put(shards, on(a, b, .14), on(a + Math.cos(g) * z0, b + Math.sin(g) * z0 * 1.6, .14), on(a + Math.cos(g1) * z0, b + Math.sin(g1) * z0 * 1.6, .14)); } }
+      } else {
+        const rim = [], n = 5; for (const [a, b, g, h] of [[s0, t0, s1, t0], [s1, t0, s1, t1], [s1, t1, s0, t1], [s0, t1, s0, t0]]) for (let k = 0; k < n; k++) rim.push([lerp(a, g, k / n), lerp(b, h, k / n)]);
+        rim.forEach(([a, b], k) => { if (prn() < .22) return; const [g, h] = rim[(k + 1) % rim.length], m = .12 + prn() ** 2 * .75, x1 = lerp((a + g) / 2, (s0 + s1) / 2, m) , y1 = lerp((b + h) / 2, (t0 + t1) / 2, m); put(lot.o, on(a, b, -.2), on(g, h, -.2), on(x1, y1, -.2 - prn()), lot.n); });
+      }
+    }
+
+    // The mullions: a bar on every pane's edge that has a pane beside it, and stumps where the last one went.
+
+    const bar = (S, a, b, bend, w) => { const m = on((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, .5 + bend), A = on(...a, .5), B = on(...b, .5); if (bend < .2) S.beam(A, B, w, w * 1.5, { color: 0x8d8f88, kind: 2, gloss: .4 }); else { S.beam(A, m, w, w * 1.5, { color: 0x5b524a, gloss: .3 }); if (prn() < .6) S.beam(m, B, w, w * 1.5, { color: 0x5b524a, gloss: .3 }); } };
+    for (let i = 0; i <= U; i++) for (let j = 0; j < W; j++) if (here[i]?.[j] || here[i - 1]?.[j] || prn() < .4) bar(i % 2 ? near : K, [i / U, j / W], [i / U, (j + 1) / W], edge(i / U, (j + .5) / W) < .15 ? prn() * 4 : 0, i % 2 ? .4 : .7);
+    for (let i = 0; i < U; i++) for (let j = 0; j <= W; j++) if (here[i][j] || here[i][j - 1] || prn() < .4) bar(near, [i / U, j / W], [(i + 1) / U, j / W], edge((i + .5) / U, j / W) < .15 ? prn() * 4 : 0, .4);
+  }
+  const panesDone = () => { lots.forEach((l, k) => { soup(l.o, { color: TONES[k][0], kind: TONES[k][1], gloss: k < 2 ? .35 : .05 }, K, l.n); soup(l.o.flatMap((_, m) => m % 9 ? [] : [0, 1, 2, 6, 7, 8, 3, 4, 5].map(q => l.o[m + q])), { color: 0x3a423f, kind: 2, glow: .02 }, K, l.n.map(v => -v)); l.o.length = l.n.length = 0; }); soup(shards, { color: 0x141413 }, near); shards.length = 0; };
+
   // A grid of cells, of which kept(a, v) leaves some. v runs from the wall's top (0) to the crown (1). Cells next to a
   // hole have torn edges. Ribs stand on where cells are gone, for ribsTo(a) of their height. warp(p, a, v) moves points.
 
-  function shell(x, z, R, H, { NA = 30, NV = 7, wall = 8, kept, ribs = 1, ribsTo = () => 1, out = WAR.crete, inner = WAR.inner, kind = 5, rib = 0x3c3b3b, rw = 1.6, px = 0, thick = 1.6, gate = () => 1, floor = 0x37352f, warp = p => p, fray = 1, litter = 1 } = {}) {
+  function shell(x, z, R, H, { NA = 30, NV = 7, wall = 8, kept, ribs = 1, ribsTo = () => 1, out = WAR.crete, inner = WAR.inner, kind = 5, rib = 0x3c3b3b, rw = 1.6, px = 0, thick = 1.6, gate = () => 1, floor = 0x37352f, warp = p => p, fray = 1, litter = 1, panes = 0 } = {}) {
     const Y = at(x, z) - 1, pos = { o: [], i: [], r: [] }, nor = { o: [], i: [] }, torn = [];
     const skin = (a, v, off = 0) => { const b = v * Math.PI / 2; return warp(new V(x + Math.cos(a) * (R + off) * Math.cos(b), Y + wall + (H + off) * Math.sin(b), z + Math.sin(a) * (R + off) * Math.cos(b)), a, v); };
     const grid = Array.from({ length: NA }, (_, i) => Array.from({ length: NV }, (_, j) => kept((i + .5) / NA * TAU, (j + .5) / NV))), has = (i, j) => j >= 0 && j < NV && grid[(i + NA) % NA][j];
@@ -72,6 +106,7 @@ export function war(K, { mid = 1700, close = 800 } = {}) {
         if (rip) for (const t of [.22, .5, .76]) { const o = span(-.2, .3) * fray; line.push([[lerp(p[0], q[0], t) + da * o / NA * TAU, lerp(p[1], q[1], t) + dv * o / NV], true]); }
         if (rip && torn.length < 400) torn.push([lerp(p[0], q[0], .5), lerp(p[1], q[1], .5)]);
       });
+      if (panes) { paned(c, near4.map(([m, n]) => n >= 0 && n < NV && !has(m, n)), skin, new V(x, Y - R * .4, z)); continue; }
       const mid = [(c[0][0] + c[2][0]) / 2, (c[0][1] + c[2][1]) / 2], C = skin(...mid), D = skin(...mid, -thick), N = skin(...corner(i, j)).sub(skin(...corner(i + 1, j + 1))).cross(skin(...corner(i, j + 1)).sub(skin(...corner(i + 1, j)))).normalize();
       if (N.dot(C.clone().sub(new V(x, Y - R * .4, z))) < 0) N.negate();
 
@@ -85,6 +120,7 @@ export function war(K, { mid = 1700, close = 800 } = {}) {
         if (rip) quad(pos.r, a, b, b1, a1);
       });
     }
+    if (panes) panesDone();
     soup(pos.o, { color: out, kind, gloss: .1 }, K, nor.o); soup(pos.i, { color: inner, kind: 2, gloss: .1, glow: .03 }, K, nor.i); soup(pos.r, { color: WAR.torn, gloss: .2 });
     const look = { color: rib, gloss: .4, ...(px ? { px } : {}) }, bent = (a, v) => skin(a + .5 * (v - .5) * noise(a * 2, 4) * .18, v, .7);
     for (let i = 0; i < NA; i += ribs) {
@@ -535,7 +571,7 @@ export default function build(K) {
   const C = [X, Z - 60], R = 330, H = 178, FALL = 153 * D, T = [C[0] + 20, C[1] - 40], u = [Math.cos(FALL), Math.sin(FALL)];
   const hurt = a => Math.abs(wrap(a - FALL - .04));
   const great = W.shell(...C, R, H, {
-    NA: 48, NV: 10, wall: 16, ribs: 2, rw: 2.7, px: 1.3, thick: .8, out: 0xa8bdb6, inner: 0x7d918b, kind: 2, rib: 0xb9b6ab, floor: 0x46423c, fray: 1.5,
+    NA: 48, NV: 10, wall: 16, ribs: 2, rw: 2.7, px: 1.3, thick: .8, out: 0xa8bdb6, inner: 0x7d918b, kind: 2, rib: 0xb9b6ab, floor: 0x46423c, fray: 1.5, panes: 1,
     kept: (a, v) => hurt(a) > .95 && (rnd() < .5 * Math.max(0, .72 - v * 1.9) || (v < .75 && W.noise(a * 1.7, 2) + .2 * W.noise(v * 9, a) > .42 + v * .4)),
     ribsTo: a => { const h = hurt(a); return h < .55 ? .04 + .1 * rnd() : h < 1.15 ? span(.1, .34) : h < 1.75 ? span(.28, .62) : Math.min(1, .62 + .2 * (h - 1.6) + .22 * W.noise(a * 3, 1)); },
     gate: a => hurt(a) < .3 ? .2 : hurt(a) < .62 ? .6 : Math.abs(wrap(a - Math.PI / 2)) < .07 ? 0 : 1,
@@ -833,6 +869,33 @@ export default function build(K) {
   W.walk([[X + 330, Z + 420], [X + 346, Z + 376, 2.4], [X + 392, Z + 380, 2.4], [X + 440, Z + 404]], { speed: 1.2 });
   W.walk([[ring[2][0] + 20, ring[2][1] - 14, 2], [ring[2][0] - 16, ring[2][1] + 6, 2], [ring[2][0] - 6, ring[2][1] + 24, 2]], { speed: .7 });
   { const f = local(X + 40, at(X + 40, Z + 326), Z + 326, { ry: .4, S: near }); W.crawler(f); W.person(X + 47, Z + 330, -1.2, { pose: 'carry' }); W.person(X + 34, Z + 334, 2.6); W.strip([[X + 62, gz + 20], [X + 52, Z + 420], [X + 42, Z + 370], [X + 40, Z + 330]], 7, .3); }
+
+  // Scavengers work all over the city by heaters, work lamps and headlamps. Their light runs a few of its old signs.
+
+  { let q = 5; const r = () => { q = (q * 16807) % 2147483647; return q / 2147483647; }, lot = [];
+    for (let k = 0; k < 400 && lot.length < 24; k++) { const gx = Math.floor(r() * 17) - 8.5, gz = Math.floor(r() * 17) - 8.5, x = C[0] + gx * 34, z = C[1] + gz * 34; if (Math.hypot(gx, gz) * 34 > R - 40 || lot.some(o => Math.hypot(o[0] - x, o[1] - z) < 74) || Math.hypot(x - T[0], z - T[1]) < 84 || spots.some(s => Math.hypot(C[0] + s[0] - x, C[1] + s[1] - z) < 26)) continue; lot.push([x, z]); }
+    const TINT = [[0xffa050, [1, .58, .28]], [0xffe2b8, [1, .84, .62]], [0xff5a34, [1, .36, .2]], [0x7fe8d0, [.4, .95, .85]], [0xffb561, [1, .66, .34]]];
+    lot.forEach(([x, z], k) => {
+      const [hex, rgb] = TINT[k % 5], ry = r() * TAU, f = local(x, at(x, z) + .4, z, { ry }), g = f.to(near), hot = k % 2 === 0;
+      f.bar([-3, 0, 2], [-3, 10, 2], .2, { color: WAR.steel, px: .8, gone: 1600 }); f.box(-3, 10, 2, 2, .7, 1.2, { color: hex, glow: 3 }); for (const [a, b] of [[-1.5, 1], [1.4, 1.2], [0, -1.7]]) g.bar([-3 + a, 0, 2 + b], [-3, 3.2, 2], .09, { color: WAR.steel });
+      if (hot) { g.drum(0, 0, 0, 1, 1.1, 1.7, { color: 0x4a3a30, seg: 9 }); f.drum(0, 1.7, 0, .95, .8, .3, { color: 0xff5a20, glow: 3, seg: 9 }); }
+      for (let i = 0; i < 6; i++) g.box((r() - .5) * 14, 0, 4 + r() * 6, 1.4 + r() * 1.6, 1 + r() * 1.6, 1.3 + r() * 1.4, { color: [0x7a5a3a, 0x59636a, 0x8c3429, 0xb0703a][r() * 4 | 0], kind: 2, yaw: r() * 3 });
+      for (let i = 0; i < 2 + k % 2; i++) { const a = r() * TAU, d = 2.6 + r() * 2, p = f.pt(Math.cos(a) * d, 0, Math.sin(a) * d); W.person(p.x, p.z, Math.atan2(p.x - x, p.z - z) + Math.PI, { n: k % 5, pose: ['stand', 'kneel', 'sit', 'carry'][(k + i) % 4] }); }
+      K.beacon(f.pt(-3, 10.4, 2.8), hex, { size: 1.1, mode: k % 6 === 5 ? 'flicker' : 'steady' }); K.pool(x, z, 58 + r() * 26, .7, rgb);
+    });
+
+    // Signs that still draw current, on the towers' faces toward the avenue and on posts in the streets.
+
+    const face = (x, z, y, text, o) => { sign.add(text, { at: new V(x, y, z), yaw: 0, plate: 0x1b1614, ...o }); K.pool(x, z + 14, 44, .5, o.rgb); };
+    [['面馆', 0, '#ff5a3c', [1, .34, .2]], ['旅社', 1, '#ffc24a', [1, .72, .3]], ['药房', 0, '#5affa8', [.3, 1, .6]], ['氧气站', 1, '#6ad8ff', [.4, .8, 1]], ['茶楼', 0, '#ff5a3c', [1, .34, .2]], ['当铺', 1, '#ffc24a', [1, .72, .3]], ['夜市', 0, '#ff7ac0', [1, .4, .7]]].forEach(([t, down, color, rgb], k) => {
+      const [x, z] = [[-58, 236], [60, 232], [-118, 60], [108, 176], [160, 60], [-196, 40], [46, 128]][k], y = at(C[0] + x, C[1] + z), size = 7; face(C[0] + x, C[1] + z, y + (down ? 27 : 14), t, { size, color, rgb, down: !!down, lit: k !== 3, fail: k === 3 });
+      for (const o of [-3, 3]) K.box(C[0] + x + o, y - 1, C[1] + z - .8, .5, 27, .5, { color: WAR.steel }); });
+
+    // Emergency lamps still burn on some of the great tower's floors, and squatters have lit a few rooms.
+
+    const f = local(T[0], base - 1, T[1], { ry: .2, rz: .035, rx: -.02 });
+    for (let i = 0; i < 9; i++) for (let k = 0; k < 8; k++) { const m = k / 8 * TAU, w = wide(i), L = w * .86 * Math.sin(Math.PI / 8), d = w * .88 * Math.cos(Math.PI / 8), e = f.sub(0, 11 + i * TH, 0, { ry: -m }); if ((i * 3 + k) % 4 === 1) e.box(0, TH - 7.6, d + 2.6, L * 1.5, .5, .5, { color: i % 3 ? 0xff5a34 : 0xffb561, glow: 1.5 }); for (let j = 0; j < 6; j++) if (r() < .3) e.box((-.62 + j * .25) * L, 4 + 6.6 * (r() * 3 | 0), d + .2, L * .19, 2.5, .3, { color: [0xffb561, 0xffa050, 0xffe0b0, 0x7fe8d0][r() * 4 | 0], glow: .5 + r() * .8 }); }
+  }
 
   // Cutters: one takes a rib off the great dome's wall, one opens a corridor, and one works high in the broken tower.
 

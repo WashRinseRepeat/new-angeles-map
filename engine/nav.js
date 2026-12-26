@@ -13,7 +13,7 @@ import { EPISODES, initAudioTour, resumeAt, startAudioTour, stopAudioTour } from
 import { ROUTES } from './transport.js';
 import { TOURS, startRide, stopRide } from './ride.js';
 import { closeTrainMap, openTrainMap } from './trainmap.js';
-import { endOnboard, initOnboard, startOnboard } from './onboard.js';
+import { endOnboard, guideAt, initOnboard, startOnboard } from './onboard.js';
 
 const $ = id => document.getElementById(id);
 const esc = t => String(t ?? '').replace(/[&<>"]/g, c => `&${{ '&': 'amp', '<': 'lt', '>': 'gt', '"': 'quot' }[c]};`);
@@ -155,10 +155,25 @@ function buildRows() {
   ];
 }
 
+// Search ignores case and accents, and takes a straight apostrophe for a curly one.
+
+const plain = t => t.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[\u2018\u2019]/g, "'");
+
+// The name as HTML with the match marked. at[i] is the place in the name of the plain text's character i.
+
+function marked(name, t) {
+  let s = '', k = 0;
+  const at = [];
+  for (const c of name) { const p = plain(c); for (let j = 0; j < p.length; j++) at.push(k); s += p; k += c.length; }
+  at.push(k);
+  const i = t ? s.indexOf(t) : -1;
+  return i < 0 ? esc(name) : `${esc(name.slice(0, at[i]))}<mark>${esc(name.slice(at[i], at[i + t.length]))}</mark>${esc(name.slice(at[i + t.length]))}`;
+}
+
 // Lower is better: exact name, prefix, word start, substring, then letters in order.
 
 function score(name, t) {
-  const n = name.toLowerCase(), i = n.indexOf(t);
+  const n = plain(name), i = n.indexOf(t);
   if (i === 0) return n.length === t.length ? 0 : .5;
   if (i > 0) return /\W/.test(n[i - 1]) ? 1 : 2;
   let k = 0, gap = 0;
@@ -166,7 +181,7 @@ function score(name, t) {
   return -1;
 }
 function search() {
-  const t = q.value.trim().toLowerCase();
+  const t = plain(q.value.trim());
   hits = !t ? [] : (own ?? ROWS).map(r => ({ r, s: Math.min(...[r.name, r.alt].filter(Boolean).map(n => score(n, t)).map(s => s < 0 ? 99 : s)) }))
     .filter(h => h.s < 99).sort((a, b) => a.s - b.s).slice(0, 10);
 
@@ -177,8 +192,7 @@ function search() {
   hits = hits.sort((a, b) => best[a.r.kind] - best[b.r.kind] || KIND.indexOf(a.r.kind) - KIND.indexOf(b.r.kind) || a.s - b.s).map(h => h.r);
   sel = 0;
   let last = '';
-  const re = t && new RegExp(`(${t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'i');
-  results.innerHTML = hits.map((r, i) => `${r.kind !== last ? `<div class="grp">${(last = r.kind)}</div>` : ''}<button class="r${i ? '' : ' sel'}" data-i="${i}"><span>${esc(r.name).replace(re, '<mark>$1</mark>')}</span><small>${esc(r.sub)}</small></button>`).join('')
+  results.innerHTML = hits.map((r, i) => `${r.kind !== last ? `<div class="grp">${(last = r.kind)}</div>` : ''}<button class="r${i ? '' : ' sel'}" data-i="${i}"><span>${marked(r.name, t)}</span><small>${esc(r.sub)}</small></button>`).join('')
     || (t ? '<div class="none">No match</div>' : '');
 }
 function pick(r) { r.go(); q.value = ''; search(); q.blur(); }
@@ -409,7 +423,7 @@ const GATE = OFF?.gate && Q.get(OFF.gate), LINK = OFF && Q.get(OFF.link ?? OFF.g
 if (OFF && (!OFF.gate || (GATE && GATE !== '0'))) {
   const b = Object.assign(document.createElement('button'), { textContent: OFF.tab });
   const body = Object.assign(document.createElement('div'), { className: 'body', id: 'offworld' });
-  const hooks = { stop: () => { stopAudioTour(); endTour(); endOnboard(); hideCard(); }, show: () => tab('offworld', true), hide: () => tab(''), search: searchIn };
+  const hooks = { stop: () => { stopAudioTour(); endTour(); endOnboard(); hideCard(); }, show: () => tab('offworld', true), hide: () => tab(''), search: searchIn, guide: guideAt };
   b.dataset.tab = 'offworld';
   rail.querySelector('.tabs').append(b);
   rail.append(body);
@@ -455,14 +469,14 @@ initAudioTour({
 });
 
 // The first visit opens a welcome card. "Show me around" starts the guided tour (onboard.js), and a card with a
-// tour button can start the audio guide instead. A deep link to a place skips the card, and ?new=1 shows it again.
+// tour button can start the audio guide instead. A deep link to a place or a Beanstalk stop skips the card, and ?new=1 shows it again.
 
 const WELCOME_KEY = `${SETTING.storage}-map-welcomed`, welcome = $('welcome');
 const closeWelcome = () => { welcome.hidden = true; try { localStorage.setItem(WELCOME_KEY, '1'); } catch {} };
 let welcomed = true;
 try { welcomed = !!localStorage.getItem(WELCOME_KEY); } catch {}
 const params = new URLSearchParams(location.search);
-welcome.hidden = params.get('new') !== '1' && (welcomed || params.has('focus') || params.has('listen'));
+welcome.hidden = params.get('new') !== '1' && (welcomed || ['focus', 'listen', 'beanstalk', 'stop'].some(k => params.has(k)));
 
 // A setting without an audio guide offers only the way in on foot.
 

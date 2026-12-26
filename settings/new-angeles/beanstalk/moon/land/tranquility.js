@@ -39,9 +39,9 @@ export function person({ THREE }, S, x, y, z, yaw, color, { sit = false, h = 1, 
   b(0, up, 0, .44, .62, .26, color); b(0, up + .68, 0, .22, .27, .24, head);
 }
 
-// A crowd that moves, in one draw. set() stands figure i at a point, facing yaw; s 0 hides it. Call done() after the last.
+// A crowd that moves, in one draw. The last own figures take their colors without the kit's random numbers. set() stands figure i at a point, facing yaw; s 0 hides it. Call done() after the last.
 
-export function folk(K, n, { dist = 1100, suit = false, tones = [0x5a7390, 0xa05a50, 0xd0c8b4, 0x4a4a54, 0xc8963c, 0x6f8a62, 0x8a6a94] } = {}) {
+export function folk(K, n, { dist = 1100, suit = false, own = 0, tones = [0x5a7390, 0xa05a50, 0xd0c8b4, 0x4a4a54, 0xc8963c, 0x6f8a62, 0x8a6a94] } = {}) {
   const { THREE, rnd } = K, m4 = new THREE.Matrix4().makeScale(0, 0, 0);
   const mesh = K.copies(S => {
     const b = (x, y, z, w, h, d, color, o = {}) => S.box(x, y, z, w, h, d, { color, gloss: suit ? .3 : .1, ...o });
@@ -50,7 +50,7 @@ export function folk(K, n, { dist = 1100, suit = false, tones = [0x5a7390, 0xa05
     if (suit) { b(0, .95, -.26, .38, .55, .26, 0x8a8a8a); S.add(new THREE.IcosahedronGeometry(.25, 1), { color: 0xffffff, gloss: .6, at: [0, 1.68, 0] }); b(0, 1.6, .16, .28, .18, .12, 0xffc46a, { glow: .9 }); b(.2, 1.86, .1, .09, .09, .1, 0xffffff, { glow: 5 }); }
     else { b(0, 1.5, 0, .22, .27, .24, 0xffd9bc); b(0, 1.7, -.03, .25, .12, .27, 0x4a3a34); }
   }, Array.from({ length: n }, () => m4), { moving: true, dist }), a = mesh.instanceMatrix.array, c = new THREE.Color();
-  for (let i = 0; i < n; i++) mesh.setColorAt(i, c.set(tones[rnd() * tones.length | 0]).multiplyScalar(.75 + rnd() * .5));
+  for (let i = 0; i < n; i++) { const [p, q] = i < n - own ? [rnd(), rnd()] : [i * .618 % 1, i * .377 % 1]; mesh.setColorAt(i, c.set(tones[p * tones.length | 0]).multiplyScalar(.75 + q * .5)); }
   return {
     mesh, n,
     set(i, x, y, z, yaw, s = 1) { const o = i * 16, p = Math.cos(yaw) * s, q = Math.sin(yaw) * s; a[o] = p; a[o + 2] = -q; a[o + 5] = s; a[o + 8] = q; a[o + 10] = p; a[o + 12] = x; a[o + 13] = y; a[o + 14] = z; },
@@ -65,16 +65,18 @@ export default function build(K) {
   const lathe = (prof, o, seg = 96, a0 = 0, a = TAU) => { const g = new THREE.LatheGeometry(prof.map(p => new THREE.Vector2(...p)), seg, a0, a).toNonIndexed(); g.deleteAttribute('normal'); return K.add(g, o); };
 
   K.place({
-    name: 'Tranquility Home', kicker: 'The oldest domes on the Moon', district: site.district, at: P(X - 20, 60, Z + 40), view: { dist: 860, az: 28, pol: 69 },
+    name: 'Tranquility Home', kicker: 'The oldest domes on the Moon', district: site.district, pri: .5, at: P(X - 20, 60, Z + 40), view: { dist: 860, az: 28, pol: 69 },
     text: ['The first people to live on the Moon brought two domes and expected to go home. Their successors have been adding to the place ever since.',
       'Tranquility Home began as an American research station beside the Apollo 11 site. When mining took hold, Melange and Alpha Prospecting put their workers here, and the station became a town. Most people live in pods along the walls of the main dome or in the levels below it. A pod is one room. The bed, the toilet and the kitchen fold out of the wall, one at a time.',
       'The streets round the museum are swept for the tourists. Two locks farther in, the air tastes of the last shift. It is still an expensive address. Every liter of water has a price, and so does every breath.'],
   });
 
-  // The museum's card looks over the gallery and under the crown walk, so the spacecraft shows between them.
+  // The museum's card looks over the gallery at the crown ring with its film screens, and at the spacecraft under it. On
+  // a narrow screen it stands farther back and looks lower, so the spacecraft clears the card.
 
   K.place({
-    name: 'Tranquility Home Museum', kicker: 'Apollo 11 landing site', district: site.district, pri: 2, at: P(MX, 5, MZ), look: P(MX - 2, 15, MZ - 2), min: 40, view: { dist: 102, az: 45, pol: 69 },
+    name: 'Tranquility Home Museum', kicker: 'Apollo 11 landing site', district: site.district, pri: 2, at: P(MX, 5, MZ), min: 24,
+    get look() { return P(MX - 1, innerWidth < innerHeight ? 0 : 21, MZ + 3); }, view: { get dist() { return innerWidth < innerHeight ? 145 : 86; }, az: 104, pol: 67 },
     text: ['The descent stage stands where two men left it in July 1969. The flag lies where their engine blew it over.',
       'No one walks on the site. For fifty meters round the spacecraft the soil is untouched and open to the vacuum, and visitors look down from a pressurized gallery that circles it. A second walkway rides higher, round the crown. Holographic guides can name the owner of every boot print, from Armstrong to Janice Hamilton, who came back much later.',
       'The screens run the old flatfilm all day. Families from Earth stay for an hour. Locals can tell you how many pods would fit on the lot.'],
@@ -155,7 +157,7 @@ export default function build(K) {
     }
   }
   K.place({
-    name: 'Grave of the First Lunar Death', kicker: 'Preserved ground', district: site.district, at: P(GX, 6, GZ), look: new V(GX - 2, F + 5, GZ - 7), min: 40, view: { dist: 44, az: 14, pol: 74 }, pri: .5,
+    name: 'Grave of the First Lunar Death', kicker: 'Preserved ground', district: site.district, at: P(GX, 6, GZ), look: new V(GX - 2, F + 5, GZ - 7), min: 40, view: { dist: 44, az: 14, pol: 74 }, pri: 2,
     text: ['A few meters of gray soil lie under glass in the middle of a shopping street, and the foot traffic parts round them.',
       'The first man to die on the Moon was buried here, on open ground, before there was a street. The town reached him later and went on building. Other pieces of the bare surface sit under small domes of transplas nearby: the spot where the first foundations went in, the old helium-3 test diggings between two shops.',
       'Office crews eat lunch on the curb. On the anniversary somebody leaves a full oxygen bottle.'],
@@ -182,8 +184,9 @@ export default function build(K) {
 
   // The crowd: two streams that part round the grave, walkers along the eight streets, and visitors in the museum's gallery.
 
-  const PART = 64, STREET = 130, GUESTS = 60, crowd = folk(K, PART + STREET + GUESTS, { dist: 1300 });
+  const PART = 64, STREET = 130, GUESTS = 60, EXTRA = 220, crowd = folk(K, PART + STREET + GUESTS + EXTRA, { dist: 1300, own: EXTRA });
   const gait = Array.from({ length: PART + STREET + GUESTS }, (_, i) => i < PART ? [i % 2 ? 1 : -1, rnd(), .8 + rnd() * .5, 12.2 + rnd() * 5.2] : i < PART + STREET ? [(i % 8) / 8 * TAU, rnd(), (rnd() < .5 ? -1 : 1) * (.8 + rnd() * .5), (rnd() - .5) * 6] : [rnd() * TAU, (rnd() < .5 ? -1 : 1) * (rnd() < .3 ? 0 : .3 + rnd() * .5), 57.8 + rnd() * 3, 0]);
+  for (let i = 0; i < EXTRA; i++) gait.push(i % 4 ? [i * 2.39996, 0, 57.8 + i % 5 * .3, 0] : [i * 2.39996, (i % 8 ? 1 : -1) * (.3 + i % 7 * .07), 60 + i % 9 * .6, 0]);
 
   // ---------- the crowd of small domes, each grown against the ones before it ----------
 
@@ -291,6 +294,55 @@ export default function build(K) {
     K.pool(x, z, r * 1.5 + 12, dead ? .3 : .75);
   });
 
+  // Inside the large plascrete domes: homes in terraces round the wall, washing lines between them and a market on the floor.
+
+  // Each hall draws only while the camera is in its dome or at its skin.
+
+  const halls = [], MARKET = [];
+  let ri = 7; const rin = () => { ri = (ri * 16807) % 2147483647; return ri / 2147483647; }, pin = a => a[rin() * a.length | 0];
+  kids.slice(1).forEach((k, n) => {
+    const { x, z, r } = k; if (r < 40 || GLASS[n]) return;
+    halls.push([K.part(inside => {
+    const y = Math.max(...[0, 1, 2, 3, 4, 5, 6, 7].map(i => at(x + Math.cos(i * TAU / 8) * r * .5, z + Math.sin(i * TAU / 8) * r * .5)), at(x, z)) + .3, wall = k.top - y;
+    const c = (q, a, h) => new V(x + Math.cos(a) * q, y + h, z + Math.sin(a) * q), reach = h => r * Math.sqrt(Math.max(0, 1 - (Math.max(0, h - wall) / k.H) ** 2)) - 2.4;
+    inside.drum(x, y - 2, z, r - 1.6, r - 1.6, 2, { seg: 48, color: 0x6f675b, kind: 2, gloss: .15, glow: .1 });
+    for (let i = 0; i < 9; i++) inside.drum(x, y + .02 * (i % 2) - .02, z, r * (.62 - i * .06), r * (.62 - i * .06), .05, { seg: 40, color: i % 2 ? 0x4f4a42 : 0x857a68, glow: .1 });
+
+    // The terraces step back under the shell. Every home has a lit front, a balcony and something hung out to dry.
+
+    const tiers = Math.min(6, k.H * .72 / 3.6 | 0);
+    for (let v = 0; v < tiers; v++) {
+      const h = v * 3.6, R = Math.min(reach(h + 3.8), r - 5) - 1.5, m = R * TAU / 6.4 | 0;
+      for (let u = 0; u < m; u++) {
+        const a = (u + (v % 2) * .3) / m * TAU, yaw = K.face(-Math.cos(a), -Math.sin(a)); if (Math.abs(Math.sin(a * 2 + n)) < .07) continue;
+        const p = c(R - 2, a, h), b = (o, w, e, W, H, D, col) => inside.box(p.x - Math.cos(a) * w - Math.sin(a) * o, p.y + e, p.z - Math.sin(a) * w + Math.cos(a) * o, W, H, D, { yaw, ...col });
+        b(0, 0, 0, 5.9 + rin() * .5, 3.5, 5, { color: pin(POD), kind: 5, glow: .16 }); b(0, 3, 0, 6.3, .16, 1.5, { color: 0x5a544a, glow: .12 }); b(0, 3.7, .95, 6.2, .07, .07, { color: 0xc8a04a });
+        b(-1.4, 2.6, 1, 2.3, 1.5, .14, { color: rin() < .8 ? pin([0xffb566, 0xffc888, 0xff9a4a]) : COOL, glow: rin() < .8 ? .55 + rin() * .7 : .06 }); b(1.5, 2.6, .1, 1.1, 2.3, .14, { color: pin([0x7a3a2c, 0x2f6a74, 0xb08a3c, 0x4a5a3a]), glow: .3 });
+        if (rin() < .55) for (let q = 0; q < 4; q++) b(-2 + q * .95, 3.75, .1 + rin() * .2, .7, .85, .05, { color: pin([0xd8d0c0, 0xb8463a, 0x3a6a9a, 0xd8a84a, 0x6f8a62]), glow: .22 });
+        if (rin() < .2) b(2.3, 3.2, .2, .8, .8, .7, { color: 0x5a8a4a, glow: .25 }); if (rin() < .3) person(K, inside, p.x - Math.cos(a) * 3.3, p.y + .16, p.z - Math.sin(a) * 3.3, a - Math.PI / 2, pin([0x5a7390, 0xa05a50, 0xd0c8b4, 0xc8963c]));
+      }
+    }
+
+    // Washing lines and lamps hang across the hall. Stalls under colored awnings stand in rings with lanes between them.
+
+    for (let i = 0; i < 9; i++) {
+      const a = i / 9 * TAU + n, h = 8 + i % 3 * 3, A = c(reach(h) - 8, a, h), B = c(reach(h) - 8, a + 2.2 + rin() * .8, h), s = B.clone().sub(A), yaw = K.face(-s.z, s.x), L = s.length();
+      inside.sag(A, B, .05, .05, 8, { color: 0x2a2826 });
+      for (let q = 3; q < L / 1.5 - 3; q++) { const t = q * 1.5 / L, e = A.clone().lerp(B, t), y1 = e.y - 4 * .05 * L * t * (1 - t); if (i % 3 === 2 ? q % 4 === 0 : rin() < .7) i % 3 === 2 ? inside.drum(e.x, y1 - .7, e.z, .3, .4, .5, { seg: 7, color: HUE.amber, glow: 2.4 }) : inside.box(e.x, y1 - 1.3, e.z, 1, 1 + rin() * .4, .05, { yaw, color: pin([0xd8d0c0, 0xb8463a, 0x3a6a9a, 0xd8a84a, 0x6f8a62, 0x8a5a8a]), glow: .24 }); }
+    }
+    for (const q of [.2, .36, .52]) for (let i = 0, m = q * r * TAU / 5.4 | 0; i < m; i++) {
+      const a = i / m * TAU, yaw = K.face(Math.cos(a), Math.sin(a)); if (i % 6 === 0 || rin() < .08) continue;
+      const p = c(q * r, a, 0), tint = pin([0xb83a30, 0x2f6a74, 0xc8953a, 0x6a4a90, 0x4a7a4a]), b = (o, w, e, W, H, D, col) => inside.box(p.x + Math.cos(a) * w - Math.sin(a) * o, p.y + e, p.z + Math.sin(a) * w + Math.cos(a) * o, W, H, D, { yaw, ...col });
+      b(0, 0, 0, 3.2, 1, 1.3, { color: 0x6a5f52, kind: 2, glow: .1 }); for (let j = 0; j < 5; j++) b(-1.36 + j * .68, .2, 2.6, .68, .1, 2.4, { color: j % 2 ? 0xd8cfba : tint, glow: .3 }); for (const o of [-1.6, 1.6]) b(o, -.8, 0, .1, 2.6, .1, { color: 0x3a3836 });
+      b(0, .1, 2.42, 2.8, .09, .14, { color: 0xffd9a0, glow: 2.2 }); for (let j = 0; j < 5; j++) b(-1.2 + j * .6, .1, 1, .42, .2 + rin() * .3, .5, { color: pin([0xd86a3a, 0x8ab04a, 0xe8d8b0, 0x5a8ab0, 0xc84a5a]), glow: .3 });
+      MARKET.push([p.x + Math.cos(a) * (1.6 + rin() * 1.4), y, p.z + Math.sin(a) * (1.6 + rin() * 1.4), Math.PI + yaw]);
+    }
+    inside.drum(x, y, z, 3.4, 3.4, 1, { seg: 12, color: 0x8d877b, kind: 2, glow: .15 }).drum(x, y + 1, z, 1, .8, 9, { seg: 10, color: HUE.iron, kind: 2 }).drum(x, y + 10, z, 2.6, 1.4, 1.2, { seg: 12, color: HUE.amber, glow: 1.5 });
+    K.pool(x, z, r * .9, .5, [1, .74, .46]);
+    }), x, z, r + 8, k.apex + 6]);
+  });
+  const buyers = folk(K, MARKET.length, { dist: 620, own: MARKET.length }); MARKET.forEach(([x, y, z, a], i) => buyers.set(i, x, y, z, a)); buyers.done();
+
   // Patched modules, tanks and tubes fill the gaps between the domes.
 
   const clear = (x, z, m) => kids.every(o => Math.hypot(o.x - x, o.z - z) > o.r + m) && Math.hypot(x - MX, z - MZ) > 118 && Math.hypot(x - X, z - Z) < 560;
@@ -348,11 +400,25 @@ export default function build(K) {
   }
   for (let i = 0; i < 6; i++) {
     const a = i / 6 * TAU + .26, A = m(60, a, 18), B = m(28.5, a, 35.4);
-    K.bar(A, B, 1.7, { ...white, seg: 10 }); K.beam(A.clone().add(new V(0, 1.72, 0)), B.clone().add(new V(0, 1.72, 0)), .5, .2, { color: COOL, glow: 1.5, kind: 6 });
+
+    // Each stair to the crown is a tube of lit glass in hoops, on a truss, with a collar at both ends.
+
+    const on = t => A.clone().lerp(B, t), side = new V(-Math.sin(a), 0, Math.cos(a)), up = B.clone().sub(A).normalize().cross(side).normalize(); if (up.y < 0) up.negate();
+    K.bar(A, B, 1.05, { color: 0x6f84a8, glow: .32, gloss: .8, seg: 10 });
+    for (let k = 0; k <= 14; k++) { const t = lerp(.03, .97, k / 14), w = k % 7 ? .11 : .5; K.bar(on(t - w / 36), on(t + w / 36), k % 7 ? 1.28 : 1.6, { ...white, seg: 12 }); }
+    for (const [u, v] of [[1.15, .2], [-1.15, .2]]) K.bar(on(0).addScaledVector(side, u).addScaledVector(up, v), on(1).addScaledVector(side, u).addScaledVector(up, v), .1, { color: HUE.iron, seg: 5 });
+    K.bar(on(.02).addScaledVector(up, 1.32), on(.98).addScaledVector(up, 1.32), .1, { color: COOL, glow: 1.5, kind: 6, seg: 5 });
+    for (const u of [-.8, .8]) K.bar(on(.02).addScaledVector(side, u).addScaledVector(up, -2.3), on(.98).addScaledVector(side, u).addScaledVector(up, -2.3), .13, { color: HUE.iron, seg: 5 });
+    for (let k = 0; k < 14; k++) for (const u of [-.8, .8]) near.bar(on(.02 + k * .0686).addScaledVector(side, u).addScaledVector(up, k % 2 ? -2.3 : -.9), on(.02 + (k + 1) * .0686).addScaledVector(side, u).addScaledVector(up, k % 2 ? -.9 : -2.3), .08, { color: HUE.iron, seg: 4 });
     K.lattice(m(26, a, 39), m(26, a, 56 + i % 3 * 7), { w: 1.2, r: .08 }); K.beacon(m(26, a, 56.6 + i % 3 * 7), HUE.ruby, { size: .8, mode: 'pulse', rate: .35, phase: i / 6 });
   }
   for (let i = 0; i < 48; i++) { const a = i / 48 * TAU, c = [Math.cos(a), Math.sin(a)], rail = m(57.4, a, 14.6), next = m(57.4, a + TAU / 48, 14.6); near.bar(rail, next, .05, { color: 0xc8a04a, gloss: .8 }); near.bar(m(57.4, a, 13.6), rail, .04, { color: 0xc8a04a, gloss: .8 }); if (i % 3 === 0) { const p = m(58, a, 13.6); person(K, near, p.x, p.y, p.z, Math.atan2(-c[0], -c[1]), pick([0x3a5a7c, 0x8a3a34, 0x2c2c30, 0xd0c0a0]), { h: i % 9 ? 1 : .65 }); } if (i % 6 === 2) { const p = m(64.6, a, 13.6); near.box(p.x, p.y, p.z, 1.6, .5, .6, { yaw: K.face(...c), color: 0x8a8478 }); } if (i % 6 === 5) { const p = m(65.4, a, 13.6); near.box(p.x, p.y, p.z, 1.1, 1.1, .5, { yaw: K.face(...c), color: 0x2c2e34 }).box(p.x - c[0] * .3, p.y + 1.1, p.z - c[1] * .3, 1, .6, .1, { yaw: K.face(...c), color: 0x7fb8ff, glow: 1.2 }); } }
-  K.ring(12, a => K.pool(MX + Math.cos(a) * 60, MZ + Math.sin(a) * 60, 38, .16, [.8, .88, 1])); K.pool(MX, MZ, 64, .12, [.9, .94, 1]);
+  K.ring(12, a => K.pool(MX + Math.cos(a) * 60, MZ + Math.sin(a) * 60, 38, .16, [.8, .88, 1])); K.pool(MX, MZ, 64, .1, [.9, .94, 1]);
+
+  // Narrow museum spots under the crown pick out the stage, the flag, the camera and the first footprints.
+
+  for (const [x, z, r, k] of [[0, 0, 12, .55], [7.5, 7, 7, .5], [-15, -9.5, 6, .45], [3.5, 16, 7, .45], [-5, 1, 9, .3]]) K.pool(MX + x, MZ + z, r, k, [1, .9, .74]);
+  const beams = spots(K, [[2.6, 0, 2, 0, 5.2], [1.1, 7.5, 0, 7, 3], [3.7, -15, 0, -9.5, 2.6], [.4, 3.5, 0, 16, 3], [4.4, 1, 2, 0, 5]].map(([a, x, y, z, r]) => [m(24, a, 33), new V(MX + x, MY + y - 1, MZ + z), r]));
 
   // The ticket halls west of the ring: sloped white slabs with louvers and striped ends.
 
@@ -362,7 +428,7 @@ export default function build(K) {
     for (const [a, s] of [[a0, 1], [a1, -1]]) { const sh = []; for (let k = 1; k < prof.length - 1; k++) for (const q of [prof[0], prof[k], prof[k + 1]]) { const v = m(q[0], a, q[1]); sh.push(v.x, v.y, v.z); } K.add(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(sh, 3)), { color: i % 2 ? HUE.iron : HUE.hazard, kind: i % 2 ? 2 : 7 }); }
     for (let k = 0; k < 8; k++) { const t = .12 + k * .1, r = lerp(75, 80, t) - .35, h = lerp(-1, 9.5, t); K.beam(m(r, a0 + .03, h), m(r, a1 - .03, h), .5, .42, { color: k === 5 ? COOL : 0x2b2d31, glow: k === 5 ? 1.8 : 0 }); }
   }
-  K.letters('TRANQUILITY HOME MUSEUM', { at: m(90, Math.PI, 23.6).add(new V(0, 0, 14)), yaw: K.face(1, 0), size: 3.5, color: HUE.white, mode: 'lit', glow: 1.1 });
+  K.letters('TRANQUILITY HOME MUSEUM', { at: m(90, Math.PI, 23.6).add(new V(0, 0, 18)), yaw: K.face(1, 0), size: 3.2, color: HUE.white, mode: 'lit', glow: 1.1, back: 0x15171c });
   for (const o of [-20, -4, 12, 28, 44]) K.bar(m(90, Math.PI, 11).add(new V(-.4, 0, o)), m(90, Math.PI, 26.5).add(new V(-.4, 0, o)), .22, { color: HUE.iron, px: 1 });
   K.beam(m(90, Math.PI, 22.6).add(new V(-.4, 0, -22)), m(90, Math.PI, 22.6).add(new V(-.4, 0, 46)), .4, .4, { color: HUE.iron });
 
@@ -372,7 +438,9 @@ export default function build(K) {
     update(t, dt, cam, dd) {
       const d = cam.position.distanceTo(mid);
       film.material.uniforms.uNight.value = K.light.uNight.value;
-      craft(d); glow.visible = dd < 9000;
+      let within = false; for (const [h, x, z, r, top] of halls) { h.visible = cam.position.y < top && Math.hypot(cam.position.x - x, cam.position.z - z) < r; within ||= h.visible; }
+      buyers.mesh.visible = within;
+      craft(d); glow.visible = dd < 9000; beams.visible = dd < 2500;
       if (dd > 1300) return;
       for (let i = 0; i < gait.length; i++) {
         const [a, b, c, e] = gait[i], hop = .05 * Math.abs(Math.sin(t * 5 + i * 1.7));
@@ -389,6 +457,24 @@ export default function build(K) {
       crowd.done();
     },
   };
+}
+
+// Beams of light in one mesh: [from, to, radius at the foot]. They fade toward their rims and their foot.
+
+function spots(K, list) {
+  const { THREE, V, TAU } = K, pos = [], nor = [], aT = [];
+  for (const [a, b, r] of list) {
+    const d = b.clone().sub(a).normalize(), s = new V(0, 1, 0).cross(d).normalize(), u = d.clone().cross(s);
+    const p = (i, t) => { const c = s.clone().multiplyScalar(Math.cos(i / 28 * TAU)).addScaledVector(u, Math.sin(i / 28 * TAU)); return [a.clone().lerp(b, t).addScaledVector(c, .35 + (r - .35) * t), c, t]; };
+    for (let i = 0; i < 28; i++) for (const [j, t] of [[0, 0], [1, 1], [1, 0], [0, 0], [0, 1], [1, 1]]) { const [q, n, k] = p(i + j, t); pos.push(q.x, q.y, q.z); nor.push(n.x, n.y, n.z); aT.push(k); }
+  }
+  const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)).setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)).setAttribute('aT', new THREE.Float32BufferAttribute(aT, 1));
+  const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: { uNight: K.light.uNight }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: 'attribute float aT; varying float vT; varying vec3 vN, vP; void main() { vT = aT; vN = normal; vP = (modelMatrix * vec4(position, 1.)).xyz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+    fragmentShader: `uniform float uNight; varying float vT; varying vec3 vN, vP;
+      void main() { float f = max(dot(normalize(vN), normalize(cameraPosition - vP)), 0.); gl_FragColor = vec4(vec3(1., .9, .72) * pow(f, 2.5) * mix(.42, .15, vT) * mix(.55, 1.5, uNight), 1.); }` }));
+  mesh.userData.noShadow = true; mesh.renderOrder = 2; K.group.add(mesh);
+  return mesh;
 }
 
 // The windows and hanging signs of the pod blocks in one mesh. Some windows flicker with a screen's blue light, some
@@ -427,7 +513,7 @@ function windows(K) {
   };
 }
 
-// The gallery's glass and the six film screens under the crown walk, in one mesh. The film is painted here, four scenes
+// The gallery's glass and the six film screens over the crown walk, in one mesh. The film is painted here, four scenes
 // that jump, scratch and flicker like worn flatfilm.
 
 function gallery(K, m) {
@@ -436,14 +522,14 @@ function gallery(K, m) {
   for (const [r0, r1, h0, h1, n] of [[56.4, 57.2, 13.5, 17.8, 96], [68, 67, 13.5, 17.8, 96], [21.6, 22.2, 34.8, 38.4, 48], [30.4, 29.8, 34.8, 38.4, 48]])
     for (let i = 0; i < n; i++) { const a = i / n * TAU, b = (i + 1) / n * TAU; quad(m(r0, a, h0), m(r0, b, h0), m(r1, b, h1), m(r1, a, h1), 0); }
   for (let i = 0; i < 6; i++) {
-    const a = (i + .5) / 6 * TAU + .26, c = m(31.5, a, 27), s = new V(-Math.sin(a), 0, Math.cos(a)), up = new V(Math.cos(a) * .16, 1, Math.sin(a) * .16).normalize(), n = new V().crossVectors(up, s).normalize();
+    const a = (i + .5) / 6 * TAU + .26, c = m(28.5, a, 46.5), s = new V(-Math.sin(a), 0, Math.cos(a)), up = new V(Math.cos(a) * -.2, 1, Math.sin(a) * -.2).normalize(), n = new V().crossVectors(up, s).normalize();
     const q = (x, y) => c.clone().addScaledVector(s, x * 8).addScaledVector(up, y * 5.4);
     quad(q(1, -1), q(-1, -1), q(-1, 1), q(1, 1), i + 1);
     const w = (x, y) => q(x, y).addScaledVector(n, -1);
     quad(w(-1, -1), w(1, -1), w(1, 1), w(-1, 1), i + 3);
     K.add(new THREE.BoxGeometry(16.8, 11.6, .4).applyMatrix4(new THREE.Matrix4().makeBasis(s, up, n.clone().negate()).setPosition(c.clone().addScaledVector(n, -.5))), { color: 0x1a1b1e, gloss: .1 });
     for (const e of [-1, 1]) { K.beam(q(-1.07, e * 1.09).addScaledVector(n, -.5), q(1.07, e * 1.09).addScaledVector(n, -.5), .5, 1.3, { color: 0x7a7c80, gloss: .5 }); K.beam(q(e * 1.06, -1.09).addScaledVector(n, -.5), q(e * 1.06, 1.09).addScaledVector(n, -.5), .5, 1.3, { color: 0x7a7c80, gloss: .5 }); K.beam(q(-1.05, e * 1.15).addScaledVector(n, -.5), q(1.05, e * 1.15).addScaledVector(n, -.5), .16, .5, { color: 0xc79af0, glow: 1.6 }); }
-    for (const k of [-1, 1]) K.bar(q(k * .7, 1), m(27.5, a + k * .2, 34.4), .2, { color: K.HUE.iron, px: .8 });
+    for (const k of [-1, 1]) { K.bar(q(k * .7, -1), m(27.5, a + k * .2, 39), .24, { color: K.HUE.iron, px: .8 }); K.bar(q(k * .7, .6).addScaledVector(n, -.8), m(23.8, a + k * .2, 39), .16, { color: K.HUE.iron, px: .8 }); }
   }
   const cv = document.createElement('canvas'), g = cv.getContext('2d'); cv.width = 1280; cv.height = 192;
   const man = (x, y, s) => { g.fillStyle = '#e8e8e8'; g.fillRect(x - 6 * s, y - 34 * s, 12 * s, 18 * s); g.fillRect(x - 9 * s, y - 33 * s, 4 * s, 16 * s); g.fillRect(x - 6 * s, y - 17 * s, 5 * s, 17 * s); g.fillRect(x + 1 * s, y - 17 * s, 5 * s, 17 * s); g.beginPath(); g.arc(x, y - 39 * s, 7 * s, 0, 7); g.fill(); g.fillStyle = '#333'; g.beginPath(); g.arc(x + 2 * s, y - 39 * s, 4 * s, 0, 7); g.fill(); };
@@ -503,7 +589,7 @@ function gallery(K, m) {
 function spacecraft(K, X, Z) {
   const { THREE, V, at, rnd, lerp, TAU } = K, Y = at(X, Z);
 
-  const sc = [0xa8813c, 0x9a7434, 0xb58f4c, 0x8a6a34], dark = { color: 0x1c1b1b, gloss: .3 }, strut = { color: 0x9c7c42, gloss: .5, seg: 7 }, alu = { color: 0x84857f, gloss: .5 };
+  const sc = [0xa8813c, 0x9a7434, 0xb58f4c, 0x8a6a34], dark = { color: 0x1c1b1b, gloss: .3 }, strut = { color: 0x9c7c42, gloss: .5, seg: 7, glow: .3 }, alu = { color: 0x84857f, gloss: .5, glow: .14 };
   const o = (r, a, y) => new V(X + Math.cos(a) * r, Y + y, Z + Math.sin(a) * r), front = Math.PI;
 
   const corner = [-.32, .32].flatMap(k => [0, 1, 2, 3].map(q => q * TAU / 4 + k)).sort((a, b) => a - b);
@@ -523,7 +609,7 @@ function spacecraft(K, X, Z) {
         for (const q of [v[s][t], v[s + 1][t + 1], v[s + 1][t], v[s][t], v[s][t + 1], v[s + 1][t + 1]]) { pos.push(q.x, q.y, q.z); col.push(c.r, c.g, c.b); }
       }
       const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)).setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-      S.add(g, { gloss: foil ? .7 : .35 });
+      S.add(g, { gloss: foil ? .7 : .35, glow: foil ? .5 : .16 });
       S.beam(A.clone().setY(Y + 3.1), B.clone().setY(Y + 3.1), .12, .12, alu);
       S.beam(A.clone().setY(Y + 1.43), B.clone().setY(Y + 1.43), .12, .1, dark);
     }
@@ -575,7 +661,7 @@ function spacecraft(K, X, Z) {
     n.bar(f0, f1, .025, alu); n.bar(f1, f1.clone().addScaledVector(fw, 1.45), .018, alu);
     const cloth = [], dye = [], tones = [0xa9a59c, 0x8a5f58, 0xa9a59c, 0x5f6b80, 0xa9a59c].map(c => new THREE.Color(c));
     for (let s = 0; s < 14; s++) for (let t = 0; t < 5; t++) for (const [a, b] of [[0, 0], [1, 1], [1, 0], [0, 0], [0, 1], [1, 1]]) { const p = cl((s + a) / 14, (t + b) / 5), c = tones[t]; cloth.push(p.x, p.y, p.z); dye.push(c.r, c.g, c.b); }
-    n.add(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(cloth, 3)).setAttribute('color', new THREE.Float32BufferAttribute(dye, 3)), { gloss: 0, glow: .08 });
+    n.add(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(cloth, 3)).setAttribute('color', new THREE.Float32BufferAttribute(dye, 3)), { gloss: 0, glow: .5 });
     for (let i = 0; i < 3; i++) n.bar(g(TV[0] + Math.cos(i * 2.1) * .5, TV[1] + Math.sin(i * 2.1) * .5, -.05), tv, .018, alu);
     n.box(tv.x, tv.y, tv.z, .3, .18, .16, alu); n.bar(tv.clone().add(new V(.14, .09, 0)), tv.clone().add(new V(.34, .09, .04)), .05, { ...dark, open: false });
     { let p = tv.clone().setY(at(tv.x, tv.z) + .05); for (let i = 1; i <= 12; i++) { const q = g(lerp(TV[0], -2.6, i / 12) + Math.sin(i * 1.3) * .5, lerp(TV[1], -1.2, i / 12) + Math.cos(i * 1.7) * .5, .05); n.bar(p, q, .02, { color: 0x8c897f, seg: 4 }); p = q; } }

@@ -101,7 +101,7 @@ try {
         c.shut = el.hidden;
         return c;
       });
-      const bad = [!card.districts && 'the atlas has no districts', !card.open && 'did not open', !card.kicker.startsWith('Heinlein · ') && `kicker "${card.kicker}"`, !card.p && 'no text', !card.shut && 'did not close'].filter(Boolean);
+      const bad = [!card.districts && 'the atlas has no districts', !card.open && 'did not open', !/^Heinlein( · |$)/.test(card.kicker) && `kicker "${card.kicker}"`, !card.p && 'no text', !card.shut && 'did not close'].filter(Boolean);
       say(!bad.length, `moon atlas card "${card.h2}"`, bad.join(', '));
       for (const mode of ['earth', 'sun']) {
         const how = await page.evaluate(async v => {

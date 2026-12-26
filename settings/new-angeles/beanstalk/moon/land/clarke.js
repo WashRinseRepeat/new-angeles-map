@@ -166,11 +166,25 @@ export default function build(K) {
   for (let i = 0; i < 5; i++) { const x = X - 178 + i * 11, z = Z - 88 - i * 4; K.drum(x, at(x, z) - 1, z, 4.4, 4.4, 9, { seg: 16, color: HUE.crete, kind: 4 }); K.drum(x, at(x, z) + 8, z, 4.4, 1, 1.6, { seg: 16, color: HUE.foil }); }
   { const x = X - 226, z = Z - 82, T = K.pad(x, z, 17, { light: 'ruby', mark: 'cross' }); hopper(K, K, x, T + .25, z, 2.2, { s: 1.1, color: HUE.patch }); K.pool(x, z, 34, .8, [1, .7, .6]); K.pool(X - 205, Z - 6, 60, .9); }
 
-  G.into(K); N.into(K, { glow: .6, gloss: .2 });
+  N.into(K, { glow: .6, gloss: .2 });
   // The crown carries a soft halo, so the tower reads as a torch from far off.
 
-  for (const [q, k] of [[42, .28], [76, .14]]) glowing.grid(24, 14, (u, v) => new V(X + Math.cos(u * TAU) * Math.sin(v * Math.PI) * q, H(1.1) + Math.cos(v * Math.PI) * q * 1.35, Z + Math.sin(u * TAU) * Math.sin(v * Math.PI) * q), 0xffb866, () => k, { soft: 1, beat: [0, .1, .25] });
-  K.beacon(new V(X, H(1.1), Z), 0xffd090, { size: 9 });
+  for (const [q, k] of [[16, .16], [30, .055], [46, .03], [64, .018], [84, .011], [106, .007]]) glowing.grid(24, 14, (u, v) => new V(X + Math.cos(u * TAU) * Math.sin(v * Math.PI) * q, H(1.1) + Math.cos(v * Math.PI) * q * 1.35, Z + Math.sin(u * TAU) * Math.sin(v * Math.PI) * q), 0xffb866, () => k, { soft: 1, beat: [0, .1, .25] });
+  K.beacon(new V(X, H(1.1), Z), 0xffd090, { size: 5 });
+
+  // A ring of villas under garden domes stands out on the plain, each with its own path, lamps and hopper pad.
+
+  const VILLA = Array.from({ length: 13 }, (_, i) => WALK + .42 + i * (TAU - .84) / 12).filter(a => Math.abs(Math.atan2(Math.sin(a - Math.PI), Math.cos(a - Math.PI))) > .42);
+  VILLA.forEach((a, i) => {
+    const d = 262 + (i * 7 % 5) * 17, c = Math.cos(a), s = Math.sin(a), x = X + c * d, z = Z + s * d, r = 17 + i * 5 % 7, y = at(x, z), yaw = face(-c, -s), g = v => rnd() * v - v / 2;
+    K.glass(x, z, r, { h: .52, ribs: 12, rings: 1, tint: i % 3 ? WARM : 0xb8f0c8, glow: 1.1, ribGlow: .5, collar: 2.4, win: .8 }); K.drum(x, y - .4, z, r * .98, r * .98, 1, { seg: 28, color: 0x46582f, glow: .08 });
+    for (const [w, h, e, o] of [[r * .8, 3.4, r * .5, 0], [r * .5, 3, r * .42, 3.4]]) { K.box(x, y + .6 + o, z, w, h, e, { yaw, color: WHITE, gloss: .3, glow: .08 }); K.box(x - c * (e / 2 + .1), y + 1.3 + o, z - s * (e / 2 + .1), w * .84, h * .6, .2, { yaw, color: LAMPS[i % 7], glow: 1.1 }); K.box(x, y + .6 + o + h, z, w + 1.4, .35, e + 1.6, { yaw, color: 0x3a3632 }); }
+    for (let k = 0; k < 9; k++) { const b = k / 9 * TAU + i, q = r * (.66 + rnd() * .14), tx = x + Math.cos(b) * q, tz = z + Math.sin(b) * q; if (k % 3) G.tree(tx, y + .6, tz, r * .3); else G.bush(tx, y + .6, tz, 1.8); }
+    K.pool(x, z, r * 1.9, .6, [1, .78, .5]); K.lock(x - c * (r + 1.5), z - s * (r + 1.5), yaw, { s: .9 });
+    for (let k = 0, n = Math.floor((d - r - 156) / 9); k < n; k++) { const q = 152 + k * 9; for (const e of [-3, 3]) { const lx = X + c * q - s * e, lz = Z + s * q + c * e; K.bar(P(lx, 0, lz), P(lx, 1.2, lz), .2, { color: 0xffd9a0, glow: 1.6, px: .8 }); } K.box(X + c * q, at(X + c * q, Z + s * q) - .3, Z + s * q, 4.4, .5, 7, { yaw, color: 0x6d6a64, kind: 2 }); }
+    if (i % 2 === 0) { const e = r + 20, px = x - s * e + c * 6, pz = z + c * e + s * 6, T = K.pad(px, pz, 9, { light: i % 4 ? 'emerald' : 'white', mark: 'ring', n: 10 }); if (i % 4 === 0) hopper(K, K, px, T + .2, pz, rnd() * 6, { s: .9, color: [0xe6e2d8, 0x7a1f2c, 0x1d2228][i % 3], trim: 0xe0ad58 }); K.pool(px, pz, 22, .5); }
+  });
+  G.into(K);
   glass.mesh(); homes.mesh(); glowing.mesh(); lake.mesh(); tide.mesh();
 
   // ---------- motion ----------
@@ -181,9 +195,14 @@ export default function build(K) {
   const people = strollers(K, [...Array.from({ length: 6 }, (_, i) => ({ at: Array.from({ length: 7 }, (_, k) => { const a = i * 1.05 + .3 + k * .09; return new V(X + Math.cos(a) * 78, Y + 1, Z + Math.sin(a) * 78); }), v: 1, phase: i * .4, color: [0xe9e4da, 0xb04a5a, 0x3f6a9a][i % 3] })), { at: [walk(90, 10), walk(130, 10)].map(([x, z]) => new V(x, Y + 1.1, z)), v: 1.2, color: 0xd8a040 }], { s: 1.25 });
   const CARS = 3, blank = Array.from({ length: CARS }, () => new THREE.Matrix4()), m4 = new THREE.Matrix4(), cars = K.copies(S => S.add(new THREE.CapsuleGeometry(1.5, 3, 3, 10), { color: 0xfff0d0, glow: 2.6 }), blank, { moving: true });
   const ship = K.part(S => hopper(S, K, 0, 0, 0, 0, { s: 1.5, color: 0x23282f, trim: WARM })), far = new V(700, 260, 420), smooth = THREE.MathUtils.smootherstep;
+
+  // Four guests' hoppers circle in from the plain, one behind the other, and climb away again past the crown.
+
+  const GUESTS = 4, guests = K.copies(S => { hopper(S, K, 0, 0, 0, 0, { s: 1.4, color: 0xd8d4ca, trim: WARM }); S.add(new THREE.IcosahedronGeometry(.9, 0), { color: 0xffe2b0, glow: 4, at: [0, 1, 9] }); }, Array.from({ length: GUESTS }, () => new THREE.Matrix4()), { moving: true }), gp = new V(), gq = new V(), turn = new THREE.Matrix4();
+  const lane = (k, o) => { const a = k * TAU * 1.25 + .9, r = lerp(170, 640, (2 * k - 1) ** 2); return o.set(X + Math.cos(a) * r, Y + 60 + 330 * k * k + 120 * (1 - k) ** 2, Z + Math.sin(a) * r); };
   return {
     update(t, dt, cam, d) {
-      const on = d < 5000; cars.visible = ship.visible = on; people(t, d);
+      const on = d < 5000; cars.visible = ship.visible = guests.visible = on; people(t, d);
 
       // A pulse of light climbs the three blades every twelve seconds and fades out at the tip.
 
@@ -193,6 +212,8 @@ export default function build(K) {
       if (!on) return;
       for (let i = 0; i < CARS; i++) { const k = (t / (46 + i * 9) + i * .37) % 2, u = lerp(.02, .97, smooth(k > 1 ? 2 - k : k, 0, 1)), p = skin(u, i * TAU / 3 + twist(u) + Math.PI / 3, 1.4); cars.setMatrixAt(i, m4.makeTranslation(p.x, p.y, p.z)); }
       cars.instanceMatrix.needsUpdate = true;
+      for (let i = 0; i < GUESTS; i++) { const k = (t / 96 + i / GUESTS) % 1; lane(k, gp); lane(Math.min(1.01, k + .01), gq); const e = Math.min(1, 8 * k, 8 * (1 - k)); guests.setMatrixAt(i, turn.makeRotationY(Math.atan2(gq.x - gp.x, gq.z - gp.z)).scale(gq.set(e, e, e)).setPosition(gp)); }
+      guests.instanceMatrix.needsUpdate = true;
       const c = t % 90, k = c < 25 ? 1 - smooth(c, 0, 25) : c < 60 ? 0 : smooth(c, 60, 85), way = c < 40 ? 1 : -1;
       ship.position.set(hub.x + far.x * k * k, deck + .25 + far.y * Math.sqrt(k) * (.3 + .7 * k), hub.z + way * far.z * k * k);
       ship.rotation.y = -Math.atan2(-far.x, way * far.z) + (way > 0 ? Math.PI : 0);

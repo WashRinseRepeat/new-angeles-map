@@ -53,14 +53,15 @@ export const RELIEF = {
 };
 
 // The atlas' districts in menu order, each with the view its row flies to: target x, z, distance, and the camera's
-// azimuth (0 looks north from the south) and polar angle, in degrees.
+// azimuth (0 looks north from the south) and polar angle, in degrees. head names the district's main place, whose label
+// wins over all others.
 
 export const DISTRICTS = {
-  lunacent: { title: 'Lunacent', view: { tx: 2300, tz: -2000, dist: 4200, az: -10, pol: 70 } },
-  kaguya: { title: 'Starport Kaguya', view: { tx: 1800, tz: 3500, dist: 6500, az: 15, pol: 68 } },
-  tranquility: { title: 'Tranquility Home', view: { tx: -4500, tz: 5600, dist: 6500, az: -20, pol: 68 } },
-  docklands: { title: 'The Docklands', view: { tx: -5800, tz: -1500, dist: 7000, az: -30, pol: 66 } },
-  melange: { title: 'Melange Fields', view: { tx: 5600, tz: -9000, dist: 7000, az: 0, pol: 64 } },
+  lunacent: { title: 'Lunacent', head: 'Lunacent', view: { tx: 2300, tz: -2000, dist: 4200, az: -3, pol: 70 } },
+  kaguya: { title: 'Starport Kaguya', head: 'Starport Kaguya', view: { tx: 1800, tz: 3500, dist: 6500, az: 15, pol: 68 } },
+  tranquility: { title: 'Tranquility Home', head: 'Tranquility Home', view: { tx: -4500, tz: 5600, dist: 6500, az: -20, pol: 68 } },
+  docklands: { title: 'The Docklands', head: 'The Docklands', view: { tx: -5800, tz: -1500, dist: 7000, az: -30, pol: 66 } },
+  melange: { title: 'Melange Fields', head: 'Melange Mining', view: { tx: 5600, tz: -9000, dist: 7000, az: 0, pol: 64 } },
   outskirts: { title: 'Beyond Heinlein', view: { tx: 0, tz: 0, dist: 40000, az: 0, pol: 50 } },
 };
 

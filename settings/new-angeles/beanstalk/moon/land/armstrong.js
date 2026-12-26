@@ -70,9 +70,9 @@ export default function build(K) {
   // A battered mass of cast blocks over a convex polygon (local meters), standing on height y. Each course is a height,
   // or [height, 'slit'] for a recessed band of cold windows. wash is the lamp light on the wall's foot. Returns its top.
 
-  const Q = quads();
+  const Q = quads(), hash = a => { const s = Math.sin(a * 12.9898) * 43758.5453; return s - Math.floor(s); };
   const mass = (poly, y, courses, o = {}) => {
-    const { batter = .16, len = 14, wash = .55, reach = 24, rough = 1.1, roof = 0x7a7974, ledge = 0 } = o, pts = poly.map(([x, z]) => [X + x, Z + z]), ns = outward(pts), n = pts.length;
+    const { batter = .16, len = 14, wash = .55, reach = 24, rough = 1.1, roof = 0x7a7974, ledge = 0, fit = 0 } = o, pts = poly.map(([x, z]) => [X + x, Z + z]), ns = outward(pts), n = pts.length;
     let d = 0, h0 = 0;
     const light = (h, u) => wash * Math.max(0, 1 - h / reach) ** 1.6 * (.45 + .55 * Math.cos(u * Math.PI) ** 2);
     courses.forEach((c, ci) => {
@@ -81,22 +81,43 @@ export default function build(K) {
       for (let i = 0; i < n; i++) {
         const j = (i + 1) % n, out = new V(ns[i][0], 0, ns[i][1]), L = Math.hypot(pts[j][0] - pts[i][0], pts[j][1] - pts[i][1]), N = Math.max(1, Math.round(L / (len * (.85 + .3 * (ci % 2)))));
         const at2 = (q, u, yy, j2) => new V(lerp(q[i][0], q[j][0], u) + out.x * j2, yy, lerp(q[i][1], q[j][1], u) + out.z * j2);
-        Q.quad([at2(bl, 0, y0 - foot, 0), at2(bl, 1, y0 - foot, 0), at2(bh, 1, y1, 0), at2(bh, 0, y1, 0)], out, slit ? 1.35 : 0, slit ? COLD : 0x1c1d20);
+        Q.quad([at2(bl, 0, y0 - foot, 0), at2(bl, 1, y0 - foot, 0), at2(bh, 1, y1, 0), at2(bh, 0, y1, 0)], out, 0, slit ? 0x15171a : 0x1c1d20);
         if (slit) {
           const m = Math.max(2, Math.round(L / 5.5));
           for (let k = 0; k <= m; k++) { const u = k / m, a = at2(bl, u, y0 - .1, 1.2), b = at2(bl, u, y1 + .1, 1.2); K.beam(a, b, k % 3 ? .7 : 1.9, .9, { color: DARK }); }
+
+          // Panes in several tones behind armored shutters. Some shutters are half down and some are shut.
+
+          for (let k = 0; k < m; k++) {
+            const v = hash(k * 3.1 + i * 7.7 + ci * 13 + pts[0][0]), low = v < .3 ? 0 : v < .55 ? .5 : 1, u0 = k / m + .06 / m, u1 = (k + 1) / m - .06 / m, tone = v > .86 ? 0xffc98a : v > .74 ? 0xa8c4ff : COLD, g = [.34, .46, .56, .62][Math.floor(v * 40) % 4], yy = y0 + .25 + (h - .5) * low;
+            if (low) Q.quad([at2(bl, u0, y0 + .25, .25), at2(bl, u1, y0 + .25, .25), at2(bl, u1, yy, .25), at2(bl, u0, yy, .25)], out, g, tone);
+            if (low < 1) { const q = (u, w) => at2(bl, u, lerp(yy, y1 - .1, w), .7); for (const w of [.16, .5, .84]) K.beam(q(u0, w), q(u1, w), .5, (y1 - yy) * .3, { color: 0x4d5055, kind: 2, gloss: .4 }); }
+          }
           continue;
         }
         for (let k = 0; k < N; k++) {
           const u0 = k / N, u1 = (k + 1) / N, g = .13 / L, a = k ? u0 + g : 0, b = k < N - 1 ? u1 - g : 1, jut = k && k < N - 1 ? rnd() * rough : 0, color = STONE[Math.floor(rnd() * 4)], s = L / 26;
           const A = at2(lo, a, y0 - foot + .1, jut), B = at2(lo, b, y0 - foot + .1, jut), C = at2(hi, b, y1 - .1, jut), D = at2(hi, a, y1 - .1, jut), A1 = at2(bl, a, y0 - foot, 0), B1 = at2(bl, b, y0 - foot, 0), C1 = at2(bh, b, y1 - .1, -.3), D1 = at2(bh, a, y1 - .1, -.3);
-          const e = over ? .7 : 0;
+          const e = over ? .3 : 0;
           Q.quad([A, B, C, D], out, [light(h0, a * s) + e, light(h0, b * s) + e, light(h0 + h, b * s), light(h0 + h, a * s)], color);
           Q.quad([D, C, C1, D1], UP, 0, color);
           const side = new V(D.x - C.x, 0, D.z - C.z);
           if (k) Q.quad([A, D, D1, A1], side, 0, color);
           if (k < N - 1) Q.quad([B, C, C1, B1], side.clone().negate(), 0, color);
-          if (over) Q.quad([A, B, B1, A1], new V(0, -1, 0), 1.6, color);
+          if (over) Q.quad([A, B, B1, A1], new V(0, -1, 0), .8, color);
+        }
+
+        // Fittings on the lower 60 m: joint rails, blast shutters, cable runs with clamps, vents and small gun mounts.
+
+        if (!fit || L < 16 || h0 > 60 || h < 5 || (fit > 1 && ci === 3 && out.x > .8)) continue;
+        const wall = (u, yy, j2) => at2(lo, u, y0 - foot, j2 + rough * .6).lerp(at2(hi, u, y1, j2 + rough * .6), (yy - y0 + foot) / (y1 - y0 + foot)), m = Math.max(1, Math.round(L / 10));
+        K.beam(wall(.03, y1 - .5, .2), wall(.97, y1 - .5, .2), .7, .6, { color: 0x3c3f43, gloss: .4 }); near.beam(wall(.03, y0 + h * .5, .1), wall(.97, y0 + h * .5, .1), .5, .25, { color: 0x34363a });
+        for (let k = 0; k < m; k++) {
+          const v = hash(k * 5.3 + i * 3.1 + ci * 17 + pts[0][1]), u = (k + .5) / m, w = 2.3 / L, p = (e, yy, j2) => wall(u + e * w, yy, j2), mid = y0 + h * .52;
+          if (v < .3) { for (let s = 0; s < 4; s++) near.beam(p(-1, mid - 2.1 + s * 1.3, .55), p(1, mid - 2.1 + s * 1.3, .55), .55, 1.14, { color: s ? 0x73777c : 0x5b5f64, kind: 2, gloss: .45 }); for (const e of [-1.16, 1.16]) near.beam(p(e, mid - 3, .5), p(e, mid + 3, .5), .9, .7, { color: DARK }); near.beam(p(-.5, mid - 3.3, .8), p(.5, mid - 3.3, .8), .5, .3, { color: 0xffb060, glow: .9 }); }
+          else if (v < .52) { for (const e of [-.4, 0, .4]) near.bar(p(e, y0 + .2, .45), p(e, y1 - .3, .45), e ? .28 : .42, { color: e ? 0x3a3d41 : 0x7c6a4a, seg: 6 }); for (const g of [.2, .5, .8]) near.beam(p(-.75, y0 + h * g, .6), p(.75, y0 + h * g, .6), .8, .4, { color: 0x5b5f64, gloss: .4 }); }
+          else if (v < .68) { near.beam(p(-.8, mid, .7), p(.8, mid, .7), 1.6, 3.2, { color: 0x4a4d51, kind: 2 }); for (let s = 0; s < 4; s++) near.beam(p(-.7, mid - 1.1 + s * .75, 1.6), p(.7, mid - 1.1 + s * .75, 1.6), .4, .2, { color: 0x8a8e92 }); near.beam(p(.95, mid + 1.2, 1), p(1.1, mid + 1.2, 1), .4, .4, { color: HUE.red, glow: 1.5 }); }
+          else if (v < .8 && h0 > 8) { const o = new V(out.x, .06, out.z), a = p(0, mid, .6), side = new V(-out.z, 0, out.x); near.beam(p(-.8, mid - 1.6, 1), p(.8, mid - 1.6, 1), 3.4, .7, { color: 0x3c3f43 }); near.add(new THREE.SphereGeometry(1.7, 10, 7), { color: 0x6d7176, kind: 2, gloss: .5, at: a.clone().addScaledVector(out, 1) }); for (const e of [-.5, .5]) { const b = a.clone().addScaledVector(out, 2).addScaledVector(side, e); near.bar(b, b.clone().addScaledVector(o, 5), .26, { color: STEEL, gloss: .7, seg: 6 }); } }
         }
       }
       h0 += h; d = d1 + (slit ? 0 : ledge);
@@ -124,21 +145,21 @@ export default function build(K) {
   let Y = -1e9;
   for (let x = -120; x <= 200; x += 40) for (let z = -130; z <= 170; z += 30) Y = Math.max(Y, G(x, z));
   Y += .5;
-  const palm = mass(rect(-128, 60, -122, 112, 22), Y, [10, 10, [3.8, 1], 12, 12, [3, 1], 8], { batter: .18, ledge: .6, wash: 1.35, reach: 36 });
+  const palm = mass(rect(-128, 60, -122, 112, 22), Y, [10, 10, [3.8, 1], 12, 12, [3, 1], 8], { batter: .18, ledge: .6, wash: 1.35, reach: 36, fit: 1 });
 
   // Four knuckles, each folded: a lower joint that stands out east, and a taller one set back over it.
 
   const tops = [];
   [[-98, 42, 34, 16], [-36, 51, 40, 24], [27, 47, 38, 20], [85, 38, 30, 12]].forEach(([z, a, b, c], i) => {
-    const w = i % 3 ? 29 : 27, lo = mass([[52, z - w], [126, z - w], [144, z - w + 13], [148, z], [144, z + w - 13], [126, z + w], [52, z + w]], Y, [9, 9, [3.6, 1], (a - 20) / 2, (a - 20) / 2], { batter: .13, rough: .9, wash: 1.45, reach: 36 });
-    const hi = mass([[14, z - w + 4], [96, z - w + 4], [113, z - w + 14], [113, z + w - 14], [96, z + w - 4], [14, z + w - 4]], lo - 1, [b * .3, b * .3, [3, 1], b * .4, c * .55], { batter: .15, wash: 1.2, reach: 28 });
+    const w = i % 3 ? 29 : 27, lo = mass([[52, z - w], [126, z - w], [144, z - w + 13], [148, z], [144, z + w - 13], [126, z + w], [52, z + w]], Y, [9, 9, [3.6, 1], (a - 20) / 2, (a - 20) / 2], { batter: .13, rough: .9, wash: 1.45, reach: 36, fit: 2 });
+    const hi = mass([[14, z - w + 4], [96, z - w + 4], [113, z - w + 14], [113, z + w - 14], [96, z + w - 4], [14, z + w - 4]], lo - 1, [b * .3, b * .3, [3, 1], b * .4, c * .55], { batter: .15, wash: 1.2, reach: 28, fit: 1 });
     for (const k of [-1, 1]) red(new V(X + 104, hi + 1.4, Z + z + k * (w - 18)), { phase: i / 4, size: 2.4 });
     tops.push([X + 96, hi + 3, Z + z]);
 
     // A lit line along the parapet draws the knuckle's outline at night, with a second one on the lower joint.
 
     { const e = .15 * (hi - lo), q = [[20 + e, w - 4 - e], [96 - e * .8, w - 4 - e], [113 - e, w - 14 - e * .5], [113 - e, -(w - 14 - e * .5)], [96 - e * .8, -(w - 4 - e)], [20 + e, -(w - 4 - e)]].map(([u, v]) => new V(X + u, hi + 1, Z + z + v)); for (let k = 0; k < 5; k++) K.beam(q[k], q[k + 1], .9, .7, { color: COLD, glow: 1.9, px: 1.4 }); }
-    K.box(X + 141, lo + .2, Z + z, .7, .6, w * 1.05, { color: COLD, glow: 1.9 });
+    K.box(X + 141, lo + .2, Z + z, .7, .6, w * 1.05, { color: COLD, glow: 1.1 });
     for (let k = -3; k <= 3; k++) near.box(X + 108 - .15 * (hi - lo), hi - 1, Z + z + k * 5, 2.4, 2.6, 2.6, { color: 0x55575a, kind: 3 });
     for (let k = 0; k < 7; k++) near.box(X + 62 + rnd() * 34, hi, Z + z + (rnd() - .5) * 26, 2 + rnd() * 3, 1 + rnd() * 2.6, 2 + rnd() * 3, { color: [0x46484c, 0x5e6064, 0x3a3c40][k % 3], kind: 2, gloss: .3 });
     for (let k = 0; k < 6; k++) { const a = new V(X + 132, lo - 16, Z + z - 12.5 + k * 5); near.bar(a, a.clone().add(new V(1.5, 15, 0)), .35, { color: 0x55585c, seg: 6 }); }
@@ -149,9 +170,13 @@ export default function build(K) {
     K.box(X + 60, hi, Z + z - 5, 16, 3.2, 11, { color: 0x46484c, kind: 2, gloss: .3 }).box(X + 34, hi, Z + z + 4, 9, 2, 9, { color: 0x3a3c40, kind: 2 });
   });
 
+  // Stenciled numbers on the noses, readable from the parade ground.
+
+  [-98, -36, 27, 85].forEach((z, i) => { for (const [s, txt, size] of [[1, `0${i + 1}`, 9], [-1, 'SXC', 5]]) K.letters(txt, { at: new V(X + 144.6, Y + 27, Z + z + s * 8), yaw: K.face(.97, .24 * s), size, color: i === 2 ? 0xe0a53a : 0xd6d8d6 }); });
+
   // The thumb lies across the south side, low, with the main gate in its flank.
 
-  const thumb = mass([[8, 104], [150, 100], [186, 118], [192, 140], [176, 164], [30, 166], [4, 148]], Y, [9, 9, 12], { batter: .14, wash: 1.35, reach: 30 });
+  const thumb = mass([[8, 104], [150, 100], [186, 118], [192, 140], [176, 164], [30, 166], [4, 148]], Y, [9, 9, 12], { batter: .14, wash: 1.35, reach: 30, fit: 1 });
   mass([[34, 116], [128, 114], [140, 128], [130, 146], [36, 148]], thumb - 1, [7, [2.6, 1], 7], { batter: .2, wash: .4, reach: 9 });
 
   // The wrist: a long low hall that runs back into the ground.
@@ -354,6 +379,44 @@ export default function build(K) {
     red(new V(X + x + 11, y + 1.6, Z + z), { mode: i === OPEN ? 'blink' : 'steady', size: .8, gone: i === OPEN ? 0 : 4500 });
     pool(x, z, 24, .22, [1.1, .25, .2]);
   });
+
+  // The ready silo inside the wall: its lid lifts, a missile rises on its lift, waits and sinks again.
+
+  const RS = [322, 2], ry = G(...RS), rlid = K.part(S => { S.drum(10, 0, 0, 10.4, 9.6, 2.2, { seg: 28, color: 0x7f8286, gloss: .5, kind: 2 }); S.box(10, 2.2, 0, 17, .6, 1.2, { color: HUE.hazard, kind: 7 }); S.box(10, 2.2, 0, 1.2, .6, 17, { color: DARK }); S.drum(10, -.3, 0, 8, 8, .3, { seg: 24, color: 0x5a4038, glow: .12 }); });
+  K.drum(X + RS[0], ry - 1.5, Z + RS[1], 17, 15, 2.6, { seg: 28, color: 0x6e6f70, kind: 2 }); K.drum(X + RS[0], ry + 1.1, Z + RS[1], 12.4, 12.4, .5, { seg: 28, color: HUE.hazard, kind: 7 }); K.drum(X + RS[0], ry + 1.55, Z + RS[1], 9.6, 9.6, .2, { seg: 24, color: 0xff6a3a, glow: 1 });
+  rlid.position.set(X + RS[0] - 10, ry + 1.7, Z + RS[1]);
+  for (let k = 0; k < 12; k++) { const a = k / 12 * TAU; K.beacon(new V(X + RS[0] + Math.cos(a) * 15, ry + 1.6, Z + RS[1] + Math.sin(a) * 15), HUE.red, { mode: 'chase', rate: .6, phase: k / 12, size: 1 }); }
+  for (const s of [-1, 1]) { const x = X + RS[0], z = Z + RS[1] + s * 21; K.box(x, ry - 1, z, 7, 5.5, 5, { color: 0x4c4e52, kind: 2, gloss: .3 }); K.box(x + 3.6, ry + 1.6, z, .2, 1, 3.4, { color: COLD, glow: .6 }); K.bar(new V(x - 2, ry + 4, z), new V(x - 2, ry + 13, z), .25, { color: STEEL, px: 1 }); K.box(x - 2, ry + 13, z, 2, .5, 2, { color: COLD, glow: 3 }); }
+  pool(...RS, 44, .8, [1, .5, .34]);
+  const missile = K.part(S => { S.drum(0, 0, 0, 2.4, 2.4, 17, { seg: 16, color: 0xd8dadc, gloss: .4, kind: 2 }); S.drum(0, 17, 0, 2.4, .3, 6, { seg: 16, color: 0xb8382c, gloss: .4 }); for (const h of [3, 11]) S.drum(0, h, 0, 2.46, 2.46, 1, { seg: 16, open: true, color: 0x26282b }); for (let k = 0; k < 4; k++) S.box(Math.cos(k * TAU / 4) * 3, 0, Math.sin(k * TAU / 4) * 3, k % 2 ? .3 : 2.6, 4, k % 2 ? 2.6 : .3, { color: 0x5b5f64 }); });
+  missile.position.set(X + RS[0], ry - 24, Z + RS[1]);
+
+  // Walkers eleven meters tall stride their beat between the keep and the wall, each with a lamp on its chin.
+
+  const WALK = 4, body = K.copies(S => {
+    S.box(0, 6.6, 0, 3, 1.6, 4.2, { color: 0x3a3d41, kind: 2 }); loft(S, quadR(-3.4, 3.2, 2.4, 1.9, 8), quadR(-3, 1.6, 1.9, 1.3, 11.4), { color: 0x858a8f, kind: 2, gloss: .4, under: 1 }); S.box(2.5, 8.9, 0, 1.5, .8, 2.6, { color: 0xffb060, glow: 1.4 }); S.box(-3.4, 8.4, 0, 1.4, 2.6, 3.4, { color: 0x4a4d51 });
+    for (const s of [-1, 1]) { S.box(0, 8.6, s * 3, 2.6, 1.8, 1.4, { color: 0x5b5f64, kind: 2 }); S.bar(new V(1, 9.4, s * 3.1), new V(6, 9.2, s * 3.1), .4, { color: DARK, seg: 7, open: false }); S.box(-1.4, 11.2, s * 1.4, 2, 1.3, 1, { color: 0x4a4d51 }); }
+    S.box(3, 7.6, 0, .6, .5, 1.6, { color: COLD, glow: 5 }); S.box(-1, 11.4, 0, .5, 1.2, .5, { color: HUE.red, glow: 3 });
+  }, Array.from({ length: WALK }, () => new THREE.Matrix4()), { moving: true }), legs = K.copies(S => { S.bar(new V(0, 0, 0), new V(-1.2, -3.4, 0), .75, { color: 0x6d7176, seg: 8, open: false }); S.bar(new V(-1.2, -3.4, 0), new V(.2, -6.4, 0), .55, { color: STEEL, seg: 8, open: false }); S.box(.5, -7, 0, 3.4, .7, 2.2, { color: 0x3a3d41 }); S.box(-1.4, -3.9, 0, 1.4, 1.2, 1.5, { color: HUE.hazard, kind: 7 }); }, Array.from({ length: WALK * 2 }, () => new THREE.Matrix4()), { moving: true });
+  const BEAT = new THREE.CatmullRomCurve3([[300, -150], [352, -100], [372, -46], [372, 6], [346, 42], [286, 54], [236, 40], [230, -20], [236, -80], [262, -112]].map(([x, z]) => new V(X + x, 0, Z + z)), true), beatL = BEAT.getLength(), bd = new V(), hip = new V(), turn = new THREE.Quaternion(), swing = new THREE.Quaternion(), FWD = new V(0, 0, 1);
+
+  // Two companies march past in column, three rows of eight to a block.
+
+  const MARCH = 96, company = K.copies(S => { S.box(0, .8, 0, .6, 1.1, .85, { color: 0xc4c8cc }); S.box(0, 0, 0, .35, .8, .6, { color: 0x55585c }); S.box(0, 1.9, 0, .5, .5, .5, { color: 0xe8b25a, glow: .9 }); S.bar(new V(.2, 1.2, .5), new V(-.3, 2.6, .5), .08, { color: DARK, seg: 4 }); }, Array.from({ length: MARCH }, () => new THREE.Matrix4()), { moving: true, dist: 1900 });
+  const muster = t => {
+    const u = (t % 48) / 48, up = ease(clamp((u - .12) / .12)) - ease(clamp((u - .78) / .12)), rise = ease(clamp((u - .28) / .16)) - ease(clamp((u - .6) / .16));
+    rlid.rotation.z = 1.85 * up; missile.position.y = ry - 24 + 23 * rise; missile.visible = rise > .01;
+    for (let i = 0; i < WALK; i++) {
+      const s = (t * 3.4 + i * beatL / WALK) % beatL; BEAT.getPointAt(s / beatL, v4); BEAT.getTangentAt(s / beatL, bd); turn.setFromAxisAngle(UP, -Math.atan2(bd.z, bd.x)); const ph = s / 4.6 * Math.PI, y = at(v4.x, v4.z) + .3 * Math.abs(Math.cos(ph));
+      v4.y = y; body.setMatrixAt(i, m4.compose(v4, turn, one));
+      for (const k of [0, 1]) { hip.set(0, 7.2, k ? 1.9 : -1.9).applyQuaternion(turn).add(v4); swing.setFromAxisAngle(FWD, .42 * Math.sin(ph + k * Math.PI)); legs.setMatrixAt(i * 2 + k, m4.compose(hip, q4.copy(turn).multiply(swing), one)); }
+    }
+    for (let i = 0; i < MARCH; i++) {
+      const block = Math.floor(i / 24), row = Math.floor(i % 24 / 4), file = i % 4, s = ((t * 1.7 + block * 26 + row * 2.6) % 232 + 232) % 232, back = s > 116, z = back ? 116 - (s - 116) : s, x = 205 + (back ? 9 : 0) + file * 1.9 - 3, px = X + x, pz = Z - 92 + z;
+      company.setMatrixAt(i, m4.compose(v4.set(px, at(px, pz) + .1 * Math.abs(Math.sin(t * 5 + file)), pz), q4.setFromAxisAngle(UP, back ? Math.PI / 2 : -Math.PI / 2), one));
+    }
+    body.instanceMatrix.needsUpdate = legs.instanceMatrix.needsUpdate = company.instanceMatrix.needsUpdate = true;
+  };
   const [sx, sz] = lids[OPEN], sy = G(sx, sz);
   K.drum(X + sx, sy + .2, Z + sz, 9, 9, .3, { seg: 24, color: 0xff6a3a, glow: 1.6 }).drum(X + sx, sy + .4, Z + sz, 3, .4, 5.5, { seg: 12, color: 0xd8dadc, gloss: .5 });
   for (let i = 0; i < 16; i++) { const a = i / 16 * TAU; K.beacon(new V(X + sx + Math.cos(a) * 11, sy + 1.2, Z + sz + Math.sin(a) * 11), HUE.red, { mode: 'chase', rate: .7, phase: i / 16, size: 1.3 }); }
@@ -697,7 +760,7 @@ export default function build(K) {
       const field = Math.hypot(cam.position.x - X - BG.x, cam.position.z - Z - BG.z) < 1000; if (field) closest(cam.position);
       coat.visible = field; for (const c of closeUp) c.m.visible = field;
       search(t);
-      radar.rotation.y = t * .5;
+      radar.rotation.y = t * .5; if (d < 5000) muster(t);
       const u = (t % 60) / 60;
       lid.rotation.z = 1.75 * (ease(clamp((u - .1) / .12)) - ease(clamp((u - .7) / .12)));
       for (let i = 0; i < DR; i++) {

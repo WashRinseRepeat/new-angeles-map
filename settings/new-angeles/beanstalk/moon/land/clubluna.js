@@ -39,9 +39,9 @@ export default function build(K) {
   // ---------- domes ----------
 
   for (const [i, [x, z, r, h, tint]] of [LAGOON, BATH, BALL, AVIARY].entries()) {
-    K.glass(X + x, Z + z, r, { h, y: Y - 1.5, ribs: [28, 20, 16, 12][i], rings: [3, 3, 2, 2][i], tint, glow: 2.6, ribGlow: .75, collar: 4.4, win: .8, birds: i === 3 ? 1 : 0 });
+    K.glass(X + x, Z + z, r, { h, y: Y - 1.5, ribs: [28, 20, 16, 12][i], rings: [3, 3, 2, 2][i], tint, glow: i === 2 ? 1.7 : 2.6, ribGlow: .75, collar: 4.4, win: .8, birds: i === 3 ? 1 : 0 });
     disc(x, z, r * .99, Y - 1, 2, { color: 0x465c30 });
-    const c = new THREE.Color(tint); K.pool(X + x, Z + z, r * 1.35, 1.3, [c.r, c.g, c.b].map(v => .35 + .65 * v));
+    const c = new THREE.Color(tint); K.pool(X + x, Z + z, r * 1.35, i === 2 ? .3 : 1.3, [c.r, c.g, c.b].map(v => .35 + .65 * v));
   }
   const link = (a, b, w) => { const d = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / d, uz = (b[1] - a[1]) / d, s = a[2] - 3, e = d - b[2] + 3; vault(K, glass, u => ({ x: X + a[0] + ux * lerp(s, e, u), z: Z + a[1] + uz * lerp(s, e, u), nx: -uz, nz: ux }), e - s, w, w * 1.1, Y - .6, { tint: WARM, step: 6 }); K.beam(new V(X + a[0] + ux * s, Y + .6, Z + a[1] + uz * s), new V(X + a[0] + ux * e, Y + .6, Z + a[1] + uz * e), w * 1.8, .8, { color: 0xffdca8, glow: .5 }); };
   link(LAGOON, BATH, 9); link(LAGOON, BALL, 9); link(LAGOON, AVIARY, 8); link(BATH, BALL, 7);
@@ -73,7 +73,33 @@ export default function build(K) {
   // The ballroom: a floor of light under hanging lamps. The aviary: tall trees and perches.
 
   const [dx, dz] = BALL, [ax, az] = AVIARY;
-  disc(dx, dz, 44, Y + .7, 1.6, { color: 0x2a1c2c, gloss: .9 }); disc(dx, dz, 30, Y + 1.8, .9, { color: 0xff8ac8, glow: .5, gloss: .9 }); disc(dx, dz, 16, Y + 2.4, .7, { color: 0xffd0a0, glow: .9 });
+  K.hole(X + dx, Z + dz, 57); disc(dx, dz, 57.6, Y + .7, 1, { color: 0x3a2434 });
+  [[56, 51, 7], [50.4, 45, 4.4], [44.4, 37, 2.2]].forEach(([r0, r1, h], k) => {
+    band(K, THREE, X + dx, Z + dz, r1, r0, 0, TAU, Y + .5, Y + h, { color: [0x5a3148, 0x6a3a50, 0x3c2438][k], gloss: .3 }, 48);
+    K.drum(X + dx, Y + h - .45, Z + dz, r1 - .08, r1 - .08, .3, { seg: 48, open: true, color: 0xffb0d8, glow: 1.3 }); K.drum(X + dx, Y + h + 1, Z + dz, r1 + .3, r1 + .3, .16, { seg: 48, open: true, color: 0xf0c890, glow: .25 });
+
+    // Tables with a lamp each, and guests beside them.
+
+    const n = [26, 22, 18][k]; for (let i = 0; i < n; i++) { const a = (i + .5) / n * TAU + k, r = (r0 + r1) / 2, x = X + dx + Math.cos(a) * r, z = Z + dz + Math.sin(a) * r; if (i % 6 === 5) { G.bush(x, Y + h, z, 1.5); continue; }
+      near.drum(x, Y + h, z, .5, 1.1, 1.1, { seg: 10, color: 0xe8d8d0 }); near.drum(x, Y + h + 1.1, z, .3, .2, .6, { seg: 6, color: 0xffcf90, glow: 1.6 });
+      for (const e of [-1, 1]) if (rnd() < .8) figure(near, K, x - Math.sin(a) * 1.9 * e, Y + h, z + Math.cos(a) * 1.9 * e, face(Math.sin(a) * e, -Math.cos(a) * e), { s: 1.35, color: [0xf4f0e6, 0x3a2f4a, 0xd84a6a, 0x4a86a8][Math.floor(rnd() * 4)], trim: WARM, glow: .15 }); }
+  });
+
+  // The dance floor: rings of tiles that light in turn. In sunlight they glow low enough to keep their pattern.
+
+  { const floor = new THREE.Mesh(new THREE.CircleGeometry(36.6, 56).rotateX(-Math.PI / 2).translate(X + dx, Y + 2.05, Z + dz), K.lit(new THREE.MeshStandardMaterial({ color: 0x1c0f1a, roughness: .35 }), { key: 'ballroom', pools: 0, emit: `
+      vec2 q = vWP.xz - vec2(${(X + dx).toFixed(1)}, ${(Z + dz).toFixed(1)}); float r = length(q) / 3.05, i = floor(r), n = max(1., floor(6.2832 * (i + .5))), a = (atan(q.y, q.x) / 6.2832 + .5) * n, id = floor(a);
+      vec2 f = vec2(fract(r), fract(a)), w = fwidth(vec2(r, r)) * 1.2 + .05; float tile = smoothstep(0., w.x, min(min(f.x, 1. - f.x), min(f.y, 1. - f.y)) - .03);
+      float h = fract(sin(i * 12.98 + id * 78.23) * 4375.5), beat = pow(.5 + .5 * sin(uTime * 1.6 - i * .7 + h * 1.4), 3.), petal = .5 + .5 * cos(atan(q.y, q.x) * 6. + uTime * .35 - r * .5);
+      vec3 c = mix(mix(vec3(.62, .05, .3), vec3(.85, .34, .1), h * h), vec3(.32, .08, .62), petal * .8);
+      totalEmissiveRadiance += c * (.07 + tile * (.16 + .75 * beat)) * mix(.42, 1., uNight);` }));
+    floor.userData.noShadow = true; K.group.add(floor); }
+
+  // The band plays on a round stage under a shell of light.
+
+  disc(dx, dz, 7.5, Y + 1.8, 1.5, { color: 0x2a1c2c, gloss: .6 }); K.drum(X + dx, Y + 2.9, Z + dz, 7.6, 7.6, .3, { seg: 32, open: true, color: 0xffd0a0, glow: 1.6 });
+  for (let i = 0; i < 6; i++) { const a = i / 6 * TAU, x = X + dx + Math.cos(a) * 4.6, z = Z + dz + Math.sin(a) * 4.6; figure(near, K, x, Y + 3.3, z, face(Math.cos(a), Math.sin(a)), { s: 1.5, color: 0xf4f0e6, trim: 0xffd27a, glow: .3, arms: 1 }); K.bar(new V(x, Y + 3.3, z), new V(X + dx + Math.cos(a) * 1.6, Y + 13, Z + dz + Math.sin(a) * 1.6), .16, { color: 0xffc890, glow: .8, seg: 5 }); }
+  K.add(new THREE.TorusGeometry(2.6, .3, 6, 24).rotateX(Math.PI / 2), { color: 0xffe0b8, glow: 1.6, at: [X + dx, Y + 13, Z + dz] });
   for (let i = 0; i < 26; i++) { const a = i * 2.4, r = 4 + i * 1.1, y = Y + 14 + (i * 7 % 12) + (1 - r / 34) * 10; K.add(new THREE.OctahedronGeometry(1.5, 1), { color: 0xffe0b8, glow: 3, kind: 6, at: [X + dx + Math.cos(a) * r, y, Z + dz + Math.sin(a) * r] }); }
   for (let i = 0; i < 18; i++) { const a = i * 2.39996, r = 5 + 7.6 * Math.sqrt(i), x = ax + Math.cos(a) * r, z = az + Math.sin(a) * r; G.tree(X + x, Y + 1, Z + z, Math.min(26, sky(AVIARY, x, z) * .82), [0x4f9a3c, 0x7fbf50, 0x3f8a58]); G.fern(X + x + 2, Y + 1, Z + z, 3); }
 
@@ -263,8 +289,15 @@ export default function build(K) {
   const share = (i, t) => (((t * 58 / COURSE - i * .0045 + .003 * Math.sin(t * .17 + i * 2.3)) % 1) + 1) % 1;
   const flyer = (i, t, o) => { race.getPointAt(share(i, t), o); const a = i * 1.26 + t * .3; o.x += Math.cos(a) * 7; o.y += Math.sin(a * 1.3) * 5; return o; };
   const point = (f, i, t, mesh, k, s, roll = 0) => { f(i, t, p); f(i, t + .1, q); t3.subVectors(q, p).normalize(); qt.setFromRotationMatrix(turn.lookAt(t3, ZERO, UP)); if (roll) qt.multiply(bank.setFromAxisAngle(FORE, roll)); mesh.setMatrixAt(k, m4.compose(p, qt, one.setScalar(s))); }, bank = new THREE.Quaternion(), FORE = new V(0, 0, 1);
+
+  // Couples turn on the ballroom floor, and long low-gravity steps lift them off it.
+
+  const PAIRS = 34, CLOTHES = [0xf4f0e6, 0xff7aa8, 0x6ad8ff, 0xffc870, 0xb08aff], dance = K.copies(S => { figure(S, K, 0, 0, -.55, 0, { s: 1.6, color: 0xffffff, trim: WARM, arms: 1, glow: .28 }); figure(S, K, 0, 0, .55, Math.PI, { s: 1.5, color: 0xffffff, trim: AQUA, arms: 1, glow: .28 }); }, blank(PAIRS), { moving: true });
+  for (let i = 0; i < PAIRS; i++) dance.setColorAt(i, tone.set(CLOTHES[i % 5]));
+  const couple = (i, t) => { const r = 10.5 + 24 * Math.sqrt((i + .5) / PAIRS), a = i * 2.39996 + t * (.09 - r * .0012), up = Math.max(0, Math.sin(t * 1.1 + i * 1.3)); return m4.makeRotationY(t * (.7 + i % 3 * .12) + i).setPosition(X + dx + Math.cos(a) * r, Y + 2.1 + 1.5 * up * up, Z + dz + Math.sin(a) * r); };
   return {
     update(t, dt, cam, d) {
+      dance.visible = d < 1300; if (dance.visible) { for (let i = 0; i < PAIRS; i++) dance.setMatrixAt(i, couple(i, t)); dance.instanceMatrix.needsUpdate = true; }
       const on = d < 3600; for (const o of [tails.mesh, strideA, strideB, boards, ships]) o.visible = on;
       if (!on) return;
       const grow = 1.3 + 1.7 * THREE.MathUtils.smoothstep(d, 250, 1100);

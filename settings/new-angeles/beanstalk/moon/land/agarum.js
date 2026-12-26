@@ -15,7 +15,7 @@ export default function build(K) {
   const { THREE, V, HUE, P, at, lerp, TAU, face, rnd } = K, [X, Z] = K.center, near = K.near(2000), fog = haze(K);
   const cold = (glow = 2) => ({ color: COLD, glow }), iron = { color: DARK, kind: 2, gloss: .4 };
   K.place({
-    name: 'Promontorium Agarum', kicker: 'No name on the gate', district: site.district, at: P(X, 90, Z), look: P(X - 330, 20, Z - 30), view: { dist: 880, az: -66, pol: 70 },
+    name: 'Promontorium Agarum', kicker: 'No name on the gate', district: site.district, at: P(X, 90, Z), look: P(X - 90, 34, Z + 40), view: { get dist() { return innerWidth < innerHeight ? 900 : 640; }, az: -62, pol: 71 },
     text: [
       'There is a sign at the gate, thirty-five meters long and lit day and night. It is blank.',
       'A megacorp owns this headland. Which one depends on whom you ask, and the land registry in Heinlein gives the name of a law firm. The halls have no windows. Supply hoppers land with their transponders off, stay twenty minutes and leave lighter. The staff arrive by a tube-lev line that appears on no timetable.',
@@ -34,6 +34,8 @@ export default function build(K) {
   const local = (x, z, yaw) => { const f = [-Math.sin(yaw), Math.cos(yaw)], s = [Math.cos(yaw), Math.sin(yaw)]; return (a, b) => [X + x + s[0] * a + f[0] * b, Z + z + s[1] * a + f[1] * b]; };
   const low = (q, w, d) => Math.min(...[[-1, -1], [1, -1], [1, 1], [-1, 1], [0, 0]].map(([a, b]) => at(...q(a * w / 2, b * d / 2))));
 
+  const TOWER = {}, ROAD = [];
+
   // ---------- the block ----------
 
   // Two halves 150 m high with a gap of 7 m between them. The gap is the only light on it.
@@ -50,7 +52,20 @@ export default function build(K) {
       for (const [h, t] of [[.36, 3], [.68, 2.4]]) { const a = lerp(66, 49, h) + 2.4, b = lerp(108, 78, h) + 4.8, p = q(s * (3.5 + a / 2), 0); K.box(p[0], y + 12 + H * h, p[1], a, t, b, { ...iron, yaw }); }
       const e = q(s * 28, 0); slab(K, e[0], y + 11.6 + H, e[1], 34, 9, 58, yaw, 3, iron);
     }
+    TOWER.x = X; TOWER.y = y + 12; TOWER.z = Z; TOWER.yaw = yaw; TOWER.H = H;
     const c = q(0, 0); slab(K, c[0], y + 12, c[1], 6.8, H - 8, 84, yaw, [0, 0, 13.6, 13.6], cold(3));
+
+    // Armor plates lie in layers on the two show faces, the lower ones farther out. A thin cold line leaks from under
+    // some of them.
+
+    for (const e of [-1, 1]) for (const s of [-1, 1]) for (let j = 0; j < 6; j++) for (const [a0, a1, g] of [[9, 25, 0], [26, 43, 1], [44, 58, 2]]) {
+      const h0 = 4 + j * 23 + g * 5 + (s > 0 ? 7 : 0), h1 = h0 + 17 - (j + g) % 3 * 4, cap = h => lerp(66, 49, h / H) - 3, f = (a, h, o) => { const p = q(s * a, e * (lerp(54, 39, h / H) + o)); return new V(p[0], y + 12 + h, p[1]); };
+      if (h1 > H - 3 || a0 + 5 > cap(h1)) continue;
+      const w1 = Math.min(a1, cap(h1)), o = 1.6 + (5 - j) * .35 + (j + g) % 2 * 1.4, mid = (a0 + w1) / 2;
+      K.beam(f(mid, h0, o - 1), f(mid, h1, o - 1), w1 - a0, 2.6, { color: [0x5c6068, 0x70757d, 0x4a4e55, 0x858a92][(j * 2 + g + (s > 0 ? 1 : 0)) % 4], kind: 2, gloss: .5 });
+      near.beam(f(a0 + .8, h1 - 1.2, o + .5), f(w1 - .8, h1 - 1.2, o + .5), .5, .5, { color: GRAY });
+      if ((j + g + (s > 0 ? 1 : 0)) % 3 === 0) K.beam(f(a0 + 1, h0 - .7, o - .3), f(w1 - 1, h0 - .7, o - .3), .7, .5, cold(1.5));
+    }
 
     // Bridges, fins and lamps cross the slot, so its light comes out broken.
 
@@ -98,6 +113,22 @@ export default function build(K) {
     put(0, 0, h - .3, w * .56, 2.6, d - 26, iron); put(0, 0, h + 2.4, w * .2, 4, d - 44, { color: GRAY, kind: 2 });
     for (let i = 0; i < stacks; i++) { const p = q(w * .2 * (i % 2 ? 1 : -1), lerp(-d * .34, d * .34, i / Math.max(1, stacks - 1))); K.drum(p[0], y + h, p[1], 3.4, 2.6, 17, { seg: 10, ...iron }); K.drum(p[0], y + h + 17.1, p[1], 3.6, 3.6, 1.2, { seg: 10, color: GRAY }); }
 
+    // Between the ribs sit pale panels: louvered vents, blind plates and pipe risers, and a hooded side door in one bay.
+
+    for (const s of [-1, 1]) for (let i = 0; i < n; i++) {
+      const b = lerp(-d / 2 + 6, d / 2 - 6, (i + .5) / n), W2 = (d - 12) / n - 4.4, use = (i * 3 + (s > 0 ? 1 : 0) + Math.round(w)) % 5, f = (e, g, o = 0) => { const p = q(s * (w * lerp(.5, .36, g) + o), b + e); return new V(p[0], y + 2 + h * g, p[1]); };
+      if (use < 2) { K.beam(f(0, .34, .3), f(0, .84, .3), 1, W2, { color: 0x24262b, kind: 2 }); for (let k = 0; k < 6; k++) K.beam(f(-W2 / 2, .38 + k * .08, .9), f(W2 / 2, .38 + k * .08, .9), 1.5, .5, { color: 0xa0a4ab, gloss: .4 }); }
+      else if (use < 4) { K.beam(f(0, .2, .2), f(0, .56, .2), 1.3, W2, { color: 0x7b8089, kind: 2, gloss: .4 }); K.beam(f(0, .6, .2), f(0, .88, .2), 1.3, W2 * .8, { color: 0x969ba3, kind: 2, gloss: .4 }); K.beam(f(-W2 * .3, .58, .6), f(W2 * .3, .58, .6), .4, .5, cold(.9)); }
+      else { for (const e of [-.3, 0, .3]) K.bar(f(e * W2, .05, 1), f(e * W2, .92, 1), .7, { color: 0x7b7f86, gloss: .5, seg: 7 }); K.beam(f(-W2 / 2, .7, 1.6), f(W2 / 2, .7, 1.6), .5, 1, iron); }
+      if (i === Math.floor(n / 3)) { const p = f(0, .02, 2.2), o = f(0, .3, 4); K.box(p.x, y + 2, p.z, 1.4, 7, 5, { color: 0x15171a, yaw }); K.box(o.x, y + 10, o.z, 5, .6, 8, { color: GRAY, yaw }); K.box(o.x, y + 9.5, o.z, 3, .5, 5, { ...cold(2.4), yaw }); K.pool(o.x, o.z, 26, .7, ICE); }
+    }
+
+    // Roof plant: fan boxes, tanks and a pipe run beside the ridge, and red lamps at the corners.
+
+    for (let i = 0; i < Math.round(d / 30); i++) { const b = -d / 2 + 26 + i * 30, a = w * .25 * (i % 2 ? -1 : 1), p = q(a, b); if (i % 3 === 2) K.bar(v3(q, a, b - 6, 0).setY(y + h + 3.4), v3(q, a, b + 6, 0).setY(y + h + 3.4), 2.6, { color: 0x7e8188, gloss: .4, seg: 12, open: false }); else { K.box(p[0], y + h - 1, p[1], 9, 5, 12, { yaw, color: 0x5c6067, kind: 2 }); K.drum(p[0], y + h + 4, p[1], 3.6, 3.6, .9, { seg: 14, color: BLACK }); near.drum(p[0], y + h + 4.9, p[1], 3.2, 3.2, .1, { seg: 14, ...cold(.5) }); } }
+    for (const e of [-1, 1]) K.bar(v3(q, e * w * .13, -d / 2 + 16, 0).setY(y + h + 2.6), v3(q, e * w * .13, d / 2 - 16, 0).setY(y + h + 2.6), .8, { color: 0x7b7f86, gloss: .5, seg: 6 });
+    for (const a of [-1, 1]) for (const b of [-1, 1]) { const p = q(a * w * .34, b * (d / 2 - 6)); K.beacon(new V(p[0], y + h + 2, p[1]), HUE.ruby, { size: .9, mode: 'pulse', rate: .25, phase: b * .25 }); }
+
     // The end door in a striped frame.
 
     const D = w * .56, T = h * .64;
@@ -107,7 +138,7 @@ export default function build(K) {
     for (const s of [-1, 1]) for (let i = 0; i < 3; i++) K.pool(...q(s * (w / 2 + 12), lerp(-d * .36, d * .36, i / 2)), 54, .75, ICE);
     return q;
   };
-  const v3 = (q, a, b, h) => { const p = q(a, b); return new V(p[0], at(...p) + h, p[1]); };
+  const clamp01 = k => Math.min(1, Math.max(0, k)), v3 = (q, a, b, h) => { const p = q(a, b); return new V(p[0], at(...p) + h, p[1]); };
 
   // A crawler on six wheels with a flat bed. lit puts lamps on its nose.
 
@@ -197,6 +228,12 @@ export default function build(K) {
     g.deleteAttribute('normal'); const n = g.toNonIndexed ? (g.index ? g.toNonIndexed() : g) : g; n.computeVertexNormals();
     K.add(n, { color: 0xc9ccd2, kind: 4, gloss: .2, at: [X + x, y + r * 1.12, Z + z] }); flood(K, y + r * .3, r * .7, .42);
     K.drum(X + x, y + r * .34, Z + z, r * .76, r * .76, .8, { seg: 24, open: true, ...cold(1.4) });
+
+    // Ribs over the panel joints, a hatch and a ring walk, and a pulsing lamp on top.
+
+    { const e = new THREE.EdgesGeometry(new THREE.IcosahedronGeometry(r * 1, 2).rotateY(x), .5).attributes.position, o = new V(X + x, y + r * 1.12, Z + z), s = new V(), u = new V(); for (let i = 0; i < e.count; i += 2) { s.fromBufferAttribute(e, i); u.fromBufferAttribute(e, i + 1); if (Math.max(s.y, u.y) < -r * .72) continue; const m = s.clone().add(u).setLength(r * 1.006).add(o); s.setLength(r * 1.006).add(o); u.setLength(r * 1.006).add(o); K.bar(s, m, r * .008, { color: 0x50545b, seg: 3, px: .7 }); K.bar(m, u, r * .008, { color: 0x50545b, seg: 3, px: .7 }); } }
+    K.drum(X + x, y + r * .5, Z + z, r * .99, r * .99, .5, { seg: 32, ...iron }); K.beacon(new V(X + x, y + r * 2.14, Z + z), HUE.ruby, { size: 1.6, mode: 'pulse', rate: .3, phase: x });
+    { const a = face(-1, .2), p = [X + x - r * .95, Z + z + r * .19]; K.box(p[0], y + r * .5, p[1], 5, 6, 3, { color: 0x3b3e44, kind: 2, yaw: a }); K.box(p[0] - 1.7, y + r * .5 + 6.4, p[1], 3, .5, .5, { ...cold(2), yaw: a }); }
     K.pool(X + x, Z + z, r * 2.6, .9, ICE);
   }
 
@@ -249,6 +286,7 @@ export default function build(K) {
     // The road: dark plates with a pale edge, staggered barriers, and a lamp at every bend.
 
     const road = [q(0, G + 30), q(0, G - 90), [X - 470, Z - 20], [X - 330, Z + 20], [X - 150, Z + 150], [X + 60, Z + 130], [X + 190, Z + 190], [X + 250, Z + 300]];
+    ROAD.push(...road.map(([x, z]) => new V(x, 0, z)));
     for (let i = 0; i < road.length - 1; i++) {
       const [a, b] = [road[i], road[i + 1]], L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.ceil(L / 24), r = (k, s, h) => { const x = lerp(a[0], b[0], k / n) - (b[1] - a[1]) / L * s, z = lerp(a[1], b[1], k / n) + (b[0] - a[0]) / L * s; return new V(x, at(x, z) + h, z); };
       for (let k = 0; k < n; k++) { K.beam(r(k, 0, -.1), r(k + 1.04, 0, -.1), 15, .8, { color: 0x45474c, kind: 2 }); for (const s of [-8, 8]) K.beam(r(k + .1, s, .35), r(k + .6, s, .35), .5, .5, cold(1)); if (k % 3 === 1) K.pool(r(k, 0, 0).x, r(k, 0, 0).z, 44, .5, ICE); }
@@ -332,7 +370,24 @@ export default function build(K) {
     sights.visible = fans.visible = beams.visible = d < 5000; guards(t, d);
   };
 
-  const D = 6, drones = K.copies(S => {
+  // The scanner: a frame of cold light climbs the block and sinks again, once in forty seconds.
+
+  const scan = K.part(S => { for (const s of [-1, 1]) { S.box(0, 0, s * .5, 1, .9, .012, cold(1.5)); S.box(s * .5, 0, 0, .009, .9, 1, cold(1.5)); } });
+  scan.position.set(TOWER.x, TOWER.y, TOWER.z); scan.rotation.y = -TOWER.yaw;
+
+  // Four loaded crawlers and an escort drive in convoy from the gate to the pads and back.
+
+  const HAUL = 5, haul = K.copies(S => crawler(S, 0, 0, 0, 0, { load: 1, color: 0x7b7f86 }), Array.from({ length: HAUL }, () => new THREE.Matrix4()), { moving: true }), haulLamps = lampsOf.mesh(K.group, HAUL), way = new THREE.CatmullRomCurve3(ROAD, false, 'centripetal'), wayL = way.getLength(), wp = new V(), wd = new V();
+  const convoy = t => {
+    for (let i = 0; i < HAUL; i++) {
+      const s = ((t * 9 - i * 30) % (2 * wayL) + 2 * wayL) % (2 * wayL), back = s > wayL, u = clamp01((back ? 2 * wayL - s : s) / wayL); way.getPointAt(u, wp); way.getTangentAt(u, wd); if (back) wd.negate();
+      const x = wp.x - wd.z * 3.4, z = wp.z + wd.x * 3.4; gm.compose(gp.set(x, at(x, z) + .8, z), gq.setFromEuler(ge.set(0, Math.atan2(wd.x, wd.z), 0)), one); haul.setMatrixAt(i, gm); haulLamps.setMatrixAt(i, gm);
+    }
+    haul.instanceMatrix.needsUpdate = haulLamps.instanceMatrix.needsUpdate = true;
+    const h = (TOWER.H - 6) * (.5 - .5 * Math.cos(t / 40 * TAU)), k = h / TOWER.H; scan.position.y = TOWER.y + h; scan.scale.set(2 * lerp(74, 57, k) + 9, 1, 2 * lerp(54, 39, k) + 11);
+  };
+
+  const D = 8, drones = K.copies(S => {
     S.box(0, 0, 0, 3.4, 1.6, 5.2, iron); for (const x of [-1, 1]) for (const z of [-1, 1]) S.drum(x * 3.6, .4, z * 3.2, 1.7, 1.7, .6, { seg: 10, ...iron });
     S.box(0, -.7, 1.4, 1.8, .7, 1.8, cold(5)); S.box(0, 1.7, -2, .8, .5, .8, { color: RED, glow: 4 });
   }, Array.from({ length: D }, () => new THREE.Matrix4()), { moving: true });
@@ -340,19 +395,19 @@ export default function build(K) {
   beam.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vU;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvU = position.xz;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vU;').replace('#include <opaque_fragment>', 'float q = length(vU); diffuseColor.a = pow(1. - smoothstep(0., 1., q), 1.4) * .45;\n#include <opaque_fragment>'); };
   const spots = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 40).rotateX(-Math.PI / 2), beam, D);
   spots.frustumCulled = false; spots.userData.noShadow = true; K.group.add(spots);
-  const cone = haze(K), DOWN = new V(0, -1, 0); cone.grid(28, 5, (u, v) => new V(Math.cos(u * TAU) * lerp(.03, 1, v), -v, Math.sin(u * TAU) * lerp(.03, 1, v)), 0xcfe2ff, (u, v) => .1 * (1 - v) ** 1.2 + .01, { soft: .6 });
+  const cone = haze(K), DOWN = new V(0, -1, 0); cone.grid(28, 5, (u, v) => new V(Math.cos(u * TAU) * lerp(.03, 1, v), -v, Math.sin(u * TAU) * lerp(.03, 1, v)), 0xcfe2ff, (u, v) => .15 * (1 - v) ** 2.4, { soft: 1 });
   const cones = cone.mesh(K.group, D);
   const m = new THREE.Matrix4(), qt = new THREE.Quaternion(), up = new V(0, 1, 0), nor = new V(), size = new V(), pos = new V();
   const update = (t, dt = 0, cam = null, d = 1e9) => {
     for (let i = 0; i < D; i++) {
       const a = (i / D + t * .0065 * (i % 2 ? 1 : -1)) * TAU, r = i % 2 ? 585 + 40 * Math.sin(a * 5) : 470 + 60 * Math.sin(a * 3 + i), x = X + Math.sin(a) * r, z = Z + Math.cos(a) * r, w = 17 * Math.sin(t * .5 + i * 2), sx = x + Math.cos(a) * w + Math.sin(a) * 20, sz = z - Math.sin(a) * w + Math.cos(a) * 20, y = at(sx, sz);
-      drones.setMatrixAt(i, m.makeRotationY(a + (i % 2 ? 1 : -1) * Math.PI / 2).setPosition(x, at(x, z) + 74, z));
+      drones.setMatrixAt(i, m.makeRotationY(a + (i % 2 ? 1 : -1) * Math.PI / 2).scale(size.setScalar(1.7)).setPosition(x, at(x, z) + 74, z));
       nor.set(at(sx - 12, sz) - at(sx + 12, sz), 24, at(sx, sz - 12) - at(sx, sz + 12)).normalize();
       spots.setMatrixAt(i, m.compose(pos.set(sx, y + .7, sz), qt.setFromUnitVectors(up, nor), size.setScalar(40)));
       nor.set(sx - x, y - at(x, z) - 73, sz - z); const L = nor.length(); cones.setMatrixAt(i, m.compose(pos.set(x, at(x, z) + 73, z), qt.setFromUnitVectors(DOWN, nor.divideScalar(L)), size.set(36, L, 36)));
     }
-    cones.instanceMatrix.needsUpdate = true;
-    act(t, dt, cam, d);
+    cones.instanceMatrix.needsUpdate = true; cones.material.color.setScalar(lerp(1, .4, K.light.uNight.value));
+    act(t, dt, cam, d); convoy(t);
     drones.instanceMatrix.needsUpdate = spots.instanceMatrix.needsUpdate = true;
   };
   fog.mesh();

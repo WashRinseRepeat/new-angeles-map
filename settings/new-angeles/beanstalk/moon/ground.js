@@ -21,7 +21,7 @@ export const bearing = (az, alt) => new THREE.Vector3(Math.sin(az * D) * Math.co
 // Sunrise, a little north of east. Earth hangs low in the north, half lit, so it stands in the home view. The real
 // Earth stands about 65° high over this site.
 
-export const SUN = bearing(82, 4.6), EARTH = bearing(7, 11.5);
+export const SUN = bearing(82, 4.6), EARTH = bearing(7, 8.5);
 
 // Lunar night: the key light is Earthlight from the drawn Earth's azimuth, higher than drawn. The sky's sun stands
 // below the horizon opposite Earth, so the drawn Earth shows nearly full.
@@ -280,7 +280,7 @@ export async function bake(renderer, { size = 2048, key = SUN, back: readBack = 
 // The frustum holds the ground out to half and buildings up to 600 m tall.
 
 export function shadowMap({ half = CORE, size = 4096, key = SUN } = {}) {
-  const target = new THREE.WebGLRenderTarget(size, size, { depthTexture: new THREE.DepthTexture(size, size, THREE.UnsignedIntType) });
+  const target = new THREE.WebGLRenderTarget(size, size, { format: THREE.RedFormat, depthTexture: new THREE.DepthTexture(size, size, THREE.UnsignedIntType) });
   target.depthTexture.compareFunction = THREE.LessEqualCompare;
   target.depthTexture.minFilter = target.depthTexture.magFilter = THREE.LinearFilter;
   const cam = new THREE.OrthographicCamera(-half, half, 1, -1, 0, half * 5), matrix = new THREE.Matrix4();
@@ -377,6 +377,62 @@ export const cutaway = () => ({ a: new THREE.Vector4(0, 0, 0, 0), b: new THREE.V
 // The mesh: a fine grid over the core (IN), a band of cells twice as wide out to SPAN, then rings. meshHeight
 // gives the ground's height as the mesh draws it between its points.
 
+// The dust's slow changes of tone, over 52, 3.1 and 14 km. The mesh inside SPAN is fine enough to carry them from its
+// points; the rings work them out per pixel.
+
+const TONES = `
+  ${NOISE}
+  #ifndef RINGS
+    varying vec3 vT;
+  #endif
+  vec3 tones(vec2 p) { return vec3(vn(p / 5.2e4 + 5.), vn(p / 3.1e3), vn(p / 1.4e4 + 60.)); }`;
+
+// Small craters as a slope, one octave of cells of size c, faded out before a crater falls under a few pixels. Inside
+// SPAN the finest uPitBake octaves can come from a tile (pitTile) instead, which costs less but repeats every PIT_CELLS cells.
+
+const PIT_CELLS = 24, PITS = `
+  float pitFade(float px, float c) { return 1. - smoothstep(.05, .14, px / c); }
+  vec2 pitSlope(vec2 g, float share, float seed, float wrap) {
+
+    // A crater's center stays within .25 of its cell's center and its apron within .714, so only the two nearest cells
+    // on each axis can touch a point.
+
+    vec2 i = floor(g + .5) - 1., s = vec2(0.);
+    for (int y = 0; y < 2; y++) for (int x = 0; x < 2; x++) {
+      vec2 q = i + vec2(x, y), o = g - (q + .5);
+      if (wrap > 0.) { q = mod(q, wrap); }
+      vec3 a = h3(q + seed);
+      if (a.z > share) continue;
+      float big = fract(a.z * 47.3), R = mix(.07, .42, big * big * big), worn = fract(a.x * 31.7);
+      o -= (a.xy - .5) * .5;
+      float r = length(o) / R;
+      if (r > 1.7) continue;
+      r += (vn((wrap > 0. ? o + q : g) * 9. + seed) - .5) * .22 * step(.2, r);
+      float w = r < 1. ? .62 * r * r : -.35 * (1.7 - r) / .7;
+      s += o / max(length(o), 1e-4) * w * mix(.12, 1., worn * worn);
+    }
+    return s;
+  }
+  vec2 pits(vec2 p, float c, float share, float px, float seed) {
+    float k = pitFade(px, c);
+    return k > 0. ? pitSlope(p / c, share, seed, 0.) * k : vec2(0.);
+  }`;
+
+// The tile: PIT_CELLS cells a side of pitSlope, as a slope east and south.
+
+export function pitTile(renderer, size = 2048) {
+  const rt = new THREE.WebGLRenderTarget(size, size, { format: THREE.RGFormat, depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: 4 });
+  const mat = new THREE.ShaderMaterial({ vertexShader: QUAD, fragmentShader: `varying vec2 vUv; ${NOISE} ${PITS} void main() { gl_FragColor = vec4(pitSlope(vUv * ${f1(PIT_CELLS)}, .55, 7., ${f1(PIT_CELLS)}) * .5 + .5, 0., 1.); }` });
+  const scene = new THREE.Scene(), quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat), was = renderer.getRenderTarget();
+  quad.frustumCulled = false;
+  scene.add(quad);
+  renderer.setRenderTarget(rt);
+  renderer.render(scene, new THREE.OrthographicCamera());
+  renderer.setRenderTarget(was);
+  mat.dispose(); quad.geometry.dispose();
+  return rt.texture;
+}
+
 const IN = 8000, cells = detail => Math.round(400 * detail);
 export function meshHeight(at, detail = 1) {
   const n = cells(detail), g = 2 * IN / n, G = 2 * g;
@@ -412,7 +468,7 @@ export function land(baked, light, { detail = 1, holes = [], cut = cutaway() } =
   const N = Math.round(SPAN / IN * n / 2);
   grid(n, IN);
   grid(N, SPAN, IN);
-  const side = N / 2, ring = side * 4, grow = 1 + .034 / detail, base = pos.length / 3;
+  const inner = idx.length, side = N / 2, ring = side * 4, grow = 1 + .034 / detail, base = pos.length / 3;
   let rings = 0;
   for (let s = SPAN; ; s = Math.min(s * grow, 1.7e6), rings++) {
     for (let k = 0; k < ring; k++) {
@@ -426,26 +482,43 @@ export function land(baked, light, { detail = 1, holes = [], cut = cutaway() } =
     const a = base + r * ring + k, b = base + r * ring + (k + 1) % ring, c = a + ring, d = b + ring;
     idx.push(a, b, c, b, d, c);
   }
-  const g = new THREE.BufferGeometry();
+
+  // The triangles draw in four parts, so each pixel pays only for what its ground holds: plain ground, Melange's
+  // fields, the ground round a hole or the cutaway, and the rings beyond SPAN.
+
+  const boxes = [...holes.slice(0, HOLES).map(([x, z, a, b]) => [x, z, a, b || a]), ...(cut.b.w ? [[cut.a.x, cut.a.y, cut.b.w, cut.b.w]] : [])];
+  const fans = [...new Map(FIELDS.map(f => [`${f.x} ${f.z}`, [f.x, f.z, f.r1 + 60]])).values()], parts = [[], [], [], []];
+  for (let t = 0; t < idx.length; t += 3) {
+    const [a, b, c] = [idx[t] * 3, idx[t + 1] * 3, idx[t + 2] * 3];
+    const x0 = Math.min(pos[a], pos[b], pos[c]), x1 = Math.max(pos[a], pos[b], pos[c]), z0 = Math.min(pos[a + 2], pos[b + 2], pos[c + 2]), z1 = Math.max(pos[a + 2], pos[b + 2], pos[c + 2]);
+    const near = (x, z) => Math.hypot(Math.max(x0 - x, x - x1, 0), Math.max(z0 - z, z - z1, 0));
+    const part = t >= inner ? 3 : boxes.some(([x, z, w, d]) => x1 > x - w && x0 < x + w && z1 > z - d && z0 < z + d) ? 2 : fans.some(([x, z, r]) => near(x, z) < r) ? 1 : 0;
+    parts[part].push(idx[t], idx[t + 1], idx[t + 2]);
+  }
+  const g = new THREE.BufferGeometry(), order = new Uint32Array(idx.length);
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setIndex(new THREE.BufferAttribute(new Uint32Array(idx), 1));
+  let from = 0;
+  parts.forEach((p, i) => { order.set(p, from); if (p.length) g.addGroup(from, p.length, i); from += p.length; });
+  g.setIndex(new THREE.BufferAttribute(order, 1));
 
   const [A, B, C, E] = baked.levels, D2 = Math.PI / 180;
-  const mat = new THREE.ShaderMaterial({
-    uniforms: {
-      ...light,
-      uHA: { value: A.height.texture }, uHB: { value: B.height.texture }, uHalfA: { value: A.half }, uHalfB: { value: B.half },
-      uA: { value: A.shade.texture }, uB: { value: B.shade.texture }, uC: { value: C.shade.texture }, uD: { value: E.shade.texture },
-      uTone: { value: 1 }, uFill: { value: 1 },
-      uField: { value: FIELDS.map(f => new THREE.Vector4(f.x, f.z, f.r0, f.r1)) }, uFieldA: { value: FIELDS.map(f => new THREE.Vector2(f.a0 * D2, f.a1 * D2)) },
-      uHoles: { value: Array.from({ length: HOLES }, (_, i) => new THREE.Vector4(...(holes[i] ?? [0, 0, -1, 0]))) }, uHoleN: { value: Math.min(HOLES, holes.length) },
-      uCut: { value: cut.a }, uCutDir: { value: cut.b },
-    },
+  const uniforms = {
+    ...light,
+    uHA: { value: A.height.texture }, uHB: { value: B.height.texture }, uHalfA: { value: A.half }, uHalfB: { value: B.half },
+    uA: { value: A.shade.texture }, uB: { value: B.shade.texture }, uC: { value: C.shade.texture }, uD: { value: E.shade.texture },
+    uTone: { value: 1 }, uFill: { value: 1 }, uPitBake: { value: 0 }, uPitTile: { value: null },
+    uField: { value: FIELDS.map(f => new THREE.Vector4(f.x, f.z, f.r0, f.r1)) }, uFieldA: { value: FIELDS.map(f => new THREE.Vector2(f.a0 * D2, f.a1 * D2)) },
+    uHoles: { value: Array.from({ length: HOLES }, (_, i) => new THREE.Vector4(...(holes[i] ?? [0, 0, -1, 0]))) }, uHoleN: { value: Math.min(HOLES, holes.length) },
+    uCut: { value: cut.a }, uCutDir: { value: cut.b },
+  };
+  const make = defines => new THREE.ShaderMaterial({
+    uniforms, defines,
     vertexShader: `
       uniform sampler2D uHA, uHB, uHC, uHD;
       uniform float uHalfA, uHalfB, uHalfC, uHalfD;
       varying vec2 vP;
       varying vec3 vW;
+      ${TONES}
       float at(sampler2D t, float half_, vec2 p) { return texture2D(t, p / half_ * .5 + .5).r; }
       void main() {
         vec2 p = position.xz;
@@ -456,6 +529,9 @@ export function land(baked, light, { detail = 1, holes = [], cut = cutaway() } =
         h += position.y;
         float r = length(p), a = r / ${RM.toFixed(1)}, s = sin(a * .5);
         vP = p;
+        #ifndef RINGS
+          vT = tones(p);
+        #endif
         vW = vec3(p.x, h * cos(a) - ${(2 * RM).toFixed(1)} * s * s, p.y);
         if (r > 1.) vW.xz = p / r * (${RM.toFixed(1)} + h) * sin(a);
         gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.);
@@ -466,34 +542,16 @@ export function land(baked, light, { detail = 1, holes = [], cut = cutaway() } =
       uniform vec3 uSun, uEarth, uKeyCol, uFillCol, uFillAmb;
       uniform vec4 uHoles[${HOLES}], uCut, uCutDir, uField[${FIELDS.length}];
       uniform vec2 uFieldA[${FIELDS.length}];
-      uniform int uHoleN;
+      uniform int uHoleN, uPitBake;
+      uniform sampler2D uPitTile;
       varying vec2 vP;
       varying vec3 vW;
-      ${NOISE}
+      ${TONES}
       ${LOCAL}
       ${SUNLIT}
       vec4 shadeAt(sampler2D t, float half_) { return texture2D(t, vP / half_ * .5 + .5); }
 
-      // Small craters as a slope, one octave of cells of size c, faded out before a crater falls under a few pixels.
-
-      vec2 pits(vec2 p, float c, float share, float px, float seed) {
-        float k = 1. - smoothstep(.05, .14, px / c);
-        if (k <= 0.) return vec2(0.);
-        vec2 g = p / c, i = floor(g), s = vec2(0.);
-        for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
-          vec2 q = i + vec2(x, y);
-          vec3 a = h3(q + seed);
-          if (a.z > share) continue;
-          float big = fract(a.z * 47.3), R = mix(.07, .42, big * big * big), worn = fract(a.x * 31.7);
-          vec2 o = g - (q + .5 + (a.xy - .5) * .5);
-          float r = length(o) / R;
-          if (r > 1.7) continue;
-          r += (vn(p / c * 9. + seed) - .5) * .22 * step(.2, r);
-          float w = r < 1. ? .62 * r * r : -.35 * (1.7 - r) / .7;
-          s += o / max(length(o), 1e-4) * w * mix(.12, 1., worn * worn);
-        }
-        return s * k;
-      }
+      ${PITS}
 
       // Melange's fields: x is the share inside a field, y a berm of pushed dust round its edge, z the tone of the
       // harvesters' concentric strokes. Edges stay one pixel crisp.
@@ -518,7 +576,7 @@ export function land(baked, light, { detail = 1, holes = [], cut = cutaway() } =
         return o;
       }
       void main() {
-        if (abs(vP.x) < ${f1(SPAN - 100)} && abs(vP.y) < ${f1(SPAN - 100)}) {
+        #ifdef HOLED
           for (int i = 0; i < uHoleN; i++) {
             vec2 q = vP - uHoles[i].xy;
             if (uHoles[i].w > 0. ? abs(q.x) < uHoles[i].z && abs(q.y) < uHoles[i].w : dot(q, q) < uHoles[i].z * uHoles[i].z) discard;
@@ -528,21 +586,51 @@ export function land(baked, light, { detail = 1, holes = [], cut = cutaway() } =
             float l = length(q);
             if (l < uCut.z || l < uCutDir.w * uCut.w && dot(q, uCutDir.xy) > uCutDir.z * l) discard;
           }
-        }
-        float m = max(abs(vP.x), abs(vP.y)), px = max(length(dFdx(vP)), length(dFdy(vP)));
-        vec4 s = shadeAt(uA, uHalfA);
-        float texel = uHalfA / 1024.;
-        if (m < uHalfB) { float k = smoothstep(uHalfB, uHalfB * .92, m); s = mix(s, shadeAt(uB, uHalfB), k); texel = mix(texel, uHalfB / 1024., k); }
-        if (m < uHalfC) { float k = smoothstep(uHalfC, uHalfC * .92, m); s = mix(s, shadeAt(uC, uHalfC), k); texel = mix(texel, uHalfC / 1024., k); }
-        if (m < uHalfD) { float k = smoothstep(uHalfD, uHalfD * .92, m); s = mix(s, shadeAt(uD, uHalfD), k); texel = mix(texel, uHalfD / ${f1(1024 * FINE)}, k); }
+        #endif
+        vec2 dx = dFdx(vP), dy = dFdy(vP);
+        float m = max(abs(vP.x), abs(vP.y)), px = max(length(dx), length(dy));
+        #ifdef RINGS
+          vec4 s = shadeAt(uA, uHalfA);
+          float texel = uHalfA / 1024.;
+          if (m < uHalfB) { float k = smoothstep(uHalfB, uHalfB * .92, m); s = mix(s, shadeAt(uB, uHalfB), k); texel = mix(texel, uHalfB / 1024., k); }
+          if (m < uHalfC) { float k = smoothstep(uHalfC, uHalfC * .92, m); s = mix(s, shadeAt(uC, uHalfC), k); texel = mix(texel, uHalfC / 1024., k); }
+          if (m < uHalfD) { float k = smoothstep(uHalfD, uHalfD * .92, m); s = mix(s, shadeAt(uD, uHalfD), k); texel = mix(texel, uHalfD / ${f1(1024 * FINE)}, k); }
+          vec3 T = tones(vP);
+        #else
+
+          // The finest map covers all of this ground and gives way to the next only near its edge.
+
+          vec4 s = shadeAt(uD, uHalfD);
+          float texel = uHalfD / ${f1(1024 * FINE)};
+          if (m > uHalfD * .92) { float k = smoothstep(uHalfD, uHalfD * .92, m); s = mix(textureGrad(uC, vP / uHalfC * .5 + .5, dx / uHalfC * .5, dy / uHalfC * .5), s, k); texel = mix(uHalfC / 1024., texel, k); }
+          vec3 T = vT;
+        #endif
         vec2 slope = (s.gb * 2. - 1.), add = vec2(0.);
         float c = texel * 5.;
-        for (int i = 0; i < 5; i++) { if (c < 1.2) break; add += pits(vP, c, .55, px, float(i) * 19. + 7.) * .55; c *= .36; }
+        for (int i = 0; i < 5; i++) {
+          if (c < 1.2) break;
+          #ifndef RINGS
+            if (i > 3 - uPitBake) {
+              float k = pitFade(px, c), turn = float(i) * 1.1;
+              if (k > 0.) {
+                mat2 R = mat2(cos(turn), sin(turn), -sin(turn), cos(turn));
+                float w = 1. / (c * ${f1(PIT_CELLS)});
+                add += ((textureGrad(uPitTile, R * vP * w + turn, R * dx * w, R * dy * w).rg * 2. - 1.) * R) * k * .55;
+              }
+              c *= .36;
+              continue;
+            }
+          #endif
+          add += pits(vP, c, .55, px, float(i) * 19. + 7.) * .55;
+          c *= .36;
+        }
 
         // The harvesters scrape the small craters out of Melange's fields.
 
-        vec3 fl = m < ${f1(SPAN)} ? fields(vP, px) : vec3(0., 0., 1.);
-        add *= 1. - .85 * fl.x;
+        #ifdef FIELDED
+          vec3 fl = fields(vP, px);
+          add *= 1. - .85 * fl.x;
+        #endif
 
         // The square root in s.r spreads the dark steps, so it averages a little bright far off.
 
@@ -558,9 +646,11 @@ export function land(baked, light, { detail = 1, holes = [], cut = cutaway() } =
 
         float g = dot(v, sun), ls = mu0 / (mu0 + mu) * 1.25 + mu0 * .55;
         ls *= 1. + .55 * exp(-acos(clamp(g, -1., 1.)) / .16);
-        float tone = .8 + .28 * vn(vP / 5.2e4 + 5.) + .16 * (vn(vP / 3.1e3) - .5) + .1 * (vn(vP / 210.) - .5) + .1 * (h1(floor(vP * 3.)) - .5) * (1. - smoothstep(.05, .3, px));
-        vec3 alb = mix(vec3(.205, .197, .188), vec3(.235, .222, .205), vn(vP / 1.4e4 + 60.)) * tone * uTone;
-        alb *= mix(1. + .32 * fl.y, .36 * fl.z, fl.x);
+        float tone = .8 + .28 * T.x + .16 * (T.y - .5) + .1 * (vn(vP / 210.) - .5) + .1 * (h1(floor(vP * 3.)) - .5) * (1. - smoothstep(.05, .3, px));
+        vec3 alb = mix(vec3(.205, .197, .188), vec3(.235, .222, .205), T.z) * tone * uTone;
+        #ifdef FIELDED
+          alb *= mix(1. + .32 * fl.y, .36 * fl.z, fl.x);
+        #endif
         vec3 col = alb * uKeyCol * ls;
 
         // Earth's blue light fills the shadows a little, and lit ground nearby warms them.
@@ -570,16 +660,22 @@ export function land(baked, light, { detail = 1, holes = [], cut = cutaway() } =
         gl_FragColor = vec4(col, 1.);
       }`,
   });
-  const mesh = new THREE.Mesh(g, mat);
+  const mesh = new THREE.Mesh(g, [{}, { FIELDED: 1 }, { FIELDED: 1, HOLED: 1 }, { RINGS: 1 }].map(make));
   mesh.name = 'land';
   mesh.frustumCulled = false;
+
+  // Takes n octaves of small craters from the tile, 0 to 4.
+
+  mesh.userData.pitBake = (renderer, n) => {
+    if (n) uniforms.uPitTile.value ??= pitTile(renderer);
+    uniforms.uPitBake.value = Math.round(n);
+  };
 
   // Takes a new bake of the same land under another key light.
 
   mesh.userData.rebake = ({ levels: [a, b, c, d] }) => {
-    const U = mat.uniforms;
+    const U = uniforms;
     U.uHA.value = a.height.texture; U.uHB.value = b.height.texture; U.uA.value = a.shade.texture; U.uB.value = b.shade.texture; U.uC.value = c.shade.texture; U.uD.value = d.shade.texture;
   };
   return mesh;
-
 }

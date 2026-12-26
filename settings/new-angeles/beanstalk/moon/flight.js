@@ -254,6 +254,15 @@ export function flight(body, moon, far, fov) {
   // and last to the colony. Yaw is clockwise from the way of flight and pitch is over the local level, in degrees.
 
   const yaw = keyed([[SWITCH, 0], [66.5, 0], [69.3, -12], [71, -9], [73.6, 16], [77, 6], [80.5, -4], [90, -6]]), pitch = keyed([[SWITCH, -8], [68, -11], [70.5, -12.5], [74, -15], [78, -17], [82, -15], [90, -12]]);
+
+  // In lunar night there is no sun to turn to. The view stays between Earth and the colony, and level enough to hold
+  // both, so the lights come over the horizon under a risen Earth.
+
+  const yawN = keyed([[SWITCH, 0], [66.5, 0], [69.3, -12], [72, -13], [75, -10], [79, -13], [84, -14], [90, -8]]), pitchN = keyed([[SWITCH, -8], [68, -9], [72, -9.5], [78, -10], [82, -10.5], [90, -11]]);
+
+  // A narrow screen cannot hold both, so there the view turns from the Earthrise to the lights.
+
+  const yawP = keyed([[SWITCH, 0], [66.5, 0], [69.6, -26], [71.8, -25], [75.2, 4], [78, -2], [82, -8], [90, -6]]);
   let goal = null;
 
   function pose(t) {
@@ -272,7 +281,7 @@ export function flight(body, moon, far, fov) {
       } else frameShip(t, _p, view, upright(t, _q));
     } else {
       inward(t, _p);
-      const lv = upAt(_p, _u).clone(), fwd = _r.copy(GO).addScaledVector(lv, -GO.dot(lv)).normalize(), rt = _q.crossVectors(fwd, lv), y = yaw(t) * D, a = pitch(t) * D;
+      const lv = upAt(_p, _u).clone(), fwd = _r.copy(GO).addScaledVector(lv, -GO.dot(lv)).normalize(), rt = _q.crossVectors(fwd, lv), y = (!night() ? yaw : cam.aspect < .8 ? yawP : yawN)(t) * D, a = (night() ? pitchN : pitch)(t) * D;
       view.copy(fwd).multiplyScalar(Math.cos(y) * Math.cos(a)).addScaledVector(rt, Math.sin(y) * Math.cos(a)).addScaledVector(lv, Math.sin(a));
       frameShip(t, _p, view, lv);
 
@@ -471,9 +480,16 @@ export function flight(body, moon, far, fov) {
       Object.assign(o, { strength: lerp(lerp(.6, .3, near), b.strength, end), radius: lerp(lerp(.5, .25, near), b.radius, end), threshold: lerp(lerp(.72, .8, near), b.threshold, end) });
     },
     hud(t, d) {
+      if (t >= TOUCH) return { big: '0 m', small: 'Landed' };
+
+      // Round the Moon the readout counts the ferry's height over the port.
+
+      if (t >= SWITCH) {
+        const h = Math.max(0, Math.exp(high(t)) - Math.exp(high(TOUCH)));
+        return { big: h < 995 ? `${Math.round(h / 10) * 10} m` : h < 9950 ? `${(h / 1000).toFixed(1)} km` : km(h / 1000), small: t < 68 ? 'above the Moon · no signal' : 'above the Moon' };
+      }
       const e = earthKm(t);
-      if (t > LIMB && t < 68) return { big: km(e), small: 'Behind the Moon · no signal' };
-      if (t >= TOUCH) return { big: km(e), small: 'Landed' };
+      if (t > LIMB) return { big: km(e), small: 'Behind the Moon · no signal' };
       return { big: km(e), small: t > 21 ? `Signal to Earth and back: ${(2 * e / LIGHT).toFixed(1)} s` : 'from Earth' };
     },
   };

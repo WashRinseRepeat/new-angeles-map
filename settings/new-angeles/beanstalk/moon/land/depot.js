@@ -17,7 +17,7 @@ export default function build(K) {
 
   K.place({
     name: 'Prosperity Mining Depot', kicker: 'Memorial', district: site.district, at: P(X - 12, 16, Z + 14),
-    view: { get dist() { return innerWidth < innerHeight ? 700 : 310; }, az: 68, pol: 71 },
+    view: { get dist() { return innerWidth < innerHeight ? 520 : 220; }, az: 62, pol: 70 },
     text: [
       'Nobody has pumped air into this hall since the day it was bombed.',
       'Miners had filled the depot to say they were done with the hours and the pay. An unmarked shuttle came over during the protest and opened the wall. Hundreds suffocated. No company ever owned up to the pilot. The men and women who were meant to go back to work took the mines instead, and that was the start of the Insurrection.',
@@ -52,6 +52,10 @@ export default function build(K) {
     quad(pos.out, ...O); quad(pos.in, I[0], I[3], I[2], I[1]);
     [[0, 1, i, j - 1], [1, 2, i + 1, j], [2, 3, i, j + 1], [3, 0, i - 1, j]].forEach(([p, q, m, n]) => { if (n >= 0 && n < NT && !kept[m]?.[n]) quad(pos.rim, O[p], O[q], I[q], I[p]); });
   }
+
+  // Earthlight draws the torn edge.
+
+  for (let k = 0; k < pos.rim.length; k += 18) { const a = new V(...pos.rim.slice(k, k + 3)), b = new V(...pos.rim.slice(k + 3, k + 6)); if (a.distanceTo(b) > .3) K.beam(a, b, .22, .22, { color: 0xb4d0ff, kind: 6, glow: .9 }); }
   for (const [l, o] of [[pos.out, { color: 0xb3ab9c, kind: 5, gloss: .15 }], [pos.in, { color: 0x4e4943, kind: 2, glow: .03 }], [pos.rim, { color: TORN, gloss: .3 }]]) K.add(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(l, 3)), o);
 
   // The lamps at the glass throw warm light into the hall round the mouth.
@@ -65,7 +69,7 @@ export default function build(K) {
 
   for (let i = 0; i <= NX; i += 2) {
     const x = i / NX * L - L / 2, open = Math.abs(x - mouth) < 52;
-    for (let j = 0; j < NT; j++) { const ok = kept[Math.min(NX - 1, i)][j] || kept[Math.max(0, i - 1)][j]; if (ok || !open) K.beam(arch(x, j / NT, .7), arch(x, (j + 1) / NT, .7), 1.1, 1.3, { color: 0x6e685f, kind: 2, gloss: .35 }); }
+    for (let j = 0; j < NT; j++) { const ok = kept[Math.min(NX - 1, i)][j] || kept[Math.max(0, i - 1)][j]; if (ok || !open) { K.beam(arch(x, j / NT, .7), arch(x, (j + 1) / NT, .7), 1.1, 1.3, { color: 0x6e685f, kind: 2, gloss: .35 }); if (i % 4 === 0) K.beam(arch(x, j / NT, 1.45), arch(x, (j + 1) / NT, 1.45), .22, .16, { color: 0xa9c8ff, kind: 6, glow: .6 }); } }
     if (!open) continue;
     let p = new V(HX + x, Y, HZ + W), dir = new V((x - mouth) * .006, 1, .12).normalize();
     for (let k = 0, n = 2 + Math.floor(rnd() * 3); k < n; k++) { const q = p.clone().addScaledVector(dir, 5.5); K.beam(p, q, 1.5 - k * .2, 1.6, { color: k === n - 1 ? TORN : IRON, gloss: .4 }); p = q; dir.add(new V((x - mouth) * .008, -.1, .42)).normalize(); }
@@ -128,7 +132,8 @@ export default function build(K) {
   // Black rays run out from the point of impact between low stone curbs. The memorial keeps them clear of dust.
 
   K.drum(BX, at(BX, BZ) - 1.6, BZ, 25, 24, 2, { seg: 48, color: CONCRETE, kind: 2 });
-  for (let i = 0; i < 26; i++) { const a = i / 26 * 360 + span(-6, 6), r1 = 26 + span(8, 50); if (pt(a, r1)[1] > HZ + W + 6) streak(BX, BZ, a * D, 24.6, r1, span(1, 2.8)); }
+  const tips = [];
+  for (let i = 0; i < 26; i++) { const a = i / 26 * 360 + span(-6, 6), r1 = 26 + span(8, 50); if (pt(a, r1)[1] > HZ + W + 6) tips.push([a, r1 + 2.4]) && streak(BX, BZ, a * D, 24.6, r1, span(1, 2.8)); }
   for (const r of [46, 72]) for (let i = 0; i < 60; i++) { const a = i * 6, [x, z] = pt(a, r); if (z < HZ + W + 10 || i % 10 === 0) continue; K.box(x, at(x, z) - .5, z, r * .1, .95, .9, { color: CONCRETE, yaw: a * D - Math.PI / 2 }); if (r > 50 && i % 5 === 2) { K.box(x, at(x, z) + .55, z, .8, .5, .8, { color: 0xffd9a0, glow: 1.6, kind: 6 }); K.pool(x, z, 20, .4, WARM); } }
   for (let i = 0; i < Math.min(gone, 110); i++) {
     const a = 90 + (rnd() + rnd() - 1) * 85, r = span(30, 128), [x, z] = pt(a, r); if (r > 78 && r < 100) continue;
@@ -172,6 +177,7 @@ export default function build(K) {
   // texture of two bands, about 45 pixels to the meter. The light passes from crew to crew, and single names answer it.
 
   const CREWS = ['NIGHT CREW', 'LOADING', 'SHAFT 2', 'SHAFT 5', 'HAULAGE', 'KITCHEN', 'SMELTER', 'CREW 7', 'MEDICS', 'RIGGERS', 'DAY CREW'], TURN = 5;
+  let arcs = null;
   {
     const cv = document.createElement('canvas'), W2 = 4096, H2 = 1024, half = H2 / 2; cv.width = W2; cv.height = H2;
     const c = cv.getContext('2d'), PW = Math.floor(W2 / 6), tall = 8.6; let n = 0;
@@ -200,15 +206,23 @@ export default function build(K) {
       fragmentShader: `uniform sampler2D map; uniform float uTime, uNight; varying vec2 vU, vP;
         float h1(vec2 p) { return fract(sin(dot(p, vec2(12.9, 78.2))) * 4375.5); }
         void main() {
-          float far = smoothstep(.02, .12, fwidth(vP.y)), id = floor(vP.x), turn = mod(uTime / ${TURN}. - id, 11.);
-          float lit = smoothstep(0., .25, turn) * (1. - smoothstep(.9, 2.6, turn));
+          float far = smoothstep(.02, .12, fwidth(vP.y)), id = floor(vP.x), turn = mod(uTime / ${TURN}. - vP.x + .5, 11.);
+          float lit = smoothstep(0., .5, turn) * (1. - smoothstep(.9, 3.4, turn)), swell = pow(.5 + .5 * sin(vP.x * 1.7 + uTime * .23 + vP.y), 4.);
           vec2 cell = vec2(floor(fract(vP.x) * 3.) + id * 3., floor((1. - vP.y) * 11.)); float own = h1(cell + floor(uTime / 7. + h1(cell) * 9.)), wink = step(.94, own) * pow(sin(3.1416 * fract(uTime / 7. + h1(cell) * 9.)), 2.);
           float ink = texture2D(map, vU).r;
-          vec3 warm = vec3(1., .8, .54), wash = vec3(.075, .056, .036) * (.6 + 1.1 * (1. - vP.y) * (1. - vP.y) + .5 * vP.y * vP.y) * (1. + .9 * lit) * mix(.8, 1., uNight);
-          gl_FragColor = vec4(wash + warm * ink * (.5 + .55 * lit + .7 * wink) * mix(1., 2.8, far), 1.);
+          vec3 warm = vec3(1., .8, .54), wash = vec3(.075, .056, .036) * (.6 + 1.1 * (1. - vP.y) * (1. - vP.y) + .5 * vP.y * vP.y) * (.6 + 4.5 * lit) * mix(.8, 1., uNight);
+          gl_FragColor = vec4(wash + warm * ink * (.2 + 1.5 * lit + .14 * swell + .8 * wink) * mix(1., 2.6, far), 1.);
         }`,
     }));
     names.userData.noShadow = true; K.group.add(names);
+
+    // The light of the names falls on the ground in front of them and travels with the wave.
+
+    const q = [], s = []; for (let i = 0; i < 66; i++) for (let j = 0; j < 4; j++) for (const [a, b] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]) { const u = (i + a) / 66, v = (j + b) / 4, [x, z] = pt(lerp(B0, B1, u), WR - 2.6 - v * 24); q.push(x, at(x, z) + .3, z); s.push(u * 11, v); }
+    arcs = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(q, 3)).setAttribute('aW', new THREE.Float32BufferAttribute(s, 2)), new THREE.ShaderMaterial({ uniforms: { uTime: K.light.uTime }, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8,
+      vertexShader: 'attribute vec2 aW; varying vec2 vP; void main() { vP = aW; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+      fragmentShader: `uniform float uTime; varying vec2 vP; void main() { float turn = mod(uTime / ${TURN}. - vP.x + .5, 11.), lit = smoothstep(0., .6, turn) * (1. - smoothstep(.8, 3.4, turn)); gl_FragColor = vec4(vec3(1., .74, .44) * .55 * lit * (1. - vP.y) * (1. - vP.y) * smoothstep(0., .4, vP.x) * smoothstep(11., 10.6, vP.x), 1.); }` }));
+    arcs.userData.noShadow = true; arcs.renderOrder = 2; K.group.add(arcs);
   }
 
   // A helmet for every crew stands on the ledge at the foot of the wall.
@@ -276,9 +290,36 @@ blades.push([new V(x - o[0] * 2.75, y + 1, z - o[1] * 2.75), new V(x - o[0] * 1.
   for (const [dx, dz, r, h] of [[196, -110, 30, 13], [232, -84, 22, 9], [-236, -118, 26, 10]]) K.add(new THREE.ConeGeometry(r, h, 14, 3), { color: 0x4f4b46, kind: 3, gloss: 0, at: [X + dx, at(X + dx, Z + dz) + h / 2 - 1, Z + dz] });
   for (const [dx, dz, w, d] of [[-216, -56, 44, 26], [-250, 90, 30, 22]]) { const x = X + dx, z = Z + dz, y = at(x, z); K.box(x, y - 1, z, w, 1.8, d, { color: 0x5f5a53, kind: 2, yaw: .2 }); for (let i = 0; i < 6; i++) K.bar(P(x - w * .35 + i * w * .14, 0, z + (i % 2 ? 1 : -1) * d * .3), P(x - w * .35 + i * w * .14 + span(-1, 1), span(2, 6), z + (i % 2 ? 1 : -1) * d * .3), .3, { color: RUST, seg: 4 }); }
 
-  // Visitors in suits stand along the wall.
+  // Steel hoops, ladders and a lamp at the foot of each silo keep them clear of the dark.
 
-  for (let i = 0; i < 13; i++) { const [x, z] = pt(span(A0 + 6, 200), span(46, WR - 7)), y = at(x, z); const c = [HUE.chalk, 0x6f8390, 0xb8452e][i % 3]; for (const e of [-.17, .17]) near.drum(x + e, y - .1, z, .15, .17, .95, { seg: 7, color: c }); near.drum(x, y + .8, z, .3, .36, .7, { seg: 9, color: c }); near.box(x + .3, y + .85, z + .2, .5, .65, .3, { color: IRON, yaw: 2 }); near.add(new THREE.SphereGeometry(.27, 9, 7), { color: 0xd8b070, gloss: .9, glow: .12, at: [x, y + 1.72, z] }); }
+  for (let i = 0; i < 2; i++) { const x = X + 116 - i * 34, z = Z - 146, y = at(x, z), f = [x - 6, z + 14.6];
+    for (const h of [33, 16]) K.add(new THREE.TorusGeometry(14.7, .16, 4, 40).rotateX(Math.PI / 2), { color: 0xa9c8ff, kind: 6, glow: .7, at: [x, y + h, z] });
+    for (const e of [-.6, .6]) near.bar(new V(f[0] + e, y, f[1]), new V(f[0] + e, y + 35, f[1]), .12, { color: 0x9a9184, seg: 4 }); for (let k = 1; k < 30; k++) near.box(f[0], y + k * 1.15, f[1], 1.2, .12, .12, { color: 0x9a9184 });
+    K.box(x + 8, y - .5, z + 19, .5, 3, .5, { color: BRONZE }); K.box(x + 8, y + 2.4, z + 19, 1, .5, .8, { color: 0xffd9a0, glow: 2.6 }); K.pool(x + 4, z + 20, 42, .8, WARM); }
+  for (const [x, z, r] of [[HX + L / 2 + 16, HZ + 6, 44], [HX + 40, HZ - W - 14, 46], [HX - 30, HZ - W - 14, 46], [HX + 62, HZ + W + 12, 30]]) { K.pool(x, z, r, .38, WARM); K.box(x, at(x, z) - .4, z, .6, 1.6, .6, { color: BRONZE }); K.box(x, at(x, z) + 1.2, z, .9, .4, .9, { color: 0xffd9a0, glow: 2.4 }); }
+
+  // Where a black ray ends, a crew has set down a helmet, a lamp and flowers.
+
+  for (const [a, r] of tips) {
+    const [x, z] = pt(a, r), y = at(x, z);
+    K.drum(x, y - .4, z, 1.9, 1.7, .8, { seg: 9, color: CONCRETE, kind: 5 });
+    near.add(new THREE.SphereGeometry(.55, 11, 8), { color: [0xd8a12c, 0xe6e2d8, 0xb8452e][Math.floor(rnd() * 3)], gloss: .5, at: [x, y + .85, z] }); near.add(new THREE.SphereGeometry(.44, 10, 7), { color: 0x101418, gloss: .9, at: [x + (BX - x) / r * .22, y + .85, z + (BZ - z) / r * .22] });
+    K.drum(x + 1, y + .4, z + .5, .26, .22, .7, { seg: 7, color: 0xffb35a, glow: 2.6 }); soft.push({ p: new V(x + 1, y + .9, z + .5), r: 2.6, rgb: [.8, .45, .2], mode: 'flicker', phase: a * 7 });
+    for (let k = 0; k < 7; k++) { const b = rnd() * TAU, q = span(.7, 1.5), h = span(.7, 1.5), u = x + Math.cos(b) * q, w = z + Math.sin(b) * q; near.bar(new V(u, y + .3, w), new V(u, y + .4 + h, w), .05, { color: 0x3f7a40, seg: 3 }); near.add(new THREE.ConeGeometry(.3, .4, 6).rotateX(Math.PI), { color: [0xe8443a, 0xf4f0e6, 0xf2b233][k % 3], glow: .5, at: [u, y + .5 + h, w] }); }
+  }
+
+  // The open ground belongs to the dead: a helmet on a short stake and a small lamp for each of them, in rows round the
+  // point of impact. Two lanes stay free.
+
+  { const M = [], c = [0xe8e6e0, 0xffffff, 0xc2ccd2, 0xe6cf9a, 0xe8e6e0, 0xd8a698, 0xffffff].map(h => new THREE.Color(h));
+    for (let k = 0; k < 7; k++) { const r = 80 + k * 6.4, n = Math.round(r * 1.75 / 3.7); for (let i = 0; i <= n; i++) { const a = lerp(-14, 80, i / n); if (Math.abs(a - 18) < 3.4 || Math.abs(a - 52) < 2.6) continue; const [x, z] = pt(a, r + span(-.3, .3)); if (z < HZ + W + 12) continue; M.push(new THREE.Matrix4().makeRotationY(-a * D - Math.PI / 2 + span(-.16, .16)).setPosition(x, at(x, z), z)); } }
+    const field = K.copies(S => { S.box(0, -.3, 0, .16, 1.5, .16, { color: 0xb0a894 }); S.add(new THREE.SphereGeometry(.36, 8, 6), { color: 0x9c9a94, gloss: .4, at: [0, 1.42, 0] }); S.box(0, 1.28, .24, .44, .28, .22, { color: 0x0c1014, gloss: .8 }); S.box(0, .1, .55, .22, .3, .22, { color: 0xffdcae, glow: 2 }); }, M, { dist: 1400 });
+    M.forEach((_, i) => field.setColorAt(i, c[i * 5 % 7]));
+    for (const a of [-4, 12, 30, 44, 60, 74]) for (const r of [86, 108]) { const [x, z] = pt(a, r); K.pool(x, z, 30, .1, WARM); } }
+
+  // Visitors in suits stand along the wall, each with a hand lamp.
+
+  for (let i = 0; i < 13; i++) { const [x, z] = pt(span(A0 + 6, 200), span(46, WR - 7)), y = at(x, z); const c = [HUE.chalk, 0x6f8390, 0xb8452e][i % 3]; for (const e of [-.17, .17]) near.drum(x + e, y - .1, z, .15, .17, .95, { seg: 7, color: c }); near.drum(x, y + .8, z, .3, .36, .7, { seg: 9, color: c }); near.box(x + .3, y + .85, z + .2, .5, .65, .3, { color: IRON, yaw: 2 }); near.add(new THREE.SphereGeometry(.27, 9, 7), { color: 0xd8b070, gloss: .9, glow: .12, at: [x, y + 1.72, z] }); near.box(x - .42, y + .62, z, .3, .4, .3, { color: 0xffd9a0, glow: 3 }); soft.push({ p: new V(x - .42, y + .9, z), r: 3.2, rgb: [1.2, .8, .42], mode: 'flicker', phase: i * 13 }); K.pool(x, z, 12, .5, WARM); }
 
   // Small lamps stand round the flowers. More visitors walk the path from the stop, with their helmet lamps lit.
 
@@ -288,8 +329,23 @@ blades.push([new V(x - o[0] * 2.75, y + 1, z - o[1] * 2.75), new V(x - o[0] * 1.
   const arc = Array.from({ length: 17 }, (_, i) => { const [x, z] = pt(lerp(A0 + 4, 206, i / 16), WR - 7); return P(x, .1, z); });
   const visit = train(K, S => figure(S, { suit: 0xc9c3b6, trim: 0x6f8390, lamp: 5 }), [{ pts: side(-1.6), n: 7, v: 1.1, hop: .25 }, { pts: side(1.6), n: 5, v: .9, hop: .25, phase: 30 }, { pts: arc, n: 7, v: .45, hop: .05 }]);
 
+  // Embers of light leave the flowers, turn slowly as they climb and go out over the dome.
+
+  const drift = (() => {
+    const n = 150, a = [], b = []; for (let i = 0; i < n; i++) { const q = rnd() * TAU, r = 7.4 * Math.sqrt(rnd()); a.push(BX + Math.cos(q) * r, at(BX, BZ) + 6, BZ + Math.sin(q) * r); b.push(span(15, 26), rnd() * 26, span(.16, .42), rnd() * TAU); }
+    const m = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(a, 3)).setAttribute('aE', new THREE.Float32BufferAttribute(b, 4)), new THREE.ShaderMaterial({ uniforms: { uTime: K.light.uTime, uTall: K.light.uTall }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      vertexShader: `attribute vec4 aE; uniform float uTime, uTall; varying vec3 vC;
+        void main() {
+          float k = fract(uTime / aE.x + aE.y), h = k * 46., w = aE.w + k * 3.4; vec3 p = position + vec3(cos(w), 0., sin(w)) * (1. + 9. * k * k) + vec3(sin(uTime * .5 + aE.w * 5.) * .8, h, 0.);
+          vec4 q = viewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * q; float px = aE.z * 3.6 * uTall * projectionMatrix[1][1] * .5 / max(-q.z, 1.); gl_PointSize = clamp(px, 3., 60.);
+          vC = mix(vec3(1.5, .95, .5), vec3(1.3, .42, .16), k) * smoothstep(0., .1, k) * pow(1. - k, 1.3) * (.7 + .3 * sin(uTime * 3. + aE.w * 9.)) * clamp(px / 3., .6, 1.) * 1.7;
+        }`,
+      fragmentShader: 'varying vec3 vC; void main() { float r = length(gl_PointCoord - .5) * 2.; gl_FragColor = vec4(vC * (pow(max(1. - r, 0.), 2.) * 1.3 + step(r, .3) * .8), 1.); }' }));
+    m.frustumCulled = false; m.userData.noShadow = true; m.renderOrder = 7; K.group.add(m); return m;
+  })();
+
   // Dust sifts down from the torn edge now and then.
 
   const dust = embers(K, Array.from({ length: 70 }, (_, i) => ({ p: arch(mouth + span(-46, 46), span(.45, .62), -1), v: [span(-.2, .2), 0, span(0, .5)], period: 13, phase: (i % 4) * 3.1 + rnd(), life: 5.4, size: .5, rgb: [.5, .4, .28] })));
-  return { update(t, dt, cam, d) { visit(t, d < 1200); glow.visible = d < 2500; dust.visible = d < 700; } };
+  return { update(t, dt, cam, d) { visit(t, d < 1200); glow.visible = d < 2500; dust.visible = d < 700; arcs.visible = drift.visible = d < 2000; } };
 }

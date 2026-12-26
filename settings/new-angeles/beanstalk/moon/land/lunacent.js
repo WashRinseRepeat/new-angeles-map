@@ -155,9 +155,24 @@ export default function build(K) {
   const COATS = [0xe6e2d8, 0xb06a3c, 0x4a7fa3, 0xd9b25c, 0x9a4a6a, 0x5c6470, 0x3a7472];
   const person = (x, y, z, c = pick(COATS)) => { const a = rnd() * TAU; trim(rect(x, z, .5, .32, a), y, y + 1.45, c); trim(rect(x, z, .26, .26, a), y + 1.5, y + 1.8, 0xb98a68); };
   const round4 = (x, z, w, d, step, f) => { for (const [nx, nz, L, D] of [[1, 0, d, w], [-1, 0, d, w], [0, 1, w, d], [0, -1, w, d]]) for (let i = 0, n = Math.round(L / step); i <= n; i++) { const o = (i / n - .5) * L; f(x + nx * D / 2 + nz * o, z + nz * D / 2 + nx * o, nx, nz); } };
-  const armor = (x, z, w, d, y0, y1, color, step = 4.6, floors = 4.5) => {
-    round4(x, z, w, d, step, (a, b, nx) => trim(rect(a, b, nx ? 2.4 : .8, nx ? .8 : 2.4), y0, y1 + 1.4, color, { seed: FLOOD }));
-    for (let y = y0 + floors * .86; y < y1 - 1; y += floors) trim(rect(x, z, w + 1.6, d + 1.6), y, y + floors * .62, color, { seed: FLOOD, cap: 0x2c3136 });
+
+  // More detail near the plaza and the park. It draws its numbers from own, so the city's plan stays as it is.
+
+  let draw = 7;
+  const own = () => { draw = draw * 48271 % 2147483647; return draw / 2147483647; };
+  const some = a => a[Math.floor(own() * a.length)], bit = (p, y0, y1, color, o = {}) => trim(p, y0, y1, color, { seed: own() * 90, ...o }), glim = (p, y0, y1, color, glow, o = {}) => lamp(p, y0, y1, color, glow, { seed: 0, ...o });
+  const front_ = (x, z) => Math.abs(x - PLAZA[0]) < PLAZA[2] + 130 && Math.abs(z - PLAZA[1]) < PLAZA[3] + 130 || nearPark(x, z)[0] < GREEN + 55 && Math.abs(x) < 400;
+
+  // The NAPD's armor: deep fins, a heavy band every third floor, raised plates and lit slots of different lengths.
+
+  const armor = (x, z, w, d, y0, y1, color) => {
+    round4(x, z, w, d, 6.6, (a, b, nx) => trim(rect(a, b, nx ? 3 : 1, nx ? 1 : 3), y0, y1 + 1.6, color, { seed: FLOOD }));
+    for (let y = y0 + 11.6; y < y1 - 2; y += 13.5) trim(rect(x, z, w + 2, d + 2), y, y + 1.7, color, { seed: FLOOD, cap: 0x2c3136 });
+    for (const [nx, nz, L, D] of [[1, 0, d, w], [-1, 0, d, w], [0, 1, w, d], [0, -1, w, d]]) for (let i = 0, n = Math.round(L / 6.6); i < n; i++) for (let y = y0 + 1.2, f = 0; y < y1 - 3; y += 4.5, f++) {
+      const o = ((i + .5) / n - .5) * L, k = own(), at_ = (out, len, thick) => rect(x + nx * (D / 2 + out) + nz * o, z + nz * (D / 2 + out) + nx * o, nx ? thick : len, nx ? len : thick);
+      if (k < .3) trim(at_(.5, 5.2, 1), y, y + 3.4, k < .12 ? 0x7e8790 : 0x3c444c, { seed: FLOOD });
+      else if (k < .5) lamp(at_(.35, k < .4 ? 5 : 2.4, .3), y + 1.8, y + 2.35, k < .33 ? 0xffd9a0 : 0xb4d8ff, .45 + own() * .6, { seed: 0 });
+    }
   };
 
   // ---------- the blocks ----------
@@ -165,9 +180,32 @@ export default function build(K) {
   const spills = [], PALE = [0x9c9890, 0x8b9096, 0x857e72, 0x747b84, 0x978e7e, 0x666b72], BRIGHT = [0x8c4030, 0x9a6632, 0x3c5a7c, 0x5c4a78, 0x346664, 0x8c7a48];
   const trees = [], yard = K.near(3600);
   const plant = (x, y, z, s = 1) => trees.push([x, y, z, s * (.8 + .45 * rnd()), rnd() * TAU]);
+
+  // Roof plant, a parapet and floor bands for the blocks round the plaza and the park.
+
+  const dress_ = (p, y) => {
+    const [x, z] = mid(p), e = inner(p), [dx, dz] = axis(p), yaw = Math.atan2(dz, dx), hue = some([0xffb060, 0x9fd0ff, 0xffc98a, 0xff7ab8]), rim = own() < .45;
+    const spot = (u, v) => [x + dx * u * e - dz * v * e, z + dz * u * e + dx * v * e], put_ = (u, v, w, d, y1, c, o) => bit(rect(...spot(u, v), w, d, yaw), y, y + y1, c, o);
+    p.forEach((a, i) => {
+      const b = p[(i + 1) % p.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]), t = Math.atan2(b[1] - a[1], b[0] - a[0]), u = (a[0] + b[0]) / 2, w = (a[1] + b[1]) / 2;
+      bit(rect(u, w, L + .8, .9, t), y - .7, y + 1.1, 0x4a4c50);
+      if (rim) glim(rect(u, w, L + .5, 1.1, t), y + .1, y + .35, hue, .9, { top: 2 });
+      for (const k of [1, 2, 3]) if (y - k * 11 > 12) bit(rect(u, w, L + .5, .9, t), y - k * 11 - .5, y - k * 11, 0x54575c);
+    });
+    for (let i = 0; i < 4 + e * .25; i++) {
+      const u = (own() - .5) * 1.5, v = (own() < .5 ? -1 : 1) * (.42 + own() * .34), k = own();
+      if (k < .26) { put_(u, v, 3.4, 2.2, 1.7, some([0x8d9196, 0x74706a, 0x9a9384])); glim(rect(...spot(u, v), 2.4, 1.4, yaw), y + 1.7, y + 1.8, 0x9fc4e0, .16); }
+      else if (k < .42) { put_(u, v, 2.6, 2.6, .8, 0x3c3f44); bit(disc(...spot(u, v), 1.5, 9), y + .8, y + 4, some([0xa8a092, 0x8a5a3c, 0x7f8f96])); }
+      else if (k < .6) { put_(u, v, 5.2, 2.8, .5, 0x34373c); glim(rect(...spot(u, v), 4.6, 2.2, yaw), y + .5, y + .7, own() < .6 ? 0xffc27a : 0xa8d4ff, .5); }
+      else if (k < .76) for (const q of [-.12, .12]) bit(rect(...spot(u, v + q), 5, 1.5, yaw), y + .3, y + 1.3, 0x16233c, { cap: 0x1d3050 });
+      else if (k < .88) put_(u, v, Math.min(e * .8, 9), .8, 1, 0x7f8388);
+      else { put_(u, v, .3, .3, 7 + own() * 6, 0x5a5d62); put_(u, v, 2.4, .2, 5, 0x5a5d62); }
+    }
+  };
   const kitOn = (p, y) => {
     const [x, z] = mid(p), e = inner(p);
     if (e < 5) return;
+    if (front_(x, z)) detail(() => dress_(p, y));
     const [dx, dz] = axis(p), yaw = Math.atan2(dz, dx), o = { color: pick(PALE), kind: 2, yaw };
     K.box(CX + x + dx * e * .3, F + y - .2, CZ + z + dz * e * .3, e * .7, 2.4 + rnd() * 2.6, e * .5, o);
     if (rnd() < .5) yard.drum(CX + x - dx * e * .4, F + y - .2, CZ + z - dz * e * .4, 1.9, 1.9, 3.4, { seg: 10, color: 0xb9b2a4, kind: 2 });
@@ -218,7 +256,14 @@ export default function build(K) {
 
     // A podium with a slab on it, a stair of terraces, a pile of shifted modules, or a round tower.
 
-    if (e < 10 || h < 30) { block(lot, -1, h, { ...o, top: garden }); kitOn(lot, h); }
+    if (front_(x, z)) detail(() => { bit(inset(lot, -.7), 5.3, 5.9, 0x2c2e33); glim(inset(lot, -.75), 5.1, 5.3, some([0xffb060, 0xffd9a0, 0x7ad0ff, 0xff7ab8]), .9, { top: 2 }); });
+    if (h < 30 && e > 9 && front_(x, z)) {
+      const low = foot + 3.7, p = inset(lot, 3.2 + own() * 2);
+      block(lot, -1, low, { ...o, top: garden });
+      block(p, low, h + 3, { ...o, style: some([FLATS, OFFICE, VILLA]), color: some(PALE), seed: own() * 90, cap: 0x5c6066 });
+      kitOn(p, h + 3);
+    }
+    else if (e < 10 || h < 30) { block(lot, -1, h, { ...o, top: garden }); kitOn(lot, h); }
     else if (form < .36) {
       block(lot, -1, foot, { ...o, top: garden });
       const [dx, dz] = axis(lot), side = rnd() < .5 ? 1 : -1, p = clip(inset(lot, 2.4), x, z, -dz * side, dx * side, -e * .25);
@@ -488,6 +533,31 @@ export default function build(K) {
     }
   }
   K.letters('HEINLEIN DISTRICT OFFICE', { at: W(NW - 9.7, 10.6, PZ), yaw: face(-1, 0), size: 1.9, mode: 'lit', color: 0xe8f2ff, glow: 1.4 });
+
+  // Two wide screens on masts close the square to the north, and one stands over the hall.
+
+  for (const [u, w, bw, y0, seed] of [[PX - 27, PZ - 57, 34, 13, 11.3], [PX + 13, PZ - 57, 34, 13, 47.6], [GX - 2, PZ + 46, 26, 40, 73.1]]) {
+    const bh = bw * .625;
+    for (const e of [-.42, .42]) bit(rect(u + bw * e, w - 1.4, 1.6, 1.6), y0 > 30 ? 38 : 0, y0 + bh, 0x2c3036);
+    bit(rect(u, w - .4, bw + 1.8, 1.4), y0 - .9, y0 + bh + .9, 0x17181b);
+    block(rect(u, w + .5, bw, .3), y0, y0 + bh, { style: SCREEN, color: 0x111111, top: 2, seed });
+    glim(rect(u, w - .4, bw + 2.2, 1.7), y0 - 1.3, y0 - .9, 0x7ad0ff, 1.2);
+    if (y0 < 30) spills.push([u, w + 13, bw * 1.2]);
+  }
+
+  // A landing deck stands out from the NAPD's south slab, with a patrol hopper on it and a lit hangar door behind.
+
+  {
+    const x = NX + 2, z = PZ + 58.5, y = 34;
+    bit(rect(x, z, 27, 16), y - 1.4, y, 0x39414a); glim(rect(x, z, 27.6, 16.6), y - .9, y - .5, HUE.napd, 1.3, { top: 2 });
+    for (const e of [-1, 1]) { bit(rect(x + e * 11.5, z - 3, 1.6, 9), y - 9, y - 1.4, STEEL, { q: rect(x + e * 11.5, z, 1.6, 15) }); bit(rect(x + e * 13.4, z, .3, 16), y, y + 1.2, 0x8f979f); }
+    glim(rect(x, z - 7.6, 15, .4), y + .4, y + 6.4, 0xcfe4ff, .5); for (const e of [-1, 0, 1]) bit(rect(x + e * 5, z - 7.4, .5, .5), y, y + 7, STEEL); bit(rect(x, z - 7, 18, 2), y + 6.6, y + 8, STEEL);
+    for (let i = -3; i <= 3; i++) K.beacon(W(x + i * 4.2, y + .5, z + 7.8), 0x5aa0ff, { size: .7, mode: 'chase', rate: 1, phase: i / 7 });
+    bit(rect(x, z + 1, 4, 9), y + 1, y + 3.2, 0x8f979f, { q: rect(x, z + .6, 3, 7) }); bit(rect(x, z + 5.6, 2.6, 2.4), y + 1.2, y + 2.6, 0x10151b); bit(rect(x, z, 11, 3), y + 1.6, y + 2, 0x5a626a);
+    for (const e of [-1, 1]) bit(disc(x + e * 4.8, z, 1.2, 9), y + .3, y + 2.4, 0x3a4047);
+    glim(rect(x, z, 2.4, .6), y + 3.2, y + 3.6, 0x3a78ff, 2.2, { storey: 2 });
+    for (const [a, b, h] of [[NX - 13.6, PZ + 30, 53.6], [NX - 13.6, PZ + 50, 53.6], [NX - 17, PZ - 6, 97.6], [NX - 17, PZ + 26, 97.6]]) glim(rect(a, b, 1.4, 1.4), h, h + 1.6, 0x3a78ff, 2.2, { storey: 2, seed: b * .13 });
+  }
 
   // Cruisers stand nose out along the front behind barriers.
 
@@ -848,7 +918,7 @@ export default function build(K) {
   for (const c of chords) for (const s of [-1, 1]) stand(c.a, c.b, (c.w - 1) * s);
   for (const p of paths) for (let i = 0; i < p.length - 3; i += 3) stand(p[i], p[i + 3], 0);
   const wet = (x, z) => ponds.some(([a, b, r]) => Math.hypot(x - a, z - b) < r + 5) || stream.some(([a, b]) => Math.hypot(x - a, z - b) < 9), streets = spots.filter(([x, z]) => !wet(x, z) && !rounds.some(([a, b, r]) => Math.hypot(x - a, z - b) < r - 3));
-  for (let i = 0; i < 26; i++) { const a = rnd() * TAU, r = 17 + rnd() * 36; streets.push([PX + Math.cos(a) * r, PZ + Math.sin(a) * r, rnd() * TAU]); }
+  for (let i = 0; i < 64; i++) { const a = own() * TAU, r = 17 + own() * 36; const s = [PX + Math.cos(a) * r, PZ + Math.sin(a) * r, own() * TAU]; s.square = true; streets.push(s); }
   ring(56, a => streets.push([AX + Math.cos(a) * 141, AZ + Math.sin(a) * 141, a + Math.PI / 2]));
   // A walker is marked by the spot it starts from. The vertex shader slides it along the pavement in slow low hops.
   // walks holds three groups in one shape: passers-by, a tour behind a guide's lamp, and two officers with a bench of
@@ -864,7 +934,7 @@ export default function build(K) {
     [[-5, .5, 1], [-3.6, -.6, -1], [-1.6, .9, 1.2], [.4, -1, -.9], [2.2, .2, .8], [3.8, 1.2, -1.1], [5.2, -.4, 1]],
     [[4, .2, .6, 1], [2.6, .6, .6], [2, -.4, .6], [1.2, .8, .6], [.4, 0, .6], [-.4, .9, .6], [-1.2, -.3, .6]],
     [[1, .3, .7, 2], [.2, .9, .7, 2], [-4, -1, -1], [4.6, 1.4, 0], [5.4, 1.5, 0]],
-  ], STALLS = 26, WALKS = 60, stalls = K.copies(S => {
+  ], STALLS = 34, WALKS = 110, stalls = K.copies(S => {
     [[-.6, 1.5], [-1.5, 1.4], [-2.4, 1.6], [-3.2, 1.3], [-4.1, 1.5], [1.2, 1.5], [2.3, 1.4]].forEach(([x, z], i) => figure(S, x, z, COATS[i]));
     figure(S, 1.8, 3.9, 0xe6e2d8);
     S.box(1.5, 0, 3, 3.6, 1, 1.1, { color: 0x5a4030 }).box(1.5, 1, 3, 3.3, .12, .9, { color: 0xb98a4a, glow: .3 }).box(1.5, 2.8, 2.8, 4, .14, 2.6, { color: 0x9a3a28, glow: .25 });
@@ -1008,14 +1078,17 @@ export default function build(K) {
         }
       } else {
         float s = vFace.x, h = vFace.y, W = vFace.z, H = vFace.w, fh = H / max(1., floor(H / vMode.z + .5));
-        float wide = st < 1.5 ? 2.9 : st < 2.5 ? 5. : st < 3.5 ? 4.2 : st < 4.5 ? 3.6 : st < 5.5 ? 5.5 : 6.5, bw = W / max(1., floor(W / wide + .5));
+        float kin = fract(floor(seed) * .377), wide = st < 1.5 ? 2.5 : st < 2.5 ? 3.9 : st < 3.5 ? 3.1 : st < 4.5 ? 3.6 : st < 5.5 ? 5.5 : 6.5;
+        if (st < 3.5) wide *= .75 + .6 * kin;
+        float bw = W / max(1., floor(W / wide + .5));
         vec2 q = vec2(s / bw, h / fh), id = floor(q), f = fract(q), sd = vec2(seed, seed * 1.7);
         float shop = step(vWP.y - ${F.toFixed(2)}, 5.2) * step(st, 4.5), near = 1. - smoothstep(.9, 2.4, px), mids = 1. - smoothstep(5., 12., px);
         float one = cell(id + sd), two = cell(id + sd + 31.);
         vec4 box = st < 1.5 ? vec4(.22, .78, .3, .74) : st < 2.5 ? vec4(.03, .97, .3, .82) : st < 3.5 ? vec4(.14, .86, .16, .8) : st < 4.5 ? vec4(.03, .97, .07, .9) : st < 5.5 ? vec4(.24, .76, .08, .92) : vec4(.06, .94, .58, .74);
+        if (st < 3.5) { box.z += .16 * step(.55, fract(kin * 7.)); box.xy = mix(box.xy, vec2(.2, .8), step(.6, fract(kin * 3.))); }
         box = mix(box, vec4(.06, .94, .05, .84), shop);
         float pane = step(box.x, f.x) * step(f.x, box.y) * step(box.z, f.y) * step(f.y, box.w), share = (box.y - box.x) * (box.w - box.z);
-        float hot = mix(vMode.w, .9, shop), lit_ = step(1. - hot, one) * (.4 + .8 * two);
+        float hot = mix(vMode.w, .9, shop), lit_ = step(1. - hot, one) * (st < 4.5 && shop < .5 ? .22 + .95 * two * two : .4 + .8 * two);
         vec3 tint = mix(vec3(1., .6, .28), vec3(1., .82, .58), two);
         if (st > 1.5 && st < 2.5) tint = mix(tint, vec3(.62, .8, 1.), step(.45, cell(vec2(id.y, seed)))) * .8;
         if (st > 5.5) tint = vec3(.7, .85, 1.);
@@ -1187,7 +1260,7 @@ export default function build(K) {
   // for the lifts and for the rigs that crawl over the glass.
 
   const runs = chords.flatMap(c => { const L = Math.hypot(c.b[0] - c.a[0], c.b[1] - c.a[1]), list = []; let from = -1; for (let s = 12; s <= L - 6; s += 6) { const ok = s < L - 12 && !kept(c.a[0] + c.dx * s, c.a[1] + c.dz * s, 6); if (ok && from < 0) from = s; if (!ok && from >= 0) { if (s - from > 110) list.push({ c, from, len: s - 6 - from }); from = -1; } } return list; });
-  const total = runs.reduce((s, r) => s + r.len, 0), traffic = runs.flatMap(r => Array.from({ length: Math.max(1, Math.round(r.len / total * 170)) }, (_, i) => ({ r, dir: i % 2 ? 1 : -1, off: rnd() * r.len, v: 9 + rnd() * 6 })));
+  const total = runs.reduce((s, r) => s + r.len, 0), traffic = runs.flatMap(r => Array.from({ length: Math.max(1, Math.round(r.len / total * 260)) }, (_, i) => ({ r, dir: i % 2 ? 1 : -1, off: rnd() * r.len, v: 9 + rnd() * 6 })));
   const TRAINS = 10, CARS = 5, CABS = LIFTS * 2, RIGS = 5, HOP = 4, trams = traffic.filter((_, i) => i % 15 === 7), autos = traffic.filter((_, i) => i % 15 !== 7);
   const fleet = (n, f) => K.copies(f, Array.from({ length: n }, () => new THREE.Matrix4()), { moving: true });
   const prow = (S, w, h, z0, z1, y, k, o) => S.add(new THREE.CylinderGeometry(w * k / Math.SQRT2, w / Math.SQRT2, Math.abs(z1 - z0), 4, 1).rotateY(Math.PI / 4).rotateX(z1 > z0 ? Math.PI / 2 : -Math.PI / 2).scale(1, h / w, 1), { ...o, at: [0, y, (z0 + z1) / 2] });
@@ -1211,8 +1284,20 @@ export default function build(K) {
     for (const x of [-1.2, 0, 1.2]) for (const z of [-1, 1]) S.box(x, -1.3, z, .16, 2.9, .16, { color: 0x2c3036 });
     S.box(0, 2, 0, 1.2, .3, 1.2, { color: 0xffffff, glow: 3 });
   });
-  const riders = [trains, cars, hoppers, cabs], PAINT = [0xc9ccd0, 0x8a8f96, 0xa04434, 0x3f6f9a, 0xc09a3c, 0x30343a, 0x4a7a6c, 0xd8d2c4].map(c => new THREE.Color(c));
+  // Skiffs fly over the avenues at two heights and along the park. Four NAPD skiffs circle the plaza and patrol the park.
+
+  const lane = PARK.slice(1, -1).map(([x, z], i, a) => ({ x, z, s: a.slice(0, i).reduce((s, q, j) => s + Math.hypot(a[j + 1][0] - q[0], a[j + 1][1] - q[1]), 0) })), LANE = lane.at(-1).s, COPS = 4;
+  const lanes = runs.flatMap(r => Array.from({ length: Math.max(2, Math.round(r.len / total * 150)) }, (_, i) => ({ r, dir: i % 2 ? 1 : -1, off: own() * r.len, v: 17 + own() * 9 }))), glide = Array.from({ length: 34 }, (_, i) => ({ dir: i % 2 ? 1 : -1, off: own() * LANE, v: 15 + own() * 6 }));
+  const skiffs = fleet(lanes.length + glide.length + COPS, S => {
+    S.box(0, 0, 0, 2.5, 1, 5.6, { color: 0xffffff, gloss: .5 }); prow(S, 2.5, 1, 2.8, 4.2, .5, .5, { color: 0xffffff, gloss: .5 });
+    S.box(0, 1, -.2, 2, .8, 3.2, { color: 0x10151b, gloss: .8 }).box(0, -.25, 0, 2.7, .25, 5.4, { color: 0x4ac0ff, glow: 2.2 });
+    for (const x of [-1, 1]) S.box(x * 1.7, .1, -1.8, .9, .8, 2.6, { color: 0x5a5d62 }).box(x * .9, .4, 3.4, .6, .35, .5, { color: 0xffffff, glow: 5 }).box(x * 1.7, .25, -3.2, .7, .5, .25, { color: 0xff3a2a, glow: 4.5 });
+  }), strobes = fleet(COPS * 2, S => S.box(0, 1.8, 0, 1.3, .6, .8, { color: 0xffffff, glow: 6 }));
+  for (let i = 0; i < COPS * 2; i++) strobes.setColorAt(i, new THREE.Color(i % 2 ? 0xff2a20 : 0x2a6aff));
+  const alongPark = s => { let i = 0; while (i < lane.length - 2 && lane[i + 1].s < s) i++; const a = lane[i], b = lane[i + 1], k = (s - a.s) / (b.s - a.s), e = k * k * (3 - 2 * k); return [lerp(a.x, b.x, k), lerp(a.z, b.z, k), Math.atan2(b.x - a.x, b.z - a.z), e]; };
+  const riders = [trains, cars, hoppers, cabs, skiffs, strobes], PAINT = [0xc9ccd0, 0x8a8f96, 0xa04434, 0x3f6f9a, 0xc09a3c, 0x30343a, 0x4a7a6c, 0xd8d2c4].map(c => new THREE.Color(c));
   autos.forEach((_, i) => cars.setColorAt(i, pick(PAINT)));
+  for (let i = 0; i < skiffs.count; i++) skiffs.setColorAt(i, i < skiffs.count - COPS ? some(PAINT) : PAINT[0]);
   const m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), e4 = new THREE.Euler(0, 0, 0, 'YXZ'), p4 = new V(), s4 = new V(), smooth = THREE.MathUtils.smoothstep;
   const put = (mesh, i, yaw, k = 1, pitch = 0) => mesh.setMatrixAt(i, m4.compose(p4, q4.setFromEuler(e4.set(pitch, yaw, 0)), s4.set(k, k, k)));
 
@@ -1230,14 +1315,17 @@ export default function build(K) {
   }
   function settle(cam) {
     const x = cam.position.x - CX, z = cam.position.z - CZ, h = cam.position.y - F;
-    stalls.visible = walks.visible = Math.hypot(x, z) < 760 && h < 170 && h > -5;
+    stalls.visible = walks.visible = Math.hypot(x, z) < 760 && h < 270 && h > -5;
     const wood = Math.hypot(x, z) < 1050 && h < 480;
     if (!wood) { if (grown) forest(cam, x, z, false); seat = [1e9, 0]; return; }
     if (Math.hypot(x - seat[0], z - seat[1]) < 14) return;
     seat = [x, z];
     forest(cam, x, z, true);
     if (!walks.visible && h > 260) return;
-    const best = streets.map(s => [(s[0] - x) ** 2 + (s[1] - z) ** 2, s]).sort((a, b) => a[0] - b[0]);
+
+    // The plaza's crowd fills before the streets do, so the square is never empty from its card.
+
+    const best = streets.map(s => [((s[0] - x) ** 2 + (s[1] - z) ** 2) * (s.square ? .2 : 1), s]).sort((a, b) => a[0] - b[0]);
     for (const [m, list] of [[stalls, best.filter(b => b[1].stall)], [walks, best.filter(b => !b[1].stall)]]) {
       for (let i = 0; i < m.count; i++) { const [, [u, w, yaw]] = list[i]; m.setMatrixAt(i, m4.makeRotationY(-yaw).setPosition(W(u, .06, w))); }
       m.instanceMatrix.needsUpdate = true;
@@ -1281,7 +1369,7 @@ export default function build(K) {
       close.visible = d < 1250;
       const on = d < 6500;
       for (const m of riders) m.visible = on;
-      cars.visible = d < 3000;
+      cars.visible = d < 3000; skiffs.visible = strobes.visible = d < 2600;
       if (!on) return;
       settle(cam);
       let i = 0;
@@ -1299,6 +1387,25 @@ export default function build(K) {
       };
       drive(trams, trains, i, .8, .3);
       if (cars.visible) drive(autos, cars, 0, .95, .25);
+
+      if (skiffs.visible) {
+        let n = 0;
+        for (const { r, dir, off, v } of lanes) {
+          const s = (((dir * t * v + off) % r.len) + r.len) % r.len, fade = Math.min(1, s / 24, (r.len - s) / 24), u = r.from + s, { a, dx, dz, w } = r.c;
+          p4.set(CX + a[0] + dx * u - dz * dir * w * .3, F + (dir > 0 ? 31 : 43) + 1.5 * Math.sin(t * .5 + off), CZ + a[1] + dz * u + dx * dir * w * .3);
+          put(skiffs, n++, Math.atan2(dx * dir, dz * dir), fade);
+        }
+        const drift = (s0, dir, h, e) => { const s = ((s0 % LANE) + LANE) % LANE, [x, z, yaw] = alongPark(s); p4.set(CX + x - Math.cos(yaw) * e * dir, F + h, CZ + z + Math.sin(yaw) * e * dir); return [dir > 0 ? yaw : yaw + Math.PI, Math.min(1, s / 24, (LANE - s) / 24)]; };
+        for (const { dir, off, v } of glide) put(skiffs, n++, ...drift(dir * t * v + off, dir, dir > 0 ? 46 : 58, 9));
+        for (let k = 0; k < COPS; k++) {
+          let yaw, size = 1.15;
+          if (k < 2) { const a = t * .3 + k * Math.PI; p4.set(CX + PX + Math.cos(a) * 42, F + 27 + 3 * Math.sin(t * .4 + k), CZ + PZ + Math.sin(a) * 40); yaw = -a; }
+          else { [yaw, size] = drift(t * 11 + k * LANE / 2, 1, 38, 0); }
+          put(skiffs, n++, yaw, size);
+          const beat = (t * 2.4 + k * .3) % 1;
+          put(strobes, k * 2, yaw, beat < .5 ? size : 0); put(strobes, k * 2 + 1, yaw, beat < .5 ? 0 : size);
+        }
+      }
 
       // Two cabins a shaft, one up and one down, with a stop at each end.
 

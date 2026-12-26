@@ -15,8 +15,8 @@ export default function build(K) {
 
   const upright = () => innerWidth < innerHeight;
   K.place({
-    name: 'Melange Subsidiary Station', kicker: 'Southeast mining fields', district: site.district, at: new V(SX - 10, sy + 34, SZ - 20), pri: 2,
-    view: { get dist() { return upright() ? 980 : 640; }, get az() { return upright() ? -18 : -24; }, pol: 74 },
+    name: 'Melange Subsidiary Station', kicker: 'Southeast mining fields', district: site.district, at: new V(SX - 10, sy + 34, SZ - 20), look: new V(SX - 26, sy + 24, SZ + 34), pri: 2,
+    view: { get dist() { return upright() ? 560 : 375; }, get az() { return upright() ? 6 : 12; }, pol: 73 },
     text: [
       'The domes belonged to somebody else once. The blue trim is theirs, and the ochre banner hung over it is Melange’s.',
       'After the buyout the old crews got a ticket to Lunacent and a week to pack. Clones moved into the sheds behind the wire, six to a room, and the ballroom became a store for harvester teeth. The station feeds, mends and refuels everything that crawls across the southeast fields.',
@@ -98,17 +98,24 @@ export default function build(K) {
   const F0 = .4, FR = 68.6, dir = (q, r, y) => new V(main.x - Math.sin(F0 + q) * r, y, main.z + Math.cos(F0 + q) * r);
   K.add(new THREE.CylinderGeometry(FR, FR, 12, 40, 1, true, -.98, 1.96).rotateY(-F0), { color: 0x3d7f8e, kind: 9, glow: .45, at: [main.x, main.top + 2, main.z] });
   for (const h of [-4, 8]) K.add(new THREE.CylinderGeometry(FR + .4, FR + .4, .9, 40, 1, true, -.98, 1.96).rotateY(-F0), { color: 0x6fc0d0, glow: .5, at: [main.x, main.top + h, main.z] });
-  K.letters('NECTARIS & FENN MINERALS', { at: dir(0, FR + .5, main.top + 2.4), yaw: F0, size: 5.6, color: 0xd6ddd6, glow: .3, around: FR + .5 });
+  K.letters('NECTARIS & FENN MINERALS', { at: dir(0, FR + .5, main.top + 2.4), yaw: F0, size: 5.6, color: 0xd6ddd6, glow: .75, around: FR + .5 });
   for (let i = 0; i <= 8; i++) { const q = (i / 4 - 1) * .96; K.beam(dir(q, FR - .5, main.top + 7.6), dir(q, FR - 9, main.top - 1), .7, .7, { color: IRON }); }
   {
     const c = -.56, w = .3, nu = 44, nv = 10, p = [], y1 = main.top + 9.4, y0 = main.top - 13, fold = (u, v) => 1.7 + (.35 + 1.1 * v) * Math.sin(u * 34 + Math.sin(u * 9) * 1.6) * .6 + v * 1.4, pt = (i, j) => { const u = i / nu, v = j / nv; return dir(c + (u * 2 - 1) * w, FR + fold(u, v), y1 + (y0 - y1) * v - (1 - v) * 1.1 * Math.sin(u * Math.PI * 4) ** 2 - v * .8 * Math.sin(u * 21)); };
     for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) { const [e, f, g, h] = [pt(i, j), pt(i + 1, j), pt(i + 1, j + 1), pt(i, j + 1)]; for (const q of [e, f, g, e, g, h]) p.push(q.x, q.y, q.z); }
-    K.add(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(p, 3)), { color: 0xc4821c, gloss: 0, glow: .26 });
+    K.add(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(p, 3)), { color: 0xc4821c, gloss: 0, glow: .62 });
     for (let k = 0; k <= 4; k++) { const q = c + (k / 2 - 1) * w; K.bar(dir(q, FR + 1.7, y1), dir(q, FR - 12, y1 + 9), .16, { color: IRON, px: .8 }); if (k % 2) { const l = dir(q, FR + 6, y1 + 3); K.beam(dir(q, FR, y1 - 1), l, .4, .4, { color: IRON }); K.add(new THREE.OctahedronGeometry(1), { color: HUE.white, glow: 4, at: l }); } }
-    K.letters('MELANGE', { at: dir(c, FR + 4.4, main.top + 1.4), yaw: F0 + c, size: 5.4, color: 0xffe0a8, mode: 'lit', glow: 1, around: FR + 4.4 });
+    K.letters('MELANGE', { at: dir(c, FR + 4.4, main.top + 1.4), yaw: F0 + c, size: 6, color: 0xffe9c4, mode: 'lit', glow: 1.8, around: FR + 4.4 });
     K.letters('SOUTHEAST 4', { at: dir(c, FR + 5.2, main.top - 6.6), yaw: F0 + c, size: 3, color: 0xffe0a8, mode: 'lit', glow: .7, around: FR + 5.2 });
   }
-  K.pool(SX - 50, SZ + 52, 56, .9, [1, .8, .5]); K.pool(SX - 10, SZ - 40, 120, .9); K.pool(SX - 140, SZ - 74, 84, .8); K.pool(SX + 112, SZ - 96, 74, .8);
+
+  // Two masts on the yard throw light on the banner and the front of the dome.
+
+  for (const q of [-1.05, -.05]) {
+    const f = dir(q, FR + 34, 0), g = at(f.x, f.z), top = new V(f.x, g + 17, f.z), to = dir(q * .5 - .28, FR, main.top);
+    K.bar(new V(f.x, g - 1, f.z), top, .35, { color: IRON, px: 1 }); K.beam(top, top.clone().lerp(to, .06), 3.4, 1.6, { color: GRIME }); K.beam(top.clone().lerp(to, .061), top.clone().lerp(to, .072), 3, 1.2, { color: 0xfff0d2, glow: 5 });
+  }
+  K.pool(SX - 6, SZ + 38, 74, 1.7, [1, .84, .58]); K.pool(SX - 62, SZ + 22, 60, 1.2, [1, .84, .58]); K.pool(SX - 10, SZ - 40, 120, 1.3); K.pool(SX - 140, SZ - 74, 84, .8); K.pool(SX + 112, SZ - 96, 74, .8);
 
   // ---------- clone barracks ----------
   // Two rows of sheds under soil behind a wire, all alike, with numbers for names.
@@ -116,7 +123,12 @@ export default function build(K) {
   const bw = [SX + 128, SZ + 84];
   for (let j = 0; j < 2; j++) for (let i = 0; i < 5; i++) {
     const x = bw[0] - 72 + i * 36, z = bw[1] - 38 + j * 84;
-    K.hall(x, z, 60, j ? Math.PI : 0, { color: [0x77736b, 0x6c6861][i % 2] });
+    K.hall(x, z, 60, j ? Math.PI : 0, { color: [0x8f8a80, 0x827d73][i % 2] });
+
+    // Solar strips lie along both sides of the ridge, with a lit skylight between them.
+
+    { const y = at(x, z); K.box(x, y + 9.2, z, 1.6, .7, 52, { color: 0xffc98a, glow: .9 }); for (const k of [-1, 1]) for (let e = 0; e < 5; e++) K.beam(new V(x + k * 5.4, y + 8.4, z - 24 + e * 10), new V(x + k * 5.4, y + 8.4, z - 15.4 + e * 10), 5.6, .4, { color: 0x3f5f92, gloss: 1, glow: .12 }); }
+
     const f = j ? -1 : 1, yaw = j ? Math.PI : 0, fz = z + f * 31.4, y = at(x, z);
     K.box(x, y - .4, z + f * 30.6, 17, 9, 1.6, { color: DUST, kind: 5 }).box(x, y, fz, 4, 4.6, .7, { color: 0xff9a45, glow: 1.2 });
     for (const k of [-6, 6]) K.box(x + k, y + 3.4, fz, 2.4, 1.2, .5, { color: HUE.amber, glow: 1.6 });
@@ -183,11 +195,32 @@ export default function build(K) {
     for (const z of [-26, -8, 14, 28]) C.box(0, 30.5, z, 2.4, .5, 1.6, { color: HUE.white, glow: 4 });
     for (const z of [-30, 30]) C.box(0, 34.6, z, 1, 1, 1, { color: HUE.red, glow: 4 });
   });
-  const hopper = K.part(C => {
+  const hull = C => {
     C.can(new V(0, 6.4, -6), new V(0, 6.4, 6), { r: 3.8, color: HUE.chalk, light: 1.6 }); C.add(new THREE.SphereGeometry(3.7, 14, 8), { color: 0x1a1d20, gloss: .8, at: [0, 6.4, 6.6] });
     for (const x of [-1, 1]) for (const z of [-1, 1]) { C.beam(new V(x * 2.6, 5, z * 4), new V(x * 6.4, .6, z * 6.4), .5, .5, { color: IRON }); C.drum(x * 6.4, 0, z * 6.4, 1.3, 1.1, .5, { seg: 9, color: IRON }); C.drum(x * 4.8, 4.6, z * 2, 1.1, .8, 3, { seg: 10, color: 0x3a3b3d }); C.box(x * 4.8, 4.3, z * 2, 1.2, .3, 1.2, { color: 0x9fd0ff, glow: 5 }); }
     C.box(0, 10, -1, 2.4, 1, 8, { color: OCHRE }); C.box(-4.2, 6.2, 5, .6, .6, .6, { color: HUE.ruby, glow: 6 }); C.box(4.2, 6.2, 5, .6, .6, .6, { color: HUE.emerald, glow: 6 }); C.box(0, 2.4, 5, 1.4, .5, .5, { color: HUE.white, glow: 7 });
-  });
+  }, hopper = K.part(hull);
+
+  // A second hopper stands on a small pad by the yard while a crew loads it.
+
+  {
+    const x = SX - 4, z = SZ + 116, y = K.pad(x, z, 15, { mark: 'h', light: 'white' }), n = K.parts.length;
+    hull(K);
+    const m = new THREE.Matrix4().makeRotationY(-.7).setPosition(x, y, z);
+    for (const g of K.parts.slice(n)) g.applyMatrix4(m);
+    for (const [a, b, c] of [[9, 8, OLD], [12, 3, OCHRE], [13, 9, PALE]]) K.box(x + a, y, z + b, 3.4, 2.6, 5, { color: c, kind: 2, yaw: .5 });
+    K.beam(new V(x + 8, y + 4.4, z + 2), new V(x + 13, y, z + 5), 3, .3, { color: IRON });
+    K.pool(x, z, 46, .7, [1, .86, .62]);
+  }
+
+  // Flatbeds carry boxes round the container yard.
+
+  const haul = train(K, C => {
+    C.box(0, .9, -1.5, 3.4, .7, 11, { color: IRON }).box(0, 1.2, 5.4, 3.4, 3.2, 3.2, { color: OCHRE, kind: 2 }).box(0, 2.7, 7.05, 2.8, 1.1, .15, { color: HUE.amber, glow: 1.6 }).box(0, 1.6, -2, 3.2, 3, 8.6, { color: OLD, kind: 2 });
+    for (const x of [-1.8, 1.8]) for (const z of [-5.4, -2.6, 5]) C.bar(new V(x - .4, .9, z), new V(x + .4, .9, z), .95, { color: 0x1c1c1e, seg: 9, open: false });
+    for (const x of [-1.1, 1.1]) C.box(x, 1.4, 7.1, .7, .5, .2, { color: HUE.white, glow: 6 }).box(x, 1.2, -7.1, .6, .4, .2, { color: HUE.red, glow: 4 });
+    C.box(0, 4.5, 5.2, .8, .5, .5, { color: HUE.amber, glow: 5 });
+  }, [{ pts: [P(SX - 212, .1, SZ + 200), P(SX - 212, .1, SZ + 112), P(SX - 34, .1, SZ + 112), P(SX - 28, .1, SZ + 150), P(SX - 34, .1, SZ + 196), P(SX - 208, .1, SZ + 200)], n: 5, gap: 96, v: 8 }]);
   const HOP = 90, puff = [];
   for (const [when, n] of [[11, 90], [54, 110]]) for (let i = 0; i < n; i++) { const q = rnd() * TAU, v = 5 + rnd() * 10, g = .3 + rnd() * .3; puff.push({ p: new V(SX - 60 + Math.cos(q) * 24, deck, SZ + 268 + Math.sin(q) * 24), v: [Math.cos(q) * v, .6 + rnd() * 2.6, Math.sin(q) * v], period: HOP, phase: -when - rnd() * 3, life: 3 + rnd() * 2, size: 2 + rnd() * 3, rgb: [g, g * .94, g * .84] }); }
   const dust = embers(K, puff), flare = glows(K, [{ p: new V(dead.x, dy + 12, dead.z), r: 3.6, rgb: [3.4, 2.6, 1.6], mode: 'flicker', wander: [22, 18] }, { p: new V(dead.x, dy + 7.8, dead.z), r: 17, rgb: [.8, .6, .34], mode: 'flicker', wander: [22, 18], flat: 1, level: 1 }, { p: P(SX - 60, 3, SZ + 268), r: 38, rgb: [.6, .75, 1.1], mode: 'flash', period: HOP, phase: -13 }, { p: P(SX - 60, 3, SZ + 268), r: 44, rgb: [.8, .9, 1.2], mode: 'flash', period: HOP, phase: -54 }]);
@@ -200,7 +233,7 @@ export default function build(K) {
       const e = Math.hypot(cam.position.x - SX, cam.position.z - SZ), u = ((t % HOP) + HOP) % HOP;
       crane.position.set(SX - 122 + 62 * Math.sin(t * .045), cy - .4, SZ + 150);
       hopper.visible = e < 4000 && u < 74; hopper.position.set(SX - 60, deck + rise(u), SZ + 268); hopper.rotation.y = .6 + rise(u) * .004;
-      dust.visible = flare.visible = e < 3000; file(t, e < 1200);
+      dust.visible = flare.visible = e < 3000; file(t, e < 1200); haul(t, e < 2500);
     },
   };
 }

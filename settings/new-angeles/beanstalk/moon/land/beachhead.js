@@ -4,6 +4,7 @@
 
 import { SITES } from '../layout.js';
 import { war, WAR } from './xiangong.js';
+import { haze } from './tycho.js';
 
 export const site = { ...SITES.beachhead, accent: 0x9fb0a0 };
 
@@ -12,8 +13,8 @@ export default function build(K) {
   const OLIVE = 0x5d6153, GRAY = 0x5c5d58, BURNT = 0x2b2a29, DARK = 0x121315, STEEL = 0x6d6a66, on = (x, z, o) => local(X + x, at(X + x, Z + z), Z + z, o);
 
   K.place({
-    name: 'Serenity Beachhead', kicker: 'Ruins of the War', district: site.district, at: P(X, 40, Z),
-    view: { get dist() { return innerWidth < innerHeight ? 1300 : 760; }, az: 26, pol: 70 },
+    name: 'Serenity Beachhead', kicker: 'Ruins of the War', district: site.district, at: P(X, 40, Z), look: P(X - 26, 8, Z - 70),
+    view: { get dist() { return innerWidth < innerHeight ? 640 : 400; }, az: 24, pol: 74 },
     text: [
       'Bootprints last here. You can follow one man out of the second landing craft, past a burnt-out carrier, over the first trench, and see where he turned round.',
       'The landing took nineteen minutes and the fight for the domes took eleven weeks. Both sides dug zigzags, because a straight trench carries a blast from end to end. When the towers went down, nobody could call the guns off, and the last shells fell on a line that had already changed hands.',
@@ -43,13 +44,27 @@ export default function build(K) {
 
   const zig = (a, b, n, amp, bow = 0) => Array.from({ length: n + 1 }, (_, i) => { const t = i / n, dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz), o = (i % 2 ? amp : -amp) * span(.6, 1.2) + bow * Math.sin(Math.PI * t), q = t + (i && i < n ? span(-.18, .18) / n : 0); return [X + a[0] + dx * q - dz / L * o, Z + a[1] + dz * q + dx / L * o]; });
   const hits = l => i => l.includes(i);
-  W.trenches([
+  const LINES = [
     { line: zig([-395, -120], [350, -100], 27, 11, 86), w: 3.2, h: 3.4, cut: hits([6, 17]) },
     { line: zig([-290, -138], [262, -132], 19, 9, 40), w: 2.8, h: 2.9, cut: hits([12]) },
     ...[[[-190, -96], [-178, -58], 3], [[-20, -88], [-8, -36], 4], [[120, -94], [126, -46], 3]].map(([a, c, n]) => ({ line: zig(a, c, n, 5), w: 2.4, h: 2.4 })),
     { line: zig([-350, 196], [330, 178], 23, 11, -26), w: 3, h: 3.1, cut: hits([4, 15]) },
     { line: zig([-120, 166], [-84, 52], 8, 8), w: 2.4, h: 2.4 }, { line: zig([150, 148], [196, 40], 8, 8), w: 2.4, h: 2.4, cut: hits([5]) },
-  ], { kit: true });
+  ];
+  W.trenches(LINES, { kit: true });
+
+  // Boards and foil along the crest of each bank catch the Earthlight, so the zigzags read at night.
+
+  for (const { line, w, h, cut = () => false } of LINES) {
+    let p = [];
+    line.slice(1).forEach((b, i) => { const a = line[i], m = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / 3)); for (let k = 0; k < m; k++) p.push([lerp(a[0], b[0], k / m), lerp(a[1], b[1], k / m), cut(i)]); });
+    for (let k = 0; k < 3; k++) p = p.map((c, i) => i && i < p.length - 1 ? [(p[i - 1][0] + 2 * c[0] + p[i + 1][0]) / 4, (p[i - 1][1] + 2 * c[1] + p[i + 1][1]) / 4, c[2]] : c);
+    for (const s of [-1, 1]) for (let i = 1; i < p.length - 2; i++) {
+      if (p[i][2] || noise(i * .37 + s, w * 9) < -.3) continue;
+      const q = (a, b) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return P(a[0] - (b[1] - a[1]) / L * s * w * 1.58, h + .25, a[1] + (b[0] - a[0]) / L * s * w * 1.58); }, a = q(p[i], p[i + 1]), b = q(p[i + 1], p[i + 2]);
+      if (a.distanceTo(b) < 5) K.beam(a, b, .5, .3, { color: 0x8f9cae, kind: 6, glow: 1 });
+    }
+  }
 
   // Dugouts and gun pits along the first line. The long guns point at the landing.
 
@@ -96,6 +111,7 @@ export default function build(K) {
   // Four wedge-hulled craft on four legs, bow ramps down toward the enemy. One tipped, one burned out.
 
   const outline = p => new THREE.Shape(p.map(q => new THREE.Vector2(...q))), cast = (s, w, x) => new THREE.ExtrudeGeometry(s, { depth: w, bevelEnabled: false }).translate(0, 0, x - w / 2).rotateY(Math.PI / 2);
+  const RIM = { color: 0x8f9cae, kind: 6, glow: 1.05, seg: 4 }; // the edge light that hulls take from Earth
   const HULL = [[-27, 6], [-24, 19], [8, 21], [19, 17], [27, 5], [18, 2], [-22, 2]], BAY = [[-27, 6], [-24, 19], [8, 21], [19, 17], [18.4, 15.6], [0, 15.6], [0, 4.4], [26.4, 4.4], [18, 2], [-22, 2]], fit = [];
   const craft = (x, z, ry, num, { rx = 0, rz = 0, burnt = 0, y = 0 } = {}) => {
     const f = on(x, z, { ry, rx, rz }); f.M.setPosition(X + x, at(X + x, Z + z) + y, Z + z);
@@ -146,6 +162,8 @@ export default function build(K) {
 
       f.box(s * 6.9, 6, -12, 2.2, .3, 20, { color: 0x5d6153 }); f.box(s * 8, 6.3, -12, .3, 3, 20, { color: 0x4f5347 }); for (let k = 0; k < 8; k++) { const e = -21 + k * 2.6; f.box(s * 6.9, 4.4, e + 1.2, 1.8, 1.6, .16, { color: 0x3a3d3f }); f.bar([s * 7.8, 12.6, e], [s * 7.1, 6.4, e + .4], .07, { color: 0xb08a3c, seg: 3 }); f.bar([s * 7.8, 12.6, e + .9], [s * 7.1, 6.4, e + .5], .07, { color: 0xb08a3c, seg: 3 }); if (k % 3 !== 1) f.ball(s * 7.7, 13.4, e + .4, .42, { color: 0xb6b4a8, seg: 7 }); } for (const e of [-18, -10, -3]) { f.box(s * 8.1, 4.4, e, .5, 11, .7, { color: 0x3d403d }); f.box(s * 4.2, 15, e, 8.4, .5, .7, { color: 0x3d403d }); }
     }
+    for (const s of [-1, 1]) { f.bar([s * 13.1, 19.1, -24], [s * 13.1, 21.1, 8], .18, RIM); f.bar([s * 13.1, 21.1, 8], [s * 13.1, 17.1, 19], .18, RIM); f.bar([s * 13.1, 17.1, 19], [s * 13.1, 5.1, 27], .18, RIM); f.bar([s * 6.8, 25.4, 5.8], [s * 6.8, 25.4, 22.2], .18, RIM); }
+    f.bar([-6.8, 25.4, 5.8], [6.8, 25.4, 5.8], .18, RIM); f.bar([-13, 19.1, -24.1], [13, 19.1, -24.1], .18, RIM);
     f.box(0, 4.5, -.2, 8, 8, .3, { color: 0x4c5357, kind: 2 }); f.box(0, 4.5, -.5, 4.4, 6.6, .3, { color: 0x363b3d }); f.box(0, 13.6, -.8, 2.4, .7, .6, { color: 0xff2a1c, glow: 1.8 }); f.box(0, 4.42, -12, 5, .08, 22, { color: 0x2a2c2c }); for (const s of [-1, 1]) f.box(s * 2.7, 4.44, -12, .2, .08, 23, { color: 0xc8962a });
     f.ball(1.6, 4.9, -14, .46, { color: 0xc8c6ba, gloss: .5, seg: 9 }); f.box(-2, 4.5, -8, 1.4, 1, 2, { color: OLIVE, kind: 2 }); f.box(-3.4, 4.5, -17, .3, .3, 2.6, { color: 0x232323 });
     f.box(0, 25, 14, 13.6, .5, 16.6, { color: 0x3a3d3f }); for (const s of [-1, 1]) { f.box(s * 6.55, 21.6, 11, .2, 2, 5, { color: DARK, gloss: .8 }); f.box(s * 3, 25.5, 18, 2, 1.4, 3, { color: 0x4c5357, kind: 2 }); } for (let k = -2; k <= 2; k++) f.box(k * 2, 22, 5.1, .3, 2.2, .3, { color: 0x4c5357 }); f.bar([-5, 25, 19], [-5.6, 37, 20], .1, { color: STEEL }); f.bar([-4, 25, 20], [-4.2, 33, 21], .08, { color: STEEL }); f.add(new THREE.SphereGeometry(1.6, 10, 4, 0, TAU, 0, 1).rotateX(.8).translate(4, 27.6, 9), { color: 0x9a968c }); f.bar([4, 25, 9], [4, 27, 9], .2, { color: STEEL });
@@ -177,7 +195,7 @@ export default function build(K) {
 
   // Fittings that all carriers share, on wheels and on tracks: hatches, stowage, lamps, tow hooks, hubs, road wheels.
 
-  const both = f => { for (const s of [-1, 1]) { f.box(s * 4.6, 3, 2, .3, 1.8, 3, { color: 0x4a4c42 }); f.box(s * 4.9, 4.3, -4.4, 1, 1.2, 3.4, { color: 0x6b6a52, kind: 2 }); f.box(s * 3.2, 3.8, -9.6, 1, .8, .5, { color: 0x23262a, gloss: .8 }); f.box(s * 3.4, 2.4, 9.1, .8, .8, .3, { color: 0x5a1c16 }); f.box(s * 2, 2.2, -9.6, .5, .7, 1, { color: STEEL }); f.bar([s * 3.8, 5.6, 6], [s * 3.8, 5.6, 8.8], .5, { color: 0x6b4a38, seg: 8, open: false }); f.box(s * 4.4, 5.35, 0, .5, .3, 17, { color: 0x4a4c42 }); } f.box(0, 8.1, 4.4, 2.4, .3, 2, { color: 0x4a4c42 }); f.box(0, 5.4, 7.4, 5, 1.1, 2.4, { color: 0x6f6448 }); for (let k = 0; k < 5; k++) f.box(-2 + k, 3, 9.05, .4, 1.6, .2, { color: DARK }); f.bar([3, 7, 5], [3.6, 14, 6], .06, { color: STEEL }); };
+  const both = f => { for (const s of [-1, 1]) { f.bar([s * 4.55, 5.5, -9], [s * 4.55, 5.5, 9], .13, RIM); f.bar([s * 3, 8.15, -4], [s * 3, 8.15, 6], .13, RIM); f.bar([-4.5, 5.5, s * 9], [4.5, 5.5, s * 9], .13, RIM); f.box(s * 4.6, 3, 2, .3, 1.8, 3, { color: 0x4a4c42 }); f.box(s * 4.9, 4.3, -4.4, 1, 1.2, 3.4, { color: 0x6b6a52, kind: 2 }); f.box(s * 3.2, 3.8, -9.6, 1, .8, .5, { color: 0x23262a, gloss: .8 }); f.box(s * 3.4, 2.4, 9.1, .8, .8, .3, { color: 0x5a1c16 }); f.box(s * 2, 2.2, -9.6, .5, .7, 1, { color: STEEL }); f.bar([s * 3.8, 5.6, 6], [s * 3.8, 5.6, 8.8], .5, { color: 0x6b4a38, seg: 8, open: false }); f.box(s * 4.4, 5.35, 0, .5, .3, 17, { color: 0x4a4c42 }); } f.box(0, 8.1, 4.4, 2.4, .3, 2, { color: 0x4a4c42 }); f.box(0, 5.4, 7.4, 5, 1.1, 2.4, { color: 0x6f6448 }); for (let k = 0; k < 5; k++) f.box(-2 + k, 3, 9.05, .4, 1.6, .2, { color: DARK }); f.bar([3, 7, 5], [3.6, 14, 6], .06, { color: STEEL }); };
   K.copies(S => { const f = local(0, 0, 0, { S }); both(f); for (const s of [-1, 1]) for (const e of [-6.4, 0, 6.4]) { f.wheel(s * 6.1, 2, e, 1.2, .3, { color: 0x6d7060 }); f.box(s * 5, 4.6, e, 2.3, .3, 5.2, { color: 0x4a4c42 }); f.box(s * 4, 1.6, e, 2, .7, .7, { color: STEEL }); } f.box(0, 7.4, -1.9, 4.6, 1, .3, { color: 0x14171a, gloss: .8 }); f.drum(-1.4, 8, .6, .9, .9, .3, { color: 0x4a4c42 }); }, wheels, { dist: 640 });
   K.copies(S => { const f = local(0, 0, 0, { S }); both(f); for (const s of [-1, 1]) { for (let k = 0; k < 5; k++) f.wheel(s * 7.05, 1.5, -7 + k * 3.5, 1.3, .3, { color: 0x4f5347 }); f.box(s * 5.8, 4.2, 0, 3.4, .25, 19.6, { color: 0x4a4c42 }); for (let k = 0; k < 16; k++) f.box(s * 5.6, 4.15, -9 + k * 1.2, 3, .18, .5, { color: 0x141414 }); } }, tracks, { dist: 640 });
 
@@ -222,6 +240,25 @@ export default function build(K) {
 
   { const F = [X - 40, Z - 20], y = at(...F), l = W.lamp(new V(F[0], y, F[1]), 0xff6a48, 5, 0), glow = W.wash(...F, 420, [.2, .084, .048], { rings: 28, n: 72, fall: u => { const q = (u * 420) ** 2 + 1e4; return 9e5 / Math.sqrt(q) / (q + 4e3) * (1 - u * u); } }), pos = l.p, u4 = W.FLARE.uFlare.value; on(-40, -20, { rx: .3, S: near }).drum(0, -.4, 0, .5, .4, 3, { color: 0x5d6153, seg: 8 });
     W.ticks.push(t => { const u = t % 90 - 60, on = u > 0 && u < 27, k = !on ? 0 : u < 3 ? .3 : Math.min(1, (u - 3) * 2.5) * Math.min(1, (27 - u) / 4) * (.86 + .14 * Math.sin(t * 23) * Math.sin(t * 9)); if (on) { const h = u < 3 ? 150 * (1 - (1 - u / 3) ** 2) : 150 - (u - 3) * 4.6; pos.set(F[0] + Math.max(0, u - 3) * 1.6, y + h, F[1] - Math.max(0, u - 3) * .8); } l.k = k * 2.2; l.size = u < 3 ? 2 : 7; glow(u > 3 ? k * 1.1 : 0); u4.set(pos.x, pos.y, pos.z, u > 3 ? k * 1.1 : 0); }); }
+
+  // A survey drone from Heinlein works its way along the lines, night after night. Its lamp slides over the wrecks.
+
+  const cone = haze(K), spot = haze(K);
+  cone.grid(28, 6, (u, v) => new V(Math.cos(u * TAU) * lerp(.03, 1, v), -v, Math.sin(u * TAU) * lerp(.03, 1, v)), 0xcfe6ff, (u, v) => .22 * (1 - v) ** 2, { soft: 1 });
+  spot.grid(32, 6, (u, v) => new V(Math.cos(u * TAU) * v, 0, Math.sin(u * TAU) * v), 0xcfe6ff, (u, v) => .5 * (1 - v * v) ** 1.5);
+  const drone = K.part(S => { S.box(0, 0, 0, 3, 1.3, 4.4, { color: 0x8a8f94, kind: 2 }); for (const a of [-1, 1]) for (const b of [-1, 1]) S.drum(a * 3, .4, b * 2.8, 1.4, 1.4, .5, { seg: 10, color: DARK }); S.box(0, -.6, 1, 1.6, .6, 1.6, { color: 0xe4efff, glow: 5 }); S.box(0, 1.4, -1.6, .8, .5, .8, { color: 0x3affa0, glow: 4 }); });
+  const shaft = cone.mesh(K.group), round = spot.mesh(K.group), D0 = new V(0, -1, 0), U0 = new V(0, 1, 0), dv = new V();
+  round.material.polygonOffset = true; round.material.polygonOffsetFactor = -4; round.material.polygonOffsetUnits = -60;
+  W.ticks.push(t => {
+    const u = t * .021, x = X + 230 * Math.sin(u), z = Z - 30 + 105 * Math.sin(u * 2.7 + .6), y = at(x, z) + 46, sx = x + 20 * Math.sin(t * .4), sz = z + 14 * Math.sin(t * .27 + 1), sy = at(sx, sz), R = 21;
+    drone.position.set(x, y, z); drone.rotation.y = Math.atan2(Math.cos(u) * 230, 283 * Math.cos(u * 2.7 + .6));
+    dv.set(sx - x, sy - y, sz - z); const L = dv.length(); shaft.position.set(x, y - .6, z); shaft.quaternion.setFromUnitVectors(D0, dv.divideScalar(L)); shaft.scale.set(R, L, R);
+    dv.set(at(sx - 10, sz) - at(sx + 10, sz), 20, at(sx, sz - 10) - at(sx, sz + 10)).normalize(); round.position.set(sx, sy + 1, sz); round.quaternion.setFromUnitVectors(U0, dv); round.scale.set(R, 1, R);
+  });
+
+  // Memorial lamps stand along the first line, one for each platoon. A slow swell runs down the row.
+
+  { const l = LINES[0].line; for (let i = 0; i < l.length - 1; i++) for (const k of [.2, .7]) { const x = lerp(l[i][0], l[i + 1][0], k), z = lerp(l[i][1], l[i + 1][1], k) + 9, y = at(x, z); K.bar(new V(x, y, z), new V(x, y + 2.6, z), .14, { color: STEEL, px: .8, gone: 1500 }); K.beacon(new V(x, y + 3, z), 0xffb765, { size: 1.1, mode: 'pulse', rate: .14, phase: (i + k) / 14, gone: 3500 }); if (k < .5) K.pool(x, z, 30, .42, [1, .62, .3]); } }
 
   // A patrol of two from Armstrong Base walks the first line and looks into the big dome.
 

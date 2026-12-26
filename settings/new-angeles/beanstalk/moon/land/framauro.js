@@ -21,14 +21,14 @@ export default function build(K) {
 
   const EK = -.36, EP = spot(EK, 86);
   K.place({
-    name: 'Fra Mauro', kicker: 'Specialty shops', district: site.district, at: P(X, 12, Z), view: { dist: 420, az: -9, pol: 64 },
+    name: 'Fra Mauro', kicker: 'Specialty shops', district: site.district, at: P(X, 12, Z), look: P(X, 26, Z), view: { dist: 290, az: -9, pol: 78 },
     text: [
       'If a shop could not explain itself to a landlord in Lunacent, it probably ended up in Fra Mauro.',
       'One narrow arcade crosses the module, and the galleries off it are barely wide enough for two people with bags. Each shopkeeper hangs a model of the trade on the roof, because half the customers come from the Docklands and read a dozen different languages. The tooth is a dentist. The clock is not a clockmaker, and regulars enjoy watching new visitors find that out.',
     ],
   });
   K.place({
-    name: 'Eliza\u2019s Toolbox', kicker: 'Bioroid companions', district: site.district, pri: 2, at: P(EP.x, 9, EP.z), view: { dist: 88, az: 8, pol: 72 },
+    name: "Eliza's Toolbox", kicker: 'Bioroid companions', district: site.district, pri: 2, at: P(EP.x, 9, EP.z), view: { dist: 88, az: 8, pol: 72 },
     text: [
       'Eliza Manchester sells company, and she does not ask who it is for.',
       'Her shop stands at the end of its own gallery, with the glass frosted to shoulder height. Eve and Adonis models wait in the bay window, dressed for dinner. Eliza measures her customers for conversation first and spends an hour on it. The one question she cares about is whether the credaccount will clear.',
@@ -95,13 +95,13 @@ export default function build(K) {
   K.drum(C.x, cy, C.z, 2.2, 1.5, OY - cy - 6, { seg: 12, ...brass });
   for (const [h, w] of [[-31, 3.4], [-22, 2.8], [-13, 3], [-8, 4.2]]) K.drum(C.x, OY + h, C.z, w, w * .7, 1.6, { seg: 14, ...brass });
   ring(6, a => { K.beam(new V(C.x + Math.cos(a) * 10, RG.apex - 1.4, C.z + Math.sin(a) * 10), new V(C.x + Math.cos(a) * 1.6, OY - 16, C.z + Math.sin(a) * 1.6), .5, .8, brass); K.spindle(new V(C.x + Math.cos(a) * 2, OY - 9, C.z + Math.sin(a) * 2), new V(C.x + Math.cos(a) * 6.4, OY + 1, C.z + Math.sin(a) * 6.4), .4, brass); });
-  F.put({ fx: 'breathe', rate: .12, amp: .3, move: 'spin', to: SUN, mrate: .02 }, S => { S.add(new THREE.IcosahedronGeometry(6.4, 2), { color: 0xffc46a, glow: 1.9, at: SUN }); ring(16, (a, i) => { const e = i % 2 ? 11.5 : 9.4, q = r => new V(C.x + Math.cos(a) * r, OY, C.z + Math.sin(a) * r); S.bar(q(6), q(e), .7, { r1: .06, color: 0xffa83a, glow: 2.2 }); }); });
-  A.glow(SUN, 60, 0xffa040, { k: .34, rate: .12 }); A.glow(SUN, 20, 0xffe0a0, { k: .7, rate: .12 });
+  F.put({ fx: 'breathe', rate: .12, amp: .3, move: 'spin', to: SUN, mrate: .02 }, S => { S.add(new THREE.IcosahedronGeometry(6.4, 2), { color: 0xffb04a, glow: 1.15, at: SUN }); ring(16, (a, i) => { const e = i % 2 ? 11.5 : 9.4, q = r => new V(C.x + Math.cos(a) * r, OY, C.z + Math.sin(a) * r); S.bar(q(6), q(e), .7, { r1: .06, color: 0xffa83a, glow: 1.2 }); }); });
+  A.glow(SUN, 48, 0xffa040, { k: .1, rate: .12 }); A.glow(SUN, 16, 0xffe0a0, { k: .22, rate: .12 });
   [[15, 1.3, 0x9ab0c8, .05, .1], [21, 2, 0xe8a05a, .034, -.12], [28, 2.5, 0x4a90ff, .024, .08], [35, 1.9, 0xe0562e, .016, -.06], [44, 4, 0xe8c48a, .009, .1]].forEach(([r, w, c, sp, tilt], i) => {
     const m = new THREE.Matrix4().makeRotationZ(tilt).setPosition(SUN), g0 = S => { const n = S.parts.length; return () => { for (const g of S.parts.slice(n)) g.applyMatrix4(m); }; };
     F.put({ move: 'spin', to: SUN, mphase: i * .23, mrate: sp }, S => {
       const end = g0(S), O = new V();
-      S.add(new THREE.TorusGeometry(r, .26, 5, 72).rotateX(Math.PI / 2), { color: 0xffb84a, glow: 1.3, gloss: .7 }); S.add(new THREE.TorusGeometry(r + 1, .12, 4, 72).rotateX(Math.PI / 2), { color: BRASS, glow: .5 });
+      S.add(new THREE.TorusGeometry(r, .26, 5, 72).rotateX(Math.PI / 2), { color: 0xe09a3a, glow: .55, gloss: .7 }); S.add(new THREE.TorusGeometry(r + 1, .12, 4, 72).rotateX(Math.PI / 2), { color: BRASS, glow: .5 });
       S.add(new THREE.SphereGeometry(w, 16, 11), { color: c, glow: .95, at: [r, 0, 0] }); S.beam(O, new V(r, 0, 0), .3, .4, { color: BRASS, glow: .4 }); S.beam(O, new V(-r * .5, 0, 0), .3, .4, { color: BRASS, glow: .4 }); S.add(new THREE.SphereGeometry(1, 8, 6), { color: BRASS, glow: .3, at: [-r * .5, 0, 0] });
       if (i === 2) S.add(new THREE.SphereGeometry(.8, 10, 7), { color: 0xf0f0f0, glow: 1.2, at: [r + 4, .8, 0] });
       if (i === 4) S.add(new THREE.TorusGeometry(6.6, .7, 3, 32).scale(1, 1, .25).rotateX(Math.PI / 2 - .4), { color: 0xffe0b0, glow: .9, at: [r, 0, 0] });

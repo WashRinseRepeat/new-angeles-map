@@ -9,17 +9,39 @@ export const site = { ...SITES.leonovsk, accent: 0xd06a50 };
 
 export default function build(K) {
   const { THREE, V, HUE, P, at, rnd, lerp, TAU } = K, [X, Z] = K.center, W = war(K, { mid: 1300, close: 640 }), { span, pick, wrap, local, noise, near, fine, frame } = W;
-  const sign = W.signs(), IRON = 0x6a5b50, RED = 0x8c3429, CON = 0x8d8a82, DARK = 0x131416, ORE = 0x3a3634;
+  const sign = W.signs(), IRON = 0x6a5b50, RED = 0x8c3429, CON = 0x8d8a82, DARK = 0x131416, ORE = 0x3a3634, FILL = .11, WARM = [1, .68, .36], COLD = [.62, .85, 1.1], RIM = { color: 0xa9c8ff, kind: 6, glow: .85, px: 1 };
 
   K.place({
     name: 'Leonovsk Station Ruins', kicker: 'Ruins of the War', district: site.district, at: P(X + 96, 50, Z + 56),
-    view: { get dist() { return innerWidth < innerHeight ? 1200 : 630; }, az: 40, pol: 70 },
+    view: { get dist() { return innerWidth < innerHeight ? 1050 : 520; }, az: 36, pol: 73 },
     text: [
       'The star on the headframe came on whenever the shift made its quota. It still tries, a few times a night, for a shift that has been dead for years.',
       'Alexi Katala ran the mining consortium here. He knew every foreman by his debts, and he taught his sons to count the same way. Then the War came down the ore line. Sasha and Yevgeny took the family name to the Docklands, where it still opens doors and closes mouths.',
       'The last train stands where the power died, eleven cars of frozen ore and a gap in the trestle. Men have offered to salvage it. The brothers always say no, politely, and nobody has asked twice.',
     ],
   });
+
+  // Lamps that light the walls round them. bake() gives every wall that faces a lamp a share of its color, so ribs and
+  // frames in front of a lit wall read as silhouettes.
+
+  const lamps = [], light = (p, r, rgb, k = 1) => lamps.push({ p, r, rgb, k }), bake = S => {
+    const v = new V(), n = new V();
+    for (const g of S.parts) {
+      const q = g.attributes.position, m = g.attributes.normal, l = g.attributes.aLook, c = g.attributes.color, kind = l.getW(0), facing = kind === 5 ? v => v : Math.abs;
+      if (kind === 3 || kind === 6 || kind === 10) continue;
+      for (let i = 0; i < q.count; i++) {
+        let sum = 0, r = 0, e = 0, b = 0;
+        for (const { p, r: R, rgb, k } of lamps) {
+          v.fromBufferAttribute(q, i).sub(p).negate(); const d = v.length(); if (d > R * 2) continue;
+          const w = k * Math.exp(-2.2 * (d / R) ** 2) * Math.max(.06, facing(n.fromBufferAttribute(m, i).dot(v)) / Math.max(d, .1));
+          sum += w; r += w * rgb[0]; e += w * rgb[1]; b += w * rgb[2];
+        }
+        const y = Math.max(l.getY(i), FILL);
+        if (sum < .02) { l.setY(i, y); continue; }
+        const s = Math.min(1, sum); c.setXYZ(i, c.getX(i) * lerp(1, r / sum, s), c.getY(i) * lerp(1, e / sum, s), c.getZ(i) * lerp(1, b / sum, s)); l.setY(i, y + Math.min(sum, 2));
+      }
+    }
+  };
 
   // ---------- headframes ----------
 
@@ -52,6 +74,11 @@ export default function build(K) {
       for (const b of [-1, 1]) f.bar([x, h + 1, b * 8], [x, y, 0], .8, { color: 0x4d4640, seg: 4 });
     }
     f.bar([-8, h + 10.5, 0], [8, h + 10.5, 0], .9, { color: HUE.iron });
+
+    // Earthlight catches the outer edges: the legs, the deck and the wheels.
+
+    for (const a of [-1, 1]) { for (const b of [-1, 1]) f.bar([a * (w + 1), 0, b * (w + 1)], [a * (w * .62 + 1), h, b * (w * .62 + 1)], .2, RIM); f.bar([a * 14.4, 0, h * .56], [a * 6.4, h - 3, 5], .24, RIM); f.bar([a * 11.1, h + 1.7, -12.1], [a * 11.1, h + 1.7, 12.1], .22, RIM); f.bar([-11.1, h + 1.7, a * 12.1], [11.1, h + 1.7, a * 12.1], .22, RIM); }
+    for (let k = 0; k < wheels; k++) f.add(new THREE.TorusGeometry(8.8, .2, 4, 26).rotateY(Math.PI / 2).translate(k ? 5 : -5, h + 10.5, 0), { color: RIM.color, kind: 6, glow: .7 });
     if (star) for (const s of [-1, 1]) f.bar([s * 9, h + 1, -6], [0, h + 27, 0], .7, { color: 0x4d4640, seg: 4 });
   };
 
@@ -64,6 +91,10 @@ export default function build(K) {
   const C = [X + 128, Z - 176], C0 = local(C[0], at(...C) + 9, C[1], { ry: .9, rx: -1.47, rz: .05 });
   headframe(C0, 84, { wheels: 1 });
   W.scorch(C[0], C[1], 40);
+
+  // Scavengers left a lamp at the foot of each frame.
+
+  for (const [f, p, k] of [[A0, [3, 6, -4], 1.5], [A0, [0, 60, 0], .7], [B0, [2, 6, 3], 1.4], [C0, [16, 30, 8], 1.2]]) { const q = f.pt(...p); light(q, 44, WARM, k); if (p[1] < 40) { W.lamp(q, 0xffb870, 1.5, 1); K.pool(q.x, q.z, 48, .5, WARM); } }
 
   // The star: a red sheet edged with tube lamps, a third of them dead. After a long dark it stutters, holds for about a
   // second, and fades. Its lamp and the red on the ground follow.
@@ -146,11 +177,14 @@ export default function build(K) {
   for (let k = 0; k < 3; k++) G.add(new THREE.BoxGeometry(17, .9, 8).rotateX(.5 + k * .1).rotateZ(span(-.2, .2)).translate(-22, 27 + k * 6, 11), { color: 0x77736b, kind: 2 });
   W.rubble(...(p => [p.x, p.z])(G.pt(-22, 0, 24)), 32, 46, { s1: 4.5, colors: [CON, 0x5a5650, WAR.torn] });
 
-  // Roof letters on one long truss at one height. The fifth has come down, and two still have a weak, failing glow.
+  // Roof letters on one long truss at one height, sheet iron with a neon tube on each face. The fifth has come down.
+
+  const tubes = [];
 
   { const n = G.to(near), y = 49.5; for (const h of [y - 1, y + 11]) for (const z of [4.4, 5.8]) G.bar([-54, h, z], [58, h, z], .3, { color: WAR.steel, px: 1, seg: 4 }); for (let x = -54; x <= 58; x += 8) { n.bar([x, y - 1, 4.4], [x, y + 11, 4.4], .24, { color: WAR.steel, seg: 4 }); if (x < 58) n.bar([x, y - 1, 4.4], [x + 8, y + 11, 4.4], .16, { color: WAR.steel, seg: 3 }); n.bar([x, y + 11, 4.4], [x, y + 11, 5.8], .16, { color: WAR.steel, seg: 3 }); }
     for (const [x, h] of [[-52, 24], [-38, 24], [-28, 46], [-6, 46], [6, 33], [28, 33], [40, 27], [56, 27]]) { G.bar([x, h, 5], [x, y, 5], .5, { color: WAR.steel, seg: 4 }); n.bar([x, h, -6], [x, y + 8, 4.6], .3, { color: WAR.steel, seg: 4 }); }
-    [...'ЛЕОНОВСК'].forEach((c, i) => { const x = -47 + i * 14, tilt = i === 6 ? -.2 : 0; if (i === 4) return; const M = G.M.clone().multiply(new THREE.Matrix4().makeRotationZ(tilt).setPosition(x, y - (tilt ? 1 : 0), 6.4)); sign.add(c, { M, size: 15, color: '#8e3022', lit: true }); if (i === 2 || i === 7) sign.add(c, { M: M.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0, .12)), size: 15, color: '#ff5a40', fail: true }); }); }
+    [...'ЛЕОНОВСК'].forEach((c, i) => { const x = -47 + i * 14, tilt = i === 6 ? -.2 : 0; if (i === 4) return; const M = G.M.clone().multiply(new THREE.Matrix4().makeRotationZ(tilt).setPosition(x, y - (tilt ? 1 : 0), 6.4)); sign.add(c, { M, size: 15, color: '#6e2a1e' }); tubes.push([c, i, M]); }); }
+  for (const x of [-40, -8, 24, 52]) light(G.pt(x, 56, 12), 22, [1, .3, .2], .5);
   sign.add('О', { M: local(PL[0] - 4, at(PL[0] - 4, PL[1] + 40) + 1, PL[1] + 40, { ry: .2, rx: -.9 }).M, size: 15, color: '#d2402c' });
 
   // Close up: pipes, stairs, a catwalk, a crane rail, frozen spills under the chutes, glazing bars and a rusted silo.
@@ -168,6 +202,8 @@ export default function build(K) {
     // The scavengers' floodlights wash the front. Someone walks the floors inside with a hand lamp.
 
     for (const [x, z] of [[-30, 24], [8, 27], [-52, 22]]) { const f = G.sub(x, .8, z), m = f.to(near); m.bar([-.8, 0, .6], [0, 2.4, 0], .08, { color: 0x55565a }); m.bar([.8, 0, .6], [0, 2.4, 0], .08, { color: 0x55565a }); f.add(new THREE.BoxGeometry(1.8, 1, .5).rotateX(-.5).translate(0, 2.9, 0), { color: 0xfff0d0, glow: 2.6 }); }
+    for (const [x, z, k] of [[-30, 26, 1.3], [8, 29, 1.2], [-52, 24, 1.1]]) light(G.pt(x, 8, z), 62, [1, .84, .62], k);
+    light(G.pt(48, 9, 12), 34, [1, .62, .3], 1.2); W.lamp(G.pt(48, 11, 14), 0xffa85a, 1.6, 1);
     const quads = []; for (const [x, w, h] of [[-18, 34, 46], [16, 34, 33], [-50, 30, 24]]) for (let y = 6; y < h - 5; y += 9) for (let k = -2; k <= 2; k++) { const X0 = x + k * w / 5.6, q = w / 16; W.quad(quads, G.pt(X0 - q, y, 9.56), G.pt(X0 + q, y, 9.56), G.pt(X0 + q, y + 5, 9.56), G.pt(X0 - q, y + 5, 9.56)); }
     const at0 = new V(), m = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(quads, 3)), new THREE.ShaderMaterial({ uniforms: { uL: { value: at0 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, vertexShader: 'varying vec3 vP; void main() { vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'uniform vec3 uL; varying vec3 vP; void main() { float d = distance(vP, uL); gl_FragColor = vec4(vec3(1., .66, .34) * 2.6 * exp(-d * d / 90.), 1.); }' })); m.userData.noShadow = true; K.group.add(m);
     const round = new THREE.CatmullRomCurve3([[-60, 9, 4], [-40, 8, 5], [-30, 10, 2], [-8, 9, 6], [2, 18, 4], [26, 18, 6], [30, 27, 5], [6, 27, 4], [-6, 28, 5], [-10, 18, 6], [-30, 17, 4], [-24, 9, 6], [-44, 9, 4]].map(p => G.pt(...p)), true); round.arcLengthDivisions = 100; W.ticks.push(t => round.getPointAt(t / 150 % 1, at0)); }
@@ -191,7 +227,7 @@ export default function build(K) {
     f.add(new THREE.CylinderGeometry(4.6, 3, 5, 4).rotateY(Math.PI / 4).scale(1.05, 1, 2.1).translate(0, 4.4, 0), { color: c, kind: 2 });
     f.box(0, 1.2, 0, 3.6, 1, 13.6, { color: DARK });
     f.add(new THREE.SphereGeometry(1, 9, 5, 0, TAU, 0, Math.PI / 2).scale(3.1, 2.5, 6.2).translate(0, 6.7, 0), { color: ORE, kind: 3 });
-    f.add(new THREE.SphereGeometry(1, 7, 4, 0, TAU, 0, Math.PI / 2).scale(1.9, 1.1, 4).translate(.4, 8.5, .6), { color: WAR.frost, gloss: .8, glow: .04 });
+    f.add(new THREE.SphereGeometry(1, 7, 4, 0, TAU, 0, Math.PI / 2).scale(1.9, 1.1, 4).translate(.4, 8.5, .6), { color: 0xb4d2ee, kind: 6, glow: .3 });
     for (const a of [-1, 1]) for (const b of [-4.6, 4.6]) f.wheel(a * 1.9, .9, b, 1, .7, { color: 0x222223 });
     const n = f.to(near); for (const s of [-1, 1]) { n.box(s * 3.35, 6.5, 0, .5, .6, 13.4, { color: 0x4a3a32 }); for (let k = -2; k <= 2; k++) n.bar([s * 2.4, 2, k * 2.5], [s * 3.5, 6.6, k * 2.9], .18, { color: 0x4a3a32, seg: 4 }); n.box(0, 1.6, s * 7.4, 1, .8, 1.8, { color: 0x2a2a2c }); for (const a of [-1.3, 1.3]) n.bar([a, 1.9, s * 7], [a, 1.9, s * 8.2], .4, { color: 0x4c5052 }); } for (let k = 0; k < 5; k++) n.add(new THREE.IcosahedronGeometry(span(.6, 1.2), 0).translate(span(-1.6, 1.6), 8.5 + span(0, .6), span(-4, 4)), { color: k % 2 ? ORE : 0x57504c, kind: 3 });
     return f;
@@ -199,6 +235,15 @@ export default function build(K) {
   const headed = s => { const a = on(s - 3), b = on(s + 3); return [on(s, 1), Math.atan2(-(b.x - a.x), b.z - a.z)]; };
   for (let i = 0; i < 9; i++) { const [p, y] = headed(i < 3 ? 176 + i * 16.4 : GAP[0] - 14 - (8 - i) * 16.4); car(p, y, i === 8 ? [.2, .05] : [0, 0]); }
   { const g = on(GAP[0] + 22), h = on(GAP[0] + 46); car(P(g.x + 3, .5, g.z), 1.9, [.1, 1.25]); car(P(h.x - 9, 1, h.z + 5), .3, [.66, .3]); W.rubble(g.x, g.z, 34, 50, { s1: 3.6, colors: [ORE, 0x4a4542, WAR.frost] }); W.scorch(g.x, g.z, 30); }
+
+  // A salvage crew cuts at two cars behind the gap. Their lamp stands on the deck, and the sparks fall past the rails.
+
+  for (const [s, side, period] of [[GAP[0] - 14 - 4.5 * 16.4, 1, 6.5], [GAP[0] - 14 - 1.5 * 16.4, -1, 8]]) {
+    const [p, y] = headed(s), f = local(p.x, p.y - 1, p.z, { ry: y, s: 1.4, S: near }), tip = f.pt(side * 3.2, 1.7, 1.4);
+    f.box(side * 3.6, -.4, 0, 3.4, .3, 6, { color: 0x77706a, kind: 2 }); for (const z of [-2.8, 2.8]) f.bar([side * 1.6, -3, z], [side * 5, -.4, z], .12, { color: IRON });
+    W.suit(f.sub(side * 4.1, 0, .6, { ry: side * .9 }), { pose: 'cut' }); W.sparks(tip, new V(Math.cos(y) * side * .7, .5, Math.sin(y) * side * .7), { period, len: 3.6, n: 170, speed: 3.6, color: 0xbfe0ff, spot: 20 });
+    const q = f.pt(side * 5, 3.2, -2.6); light(q, 26, COLD, 2); W.lamp(q, 0xcfe6ff, 1.8, 1); K.pool(q.x, q.z, 34, .5, [.7, .86, 1]);
+  }
 
   // The engine made it over. It stands past the gap with its cab open and its lamps dead.
 
@@ -217,9 +262,15 @@ export default function build(K) {
 
   const DM = [[X + 288, Z - 118, 74, 1.9, 1.7], [X + 246, Z - 292, 58, 2.2, 1.3], [X - 150, Z + 236, 60, .9, 2.2]];
   DM.forEach(([x, z, r, hit, bad], i) => {
-    W.wreck(x, z, r, { fate: ['torn', 'split', 'flat'][i], hit, bad, use: ['bunks', 'clinic', 'works'][i], lit: [.55, 0, 0][i], NA: 28, NV: 8, wall: 10, out: [0xa19a8d, 0x8f8a80, 0x9c9184][i], rib: 0x4f4a45, tint: [0x7a7268, 0x5f7075, 0x7d4a3c] });
+    W.wreck(x, z, r, { fate: ['torn', 'split', 'flat'][i], hit, bad, use: ['bunks', 'clinic', 'works'][i], lit: [.55, .3, .3][i], NA: 28, NV: 8, wall: 10, out: [0xa19a8d, 0x8f8a80, 0x9c9184][i], rib: 0x4f4a45, tint: [0x7a7268, 0x5f7075, 0x7d4a3c] });
     sign.add(['КУПОЛ А', 'КУПОЛ Б', 'КУПОЛ В'][i], { at: new V(x - Math.sin(-.3) * (r + 10), at(x, z) + 5, z + Math.cos(-.3) * (r + 10)), yaw: -.3, size: 5.2, color: '#8c2f22', plate: 0xb3a994, posts: 5 });
   });
+
+  // Lamps burn inside the shells: warm where the scavengers sleep, cold where they work. The ribs stand black against them.
+
+  for (const [i, x, y, z, r, rgb, k, c] of [[0, 0, 16, 0, 96, WARM, 2.8, 0xffb468], [0, 30, 7, 26, 34, WARM, 1.2, 0xffc890], [1, 0, 13, 0, 78, COLD, 2.8, 0xbfe0ff], [2, 6, 9, 4, 60, [1, .52, .24], 2.4, 0xff9a4a], [2, -22, 7, -16, 34, COLD, 1.1, 0xcfe6ff]]) {
+    const [X0, Z0] = DM[i], p = new V(X0 + x, at(X0 + x, Z0 + z) + y, Z0 + z); light(p, r, rgb, k); W.lamp(p, c, 2, 1); K.pool(p.x, p.z, r * .8, .45, rgb.map(v => Math.min(v, 1)));
+  }
 
   // Housing slabs, each of stacked flats: recessed windows, loggias, stair towers that stand proud, vents on the roofs.
   // Where a section fell, its neighbors show floor plates, wallpaper and bent bars.
@@ -274,7 +325,32 @@ export default function build(K) {
   W.walk([[X + 262, Z - 106, 2], [X + 292, Z - 128, 2], [X + 316, Z - 108, 2], [X + 300, Z - 92, 2]], { speed: .7 });
   { const p = on(GAP[0] + 8), w = W.person(p.x + 9, p.z + 9, 2.4, { pose: 'cut' }); W.sparks(w.pt(0, 1.5, 1.1), new V(-.5, .4, -.5), { period: 9, len: 2.6, n: 100, color: 0xffd9a8 }); W.person(p.x + 14, p.z + 5, 2.1, { pose: 'carry' }); }
   K.pool(X + 40, Z + 60, 150, .24, [1, .82, .6]); K.pool(X + 4, Z + 40, 70, .2, [1, .8, .56]);
-  { const weak = sign.done(); W.ticks.push(t => weak.material.color.setScalar(.12 + (Math.sin(t * 1.7) + Math.sin(t * 4.3) > 1.1 ? .9 * (.6 + .4 * Math.sin(t * 40)) : 0))); }
+  sign.done();
+
+  // The neon. Every letter has its own fate: burning, stuttering, or half dead. Some runs of tube are gone.
+
+  {
+    const cv = document.createElement('canvas'), c = cv.getContext('2d'), CELL = 128; cv.width = CELL * tubes.length; cv.height = CELL; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round'; c.font = `700 ${CELL * .8}px "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Arial Narrow", Arial, sans-serif`; c.fillRect(0, 0, cv.width, CELL); c.globalCompositeOperation = 'lighter';
+    const pos = [], uv = [], id = [];
+    tubes.forEach(([ch, i, M], k) => {
+      for (const [w, s] of [[16, 'rgb(0,40,0)'], [10, 'rgb(0,60,0)'], [3.4, 'rgb(255,60,0)']]) { c.lineWidth = w; c.strokeStyle = s; c.strokeText(ch, CELL * (k + .5), CELL / 2); }
+      for (const [a, b] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]) { const p = new V((a - .5) * 15, b * 15, .3).applyMatrix4(M); pos.push(p.x, p.y, p.z); uv.push((k + a) / tubes.length, b); id.push(i); }
+    });
+    const map = new THREE.CanvasTexture(cv); map.anisotropy = 8;
+    const neon = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)).setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)).setAttribute('aI', new THREE.Float32BufferAttribute(id, 1)), new THREE.ShaderMaterial({
+      uniforms: { uTime: K.light.uTime, map: { value: map } }, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+      vertexShader: 'attribute float aI; varying float vI; varying vec2 vU; void main() { vI = aI; vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+      fragmentShader: `uniform sampler2D map; uniform float uTime; varying float vI; varying vec2 vU;
+        float h1(float n) { return fract(sin(n * 91.7) * 4375.5); }
+        void main() {
+          vec2 t = texture2D(map, vU).rg; float i = floor(vI + .5), spell = h1(floor(uTime / 2.3) + i * 7.), stutter = step(.42, h1(floor(uTime * 15.) + i));
+          float k = i == 3. ? .1 : i == 2. || i == 7. ? mix(.12, 1.1 * stutter, step(.45, spell)) : i == 6. ? .7 * step(vU.y, .52) + .06 : mix(1., stutter, step(.93, spell));
+          float run = step(.12, h1(floor(vU.x * 21.) + floor(vU.y * 4.) * 13.)) * .9 + .1;
+          gl_FragColor = vec4((vec3(1.9, .5, .3) * t.r + vec3(.75, .09, .05) * t.g) * k * run, 1.);
+        }` }));
+    neon.userData.noShadow = true; neon.renderOrder = 3; K.group.add(neon);
+  }
+  for (const S of [K, near, fine]) bake(S);
   W.ground();
   const tick = W.live();
   return { update(t, dt, cam, d) { tick(t, d); } };

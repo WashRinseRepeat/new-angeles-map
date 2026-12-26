@@ -267,6 +267,27 @@ export function slim(mat, light) {
 }
 export const tallOf = light => r => { guard(light).uTall.value = r.getDrawingBufferSize(_sz).y; };
 
+// Packs a merged static mesh for the graphics card: normals in bytes, color and aLook as half floats in one buffer.
+// The page drops its own copy once the card holds it, so nothing may read these shapes back.
+
+const drop = function () { this.array = null; };
+function pack(mesh) {
+  const g = mesh.geometry, { normal, color, aLook } = g.attributes, n = normal.count, N = normal.array, C = color.array, L = aLook.array;
+  const small = new Int8Array(n * 4), half = new Uint16Array(n * 8), was = new Float32Array(8).fill(NaN), now = new Uint16Array(8), H = THREE.DataUtils.toHalfFloat;
+  g.computeBoundingBox();
+  g.computeBoundingSphere();
+  for (let i = 0; i < n; i++) {
+    for (let k = 0; k < 3; k++) small[i * 4 + k] = Math.round(N[i * 3 + k] * 127);
+    for (let k = 0; k < 7; k++) { const v = k < 3 ? C[i * 3 + k] : L[i * 4 + k - 3], j = k < 3 ? k : k + 1; if (v !== was[j]) { was[j] = v; now[j] = H(v); } half[i * 8 + j] = now[j]; }
+  }
+  const both = Object.assign(new THREE.InterleavedBuffer(half, 8), { isFloat16BufferAttribute: true });
+  g.setAttribute('normal', new THREE.BufferAttribute(small, 4, true));
+  g.setAttribute('color', new THREE.InterleavedBufferAttribute(both, 3, 0));
+  g.setAttribute('aLook', new THREE.InterleavedBufferAttribute(both, 4, 4));
+  for (const a of [g.attributes.position, g.attributes.normal, g.attributes.aSlim, both]) a?.onUpload(drop);
+  return mesh;
+}
+
 // ---------- the kit ----------
 
 const _c = new THREE.Color(), _q = new THREE.Quaternion();
@@ -454,7 +475,7 @@ export function kit(ctx, { x: cx = 0, z: cz = 0, seed = 1, accent = 0xffffff } =
 
     // pri 1 is a landmark. 2 and up is a detail inside one: its label hides past 7 km and its atlas row comes later.
 
-    place(p) { ctx.places.push({ pri: 1, ...p }); },
+    place(p) { ctx.places.push(Object.defineProperties({ pri: 1 }, Object.getOwnPropertyDescriptors(p))); },
 
     // A pool of light on the ground: radius r, strength k, color as three shares.
 
@@ -509,9 +530,9 @@ export function kit(ctx, { x: cx = 0, z: cz = 0, seed = 1, accent = 0xffffff } =
 
     finish({ far = true, glow = 1 } = {}) {
       const lod = far && ctx.far ? ctx.far.add(K.parts, standing, G.geos, glow) : -1, stay = [];
-      for (const m of K.meshes()) group.add(m);
+      for (const m of K.meshes()) group.add(pack(m));
       for (const l of layers) if (l.shapes?.parts.length) {
-        const ms = l.shapes.meshes();
+        const ms = l.shapes.meshes().map(pack);
         l.mesh = ms.length > 1 ? new THREE.Group().add(...ms) : ms[0];
         group.add(l.mesh);
       }

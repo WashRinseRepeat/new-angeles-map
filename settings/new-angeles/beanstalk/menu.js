@@ -11,7 +11,7 @@ const go = (id, cls = '') => `<button id="${id}"${cls && ` class="${cls}"`} disa
 export const menu = `
 <div class="bsStops">
   <ol>
-    <li><span class="dot"></span><div><b>The Moon</b><small>Heinlein · 380,000 km from the Castle · ${RIDE.castle + RIDE.moon} s</small></div>${go('bsGoMoon', 'go')}</li>
+    <li><span class="dot"></span><div><b>The Moon</b><small>Heinlein · 376,000 km · ${RIDE.castle + RIDE.moon} s</small></div>${go('bsGoMoon', 'go')}</li>
     <li><span class="dot"></span><div><b>The Castle</b><small>70,000 km · counterweight · ${RIDE.castle} s</small></div>${go('bsGoCastle', 'go')}</li>
     <li><span class="dot"></span><div><b>Midway Station</b><small>35,786 km · geostationary · ${RIDE.midway} s</small></div>${go('bsGo', 'go')}</li>
     <li class="here"><span class="dot"></span><div><b>The Root</b><small>New Angeles</small></div><span class="tag">You are here</span></li>
@@ -22,15 +22,15 @@ export const menu = `
 <div class="bsMid">
   <div class="hd">Midway Station · 35,786 km</div>
   <div class="row"><button id="bsHome">Home</button>${go('bsUp')}<button id="bsDown">Ride down</button></div>
-  <small>Drag to turn. Right-drag or two fingers slide along the tether. Atlas lists the station's places.</small>
+  <small><span class="desk">Drag to turn. Right-drag or two fingers slide along the tether.</span><span class="touch">Drag to turn. Slide two fingers to move along the tether.</span> Atlas lists the station's places.</small>
 </div>
 <div class="bsCastle">
   <div class="hd">The Castle · 70,000 km</div>
   <div class="row"><button id="bsCHome">Home</button>${go('bsToMoon')}<button id="bsCDown">Ride down</button><button id="bsCEarth">Down to Earth</button></div>
-  <small>Drag to turn. Right-drag or two fingers slide along the tether. Atlas lists the Castle's places.</small>
+  <small><span class="desk">Drag to turn. Right-drag or two fingers slide along the tether.</span><span class="touch">Drag to turn. Slide two fingers to move along the tether.</span> Atlas lists the Castle's places.</small>
 </div>
 <div class="bsMoon">
   <div class="hd">Heinlein · the Moon</div>
   <div class="row"><button id="bsMHome">Home</button><button id="bsMCastle">Fly to the Castle</button><button id="bsMEarth">Home to Earth</button></div>
-  <small>Drag to move over the ground. Right-drag or two fingers turn and tilt. Atlas lists the colony's places.</small>
+  <small><span class="desk">Drag to move over the ground. Right-drag or two fingers turn and tilt.</span><span class="touch">Drag to move. Turn two fingers to turn, slide them to tilt.</span> Atlas lists the colony's places.</small>
 </div>`;

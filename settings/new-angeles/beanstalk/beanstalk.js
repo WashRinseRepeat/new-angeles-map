@@ -65,12 +65,12 @@ document.body.insertAdjacentHTML('beforeend', `
 <div id="bsCard" class="card bs" hidden><button class="close" aria-label="Close">×</button><button class="cmin" aria-label="Minimize card">–</button>
   <div class="body"><div class="kicker"></div><h2></h2><div class="type"></div><div class="sum"></div></div></div>`);
 
-// Help for each stop. At a stop it takes the place of the map's help.
+// Help for each stop. At a stop it takes the place of the map's help, above the tour's replay button and the way back.
 
 const MOVE = `<p class="desk"><b>Mouse:</b> drag to turn, right-drag or Shift-drag to move along the tether, scroll to zoom. The arrow keys turn and move too.</p>
   <p class="touch"><b>Touch:</b> drag to turn, pinch to zoom, slide two fingers up or down to move along the tether.</p>
   <p>Click or tap a label to fly to the place and open its card. Closing the card flies back. Landmarks worth seeing inside open as you come close.</p>`;
-$('helpPanel')?.insertAdjacentHTML('beforeend', `
+const HELP = `
 <div class="bsHelp" data-stop="midway"><h2>Midway Station</h2>${MOVE}
   <p><b>Atlas</b> lists the station's places by district. Opening a district flies to it.</p>
   <p><b>Beanstalk</b> holds the rides up to the Castle and down to New Angeles, and the home view.</p></div>
@@ -82,7 +82,10 @@ $('helpPanel')?.insertAdjacentHTML('beforeend', `
   <p class="touch"><b>Touch:</b> drag to move, pinch to zoom, turn two fingers to turn, slide them up or down to tilt.</p>
   <p>Click or tap a label to fly to the place and open its card. Closing the card flies back.</p>
   <p><b>Atlas</b> lists Heinlein's places by district. Opening a district flies to it.</p>
-  <p><b>Beanstalk</b> holds the flight home. <b>Settings</b> switches the light between sunrise and earthlight.</p></div>`);
+  <p><b>Beanstalk</b> holds the flight home. <b>Settings</b> switches the light between sunrise and earthlight.</p></div>`;
+const helpEnd = $('obReplay') ?? $('back');
+if (helpEnd) helpEnd.insertAdjacentHTML('beforebegin', HELP);
+else $('helpPanel')?.insertAdjacentHTML('beforeend', HELP);
 
 // The stops' Atlas, a body of its own in the map's menu beside the city's Atlas, which it stands in for at a stop.
 
@@ -651,9 +654,9 @@ const esc = t => String(t ?? '').replace(/[&<>"]/g, c => `&${{ '&': 'amp', '<': 
 
 function atlas(stop, body, ex) {
   const el = document.querySelector(`.bsAtlas[data-stop=${stop}]`), names = DISTRICTS[stop], views = body.views ?? [];
-  const sub = k => names[k] ?? STOPS[stop], go = f => () => { f(); if (phone()) ctx?.hide(); };
+  const sub = p => (names[p.district] === p.name ? null : names[p.district]) ?? STOPS[stop], go = f => () => { f(); if (phone()) ctx?.hide(); };
   ROWS[stop] = [
-    ...body.places.map(p => ({ kind: 'Place', name: p.name, alt: p.label, sub: sub(p.district), go: go(() => ex.select(p)) })),
+    ...body.places.map(p => ({ kind: 'Place', name: p.name, alt: p.label, sub: sub(p), go: go(() => ex.select(p)) })),
   ];
   if (!el) return;
   const sorted = [...body.places].sort((a, b) => a.pri - b.pri);
@@ -717,7 +720,7 @@ function rideTimes() {
 
 // nav.js calls open each time the tab opens, with the tab's body and the menu's hooks: stop ends the map's own
 // tours and cards, show opens the tab and hide shuts the menu. ?beanstalk=castle or ?beanstalk=midway (or &stop=)
-// opens that stop at once, for testing.
+// opens that stop as soon as it is built. Until then a line in the tab says so and the city stays in view.
 
 const DEV = (q => ['castle', 'midway', 'moon'].find(s => q.get('beanstalk') === s || q.get('stop') === s))(new URLSearchParams(location.search));
 export function open(body, hooks) {
@@ -739,13 +742,15 @@ export function open(body, hooks) {
   $('bsCDown').onclick = () => depart('midway');
   $('bsCEarth').onclick = () => depart('root');
   lightSwitch();
+  const wait = DEV && !building && Object.assign(document.createElement('p'), { className: 'bsWait', role: 'status', textContent: `Preparing ${{ castle: 'the Castle', midway: 'Midway Station', moon: 'the Moon' }[DEV]}… The view goes there when it is ready.` });
+  if (wait) body.querySelector('.bsStops')?.prepend(wait);
   building ??= build().then(async () => {
     ready();
     if (!DEV) return;
     if (DEV === 'castle') await S.castleReady;
     if (DEV === 'moon') await S.moonReady;
-    if (S.ex[DEV] && !trip) { begin(); enterStop(DEV); }
-  });
+    if (S.ex[DEV] && !trip) { begin(); trip.phase = 'arrive'; dissolve(() => enterStop(DEV)); }
+  }).finally(() => wait?.remove());
 
   // Without Midway's scene there is no ride at all.
 
@@ -1003,6 +1008,15 @@ const ROUTES = {
   'moon>castle': [['moon', -1]], 'moon>root': [['moon', -1], ['upper', -1], ['lower', -1]],
 };
 
+// What the guided tour says at each stop (guideAt in engine/onboard.js).
+
+const ORBIT = { turns: true, drag: 'Drag to turn.', mouse: 'Scroll to zoom, right-click-drag to slide along the tether.', touch: 'Pinch to zoom, slide two fingers to move along the tether.' };
+const GUIDE = {
+  midway: { ...ORBIT, rides: 'Beanstalk has the rides up to the Castle and down to New Angeles.' },
+  castle: { ...ORBIT, rides: 'Beanstalk has the flight to the Moon and the rides down to Midway Station and New Angeles.' },
+  moon: { drag: 'Drag to move.', mouse: 'Scroll to zoom, right-click-drag to turn.', touch: 'Pinch to zoom, twist to turn.', rides: 'Beanstalk has the flight to the Castle and the trip home to New Angeles.' },
+};
+
 // A hidden caption turns transparent, so a stale one never fades out over the next trip's first frames.
 
 const show = (ids, on) => { for (const id of ids) { $(id).hidden = !on; if (!on && id === 'bsCap') $(id).style.opacity = 0; } };
@@ -1013,6 +1027,7 @@ const mode = m => {
   document.body.classList.toggle('castle', m === 'castle');
   document.body.classList.toggle('moon', m === 'moon');
   ctx?.search?.(ROWS[m] ?? null, HINTS[m]);
+  ctx?.guide?.(GUIDE[m] ? { ...GUIDE[m], look: S.ex[m].look } : null);
 };
 const riding = () => trip && ['city', 'space', 'transfer'].includes(trip.phase);
 
@@ -1276,6 +1291,7 @@ function frame(dt, now) {
   else if (trip.phase === 'city' || trip.phase === 'space') trip.t = clamp(trip.t + dt * trip.dir * rate, 0, trip.leg.END);
   trip.fade += dt;
   if (trip.skipWhenReady && S.ex[trip.route?.final]) { trip.skipWhenReady = false; trip.status = null; skip(); }
+  if (trip.phase === 'arrive') return false;
   if (trip.phase === 'city') {
     const b = trip.board;
     if (b && b.s >= b.END) {

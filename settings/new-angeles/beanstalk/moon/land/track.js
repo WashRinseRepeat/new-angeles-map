@@ -9,9 +9,10 @@ const B = TRACK.from, DX = TRACK.to[0] - B[0], DZ = TRACK.to[1] - B[1], L = Math
 const RISE = .0075, RUN = 8, COLLAR = L - 332, SPAR = 58, BAY = 24, RM = 1737400;
 const COPPER = 0xc06a35, OCHRE = 0xc8871f;
 
-// The kit's center is the muzzle's collar, so the close detail there shows on time.
+// The kit's center is the middle of the track, so colony.js keeps the detailed model on at both ends. step() picks what
+// shows at the breech and at the muzzle.
 
-export const site = { ...SITES.track, x: B[0] + AX * COLLAR, z: B[1] + AZ * COLLAR, accent: OCHRE };
+export const site = { ...SITES.track, x: B[0] + AX * L / 2, z: B[1] + AZ * L / 2, accent: OCHRE };
 
 // Large faces turned to the low sun use these darker tones, so they stay under the bloom.
 
@@ -39,8 +40,8 @@ export default function build(K) {
 
   const upright = () => innerWidth < innerHeight;
   K.place({
-    name: 'Canister Launch Track', kicker: 'Melange Mining', district: site.district, at: T(150, -30, 18), pri: 1,
-    view: { get dist() { return upright() ? 760 : 400; }, get az() { return upright() ? 146 : 142; }, pol: 73 },
+    name: 'Canister Launch Track', kicker: 'Melange Mining', district: site.district, at: T(150, -30, 18), look: T(96, 0, 8), pri: 1,
+    view: { get dist() { return upright() ? 420 : 285; }, get az() { return upright() ? 108 : 137; }, pol: 74 },
     text: [
       'Every forty seconds a canister of helium-3 leaves the Moon, and the deck plates jump under your boots.',
       'The track runs eight kilometers without a bend. The ground does bend, so the last trestles stand seventy meters tall and the muzzle hangs past them over nothing. Each trestle carries a plate with the gap that the curve of the Moon has opened beneath it.',
@@ -319,7 +320,7 @@ export default function build(K) {
     S.add(new THREE.IcosahedronGeometry(.27, 0), { color: suit, at: [p.x, p.y + 1.78, p.z] });
     S.box(p.x + f[0] * .19, p.y + 1.68, p.z + f[1] * .19, .3, .2, .16, { color: HUE.amber, glow: 1.5, yaw });
   };
-  const n = K.near(1500);
+  const muzzleClose = K.part(n => {
   for (let i = 0; i < 14; i++) for (const k of [-1, 1]) n.box(X(7827 + i * 2.8, 34 + k * 6.1), ly, Z(7827 + i * 2.8, 34 + k * 6.1), .12, 1.1, .12, iron);
   for (const k of [-1, 1]) n.beam(T(7826, 34 + k * 6.1, 0).setY(ly + 1.15), T(7864, 34 + k * 6.1, 0).setY(ly + 1.15), .12, .12, chalk);
   for (const [s, o] of [[7873, 32], [7874, 35.5], [7865, 36], [7853, 31], [7851, 32.2], [7839, 37]]) person(n, T(s, o, 0).setY(s > 7864 ? ly - .1 : ly), YAW + Math.PI / 2);
@@ -328,6 +329,8 @@ export default function build(K) {
   for (let i = 0; i < 5; i++) { const s = 7719 + i * 5.4; for (const k of [0, 1]) n.box(X(s, 41), at(X(s, 41), Z(s, 41)) - .3 + k * 1.5, Z(s, 41), 3.6 - k, 1.4, 3.6 - k, { ...copper, yaw: YAW }); }
   for (let i = 0; i < 24; i++) for (const k of [-1, 1]) n.box(X(lip - 31 + i * 1.5, k * 7.7), line(lip) - 3.9, Z(lip - 31 + i * 1.5, k * 7.7), .1, 1.1, .1, iron);
   for (const k of [-1, 1]) n.beam(T(lip - 32, k * 7.7, -2.7), T(lip + 4, k * 7.7, -2.7), .12, .12, chalk);
+  });
+  muzzleClose.traverse(o => { o.userData.noShadow = false; });
 
   // ---------- the works at the breech: power hall, breech house and loading yard ----------
 
@@ -464,7 +467,7 @@ export default function build(K) {
       bx(S, s, 60, yg + 17.4, 6, 4, 6, { ...basalt, win: 1.4 });
       S.bar(T(s, 71, 0).setY(yg + 22), T(s, 71, 0).setY(yg + 13), .2, tie);
       lamp(T(s, 40, 0).setY(yg + 26), 0, 1.4, 1); lamp(T(s, 102, 0).setY(yg + 26), 0, 1.4, 1);
-      pool(s, 71, 60, 1.1);
+      pool(s, 71, 60, .5);
     }
 
     // Painted lanes, an edge of hazard stripes and rail lines mark the yard's deck.
@@ -481,7 +484,7 @@ export default function build(K) {
     const r0 = T(40, 62, 0).setY(yg + 1), r1 = T(-34, 12, 0).setY(Y0 + 4.5);
     for (const k of [-2.2, 2.2]) S.beam(r0.clone().add(new V(k, 0, -k)), r1.clone().add(new V(k, 0, -k)), .6, 1.4, iron);
     for (let i = 0; i < 6; i++) { const p = r0.clone().lerp(r1, i / 6 + .06), n = new V(6.5, 0, 0).applyAxisAngle(new V(0, 1, 0), -YAW - .6); can(S, p.clone().add(new V(0, 2.4, 0)).addScaledVector(n, -.65), p.clone().add(new V(0, 2.4, 0)).addScaledVector(n, .65)); S.beam(p.clone().setY(at(p.x, p.z) - 2), p, 1.4, 1.4, chalk); }
-    pool(0, 36, 50, .9); pool(-38, 26, 40, .7);
+    pool(0, 36, 50, .4); pool(-38, 26, 40, .35);
 
     // The company tram ends at a raised stop beside the yard.
 
@@ -649,7 +652,7 @@ export default function build(K) {
           else {
             float u = mod(uTime, 40.) / ${RUN.toFixed(1)};
             p -= vec3(${AX.toFixed(6)}, ${RISE}, ${AZ.toFixed(6)}) * ${L.toFixed(1)} * (1. - u * u);
-            vC = vec3(.9, 1., 1.4) * step(u, 1.) * smoothstep(0., .15, u); least = 13.;
+            vC = vec3(2.6, 2.9, 3.8) * step(u, 1.) * smoothstep(0., .04, u); least = 15.;
           }
         }
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
@@ -681,7 +684,7 @@ export default function build(K) {
   const flying = embers(K, grains);
   const cold = [.75, .82, 1.05], red = [2.6, .16, .12];
   glows(K, [
-    { p: T(0, 0, 3.5), r: 46, rgb: [3, 3.2, 4], mode: 'flash', period: 40 }, { p: T(20, 0, 0), r: 230, rgb: cold, mode: 'flash', period: 40, flat: 1 },
+    { p: T(0, 0, 3.5), r: 30, rgb: [2, 2.15, 2.8], mode: 'flash', period: 40 }, { p: T(20, 0, 0), r: 230, rgb: cold, mode: 'flash', period: 40, flat: 1 },
     { p: T(0, 0, 3.5), r: 13, rgb: [1.1, 1.25, 1.7], mode: 'charge', period: 40 }, { p: T(30, 0, 0), r: 90, rgb: [.3, .34, .46], mode: 'charge', period: 40, flat: 1 },
     { p: T(8, -37, 0).setY(hy + 68), r: 13, rgb: red, mode: 'strobe', period: 40 }, { p: T(8, -30, 0), r: 80, rgb: [.3, .02, .015], mode: 'strobe', period: 40, flat: 1 },
     ...[-1, 1].map(k => ({ p: T(-2, k * 9.4, 19), r: 7, rgb: red, mode: 'strobe', period: 40, phase: .33 })),
@@ -696,7 +699,7 @@ export default function build(K) {
     const N = Math.floor(t / K.SHOT), u = t - N * K.SHOT, r = K.SHOT - RUN;
     return N * whole + (u < RUN ? W * (u - (1 - LOW) * u * u / 2 / RUN) : half + W * (LOW * (u - RUN) + (1 - LOW) * (u - RUN) ** 2 / 2 / r));
   };
-  const m4 = new THREE.Matrix4(), spin = new THREE.Matrix4(), mid = T(150, 0), heart = P(site.x, 0, site.z), CX = X(0), CZ = Z(0);
+  const m4 = new THREE.Matrix4(), spin = new THREE.Matrix4(), mid = T(150, 0), collar = P(X(COLLAR), 0, Z(COLLAR)), CX = X(0), CZ = Z(0);
   let last_ = -1;
 
   // The works at the breech and the close detail at the muzzle are never drawn together.
@@ -705,13 +708,14 @@ export default function build(K) {
     if (t === last_) return;
     last_ = t;
     const u = K.shot(t), N = Math.floor(t / K.SHOT), e = cam.position, far = e.distanceTo(mid);
-    works.visible = e.distanceTo(heart) > 1500;
+    muzzleClose.visible = e.distanceTo(collar) < 1500;
+    works.visible = !muzzleClose.visible;
     flywheels.visible = far < 7000;
     const s0 = THREE.MathUtils.clamp((e.x - CX) * AX + (e.z - CZ) * AZ, 0, L), away = Math.hypot(e.x - X(s0), e.y - line(s0), e.z - Z(s0));
     plates.visible = away < 900;
     carriers.visible = away < 2600;
     trolley(t, away < 3000);
-    flying.visible = u < 8 ? far < 5000 : u < 16 && e.distanceTo(heart) < 6000;
+    flying.visible = u < 8 ? far < 5000 : u < 16 && e.distanceTo(collar) < 6000;
     if (shown !== N) board(N);
     if (flywheels.visible) {
       const a = angle(t);

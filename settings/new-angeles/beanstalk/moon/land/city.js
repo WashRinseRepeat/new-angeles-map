@@ -545,6 +545,9 @@ export default function build(K) {
     n.drum(0, -5.5, 0, .1, 1.3, 5, { seg: 8, open: true, color: 0xa8ccff, glow: 3.4 });
     for (let i = 0; i < 4; i++) { const a = i * PI / 2 + .78; n.bar(new V(cos(a) * 2.8, 2.4, sin(a) * 2.8), new V(cos(a) * 5, -2, sin(a) * 5), .22, { seg: 4 }); }
   });
+
+  // Their trails. A trail thins and fades near the camera, so none draws as a bar across the picture.
+
   {
     const N = 64, pos = [], nxt = [], uv = [], w = [], idx = [], a = new V(), b = new V();
     flights.forEach((f, j) => { for (let i = 0; i <= N; i++) { flyAt(f, i / N, a); flyAt(f, (i + 1) / N, b); for (const s of [-1, 1]) { pos.push(a.x, a.y, a.z); nxt.push(b.x, b.y, b.z); uv.push(i / N, s); w.push(f[3], f[4], f[5], f[2] < 0 ? (f[1].y > f[0].y ? 2 : 3) : 1); } if (i < N) { const o = (j * (N + 1) + i) * 2; idx.push(o, o + 1, o + 2, o + 2, o + 1, o + 3); } } });
@@ -559,9 +562,9 @@ export default function build(K) {
           h = aF.w > 2.5 ? 1. - pow(1. - h, 1.7) : aF.w > 1.5 ? pow(h, 1.7) : h;
           vec4 p = modelViewMatrix * vec4(position, 1.), q = modelViewMatrix * vec4(aNext, 1.);
           vec2 d = normalize(q.xy / max(-q.z, .1) - p.xy / max(-p.z, .1) + 1e-6);
-          float back = (h - aU.x) * aF.x * aF.y, wide = max((aF.w > 1.5 ? 5. : 2.) + back * .2, 1.1 * max(-p.z, 0.) / (projectionMatrix[1][1] * uTall));
+          float back = (h - aU.x) * aF.x * aF.y, far = max(-p.z, 0.) / projectionMatrix[1][1], wide = max(min((aF.w > 1.5 ? 5. : 2.) + back * .2, .005 * far), 1.1 * far / uTall);
           p.xy += vec2(-d.y, d.x) * aU.y * wide;
-          vA = vec3(back, on * (1. - smoothstep(1., 1.12, u)), aF.w); vS = aU.y; vK = mix(1., .3, smoothstep(1200., 3200., -p.z));
+          vA = vec3(back, on * (1. - smoothstep(1., 1.12, u)), aF.w); vS = aU.y; vK = mix(1., .3, smoothstep(1200., 3200., -p.z)) * smoothstep(250., 1100., -p.z);
           gl_Position = projectionMatrix * p;
         }`,
       fragmentShader: `varying vec3 vA; varying float vS, vK; uniform float uNight;

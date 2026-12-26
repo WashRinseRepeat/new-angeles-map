@@ -267,6 +267,7 @@ body.underground .district:not(.under), body.underground .place { display: none 
 #results mark { background: none; color: var(--accent); font-weight: 700; }
 #results .none { color: var(--muted); padding: 4px 8px; }
 #nav .body { display: none; overflow: auto; margin-top: 8px; }
+#nav:has(#results > *) .body { display: none !important; }
 #nav[data-tab=atlas] #atlas, #nav[data-tab=sessions] #sessions, #nav[data-tab=ride] #ridePick, #nav[data-tab=offworld] #offworld { display: block; }
 #nav .tabs { display: flex; gap: 4px; margin-top: 8px; }
 #nav .tabs button { flex: 1; }
@@ -458,6 +459,10 @@ body.focus #clock, body.editing #clock, body.focus #depth, body.editing #depth {
   :is(#card, .card) img { display: none; }
   :is(#card, .card) .body { max-height: 40vh; }
 }
+
+/* In a low window the open menu may cover the minimap. */
+
+@media (max-height: 600px) { #nav { max-height: calc(100vh - 24px); } }
 
 /* A phone on its side has no height to spare, so the ride's panel and a place card stand side by side. */
 

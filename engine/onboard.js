@@ -13,13 +13,11 @@ let toursText = () => 'Tours has informative audio guides that show new arrivals
 
 // Each movement step compares the camera with where it stood when the step began.
 
-let from = null;
-const look = () => ({ t: controls.target.clone(), d: camera.position.distanceTo(controls.target), a: controls.getAzimuthalAngle(), p: controls.getPolarAngle() });
-const moved = () => controls.target.distanceTo(from.t) > from.d * .12;
-const zoomedOrTurned = () => {
-  const now = look();
-  return Math.abs(Math.log(now.d / from.d)) > .15 || Math.abs(now.a - from.a) > .3 || Math.abs(now.p - from.p) > .15;
-};
+let from = null, stop = null;
+const look = () => stop?.look() ?? ({ t: controls.target.clone(), d: camera.position.distanceTo(controls.target), a: controls.getAzimuthalAngle(), p: controls.getPolarAngle() });
+const moved = () => look().t.distanceTo(from.t) > from.d * .12;
+const zoomed = () => Math.abs(Math.log(look().d / from.d)) > .15;
+const turned = () => { const now = look(); return Math.abs(now.a - from.a) > .3 || Math.abs(now.p - from.p) > .15; };
 
 const GESTURES = {
   mouse: 'Scroll to zoom, right-click-drag to turn.',
@@ -31,12 +29,12 @@ const GESTURES = {
 const QI = '<span class="qi" aria-hidden="true">?</span>';
 
 const STEPS = [
-  { text: () => coarse ? 'Drag to move.' : 'Drag to move. On a trackpad, slide two fingers.', done: moved },
-  { text: () => GESTURES[coarse ? 'touch' : device ?? 'all'], done: zoomedOrTurned },
+  { text: () => stop?.drag ?? (coarse ? 'Drag to move.' : 'Drag to move. On a trackpad, slide two fingers.'), done: () => (stop?.turns ? turned() : moved()) },
+  { text: () => stop?.[coarse ? 'touch' : 'mouse'] ?? GESTURES[coarse ? 'touch' : device ?? 'all'], done: () => zoomed() || (stop?.turns ? moved() : turned()) },
   { at: ['.qwrap', '[data-tab=atlas]'], text: () => 'Search or browse for landmarks.' },
   { at: ['[data-tab=sessions]'], text: () => toursText() },
   { at: ['[data-tab=ride]'], text: () => 'Maglev takes you on a relaxing train ride along any line.' },
-  { at: ['[data-tab=offworld]'], text: () => 'Beanstalk rides the tether up to Midway Station and the Castle.' },
+  { at: ['[data-tab=offworld]'], text: () => stop?.rides ?? 'Beanstalk rides the tether up to Midway Station and the Castle, and flies on to the Moon.' },
   { at: ['#gfx', '#help'], text: () => `The sliders set the graphics for your machine. ${QI} explains the controls and replays this tour.` },
 ];
 
@@ -123,5 +121,10 @@ addEventListener('pointerdown', e => { if (i === 0 && e.target.tagName === 'CANV
 const replay = Object.assign(document.createElement('button'), { id: 'obReplay', textContent: 'Replay the tour' });
 replay.onclick = () => { document.getElementById('helpClose')?.click(); startOnboard(); };
 document.getElementById('back')?.before(replay);
+
+// A stop on the Beanstalk brings its own camera and texts. look() gives the pivot t, the distance d and the angles a and
+// p. turns is true where a drag turns the view and a slide moves it. null goes back to the city. A running tour ends.
+
+export function guideAt(at) { if (i >= 0) endOnboard(); stop = at; }
 
 export const initOnboard = opts => { toursText = opts.toursText; };

@@ -13,6 +13,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GEO, SUN } from './space.js';
+import { panels } from './panels.js';
 
 const clampN = THREE.MathUtils.clamp, TAU = Math.PI * 2, $ = id => document.getElementById(id);
 
@@ -267,7 +268,7 @@ export function explore(body, far, canvas, fov, { id = 'midway', since = () => 0
   const layer = Object.assign(document.createElement('div'), { className: 'bsLabels bs', hidden: true });
   layer.dataset.body = id;
   document.body.append(layer);
-  const card = $('bsCard');
+  const card = $('bsCard'), covers = panels();
   const labels = body.places.map(p => {
     const el = document.createElement('div'), text = p.label ?? p.name;
     el.className = `lbl off${p.pri > 1 ? ' minor' : ''}`;
@@ -300,7 +301,7 @@ export function explore(body, far, canvas, fov, { id = 'midway', since = () => 0
     Object.assign(goal, { px: p.at.x, py: p.at.y, pz: p.at.z, dist, pol, az: nearAngle(az, ctl.az) });
     card.classList.remove('min');
     card.querySelector('.cmin').textContent = '–';
-    card.querySelector('.kicker').textContent = [TITLE[id], p.area].filter(Boolean).join(' · ');
+    card.querySelector('.kicker').textContent = [TITLE[id], p.area].filter(t => t && t !== p.name).join(' · ');
     card.querySelector('h2').textContent = p.name;
     card.querySelector('.type').textContent = p.lore?.kicker ?? '';
     card.querySelector('.sum').replaceChildren(...[p.lore?.text ?? p.text].flat().map(t => Object.assign(document.createElement('p'), { textContent: t })));
@@ -382,7 +383,7 @@ export function explore(body, far, canvas, fov, { id = 'midway', since = () => 0
 
   // ---------- frame ----------
 
-  // Labels: the chosen one first, then landmarks before minor places, then labels already showing, nearest first.
+  // Labels keep out of the open panels. The chosen one goes first, then landmarks before minor places, then labels already showing, nearest first.
   // A label that crosses the screen's edge fades out, and so does one that would overlap a placed one. Showing
   // labels go first, so two labels that overlap do not take turns. Minor labels wait until the camera is close. A
   // label the rock hides fades too; each label checks that every third frame. Each label moves by a transform, set
@@ -398,7 +399,7 @@ export function explore(body, far, canvas, fov, { id = 'midway', since = () => 0
     return (o.hid = body.occludes(cam.position, p.at));
   }
   function place() {
-    shown.length = 0;
+    shown.splice(0, Infinity, ...covers());
     tick++;
     cam.updateMatrixWorld();
     for (const o of order) o.d = cam.position.distanceTo(o.l.p.at);
@@ -427,6 +428,10 @@ export function explore(body, far, canvas, fov, { id = 'midway', since = () => 0
     // A named view: { az, pol, dist, px, py, pz } round a pivot.
 
     view(w) { select(null); Object.assign(goal, { px: 0, py: 0, pz: 0 }, w, { az: nearAngle(w.az, ctl.az) }); },
+
+    // Where the camera stands, for the guided tour (engine/onboard.js).
+
+    look: () => ({ t: pivot.clone(), d: ctl.dist, a: ctl.az, p: ctl.pol }),
 
     // The orbit as it stands, and back, so a cancelled ride returns to the same view.
 

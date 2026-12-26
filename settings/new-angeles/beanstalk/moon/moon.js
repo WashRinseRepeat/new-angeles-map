@@ -22,6 +22,7 @@ const LOOK = {
 // What a person tunes by eye, per mode: value, min, max, step, label. setTune() applies a value. The explorer and
 // the end of the flight read exposure and bloom.
 
+const PITS = { value: 0, min: 0, max: 4, step: 1, label: 'Craters from a texture', info: 'How many of the four sizes of small craters come from a repeating texture. Higher is faster and changes the pattern of the craters.' };
 const TUNE = {
   sun: {
     key: { value: 1, min: .3, max: 2, step: .05, label: 'Sunlight' },
@@ -30,6 +31,7 @@ const TUNE = {
     win: { value: 1, min: 0, max: 3, step: .05, label: 'Windows' },
     glass: { value: 1, min: 0, max: 3, step: .05, label: 'Glass glow' },
     bloom: { value: .6, min: 0, max: 1.5, step: .05, label: 'Bloom' },
+    pits: { ...PITS },
   },
   earth: {
     key: { value: 1, min: .2, max: 3, step: .05, label: 'Earthlight' },
@@ -39,6 +41,7 @@ const TUNE = {
     win: { value: 1.1, min: 0, max: 3, step: .05, label: 'Windows' },
     glass: { value: 1.3, min: 0, max: 3, step: .05, label: 'Glass glow' },
     bloom: { value: .35, min: 0, max: 1.5, step: .05, label: 'Bloom' },
+    pits: { ...PITS },
   },
 };
 
@@ -71,6 +74,7 @@ export async function moon(renderer, { quality = 'high', only = null, light: mod
     light.uPoolK.value = T.pools.value;
     light.uWin.value = T.win.value;
     light.uGlass.value = T.glass.value;
+    ground.userData.pitBake(renderer, T.pits.value);
     town.sun.color.setHex(L.key[0]);
     town.sun.intensity = L.key[1] * k;
     town.sun.position.copy(key).multiplyScalar(1e4);
@@ -139,10 +143,10 @@ export async function moon(renderer, { quality = 'high', only = null, light: mod
       return Promise.resolve();
     },
 
-    // The home view: low over Starport Kaguya's crater, along the lines of light to Lunacent, with Earth above its
-    // peak. On a narrow screen it stands farther back, so the port's domes fit the width. out takes the camera's place and turn.
+    // The home view: low over Starport Kaguya's crater, along the lines of light to Lunacent, with the whole
+    // Earth between its peak and the menu bar. On a narrow screen it stands farther back, so the port's domes fit the width. out takes the camera's place and turn.
 
-    homeView: aspect => (aspect < .8 ? { tx: 2600, tz: 0, dist: 6700 * THREE.MathUtils.clamp(.46 / aspect, .75, 1.2), az: -3 * D, pol: 79 * D } : { tx: 2600, tz: 500, dist: 5400, az: -5 * D, pol: 80 * D }),
+    homeView: aspect => (aspect < .8 ? { tx: 2600, tz: -1900, dist: 9000 * THREE.MathUtils.clamp(.46 / aspect, .85, 1.1), az: -3 * D, pol: 84.4 * D } : { tx: 2600, tz: -700, dist: 6600, az: -5 * D, pol: 82.3 * D }),
     home(aspect, out) {
       const h = this.homeView(aspect), t = new THREE.Vector3(h.tx, 60, h.tz);
       out.pos.set(Math.sin(h.pol) * Math.sin(h.az), Math.cos(h.pol), Math.sin(h.pol) * Math.cos(h.az)).multiplyScalar(h.dist).add(t);

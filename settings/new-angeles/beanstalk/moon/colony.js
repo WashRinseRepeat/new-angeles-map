@@ -57,9 +57,10 @@ export async function colony({ at, light, quality = 'high', only = null, cut = n
     berth(on) { for (const b of built) b.api.berth?.(on); },
 
     // The lamps' light on the ground, from above, over ±POOL meters: 8 m a texel on high, 16 m below.
+    // R11F_G11F_B10F takes half the memory of RGBA half floats. This three.js has no RGBFormat, so the format is GL's own name.
 
     pools(renderer) {
-      const n = quality === 'high' ? 4096 : 2048, rt = new THREE.WebGLRenderTarget(n, n, { type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), scene = new THREE.Scene(), cam = new THREE.OrthographicCamera(-POOL, POOL, POOL, -POOL, -1, 1);
+      const n = quality === 'high' ? 4096 : 2048, rt = new THREE.WebGLRenderTarget(n, n, { type: THREE.HalfFloatType, format: 'RGB', internalFormat: 'R11F_G11F_B10F', depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), scene = new THREE.Scene(), cam = new THREE.OrthographicCamera(-POOL, POOL, POOL, -POOL, -1, 1);
       const mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
         vertexShader: 'varying vec2 vU; varying vec3 vC; void main() { vU = position.xy; vC = instanceColor; gl_Position = projectionMatrix * viewMatrix * instanceMatrix * vec4(position, 1.); }',
         fragmentShader: 'varying vec2 vU; varying vec3 vC; void main() { float r = length(vU), a = max(1. - r, 0.); gl_FragColor = vec4(vC * a * a * (1. + 5. * a * a * a), 1.); }',

@@ -6,6 +6,7 @@
 import { CanvasTexture, Color, Euler, Matrix4, Quaternion, SRGBColorSpace, Vector3 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SITES } from '../layout.js';
+import { haze } from './tycho.js';
 
 export const site = { ...SITES.docklands, accent: 0xff3d6e };
 
@@ -18,14 +19,14 @@ const rgb = c => [(c >> 16 & 255) / 255, (c >> 8 & 255) / 255, (c & 255) / 255].
 
 // A local frame on the ground at x, z: a runs to the right of the front, b to the front, h up.
 
-export function spot(K, x, z, yaw = 0, y = K.at(x, z)) {
+export function spot(K, x, z, yaw = 0, y = K.at(x, z), bounce = 0) {
   const { V } = K, f = new V(-Math.sin(yaw), 0, Math.cos(yaw)), r = new V(Math.cos(yaw), 0, Math.sin(yaw));
   const p = (a, b, h = 0) => new V(x + r.x * a + f.x * b, y + h, z + r.z * a + f.z * b);
   return {
     x, z, y, yaw, f, r, p,
-    box: (a, b, h, w, hh, d, o = {}, S = K) => { const q = p(a, b, h); return S.box(q.x, q.y, q.z, w, hh, d, { yaw, ...o }); },
-    drum: (a, b, h, r0, r1, hh, o = {}, S = K) => { const q = p(a, b, h); return S.drum(q.x, q.y, q.z, r0, r1, hh, o); },
-    turn: (a, b, t = 0) => { const q = p(a, b); return spot(K, q.x, q.z, yaw + t, y); },
+    box: (a, b, h, w, hh, d, o = {}, S = K) => { const q = p(a, b, h); return S.box(q.x, q.y, q.z, w, hh, d, { yaw, glow: bounce, ...o }); },
+    drum: (a, b, h, r0, r1, hh, o = {}, S = K) => { const q = p(a, b, h); return S.drum(q.x, q.y, q.z, r0, r1, hh, { glow: bounce, ...o }); },
+    turn: (a, b, t = 0) => { const q = p(a, b); return spot(K, q.x, q.z, yaw + t, y, bounce); },
   };
 }
 
@@ -994,7 +995,7 @@ export default function build(K) {
     let R = span(33, 39) * (1 - out * .25);
     if (rnd() < out * .85) { last = null; continue; }
     if (onWay(x, z) || !free(x, z, R * .74)) { R = 17; if (onWay(x, z) || !free(x, z, R)) { last = null; continue; } }
-    const L = spot(K, x, z, face(Math.sin(deg * D2R), -Math.cos(deg * D2R)) + span(-.2, .2)), g = B(deg + 360 / n * .5, q);
+    const L = spot(K, x, z, face(Math.sin(deg * D2R), -Math.cos(deg * D2R)) + span(-.2, .2), undefined, .085), g = B(deg + 360 / n * .5, q);
     if (R < 20) { if (rnd() < .5) hab(L, 34); else stacks(K, L, -4, -5, 1, 4, 4, [...PAINT, ...GRIME], { lit: .5 }); } else clump(L, R, out > .2);
 
     // A pipe bridge over the lane to the last clump, a lamp in the lane, and light on the ground.
@@ -1010,6 +1011,75 @@ export default function build(K) {
   for (const [i, a, b] of [[0, 12, 211], [1, 110, 330], [2, 66, 243]]) { const lane = (d, r, s) => { const [x, z] = B(d, r), t = d * D2R; return new V(x + Math.cos(t) * s, 0, z + Math.sin(t) * s); }; for (const [d, k] of [[a, 0], [b, .5], [a, .55], [b, .1]]) rolling.push({ path: path(K, [lane(d, 270, 3), lane(d, 480, 3), lane(d, 700, 3), lane(d, 890, 3), lane(d, 905, 0), lane(d, 890, -3), lane(d, 700, -3), lane(d, 480, -3), lane(d, 270, -3), lane(d, 255, 0)], { ride: .5, bend: .35, n: 200 }), T: 150 + i * 13, ph: k + i * .2, color: pick([0xa8452e, 0x2f7d78, 0xc08a2c, 0x8f8a80, 0x3a5f8c]), s: 1.1 }); }
 
   const web = cableWeb(K, { WEB, near, pick, span, up, string });
+
+  // The street round the club: food stalls in rows, cable drums, parked hoppers, vents that steam, and lamps on wires overhead.
+
+  const steam = haze(K);
+  {
+    let seed = 77; const r = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }, some = a => a[r() * a.length | 0], [cx, cz] = CLUB, L0 = spot(K, cx, cz, face(.55, .83)), put = [], room = (q, m) => !onWay(q.x, q.z) && put.every(([x, z, e]) => Math.hypot(x - q.x, z - q.z) > e + m) && taken.every(([x, z, e]) => (x === cx && z === cz) || Math.hypot(x - q.x, z - q.z) > e * .66 + m), dim = c => new THREE.Color(c).multiplyScalar(.7);
+    const door = t => Math.abs(t - Math.PI / 2 - .1) < .34;
+    for (let i = 0; i < 2400 && put.length < 190; i++) {
+      const t = r() * TAU, k = r(), q = L0.p(Math.cos(t) * lerp(200, 292, k), Math.sin(t) * lerp(168, 262, k)), kind = put.length % 15 < 9 ? 0 : [1, 1, 2, 3, 3, 4][put.length % 15 - 9], m = [4, 3, 11, 2.6, 5][kind];
+      if (door(t) || !room(q, m)) continue;
+      put.push([q.x, q.z, m]);
+      const Q = spot(K, q.x, q.z, L0.yaw + (r() < .7 ? Math.round(r() * 4) * Math.PI / 2 : r() * TAU), undefined, .1), b = (...a) => Q.box(...a, near), c = some(NEON), hue = some(PAINT);
+      if (kind === 0) {
+
+        // A stall: counter, back wall with goods, striped awning, a tube light and customers.
+
+        Q.box(0, -1.7, -.4, 6, 3.6, .5, { color: hue, kind: 5 }); b(0, 1.2, -.3, 5.6, 1.5, 1.2, { color: some(GRIME), kind: 2 }); b(0, 1.2, 1.2, 6, .14, 1.6, { color: 0xb09a78 });
+        for (let j = 0; j < 7; j++) b(-2.7 + j * .9, .9, 3.4 - Math.abs(j - 3) * .04, .9, .14, 5, { color: j % 2 ? 0xd8cfba : hue, glow: .22 }); for (const e of [-2.9, 2.9]) near.bar(Q.p(e, 3.1), Q.p(e, 3.1, 3.4), .1, { color: RUST, seg: 4 });
+        Q.box(0, 1.6, 3.05, 5.4, .16, .2, { color: some([HUE.amber, 0xffd9a0, c]), glow: 2.2 }); Q.box(0, -1.3, 1.3, 5, 1.4, .2, { color: 0xffb870, glow: .7 });
+        for (let j = 0; j < 8; j++) b(-2.5 + j * .7, 1.2, 1.34, .45, .3 + r() * .5, .6, { color: some([0xd86a3a, 0x8ab04a, 0xe8d8b0, 0x5a8ab0, 0xc84a5a]), glow: .35 });
+        if (r() < .5) { Q.box(3.3, 2, 3, .3, 3, 1.3, { color: 0x15161a }); for (const e of [-.2, .2]) Q.box(3.3 + e, 2, 3.2, .1, 2.6, 1, { color: c, glow: 1.5 }); }
+        people.add(Q.p(0, -.2), Q.yaw, { color: some(SUITS), sway: 1 }); for (let j = 0; j < 1 + r() * 2.4; j++) people.add(Q.p(-2 + j * 1.6 + r(), 3.4 + r() * 1.6), Q.yaw + Math.PI + r() - .5, { color: some(SUITS), sway: 1 });
+        K.pool(q.x, q.z, 17, .5, rgb(r() < .7 ? HUE.amber : c));
+      } else if (kind === 1) {
+
+        // Cable drums, one on its side and one that serves as a table.
+
+        const h = 1.5 + r() * .7; for (const e of [-1, 1]) near.bar(Q.p(e * .95, 0, h - .2), Q.p(e * 1.2, 0, h - .2), h, { color: 0x9a7a4e, seg: 16, open: false }); near.bar(Q.p(-.95, 0, h - .2), Q.p(.95, 0, h - .2), h * .72, { color: some([0x24262a, 0x9a3a24, 0x2f6a74]), seg: 14 });
+        Q.drum(3, 1.4, -.1, .5, .5, 1.1, { color: 0x6a5a48, seg: 8 }, near); Q.drum(3, 1.4, 1, 1.3, 1.3, .16, { color: 0x9a7a4e, seg: 14 }, near); near.box(...Q.p(3, 1.4, 1.16).toArray(), .4, .4, .4, { color: 0xffc070, glow: 2 }); people.add(Q.p(3.2, 3.1), Q.yaw + Math.PI, { color: some(SUITS), sway: 1 });
+        for (let j = 0; j < 4; j++) b(-3 - r() * 1.6, -2 + j * 1.3, -.2, 1 + r(), .9 + r() * 1.2, 1 + r() * .5, { color: some(PAINT), kind: 2 });
+      } else if (kind === 2) {
+
+        // A parked hopper with cones, a fuel cart and its mechanic.
+
+        hopper(K, Q, 0, 0, 0, { s: .72, color: some([0xb8b4a8, 0xb23a28, 0x2a6f78, 0xd09a24]), trim: c }); for (let j = 0; j < 8; j++) { const a = j / 8 * TAU, p = Q.p(Math.cos(a) * 8, Math.sin(a) * 9, -.1); near.drum(p.x, p.y, p.z, .4, .08, 1, { seg: 6, color: 0xff7a2a, glow: .6 }); }
+        Q.box(6, 3, 0, 2.2, 1.7, 3.2, { color: 0xd09a24, kind: 2 }); near.sag(Q.p(6, 3, 1.4), Q.p(1.6, 0, 2), .12, .2, 6, { color: 0x1c1c1e }); people.add(Q.p(4.4, .6), Q.yaw + 1.6, { color: 0xc85f2c, sway: .6 }); K.pool(q.x, q.z, 24, .5, rgb(c));
+      } else if (kind === 3) {
+
+        // A vent: a grated curb with a warm throat. Its steam rises straight and freezes away.
+
+        Q.drum(0, 0, -.3, 2, 1.7, 1.3, { color: 0x6a665e, kind: 5, seg: 10 }); Q.drum(0, 0, 1, 1.3, 1.3, .1, { color: 0xff8a40, glow: .9, seg: 10 }, near); for (let j = -2; j <= 2; j++) b(j * .5, 0, 1.12, .12, .1, 2.6, { color: RUST });
+        const f = r(); for (const [w, h, s] of [[.8, 9, .1], [1.5, 15, .055]]) steam.grid(9, 7, (u, v) => new V(q.x + Math.cos(u * TAU) * w * (1 + v * 2.4) + v * v * 3, q.y + 1 + v * h, q.z + Math.sin(u * TAU) * w * (1 + v * 2.4)), 0xffd9b8, (u, v) => s * (1 - v) ** 1.5, { soft: 1, beat: [f, .23, .7] });
+      } else {
+
+        // A crew on a break round a heater, on crates.
+
+        Q.drum(0, 0, -.1, .8, .9, 1.4, { color: RUST, seg: 9 }); Q.drum(0, 0, 1.3, .8, .6, .3, { color: 0xff6a20, glow: 2.6, seg: 9 }); for (let j = 0; j < 5; j++) { const a = j / 5 * TAU + r() * .5; b(Math.cos(a) * 3.4, Math.sin(a) * 3.4, -.1, 1, .8, 1, { color: some(PAINT), kind: 2 }); people.add(Q.p(Math.cos(a) * 2.5, Math.sin(a) * 2.5), Q.yaw + a - Math.PI / 2, { color: some(SUITS), sway: 1 }); } K.pool(q.x, q.z, 18, .6, [1, .5, .22]);
+      }
+    }
+
+    // Crates, pipes, planks and patched hoses lie about, and people cross between the stalls.
+
+    for (let i = 0, n = 0; i < 1600 && n < 560; i++) {
+      const t = r() * TAU, k = r(), q = L0.p(Math.cos(t) * lerp(166, 296, k), Math.sin(t) * lerp(130, 266, k)); if ((door(t) && k < .5) || put.some(([x, z, e]) => Math.hypot(x - q.x, z - q.z) < e + .4) || taken.some(([x, z, e]) => !(x === cx && z === cz) && Math.hypot(x - q.x, z - q.z) < e * .6)) continue;
+      const y = at(q.x, q.z) - .1, yaw = r() * TAU, j = onWay(q.x, q.z) ? n++ % 2 : n++ % 6;
+      if (j < 2) people.add(new V(q.x, y, q.z), yaw, { color: some(SUITS), sway: 1 });
+      else if (j === 2) for (let e = 0; e < 3; e++) near.box(q.x + r() * 2.4, y + (e === 2 ? 1.1 : 0), q.z + r() * 2.4, 1 + r(), 1.1, 1 + r(), { color: some(PAINT), kind: 2, yaw: yaw + e, glow: .06 });
+      else if (j === 3) for (let e = 0; e < 4; e++) near.bar(new V(q.x - Math.cos(yaw) * 3 - Math.sin(yaw) * e * .5, y + .35, q.z - Math.sin(yaw) * 3 + Math.cos(yaw) * e * .5), new V(q.x + Math.cos(yaw) * 3 - Math.sin(yaw) * e * .5, y + .35, q.z + Math.sin(yaw) * 3 + Math.cos(yaw) * e * .5), .22, { color: some([RUST, 0x9a9f98, 0x6a7a80]), seg: 6 });
+      else if (j === 4) near.box(q.x, y, q.z, 5 + r() * 4, .22, 3 + r() * 3, { color: some(GRIME), kind: 2, yaw });
+      else { near.drum(q.x, y, q.z, .6, .6, 1.5, { color: some(PAINT), seg: 9, glow: .06 }); near.drum(q.x + 1.4, y, q.z + .4, .6, .6, 1.5, { color: some(GRIME), seg: 9 }); near.box(q.x + .6, y + 1.5, q.z, .5, .5, .5, { color: 0xffc070, glow: 1.8 }); }
+    }
+
+    // Poles stand in two rings. Wires with lamps and pennants run from the wall of the club to the next blocks.
+
+    const pole = Array.from({ length: 22 }, (_, i) => { const t = (i + .5) / 22 * TAU; return [t, L0.p(Math.cos(t) * 212, Math.sin(t) * 180), L0.p(Math.cos(t) * 282, Math.sin(t) * 250)]; }), top = (p, h) => P(p.x, h, p.z);
+    const wire = (a, b, s) => { const len = a.distanceTo(b), n = Math.max(3, Math.round(len / 7)); near.sag(a, b, .07, .06, 8, { color: 0x1c1c1e, px: .6 }); for (let j = 1; j < n; j++) { const e = j / n, p = a.clone().lerp(b, e); p.y -= 4 * .06 * len * e * (1 - e) + .5; near.drum(p.x, p.y - .3, p.z, .5, .2, .4, { seg: 6, color: 0x2a2826 }); K.beacon(p, dim(j % 4 === s % 4 ? NEON[s % NEON.length] : 0xffc27a), { size: .55, mode: (j + s) % 11 ? 'steady' : 'flicker', gone: 900 }); } };
+    pole.forEach(([t, a, b], i) => { if (onWay(a.x, a.z) || onWay(b.x, b.z)) return; for (const p of [a, b]) { K.bar(P(p.x, -.5, p.z), top(p, 12.6), .2, { color: RUST, px: .8 }); near.box(p.x, at(p.x, p.z) + 11, p.z, 1.1, 1.4, .8, { color: 0x6a5f52, kind: 2 }); } wire(top(a, 12), top(b, 12), i); const [, c, d] = pole[(i + 1) % 22]; if (!door(t)) wire(top(a, 12), top(i % 2 ? d : c, 11.5), i + 3); });
+  }
+  steam.mesh();
 
   // ---------- everything that moves ----------
 

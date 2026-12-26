@@ -105,8 +105,8 @@ export default function build(K) {
 
   // A turned shell whose panels differ a little in tone. per is a panel's width in segments.
 
-  function shell(S, pts, seg, o, per = 2, amp = .13) {
-    const g = new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(...p)), seg).toNonIndexed(), n = g.attributes.position.count, col = new Float32Array(n * 3), q = pts.length - 1, base = new THREE.Color(o.color), tone = new Map();
+  function shell(S, pts, seg, o, per = 2, amp = .13, from = 0, arc = TAU) {
+    const g = new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(...p)), seg, from, arc).toNonIndexed(), n = g.attributes.position.count, col = new Float32Array(n * 3), q = pts.length - 1, base = new THREE.Color(o.color), tone = new Map();
     for (let v = 0; v < n; v++) { const c6 = Math.floor(v / 6), id = Math.floor(Math.floor(c6 / q) / per) * 64 + c6 % q; if (!tone.has(id)) tone.set(id, 1 - amp + amp * 1.2 * rnd()); const t = tone.get(id); col.set([base.r * t, base.g * t, base.b * t], v * 3); }
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
     return S.add(g, o);
@@ -195,14 +195,28 @@ export default function build(K) {
     // The apron, the flared skirt with its lit gates, two terraces and the dome.
 
     K.drum(X, Y0 - 3, Z, 345, 340, 3.7, { seg: 72, color: 0x5d5b57, gloss: .15 });
+    // Six tall windows of clear transplas, each 30 degrees wide, alternate with plascrete. GORES are the windows' bearings.
+
+    const GORES = [20, 80, 140, 200, 260, 320], glazed = a => { const q = ((a / D - 5) % 60 + 60) % 60; return q < 30; };
+    const skin = (i0, i1) => { const n = Math.max(1, Math.round(i1 - i0)); return Array.from({ length: n + 1 }, (_, i) => { const a = lerp(i0, i1, i / n) / 16 * Math.PI / 2; return [Math.max(DR * Math.cos(a) ** .96, .01), 38 + DH * Math.sin(a)]; }); };
     const ups = Array.from({ length: 24 }, (_, i) => [X + Math.sin(i / 24 * TAU) * 262, Y0 + 26, Z - Math.cos(i / 24 * TAU) * 262, .36, 64]), low = Array.from({ length: 24 }, (_, i) => [X + Math.sin((i + .5) / 24 * TAU) * 322, Y0 + 3, Z - Math.cos((i + .5) / 24 * TAU) * 322, .24, 44]);
     lighted(K, [...ups, ...low], () => {
       const look = { color: 0xa39e93, kind: 4, gloss: .15, at: [X, Y0, Z] };
       lathe(K, [[287, -2], [287, 5.2]], 72, look);
       shell(K, [[291, 12.4], [297, 13.6], [298, 15], [290, 17.4], [274, 19], [258, 20.6], [236, 21.4]], 96, look);
       shell(K, [[238, 21], [236, 29], [226, 31], [214, 31.4]], 96, look);
-      shell(K, Array.from({ length: 17 }, (_, i) => { const a = i / 16 * Math.PI / 2; return [Math.max(DR * Math.cos(a) ** .96, .01), 38 + DH * Math.sin(a)]; }), 96, look);
+      shell(K, skin(0, 2), 96, look);
+      shell(K, skin(13, 16), 96, look);
+      for (const b of GORES) shell(K, skin(2, 13), 8, look, 2, .13, Math.PI - (b + 45) * D, 30 * D);
     });
+
+    // Raised plates on the plascrete between the windows.
+
+    lighted(K, ups, () => { for (const b of GORES) for (let j = 2; j < 12; j++) for (let i = 0; i < 4; i++) if (rnd() < .42) {
+      const n = j < 10 && rnd() < .4 ? 2 : 1, k = 1.006 + rnd() * .006;
+      shell(K, skin(j + .12, j + n - .12).map(([x, y]) => [x * k, 38 + (y - 38) * k]), 3, { color: rnd() < .3 ? 0x7b766d : 0xb4aea2, kind: 4, gloss: .15, at: [X, Y0, Z] }, 1, .1, Math.PI - (b + 44.2 - i * 7.2) * D, 6.4 * D);
+    } });
+    K.glass(X, Z, DR - 1.5, { y: Y0 + 38.2, h: (DH - 1) / DR, ribs: 24, rings: 3, collar: 0, tint: 0xffc890, glow: .5, ribGlow: .1, ribColor: 0x4a4540, win: 0, fade: [1.3, 2.2] });
 
     // The gallery behind the skirt's overhang, and the panorama ring at the dome's foot.
 
@@ -234,8 +248,8 @@ export default function build(K) {
     for (const [r, h] of [[288.4, 8.2], [288.4, 5]]) near.add(new THREE.CylinderGeometry(r, r, .35, 96, 1, true), { color: 0x4a4844, at: [X, Y0 + h, Z] });
     ring(48, (a, i) => { if (i % 2) for (let j = 0; j < 10; j++) near.beam(on(a, j / 16 * Math.PI / 2, 1.002), on(a, (j + 1) / 16 * Math.PI / 2, 1.002), .6, .8, { color: 0x6d6a64, gloss: .3 }); });
     for (const b of [.1, .2, .3, .54, .66, .78]) near.add(new THREE.TorusGeometry(DR * Math.cos(b) ** .96 + .3, .45, 3, 96).rotateX(Math.PI / 2), { color: 0x6d6a64, at: [X, Y0 + 38 + DH * Math.sin(b), Z] });
-    ring(144, (a, i) => { if (i % 6 && rnd() < .86) for (const b of [.245, .6]) if (b < .5 || i % 2) { const p = on(a, b, 1.004); near.box(p.x, p.y, p.z, 4, 1.5, 1.6, { yaw: a, color: rnd() < .85 ? WARM : COOL, glow: .8 + rnd() }); } });
-    for (let i = 0; i < 44; i++) { const a = Math.floor(rnd() * 48) / 48 * TAU + .065, b = [.15, .37, .48, .72][i % 4], p = on(a, b, 1.004), n = v3(p.x - X, (p.y - Y0 - 38) * 1.6, p.z - Z).normalize(), q = p.clone().addScaledVector(n, 1.2); near.beam(p, q, 5, 4, { color: i % 3 ? 0x7c7971 : 0x5d5a55, kind: 2 }); if (i % 4 === 0) near.beam(q, q.clone().addScaledVector(n, .3), 1, 1, { color: HUE.ruby, glow: 2 }); }
+    ring(144, (a, i) => { if (i % 6 && !glazed(a) && rnd() < .86) for (const b of [.245, .6]) if (b < .5 || i % 2) { const p = on(a, b, 1.004); near.box(p.x, p.y, p.z, 4, 1.5, 1.6, { yaw: a, color: rnd() < .85 ? WARM : COOL, glow: .8 + rnd() }); } });
+    for (let i = 0; i < 44; i++) { const a = Math.floor(rnd() * 48) / 48 * TAU + .065, b = glazed(a) ? .15 : [.15, .37, .48, .72][i % 4], p = on(a, b, 1.004), n = v3(p.x - X, (p.y - Y0 - 38) * 1.6, p.z - Z).normalize(), q = p.clone().addScaledVector(n, 1.2); near.beam(p, q, 5, 4, { color: i % 3 ? 0x7c7971 : 0x5d5a55, kind: 2 }); if (i % 4 === 0) near.beam(q, q.clone().addScaledVector(n, .3), 1, 1, { color: HUE.ruby, glow: 2 }); }
     for (const deg of [8, 171, 262]) {
       const a = deg * D, w = .016;
       for (let j = 0; j < 13; j++) { const p = j / 16 * Math.PI / 2, q = (j + 1) / 16 * Math.PI / 2; for (const e of [-1, 1]) near.beam(on(a + e * w / Math.cos(p), p, 1.012), on(a + e * w / Math.cos(q), q, 1.012), .5, .7, { color: ORANGE }); near.beam(on(a - w / Math.cos(p), p, 1.01), on(a + w / Math.cos(p), p, 1.01), .4, .4, { color: HUE.iron }); }
@@ -283,6 +297,75 @@ export default function build(K) {
     }
 
     for (let i = 0; i < 34; i++) { const a = rnd() * TAU, b = a + (rnd() - .5) * .3, r = 302 + rnd() * 30; hikes.push({ a: v3(X + Math.sin(a) * r, Y0 + .7, Z - Math.cos(a) * r), b: v3(X + Math.sin(b) * r, Y0 + .7, Z - Math.cos(b) * r), sp: 1.2, ph: rnd() * 2 }); }
+
+    // Each window has a deep frame with a line of light, and lamps run up the plascrete beside it.
+
+    for (const b of GORES) for (const e of [-15, 15]) for (let j = 2; j < 13; j++) {
+      const a = (b + e) * D, p = j / 16 * Math.PI / 2, q = (j + 1) / 16 * Math.PI / 2;
+      K.beam(on(a, p, 1.008), on(a, q, 1.008), 5, 4.4, { color: 0x6b665e, kind: 2, gloss: .3 }).beam(on(a, p, 1.021), on(a, q, 1.021), 1.1, .7, { color: ORANGE, glow: 1.5 });
+    }
+    for (const b of GORES) for (let j = 0; j < 9; j++) K.beacon(on((b + 30) * D, .24 + j * .12, 1.014), 0xfff0dc, { size: 2.2, mode: 'chase', phase: -j / 9, rate: .5 });
+
+    // The name runs round the dome's foot on a dark band.
+
+    K.add(new THREE.CylinderGeometry(DR + 1.6, DR + 3.4, 17, 96, 1, true), { color: 0x24221f, gloss: .4, at: [X, Y0 + 47.5, Z] });
+    for (const [y, r] of [[38.6, 4], [56.2, 2.2]]) K.add(new THREE.CylinderGeometry(DR + r, DR + r, 1.1, 96, 1, true), { color: ORANGE, glow: 2, at: [X, Y0 + y, Z] });
+    for (const b of [80, 200, 320]) K.letters('STARPORT KAGUYA', { at: v3(X + Math.sin(b * D) * (DR + 4), Y0 + 47.4, Z - Math.cos(b * D) * (DR + 4)), yaw: face(Math.sin(b * D), -Math.cos(b * D)), size: 11, color: 0xffe9c8, mode: 'lit', glow: 2, around: DR + 4, track: .3 });
+
+    // ---------- the concourse under the dome ----------
+
+    // A round floor with a garden in the middle, three galleries of shops, moving walkways and the first ferry that
+    // flew the route, hung from the crown. INVENTED.
+
+    const F = Y0 + 30, warm = g => ({ color: WARM, glow: g }), spoke = (b, r, h = 0) => v3(X + Math.sin(b * D) * r, F + h, Z - Math.cos(b * D) * r);
+    [[0, 0x5a4a34, .1], [46, 0x8d8170, .13], [92, 0x3a3532, .12], [104, 0x9a8d7a, .13], [156, 0x3a3532, .12], [166, 0x6f6455, .12], [208, 0, 0]].forEach(([r0, color, glow], i, all) => { if (i < 6) K.add(new THREE.RingGeometry(Math.max(r0, .1), all[i + 1][0], 72).rotateX(-Math.PI / 2), { color, glow, gloss: .5, at: [X, F, Z] }); });
+    for (const r of [46, 92, 104, 156]) K.add(new THREE.RingGeometry(r - .7, r + .7, 72).rotateX(-Math.PI / 2), { ...warm(.7), at: [X, F + .15, Z] });
+    for (const [h, r0, r1] of [[13, 164, 204], [26, 174, 199], [39, 182, 194]]) {
+      bent(K, r0, r1, 0, TAU, F + h - 1.4, F + h, 72, { color: 0x8d8170, glow: .1, off: [X, Z] });
+      K.add(new THREE.CylinderGeometry(r0 - .2, r0 - .2, 1.1, 72, 1, true), { color: h === 26 ? ORANGE : WARM, glow: 1.7, at: [X, F + h - .6, Z] });
+      K.add(new THREE.CylinderGeometry(r0 + 1, r0 + 1, 1.1, 72, 1, true), { color: COOL, glow: .25, at: [X, F + h + .6, Z] });
+    }
+    for (const [h, r] of [[0, 196], [13, 192], [26, 190]]) for (let i = 0; i < 90; i++) {
+      const a = (i + .5) / 90 * TAU, x = X + Math.sin(a) * r, z = Z - Math.cos(a) * r, hue = [WARM, WARM, 0xffe2b4, COOL, PINK, ORANGE, 0x7fe0c8][Math.floor(rnd() * 7)];
+      K.box(x, F + h, z, 11.6, 8.6, 1, { yaw: a, color: hue, glow: .14 + rnd() * .3 });
+      roomy(5, x - Math.sin(a) * .7, F + h + .3, z + Math.cos(a) * .7, 10.4, 7.6, a);
+      if (i % 3 === h / 13) K.box(x - Math.sin(a) * 1.8, F + h + 8.8, z + Math.cos(a) * 1.8, 7, 1.3, .6, { yaw: a, color: hue, glow: 1.6 });
+      near.box(x - Math.sin(a) * .9, F + h + 8.4, z + Math.cos(a) * .9, 12, 2, 2, { yaw: a, color: 0x2c2926 }).box(x - Math.sin(a) * .7 + Math.cos(a) * 6, F + h, z + Math.cos(a) * .7 + Math.sin(a) * 6, 1.4, 10, 2, { yaw: a, color: 0x4a443c });
+    }
+    for (let i = 0; i < 24; i++) { const p = spoke(i * 15, 168); K.beam(p, p.clone().setY(F + 39), 2, 2, { color: 0xb8ad9c, glow: .15 }); }
+
+    // Eight walkways run out from the garden. Each ends at a departure board over its gate.
+
+    for (let i = 0; i < 8; i++) {
+      const b = i * 45 + 20, yaw = face(-Math.sin(b * D), Math.cos(b * D)), side = [Math.cos(b * D), Math.sin(b * D)], q = (r, e, h) => spoke(b, r, h).add(v3(side[0] * e, 0, side[1] * e));
+      for (const e of [-5, 5]) K.beam(q(50, e, .5), q(150, e, .5), 4, .5, { color: 0x2f2d2c, gloss: .5 }).beam(q(50, e - 2.4, 1.3), q(150, e - 2.4, 1.3), .5, 1.2, { color: ORANGE, glow: .8 }).beam(q(50, e + 2.4, 1.3), q(150, e + 2.4, 1.3), .5, 1.2, warm(.7));
+      for (const e of [-13, 13]) K.beam(q(152, e, 0), q(152, e, 17), 1.8, 1.8, { color: ORANGE, glow: .5 });
+      screen(q(152, 0, 14).setY(F + 14), 25, 7.5, yaw);
+      K.letters(`GATES ${i * 3 + 1}-${i * 3 + 3}`, { at: q(150.6, 0, 20.5), yaw, size: 3.4, color: 0xffffff, mode: 'lit', glow: 2.2 });
+      for (let j = 0; j < 9; j++) { const e = (j % 2 ? 1 : -1) * 5; walks.push({ a: q(52, e, .8), b: q(148, e, .8), sp: 2.4 + rnd(), ph: rnd() * 2, k: 1.3 }); }
+      for (let j = 0; j < 7; j++) { const w = 72 + j * 13, e = 17 + (j % 3) * 7, k = q(w, e, 0); K.box(k.x, F, k.z, 5, 3.4, 4, { yaw: b * D, color: [0x4a3a30, 0x35506e, 0x6e3a30][j % 3], glow: .1 }).box(k.x, F + 3.4, k.z, 6, .6, 5, { yaw: b * D, color: [0x8a3a5a, 0x9a6a2c, 0x2f7a70, 0x5a6a8a][(i + j) % 4], glow: .35 }).box(k.x, F + 2.4, k.z, 5.3, .7, 4.3, { yaw: b * D, ...warm(1.3) }); }
+    }
+    for (let i = 0; i < 120; i++) {
+      const tier = i % 4, a = rnd() * 360, r = tier ? [0, 172, 180, 186][tier] : 56 + rnd() * 100, d = 12 + rnd() * 20;
+      walks.push({ a: spoke(a, r, tier * 13), b: spoke(a + d * (tier ? .5 : 1), r, tier * 13), sp: .9 + rnd() * .8, ph: rnd() * 2, k: 1.3 });
+    }
+
+    // The garden under the ship, and the ring of holo letters that turns nobody away.
+
+    K.add(new THREE.CylinderGeometry(44, 46, 2.4, 48, 1, true), { color: 0xb8ad9c, glow: .2, at: [X, F + 1.2, Z] });
+    K.add(new THREE.CircleGeometry(44, 48).rotateX(-Math.PI / 2), { color: 0x2f4a2a, glow: .16, at: [X, F + 2.3, Z] });
+    for (let i = 0; i < 26; i++) {
+      const a = i * 2.4, r = 9 + Math.sqrt(i / 26) * 31, h = 9 + rnd() * 9, x = X + Math.sin(a) * r, z = Z + Math.cos(a) * r;
+      K.beam(v3(x, F + 2, z), v3(x, F + 2 + h, z), .7, .7, { color: 0x5a4030 });
+      for (let j = 0; j < 6; j++) K.add(new THREE.IcosahedronGeometry(1.8 + rnd() * 1.5, 0), { color: i % 3 ? 0xf0a0b8 : 0x5f9a4a, glow: .32, at: [x + (rnd() - .5) * 6, F + 1 + h + j * .9, z + (rnd() - .5) * 6] });
+    }
+    for (const b of [20, 110, 200, 290]) K.letters('DEPARTURES', { at: spoke(b, 58, 28), yaw: face(Math.sin(b * D), -Math.cos(b * D)), size: 7, color: 0xffc27a, mode: 'holo', glow: .8, around: 58, track: .16 });
+    for (const h of [22.6, 33.4]) K.add(new THREE.TorusGeometry(57.4, .4, 4, 72).rotateX(Math.PI / 2), { color: ORANGE, glow: 1.8, at: [X, F + h, Z] });
+    const ship = new THREE.Matrix4().makeRotationY(-.6).multiply(new THREE.Matrix4().makeRotationX(-.22)).scale(v3(3, 3, 3)).setPosition(X, F + 52, Z), from = K.parts.length;
+    shuttle(K);
+    for (const e of [-1, 1]) K.box(e * 5.4, 7.6, 1.5, .5, .5, 16, { color: ORANGE, glow: 1.8 });
+    for (const g of K.parts.slice(from)) { flood(g, [[0, 30, 14, .5, 30], [18, -14, 0, .5, 24], [-18, -14, 0, .5, 24]]); g.applyMatrix4(ship); }
+    for (const [x, z] of [[-6, 9], [6, 9], [-6, -8], [6, -8]]) { const p = v3(x, 8, z).applyMatrix4(ship); K.beam(p, v3(lerp(X, p.x, .5), Y0 + 38 + DH - 5, lerp(Z, p.z, .5)), .5, .5, { color: 0xb8ad9c, glow: .5 }); }
 
     // Lamp light on the apron and the dust round it.
 
@@ -1439,7 +1522,7 @@ export default function build(K) {
     list.forEach((w, i) => { m.setColorAt(i, new THREE.Color(hues[i % hues.length])); w.len = w.b ? w.a.distanceTo(w.b) : 0; });
     return m;
   };
-  const indoors = [v3(HA[0], Y0, HA[1]), ...HOTELS.slice(0, 2).map(([b]) => v3(G(b, 2020)[0], Y0 + 150, G(b, 2020)[1]))];
+  const indoors = [v3(X, Y0 + 60, Z), v3(HA[0], Y0, HA[1]), ...HOTELS.slice(0, 2).map(([b]) => v3(G(b, 2020)[0], Y0 + 150, G(b, 2020)[1]))];
   const strollers = crowd(walks, false, [0xd94f6a, 0x6a86d8, 0xd8d3c4, 0x8a6ab0, 0xe0a52c]), hikers = crowd(hikes, true, [ORANGE, 0xc9c5bb, 0xc9c5bb, 0x4f9ad9]);
 
   // Low gravity turns a walk into a lope.
