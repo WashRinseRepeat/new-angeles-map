@@ -114,7 +114,7 @@ export function explore(body, far, canvas, fov) {
   const listen = add => { const f = add ? 'addEventListener' : 'removeEventListener'; canvas[f]('pointerdown', press); window[f]('pointerup', lift); window[f]('pointercancel', lift); hands[add ? 'on' : 'off'](); window[f]('keydown', keys); canvas[f]('wheel', wheel, { passive: true }); };
 
   return {
-    scene, cam, layer, select,
+    scene, cam, ctl, layer, select,
     home() { select(null); to(homeView()); },
 
     // Where the camera stands, for the guided tour (engine/onboard.js).

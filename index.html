@@ -26,7 +26,8 @@
 <!-- The growing city (engine/rise.js) is the loading screen of a plain visit. Links with parameters open elsewhere, and
      test browsers need the map at once, so they keep the plain one. ?rise turns it on anywhere. -->
 <script>if (!location.search && !navigator.webdriver || new URLSearchParams(location.search).has('rise')) document.documentElement.classList.add('rise');
-  if (/[?&]probe=load\b/.test(location.search)) document.write('<script src="engine/loadprobe.js"><\/script>');</script>
+  if (/[?&]probe=load\b/.test(location.search)) document.write('<script src="engine/loadprobe.js"><\/script>');
+  if (/[?&]probe=touch\b/.test(location.search)) document.write('<script src="engine/touchprobe.js"><\/script>');</script>
 <script type="importmap">
 { "imports": {
   "three": "./vendor/three/build/three.module.js",
