@@ -195,7 +195,7 @@ export function explore(body, far, canvas, fov) {
 const LATE = 150, STEEP = 1.1, UP = new THREE.Vector3(0, 1, 0);
 
 function twoFingers(cam, ctl, canvas) {
-  const pts = new Map(), ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), plane = new THREE.Plane(UP.clone()), was = new THREE.Vector3(), is = new THREE.Vector3(), wasB = new THREE.Vector3(), isB = new THREE.Vector3(), arm = new THREE.Vector3(), orbit = new THREE.Spherical();
+  const pts = new Map(), ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), plane = new THREE.Plane(UP.clone()), was = new THREE.Vector3(), is = new THREE.Vector3(), wasB = new THREE.Vector3(), isB = new THREE.Vector3(), arm = new THREE.Vector3(), orbit = new THREE.Spherical(), right = new THREE.Vector3(), ahead = new THREE.Vector3();
   let first = null, prev = null, mode = null, moved = 0;
   ctl.touches.TWO = -1;
 
@@ -230,14 +230,21 @@ function twoFingers(cam, ctl, canvas) {
     } else {
 
       // From above, the ground under both fingers stays under them. A low view would turn a plain twist into a zoom that
-      // way, so there the fingers' own angle and spread turn and zoom it about the ground between them, or about the
-      // pivot where the horizon is too close.
+      // way, and a slide toward the horizon into a leap of kilometers. There the fingers' own angle and spread turn and
+      // zoom it about the ground between them, or about the pivot where the horizon is too close, and a slide moves the
+      // map as far as one finger's drag does (MapControls: 2 x distance x tan(fov / 2) per screen height).
 
       let k = prev.d / Math.max(c.d, 1), turn = c.a - prev.a;
       if (ctl.getPolarAngle() < STEEP && ground(prev.ax, prev.ay, was) && ground(prev.bx, prev.by, wasB) && ground(c.ax, c.ay, is) && ground(c.bx, c.by, isB)) {
         k = was.distanceTo(wasB) / Math.max(is.distanceTo(isB), .01);
         turn = Math.atan2(is.z - isB.z, is.x - isB.x) - Math.atan2(was.z - wasB.z, was.x - wasB.x);
-      } else if (!ground(prev.x, prev.y, was) || !ground(c.x, c.y, is)) { was.copy(T); is.copy(T); }
+      } else {
+        if (!ground(c.x, c.y, was)) was.copy(T);
+        const step = 2 * cam.position.distanceTo(T) * Math.tan(cam.fov * Math.PI / 360) / canvas.clientHeight;
+        right.setFromMatrixColumn(cam.matrixWorld, 0).setY(0).normalize();
+        ahead.crossVectors(UP, right);
+        is.copy(was).addScaledVector(right, (c.x - prev.x) * step).addScaledVector(ahead, -(c.y - prev.y) * step);
+      }
       const dist = cam.position.distanceTo(T);
       k = clamp(k, ctl.minDistance / dist, ctl.maxDistance / dist);
       for (const p of [cam.position, T]) p.sub(is).multiplyScalar(k).applyAxisAngle(UP, turn).add(was);
