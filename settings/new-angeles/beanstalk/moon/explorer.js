@@ -23,7 +23,7 @@ export function explore(body, far, canvas, fov) {
   const hands = twoFingers(cam, ctl, canvas, () => !!chosen);
   trackpad(canvas, cam, ctl, { locked: () => !!chosen, groundAt: hands.groundAt, slide: hands.slide });
   const earth = EARTH.clone().multiplyScalar(384400), under = new THREE.Vector3(), v = new THREE.Vector3(), home = { pos: new THREE.Vector3(), quat: new THREE.Quaternion() };
-  let fly = null, chosen = null, before = null, dragged = false, down = null, shift = 0;
+  let ride = null, fly = null, chosen = null, before = null, dragged = false, down = null, shift = 0;
 
   const homeView = () => { body.home(cam.aspect, home); const h = body.homeView(cam.aspect); return { C: home.pos.clone(), T: new THREE.Vector3(h.tx, 60, h.tz) }; };
   const now = () => ({ C: cam.position.clone(), T: ctl.target.clone() });
@@ -130,8 +130,38 @@ export function explore(body, far, canvas, fov) {
   const keys = e => { if (e.key === 'Escape' && chosen && !e.target.closest?.('input, textarea, select')) select(null, true); }, wheel = () => { fly = null; };
   const listen = add => { const f = add ? 'addEventListener' : 'removeEventListener'; canvas[f]('pointerdown', press); window[f]('pointerup', lift); window[f]('pointercancel', lift); hands[add ? 'on' : 'off'](); window[f]('keydown', keys); canvas[f]('wheel', wheel, { passive: true }); };
 
+  // The colony and the sky for the camera as it stands. In the tunnel the sky goes dark.
+
+  function draw(dt, t) {
+    body.update(t, dt, cam);
+    far.scene.visible = !ride?.inside();
+    return { sun: far.sail(cam, { earth, sun: body.sun ?? SUN, block: { at: under.set(-cam.position.x, -RM - cam.position.y, -cam.position.z).divideScalar(1000), r: RM / 1000 - 1.5 }, belt: 0, wide: EARTH_WIDE, stars: .8 }) };
+  }
+
+  // The tube-lev ride (ride.js) takes the camera from here and hands it back at the view the visitor left. An open card
+  // shuts first, and its own way back counts as that view.
+
+  const lend = on => { ctl.enabled = !on; listen(!on); layer.hidden = on; };
+  async function board(on) {
+    ride = await (await import('./ride.js')).tubeRide(body, scene, cam, canvas, {
+      ...on,
+      start() { lend(true); on.start?.(); },
+      stop({ C, T }) { cam.position.copy(C); ctl.target.copy(T); ctl.update(); far.scene.visible = true; lend(false); on.stop?.(); },
+    });
+    return ride;
+  }
+  function depart(o = {}) {
+    if (!ride || ride.on) return;
+    const back = before ?? now();
+    select(null);
+    fly = down = null; held.clear(); shift = 0;
+    cam.clearViewOffset();
+    ride.start({ back, ...o });
+  }
+
   return {
-    scene, cam, ctl, layer, select,
+    scene, cam, ctl, layer, select, board, depart,
+    get ride() { return ride; },
     home() { select(null); to(homeView()); },
 
     // Where the camera stands, for the guided tour (engine/onboard.js).
@@ -164,14 +194,18 @@ export function explore(body, far, canvas, fov) {
       listen(true);
       layer.hidden = false;
     },
-    exit() { ctl.enabled = false; fly = down = null; held.clear(); select(null); listen(false); layer.hidden = true; shift = 0; cam.clearViewOffset(); },
+    exit() { ride?.release(); ctl.enabled = false; fly = down = null; held.clear(); select(null); listen(false); layer.hidden = true; shift = 0; cam.clearViewOffset(); },
     resize() { cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); },
 
     // The current light mode's exposure and bloom. The flight ends on the same values.
 
-    exposure: () => body.tune?.exposure.value ?? 1,
-    bloom: o => Object.assign(o, body.bloom),
+    exposure: () => { const e = body.tune?.exposure.value ?? 1; return ride?.exposure(e) ?? e; },
+    bloom: o => { Object.assign(o, body.bloom); return ride?.bloom(o) ?? o; },
     frame(dt, t) {
+      if (ride?.on) {
+        ride.frame(dt);
+        if (ride.on) return draw(dt, t);
+      }
       if (fly) {
         fly.t = Math.min(1, fly.t + dt / fly.d);
         const k = smoother(fly.t, 0, 1), hop = Math.sin(Math.PI * k) * Math.min(500, fly.from.C.distanceTo(fly.C) * .12);
@@ -204,10 +238,9 @@ export function explore(body, far, canvas, fov) {
       if (shift > .5) cam.setViewOffset(innerWidth, innerHeight, 0, shift, innerWidth, innerHeight);
       else if (cam.view?.enabled) { shift = 0; cam.clearViewOffset(); }
       cam.updateProjectionMatrix();
-      body.update(t, dt, cam);
-      const sun = far.sail(cam, { earth, sun: body.sun ?? SUN, block: { at: under.set(-cam.position.x, -RM - cam.position.y, -cam.position.z).divideScalar(1000), r: RM / 1000 - 1.5 }, belt: 0, wide: EARTH_WIDE, stars: .8 });
+      const view = draw(dt, t);
       place();
-      return { sun };
+      return view;
     },
   };
 }

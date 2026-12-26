@@ -21,7 +21,8 @@ import { OFFWORLD } from '../../../engine/offworld.js';
 import { PATHS, REVIEW } from '../../../engine/paths.js';
 import { EXTRAS, NEAR, QUALITY, camera, composer as cityComposer, controls, labels, renderer, scene } from '../../../engine/render.js';
 import { TILES } from '../../../engine/instances.js';
-import { tune } from '../../../engine/music.js';
+import { audio, musicOn, tune } from '../../../engine/music.js';
+import { rideSound, stopSound } from '../../../engine/ridesound.js';
 import { CENTRE } from '../../../engine/core.js';
 import { CENTRE_API } from '../../../engine/api.js';
 import { groundAt } from '../../../engine/relief.js';
@@ -33,7 +34,7 @@ import { midway } from './station.js';
 import { AIM, BEATS, DEPART, DOCKED, END, ENTER, GLIDE, HANDOVER, HC, HS, IN, RIDE_BLOOM, climb } from './climb.js';
 import { explore, homeView, tripBloom, tripOutput } from './midway.js';
 import { TAIL, board } from './board.js';
-import { menu } from './menu.js';
+import { LOOP, loopRow, menu } from './menu.js';
 
 const smooth = THREE.MathUtils.smoothstep, smoother = THREE.MathUtils.smootherstep, clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp;
 const $ = id => document.getElementById(id);
@@ -87,6 +88,7 @@ const HELP = `
   <p class="touch"><b>Touch:</b> drag to move, pinch to zoom, turn two fingers to turn, slide them up or down to tilt.</p>
   <p>Click or tap a label to fly to the place and open its card. Closing the card flies back.</p>
   <p><b>Atlas</b> lists Heinlein's places by district. Opening a district flies to it.</p>
+  <p><b>Tube-lev loop</b>, the last row of the Atlas, is a ride in the front of a tube-lev: a magnetic train that runs in a glass tube. Drag to look around. Its panel has pause, speed and turn back, and <b>×</b> or Escape brings you back to your view.</p>
   <p><b>Beanstalk</b> holds the flight home. <b>Settings</b> switches the light between sunrise and earthlight.</p></div>`;
 const helpEnd = $('obReplay') ?? $('back');
 if (helpEnd) helpEnd.insertAdjacentHTML('beforebegin', HELP);
@@ -651,6 +653,7 @@ async function buildColony(body, warmUp, roam) {
     await compile(ex.scene, ex.cam);
     await still();
     S.moon = body;
+    await ex.board(LOOP_RIDE).catch(e => console.error('tube-lev ride', e));
     body.views = Object.entries(PLAN).map(([district, d]) => ({ district, ...d.view }));
     await lend(body.places, 'moon');
     atlas('moon', body, ex);
@@ -779,6 +782,7 @@ function atlas(stop, body, ex) {
   const sub = p => (names[p.district] === p.name ? null : names[p.district]) ?? STOPS[stop], go = f => () => { f(); if (phone()) ctx?.hide(); };
   ROWS[stop] = [
     ...body.places.map(p => ({ kind: 'Place', name: p.name, alt: p.label, sub: sub(p), go: go(() => ex.select(p)) })),
+    ...(ex.ride ? [{ kind: 'Ride', name: LOOP.name, sub: 'Heinlein', go: go(() => ex.depart()) }] : []),
   ];
   if (!el) return;
   const sorted = [...body.places].sort((a, b) => a.pri - b.pri);
@@ -786,6 +790,7 @@ function atlas(stop, body, ex) {
   el.onclick = e => {
     const b = e.target.closest('.leaf');
     if (!b) return;
+    if (b.dataset.ride) return void ex.depart();
     ex.select(body.places[+b.dataset.p]);
     if (phone()) ctx?.hide();
   };
@@ -799,7 +804,7 @@ function atlas(stop, body, ex) {
   if (other) { groups.delete('\0other'); groups.set('\0other', other); }
   const list = [...groups.values()].filter(g => g.places.length);
   el.innerHTML = list.map((g, i) => `<details class="d" data-g="${i}"><summary><span>${esc(g.name)}</span><b>${g.places.length}</b></summary>
-      <div class="hd">Places</div>${g.places.map(leaf).join('')}</details>`).join('');
+      <div class="hd">Places</div>${g.places.map(leaf).join('')}</details>`).join('') + (ex.ride ? loopRow(Math.round(ex.ride.clock.total / 60)) : '');
 
   // A district without a view frames its places from where the camera looks now.
 
@@ -847,6 +852,10 @@ function rideTimes() {
 // welcome card is up, the line stands there, and the tab opens when the card shuts.
 
 const DEV = (q => ['castle', 'midway', 'moon'].find(s => q.get('beanstalk') === s || q.get('stop') === s))(new URLSearchParams(location.search));
+
+// ?beanstalk=moon&ride=loop starts the tube-lev ride there. &at= starts it that many meters along, and &pause=1 holds it.
+
+const LOOP_LINK = (q => (q.get('ride') === 'loop' ? { at: +q.get('at') || 0, paused: q.get('pause') === '1', cut: true } : null))(new URLSearchParams(location.search));
 export function open(body, hooks) {
   ctx = hooks;
   if ($('bsAtlas')) return;
@@ -883,7 +892,7 @@ export function open(body, hooks) {
     if (!DEV) return;
     if (DEV === 'castle') await S.castleReady;
     if (DEV === 'moon') await S.moonReady;
-    if (S.ex[DEV] && !trip) { begin(); trip.phase = 'arrive'; dissolve(() => enterStop(DEV)); }
+    if (S.ex[DEV] && !trip) { begin(); trip.phase = 'arrive'; dissolve(() => { enterStop(DEV); if (LOOP_LINK && DEV === 'moon') S.ex.moon.depart(LOOP_LINK); }); }
   }).finally(() => wait?.remove());
 
   // Without Midway's scene there is no ride at all.
@@ -927,7 +936,7 @@ function laySnapshot(a) {
 // A switch runs right after the next frame is drawn, while the canvas still holds it: the frame is copied, the
 // switch runs, and the copy fades out over the frames after it.
 
-const dissolve = fn => { if (trip && !trip.sw) trip.sw = fn; };
+const dissolve = fn => { if (!trip || trip.sw) return false; trip.sw = fn; return true; };
 function settle() {
   if (!trip?.sw) return;
   const fn = trip.sw;
@@ -1163,11 +1172,24 @@ const mode = m => {
   ctx?.search?.(ROWS[m] ?? null, HINTS[m]);
   ctx?.guide?.(GUIDE[m] ? { ...GUIDE[m], look: S.ex[m].look } : null);
 };
-const riding = () => trip && ['city', 'space', 'transfer'].includes(trip.phase);
+const riding = () => trip && (['city', 'space', 'transfer'].includes(trip.phase) || !!S?.ex[trip.phase]?.ride?.on);
 
 // The music the map's player picks in Auto: one theme for every ride, and each stop's own track.
 
-const TUNE = { ride: 'beanstalk-ride', midway: 'midway-station', castle: 'castle-station', moon: 'moon-colony', flight: 'moon-flight' };
+const TUNE = { loop: 'moon-tubelev', ride: 'beanstalk-ride', midway: 'midway-station', castle: 'castle-station', moon: 'moon-colony', flight: 'moon-flight' };
+
+// The tube-lev ride at the Moon. The menu and help step aside, as on New Angeles' rides.
+
+const LOOP_RIDE = {
+  cut: f => dissolve(f),
+
+  // The hum's top speed is New Angeles' 41.6 m/s.
+
+  sound(v) { const actx = audio(); if (actx) rideSound({ actx, out: actx.destination, speed: v * 41.6, muted: !musicOn() }); },
+  hush: stopSound,
+  start() { document.body.classList.add('focus', 'tubelev'); tune(TUNE.loop); ctx?.hide(); if ($('helpPanel')) $('helpPanel').hidden = true; $('help')?.setAttribute('aria-expanded', false); },
+  stop() { document.body.classList.remove('focus', 'tubelev'); if (trip?.phase === 'moon') tune(TUNE.moon); },
+};
 
 function resize() {
   if (!S) return;

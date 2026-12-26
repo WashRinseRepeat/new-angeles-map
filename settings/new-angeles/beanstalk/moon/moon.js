@@ -145,6 +145,11 @@ export async function moon(renderer, { quality = 'high', only = null, light: mod
     group, get ground() { return ground; }, town, at,
     finish: (...a) => finish(...a).then(done),
     port: town.port, places: town.places, uniforms: light,
+
+    // True while the ride is underground and the surface is hidden. The caller hides the sky then.
+
+    get inside() { return town.inside; },
+
     get baked() { return baked; },
 
     // The explorer's bounds: how far its pivot may stray from the origin, and the camera's farthest distance.
@@ -207,6 +212,7 @@ export async function moon(renderer, { quality = 'high', only = null, light: mod
       if (!dawn.held) this.dawn(1, 1);
       dawn.held = false;
       town.update(now, dt, cam);
+      ground.visible = !town.inside;
     },
   };
 }

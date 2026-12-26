@@ -41,11 +41,12 @@ const HOLO_F = `
   varying vec2 vUv, vH; varying vec3 vCol, vWP;
   float h1(float x) { return fract(sin(x * 91.7) * 43758.5); }
   void main() {
+    if (vH.y < 0. && !gl_FrontFacing) discard;
     float m = texture2D(uMap, vUv).a, halo = texture2D(uMap, vUv, 3.).a, t = uTime;
     float flick = mix(1., step(.07, h1(floor(t * 14.) + vH.x * 13.)), .85) * (.86 + .14 * sin(t * 31. + vH.x * 7.));
     float scan = mix(.6 + .4 * sin(vWP.y * 9. - t * 6.), .8, smoothstep(.15, .5, fwidth(vWP.y) * 2.));
     float roll = 1. + .5 * smoothstep(.96, 1., fract(vWP.y * .06 - t * .3));
-    gl_FragColor = vec4(vCol * (m * 1.3 + halo * .45) * scan * roll * flick * vH.y * mix(.8, 1.2, uNight), 1.);
+    gl_FragColor = vec4(vCol * (m * 1.3 + halo * .45) * scan * roll * flick * abs(vH.y) * mix(.8, 1.2, uNight), 1.);
   }`;
 
 const mats = new WeakMap(), UP = new THREE.Vector3(0, 1, 0), _c = new THREE.Color();
@@ -71,10 +72,11 @@ export function signSet(light) {
     // Lays out text. at is the middle of the line (half the cap height up from the baseline) on the surface it sits on.
     // The letters stand 15 cm in front of it, or of their plate: back puts a plate of that color 12 cm out behind them
     // (a faint panel for holo). size is the cap height in m. flat lays them on the ground, read from the front side.
+    // front hides a holo from behind, for two signs back to back.
     // around bends them round a vertical axis that far behind at.
 
     add(K, text, o = {}) {
-      const A = atlas(), { at: p, yaw = 0, size = 2, color = 0xffffff, mode = 'plain', glow = mode === 'lit' ? 2.4 : mode === 'holo' ? 1 : 0, flat = false, align = 'center', back = null, track = .06, around = 0, lift = .15 } = o;
+      const A = atlas(), { at: p, yaw = 0, size = 2, color = 0xffffff, mode = 'plain', glow = mode === 'lit' ? 2.4 : mode === 'holo' ? 1 : 0, flat = false, align = 'center', back = null, front = false, track = .06, around = 0, lift = .15 } = o;
       const f = new THREE.Vector3(-Math.sin(yaw), 0, Math.cos(yaw)), right = new THREE.Vector3().crossVectors(UP, f), up = flat ? f.clone().negate() : UP.clone(), nrm = flat ? UP : f;
       const chars = [...text].map(ch => ch.charCodeAt(0) > 0x3000 ? ch : ch.toUpperCase()), ws = chars.map(ch => ((A.adv[ch] ?? .32) + track) * size), W = ws.reduce((s, w) => s + w, 0) - track * size;
       const Q = size * C / CAP, bottom = -size / 2 - (C - BASE) / C * Q, s0 = align === 'center' ? -W / 2 : align === 'right' ? -W : 0;
@@ -86,7 +88,7 @@ export function signSet(light) {
           set.pos.push(q[i].x, q[i].y, q[i].z);
           set.uv.push(uv0[0] + (i === 1 || i === 2 ? 1 : 0) / N, uv0[1] + (i >= 2 ? 1 : 0) / N);
           set.col.push(_c.r, _c.g, _c.b);
-          if (h) set.h.push(id, k); else { set.nor.push(gn.x, gn.y, gn.z); set.look.push(0, glow, .1, 0); }
+          if (h) set.h.push(id, front ? -k : k); else { set.nor.push(gn.x, gn.y, gn.z); set.look.push(0, glow, .1, 0); }
         }
       };
       let s = s0;

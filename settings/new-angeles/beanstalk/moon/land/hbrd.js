@@ -4,6 +4,7 @@
 
 import { SITES } from '../layout.js';
 import { figure, hopper, rover, live, air } from './arena.js';
+import { SHAFT, cutAt, pass, vaultKit } from '../under/vault.js';
 
 export const site = { ...SITES.hbrd, accent: 0x9a5cff };
 
@@ -41,31 +42,54 @@ export default async function build(K) {
 
   // ---------- the vaults and the main dome ----------
 
-  // The shaft: a white floor ring, violet landings on the way down, and blades of processors round a bright core.
+  // The shaft: a white floor ring, violet landings on the way down, and blades of processors round a bright core. It is
+  // an underground part (D, and DF for the lights that change). Where the tube-lev loop passes, its wall, a landing and
+  // the racks on it leave an opening W to the hall in under/vault.js.
 
-  const R = 130, PIT = 50, DEEP = 78, PULSE = 1 / 7;
+  const R = 130, PIT = SHAFT.r, DEEP = SHAFT.deep, PULSE = 1 / 7, D0 = K.deep(), DF = live(vaultKit(K, D0.group, Y)), W = pass(at);
+  const gap = W ? [W.a0 + W.beta, W.a0 - W.beta + TAU] : [0, TAU], shut = a => !W || ((a - gap[0]) % TAU + TAU) % TAU < gap[1] - gap[0], dug = fill => DF.put({}, fill);
   K.hole(X, Z, PIT);
   arc(K, PIT - .6, R, .2, .4, 0, TAU, { color: 0x8d8a98, gloss: .6, glow: .1 });
-  K.drum(X, Y - DEEP, Z, PIT + .4, PIT + .4, DEEP + .5, { seg: 64, open: true, color: 0x30303c, kind: 2, gloss: .5, glow: .05 });
-  K.drum(X, Y - DEEP - 1, Z, PIT, PIT, 1, { seg: 64, color: 0x1a1626, glow: .4 });
-  for (let l = 0; l < 5; l++) {
-    const y = -8 - l * 15;
-    arc(K, PIT - 9, PIT - .2, y, .7, 0, TAU, { color: WHITE, gloss: .4, glow: .1 });
-    F.put({ fx: 'run', phase: .1 - l * .02, rate: PULSE, amp: 1.8 }, S => arc(S, PIT - 9.4, PIT - 9, y + .1, .5, 0, TAU, { color: VIO, glow: 3.4 }));
-    ring(30, (a, i) => {
-      const p = o(a, PIT - 4.4, y + .7), yaw = -a, lit = (i * 7 + l * 3) % 5;
-      K.box(p.x, p.y, p.z, 5.2, 9.6, 2.2, { color: 0x24222e, gloss: .7, yaw });
-      const f = o(a, PIT - 5.7, y + 1.3);
-      for (const k of [-1.7, 0, 1.7]) for (let c = 0; c < 4; c++) F.put({ fx: 'rack', phase: ((i * 5 + c * 3 + l * 11 + (k > 0 ? 7 : k < 0 ? 2 : 0)) % 41) / 41, rate: 1.6 }, S => S.box(f.x + Math.cos(a) * k, f.y + c * 2.1, f.z - Math.sin(a) * k, .6, 1.7, .3, { color: lit ? 0xa870ff : 0xf0e8ff, glow: lit ? 2 + lit * .35 : 2.8, yaw }));
+  dug(S => {
+    const wall = (y0, y1, a0, a1) => arc(S, PIT + .4, PIT + 1.2, y0 - Y, y1 - y0, a0, a1, { color: 0x30303c, kind: 2, gloss: .5, glow: .05 });
+    if (W) {
+      wall(Y - DEEP, W.lo - .3, 0, TAU); wall(W.hi + .3, Y + .5, 0, TAU); wall(W.lo - .3, W.hi + .3, ...gap);
+
+      // A white frame with a violet edge runs round the opening.
+
+      const [a, b] = [gap[1] - TAU, gap[0]];
+      for (const [y, h] of [[W.lo - 1.3, 1.3], [W.hi, 1.3]]) { arc(S, PIT - .5, PIT + 1.3, y - Y, h, a - .03, b + .03, sm); arc(S, PIT - .62, PIT - .5, y - Y + (h > 0 && y < W.c ? .95 : .15), .2, a, b, { color: VIO, glow: 2.6 }); }
+      for (const [k, w] of [[a, -1], [b, 1]]) { arc(S, PIT - .5, PIT + 1.3, W.lo - 1.3 - Y, W.hi - W.lo + 2.6, Math.min(k, k + w * .035), Math.max(k, k + w * .035), sm); arc(S, PIT - .62, PIT - .5, W.lo - Y, W.hi - W.lo, Math.min(k + w * .012, k + w * .017), Math.max(k + w * .012, k + w * .017), { color: VIO, glow: 2.6 }); }
+    } else wall(Y - DEEP, Y + .5, 0, TAU);
+    S.drum(X, Y - DEEP - 1, Z, PIT, PIT, 1, { seg: 64, color: 0x1a1626, glow: .4 });
+  });
+  SHAFT.landings.forEach((y, l) => {
+    const cut = W && cutAt(W, y), [from, to] = cut ? [gap[0] + .06, gap[1] - .06] : [0, TAU];
+    dug(S => {
+      arc(S, PIT - 9, PIT - .2, y, .7, from, to, { color: WHITE, gloss: .4, glow: .1 });
+      if (cut) for (const a of [from, to]) { const m = Math.sign(a - from - .1) * .008; arc(S, PIT - 9.4, PIT - .2, y - .15, 1, Math.min(a, a + m), Math.max(a, a + m), sm); arc(S, PIT - 9.4, PIT - .2, y + .2, .3, Math.min(a + m, a + m * 1.3), Math.max(a + m, a + m * 1.3), { color: VIO, glow: 2.6 }); }
     });
-  }
-  K.drum(X, Y - DEEP, Z, 6, 3.4, DEEP + 20, { seg: 20, color: 0xd8c8ff, glow: 1.3 });
+    DF.put({ fx: 'run', phase: .1 - l * .02, rate: PULSE, amp: 1.8 }, S => arc(S, PIT - 9.4, PIT - 9, y + .1, .5, from, to, { color: VIO, glow: 3.4 }));
+    ring(30, (a, i) => {
+      if (cut && !(shut(a - .13) && shut(a + .13))) return;
+      const p = o(a, PIT - 4.4, y + .7), yaw = -a, lit = (i * 7 + l * 3) % 5;
+      dug(S => S.box(p.x, p.y, p.z, 5.2, 9.6, 2.2, { color: 0x24222e, gloss: .7, yaw }));
+      const f = o(a, PIT - 5.7, y + 1.3);
+      for (const k of [-1.7, 0, 1.7]) for (let c = 0; c < 4; c++) DF.put({ fx: 'rack', phase: ((i * 5 + c * 3 + l * 11 + (k > 0 ? 7 : k < 0 ? 2 : 0)) % 41) / 41, rate: 1.6 }, S => S.box(f.x + Math.cos(a) * k, f.y + c * 2.1, f.z - Math.sin(a) * k, .6, 1.7, .3, { color: lit ? 0xa870ff : 0xf0e8ff, glow: lit ? 2 + lit * .35 : 2.8, yaw }));
+    });
+  });
+
+  // The core stands in the shaft and carries on over the floor.
+
+  const thick = h => 6 - 2.6 * h / (DEEP + 20), CUT = DEEP - 1.5;
+  dug(S => S.drum(X, Y - DEEP, Z, 6, thick(CUT), CUT, { seg: 20, open: true, color: 0xd8c8ff, glow: 1.3 }));
+  K.drum(X, Y - DEEP + CUT, Z, thick(CUT), 3.4, DEEP + 20 - CUT, { seg: 20, color: 0xd8c8ff, glow: 1.3 });
 
   // The core throws violet light up the shaft and onto the inside of the glass.
 
   A.beam(new V(X, Y - 60, Z), new V(X, Y + 74, Z), 20, 62, VIO, { k: 1.5 }); A.glow(new V(X, Y - 6, Z), 74, VIO, { k: .5, rate: PULSE, phase: .25 }); A.glow(new V(X, Y + 28, Z), 40, 0xc8a8ff, { k: .3, rate: PULSE });
   A.wave(new V(X, Y + 1.1, Z), R - 2, VIO, { k: 1.1, rate: PULSE });
-  for (let i = 0; i < 9; i++) K.drum(X, Y - DEEP + 6 + i * 10, Z, 7.4 - i * .26, 7.4 - i * .26, 1.4, { seg: 24, ...sm });
+  for (let i = 0; i < 9; i++) { const S = i < 7 ? dug : f => f(K); S(n => n.drum(X, Y - DEEP + 6 + i * 10, Z, 7.4 - i * .26, 7.4 - i * .26, 1.4, { seg: 24, ...sm })); }
   ring(4, a => { K.beam(o(a, PIT, 1), o(a, 6, 1), 3.4, .7, sm); for (const k of [-1, 1]) { const d = new V(Math.cos(a) * k * 1.6, 1, -Math.sin(a) * k * 1.6); K.beam(o(a, PIT, 1).add(d), o(a, 6, 1).add(d), .15, .9, { color: LILAC, glow: 1 }); } }, .4);
   await K.rest();
   const halo = K.part(S => { for (const [r, y, t] of [[16, 0, .25], [22, 5, -.18], [28, 11, .1]]) S.add(new THREE.TorusGeometry(r, .55, 6, 56).rotateX(Math.PI / 2 + t).translate(0, y, 0), { color: t < 0 ? 0xffffff : VIO, glow: 2.2 }); });
@@ -416,11 +440,19 @@ export default async function build(K) {
 
   await K.rest();
 
+  let buried = false;
+
   // Moving parts stay inside this ball, so the renderer may skip them when it is out of view.
 
-  for (const m of [F.done(9000), A.done(6000)]) { m.geometry.boundingSphere = new THREE.Sphere(new V(X, Y, Z), 900); m.frustumCulled = true; }
+  for (const m of [F.done(9000), A.done(6000), DF.done(9000)]) { m.geometry.boundingSphere = new THREE.Sphere(new V(X, Y, Z), 900); m.frustumCulled = true; }
   return {
+
+    // While the ride is underground only the shaft draws.
+
+    under(on) { buried = on; for (const m of K.group.children) m.visible = !on || m === D0.group; },
     update(t, dt, cam, d) {
+      DF.show(d);
+      if (buried) { for (const m of K.group.children) m.visible = m === D0.group; return; }
       F.show(d); A.show(d);
       man.visible = d < 2200; halo.visible = d < 6000; halo.rotation.y = t * .12;
       { const u = t / 18 % 1, b = u * 1.45, r = Math.cos(b) * (R + 1.2); scan.visible = d < 4000; scan.position.set(X, D.top + Math.sin(b) * (D.H + 1.2), Z); scan.scale.set(r, R, r); scan.material.opacity = Math.min(1, u * 8, (1 - u) * 5); }

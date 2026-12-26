@@ -121,7 +121,7 @@ World meters: x east, z south, origin as below. From the colony map (`colony-map
 | Leonovsk Station ruins (`leonovsk`) | −6400 | −6900 | 600 |
 | Serenity Beachhead (`beachhead`) | 4000 | −10900 | 1200 |
 
-Relief (`RELIEF` in layout.js, shapes in ground.js, INVENTED). It bakes into the height maps, so it costs no frame time.
+Relief (`relief` in plan.json, shapes in ground.js, INVENTED). It bakes into the height maps, so it costs no frame time.
 
 | Feature | x | z | Size |
 |---|---|---|---|
@@ -132,7 +132,7 @@ Relief (`RELIEF` in layout.js, shapes in ground.js, INVENTED). It bakes into the
 | West massif | −6950 | 1350 | 360 m high |
 
 - The sun stands 4.6 degrees high, so a height throws a shadow 12 times its length to the west. Check that no place lies in it before you raise a rim or a hill.
-- `near` in `layout.js` keeps a site whole farther than the others. `cast: false` keeps its own shadows off the ground.
+- `near` in `plan.json` keeps a site whole farther than the others. `cast: false` keeps its own shadows off the ground.
 
 Connections (city.js), following the map's drawn tubes and SotB p. 210:
 - Tube corridors: Lunacent – Harriman – Angel Arena, and the ring of small domes round Lunacent.
@@ -140,6 +140,71 @@ Connections (city.js), following the map's drawn tubes and SotB p. 210:
 - Armstrong Base has no line, only its own groundroad. The abandoned station keeps a dead, dark line.
 - Fra Mauro sits on the Lunacent – Docklands line, Sunwoods on a short spur from Lunacent, the Prosperity depot beside the Lunacent – Haas-Bioroid line.
 - Outskirts: spurs to Lovell Overlook, Mons Wolff (up the slope), Club Luna, L'Hôtel Tycho and Clarke Tower. Agarum has a private, guarded line. Xiangong and Leonovsk keep dead lines. The beachhead has none.
+
+## Data
+
+`plan.json` holds every placement. The engine and the planner (`tools/heinlein`) read the same file. Meters, x east, z south.
+
+| Key | Holds |
+|---|---|
+| `sites` | Each place's center, radius, district and flags (the `SITES` of layout.js) |
+| `relief` | Hills, craters, basins and massifs (`RELIEF`) |
+| `track` | The launch track, breech to muzzle (`TRACK`) |
+| `junctions` | Named points that lines share |
+| `lines`, `roads`, `belts` | The ways between the places |
+| `ride` | The Tube-lev loop (INVENTED): `pts` as `[x, z, y]`, `sights`, `hints` |
+
+- A line's point is `[x, z]`, `"@end"` (a station end, which follows its place) or `"#junction"`.
+- A ride point's `y` is the tube center's height over the ground under it, or its depth when negative.
+- A hint's `side` is 1 for the right of the direction of travel and -1 for the left.
+- `layout.js` loads the file and exports `PLAN`, `SITES`, `RELIEF` and `TRACK`. `FIELDS` follows the Melange sites. Views, light modes and accents stay in JS. `layout.js` uses fetch, so it loads only in a page; a Node script reads `plan.json` itself.
+- `ends.js` works out the station ends and resolves a line's points.
+- `ride-path.js` turns the data into paths. `network(plan, at)` gives the lines, roads and belts to `city.js`. `ridePath(plan, at)` gives the loop. Neither needs three.js or the page. The calls are described in the file.
+- A line rises over the belts, the launch track, the Harriman corridor and the lines before it in the list. The loop rises over all of them. The code finds the crossings, so nothing about them is in the data.
+- Between two points over the ground the loop keeps its height over the ground and bridges hollows. Every other stretch runs straight from point to point, through hills and across craters. A portal stands wherever the loop meets the ground, so a straight stretch through a crater crosses it in the open, on pylons, with a portal in each wall.
+- `HEINLEIN_PLAN=<file>` makes `serve.mjs`, `heinlein-data.mjs` and every harness page (`shot.mjs`, smoke) use that plan in place of `plan.json`.
+
+Underground parts use `K.deep()`, `{ deep: true }` or `K.deepLit()` (see the header of `kit.js`). They look the same in both light modes only if the view keeps one exposure and one bloom, because the modes differ in both.
+
+- `ride-time.js` holds the ride's speeds and its timetable. The ride and the planner share it.
+
+## Tube-lev loop
+
+A ride in the front of a tube-lev, 20.9 km round, about 5:25 at 1x, 6.3 km of it underground (all INVENTED; tube-lev itself is canon). It is the last row of the Moon's atlas. The camera stays in the cab.
+
+| File | Does |
+|---|---|
+| `land/loop.js` | Builds the tube, the portals with their doors, the bore, the trains, and opens the bore for the hints |
+| `ride.js` | The cab, the camera, the panel, and the turn of the view toward a hint on one side (`GLANCE`) or a place above ground that a sight names (`PLACE`) |
+| `train.js` | The oncoming trains within 150 m of the camera. Farther trains use the lines' cars in `land/city.js` |
+| `ride-path.js`, `ride-time.js` | The path and the timetable, plain JS |
+| `under/<kind>.js` | One hint each: `service`, `station`, `harriman`, `sealed`, `foundations`, `vault` |
+
+### Editing the route
+
+1. Run `node spikes/map/gen/serve.mjs` (add another port if 8766 is taken) and open `http://127.0.0.1:8766/spikes/map/tools/heinlein/`.
+2. Drag places, lines or loop points. The profile at the bottom sets heights and depths. Warnings name steep grades, tight bends, shallow tunnels, a tube that barely breaks the surface, hints too close to a portal and buildings in the way. Warnings that the saved plan has too stand in their own group.
+3. "Save to the map" writes `plan.json`. Reload the Moon, or press "Ride it".
+4. After places move, run `node spikes/map/gen/heinlein-data.mjs` (10 s) for a fresh picture and ground. Commit its files with `plan.json`.
+
+Without the dev server the page still draws, and copies and pastes the plan as JSON.
+
+A tunnel must lie 7.6 m deep within 700 m of each portal (`COVER` in `ride-path.js`). The loop leaves out a shallower one and logs a warning.
+
+### Hints
+
+- `OPEN` is the stretch of bore wall the hint replaces: `len` along the track, `sides` (`left`, `right` or `both`), `lo` and `hi` from the tube's center. Optional: `mid` (the opening's center after the anchor), `guide: false` (the hint builds the guideway), `walk: true` (the loop keeps the walkway). It may be a function `(a, at)` that returns null when the hint cannot stand there.
+- `build(K, a)` returns `{ update }`, or null. `a` holds the anchor (`x`, `y`, `z`, `dir`, `side`, `s`), the loop's `path`, the `bore` radius and `at`. The bore bends, so follow `a.path.sample(a.s + k)`.
+- The hint draws its own frame and glass, and hides itself when the camera is far away or above ground.
+- `harriman` needs a pass within 40 m of its shaft's axis, and `vault` one 58 to 80 m from Haas-Bioroid's axis, which stands 60 m north of the site's center. If these limits change, change `shaftOf()` and `warnings()` in the planner too.
+- Behind closed doors only the bore, the hints and places with an `under(on)` hook draw. A place needs that hook only if a part of it shows from the tunnel.
+- Underground parts use `K.deep()`, `{ deep: true }` or `K.deepLit()` (see the header of `kit.js`). The ride turns exposure and bloom to one fixed setting there (`DEEP` in `ride.js`), so both light modes look the same.
+
+### Checks
+
+- `index.html?beanstalk=moon&ride=loop` starts the ride. `&at=<meters>` starts it there, `&pause=1` holds it, `&moonlight=sun|earth` sets the light.
+- After a change to the route or the city, ride the whole loop in both lights. Keep every point under 3 M triangles. The heaviest stretch is round the portal at Lunacent.
+- `node spikes/map/gen/beanstalk-smoke.mjs` starts the ride. It ignores missing music, so check `static/podcasts/ride/moon-tubelev.mp3` by hand.
 
 ## Light modes
 
@@ -173,7 +238,7 @@ Use the kit (`kit.js`). It merges a landmark into one mesh plus a few layers. Th
 - Port the best ideas of the Stillwater counterpart. The old files stay in `land/` until the end; read them there (or `git show f72db54:<path>`).
 - Silhouette that reads from 2 km, depth and rhythm up close, surroundings that join the ground (pads, tubes, dust, foundations). No plain boxes, no bare square compounds.
 - Cards: `K.place({ name, kicker, district, at, view, text: [what the place is and what you see, how people use it], pri })`. Write in New Angeles' guidebook register, modeled on `content/fusion.json` and `content/golden-spire.json` in `settings/new-angeles`. The first sentence says plainly what the place is. Use 60-130 words for a small place and up to 180 for a major one, which may take a third paragraph. No riddle openers, punchline closers or lists of every modeled part. Canon facts in your own words. No campaign secrets, no book sentences. Cards need no invented marks; code comments mark invented shapes and names as INVENTED.
-- Detail bar: as intricate and alive as the best models in New Angeles, at Midway and at the Castle (layered facades, trims, lit signs, animated parts, glows, people and vehicles, effects where they fit). Budget at a place's card view: up to 20 draw calls and 400k triangles for a major place (Lunacent, Kaguya, Harriman, Melange, the Docklands up to 600k), 12 calls and 250k for a small one. Detail that only shows within about 1.5 km goes into near layers (K.near), so far views stay cheap. The whole frame stays under 3 M triangles. Past about 3.4 km plus its radius a place draws as a low-poly copy of its big kit shapes (`far.js`). Set `mesh.userData.far = true` on a mesh of your own that must stay visible beyond that, such as a wide floor or a line of light. `glow` in `layout.js` sets a site's far brightness.
+- Detail bar: as intricate and alive as the best models in New Angeles, at Midway and at the Castle (layered facades, trims, lit signs, animated parts, glows, people and vehicles, effects where they fit). Budget at a place's card view: up to 20 draw calls and 400k triangles for a major place (Lunacent, Kaguya, Harriman, Melange, the Docklands up to 600k), 12 calls and 250k for a small one. Detail that only shows within about 1.5 km goes into near layers (K.near), so far views stay cheap. The whole frame stays under 3 M triangles. Past about 3.4 km plus its radius a place draws as a low-poly copy of its big kit shapes (`far.js`). Set `mesh.userData.far = true` on a mesh of your own that must stay visible beyond that, such as a wide floor or a line of light. `glow` in `plan.json` sets a site's far brightness.
 - Render rounds: at least three. Each round renders near (card view), mid (about 1.5 km) and far (about 5 km), in both lights, at 640×400, as one contact sheet. Name what still looks plain and fix it. Use `node moon/shot.mjs ... --only=<name>,city` in the foreground. It holds at most three browsers at once by itself.
 - The drawn Earth stands 8.5 degrees over the horizon (`EARTH` in `ground.js`). The key light of `earth` mode comes from higher, 40 degrees by default.
 - Ground holes and mining fields draw with their own land materials (`ground.js`), and the build sorts the land into them. A new hole or field goes through the same lists.

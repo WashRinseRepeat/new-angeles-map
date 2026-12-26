@@ -2,7 +2,10 @@
 // spindle. The place and its levels are canon; shapes, sizes and signs are INVENTED after the cutaway in Worlds of
 // Android.
 
-import { SITES } from '../layout.js';
+import * as THREE from 'three';
+import { PLAN, SITES } from '../layout.js';
+import { ridePath } from '../ride-path.js';
+import { deepOf } from '../kit.js';
 import { figure, rover, live, air } from './arena.js';
 
 export const site = { ...SITES.harriman, accent: 0xffb561 };
@@ -27,13 +30,62 @@ const LEVELS = [
 
 const cave = y => { let r = 47; for (const [ly, lr] of LEVELS) if (y < ly + 22) r = lr + 7; return y < -228 ? 97 : r; };
 
+// The ramp's height at radius r, steep from the floor to the lip.
+
+const LIP = WEDGE[3] - 10, mix = (a, b, k) => a + (b - a) * k;
+const ramp = r => r < 124 ? FLOOR : r > LIP ? mix(-9, -.4, Math.min(1, (r - LIP) / 10)) : mix(FLOOR, -9, ((r - 124) / (LIP - 124)) ** 1.08);
+
+// Where the tube-lev loop runs through the open shaft, or null when it misses. s0 and s1 are the loop's meters at the
+// two mouths in the rock, s the point nearest the spindle and off its distance from the axis. y is the tube's height
+// there over the ground Y. gap(x, z) is the distance in plan from the tube's center line. turn is the lift cars' angle
+// that keeps them farthest from the tube. LOOP_R is the glass tube's radius, as in city.js.
+
+export const LOOP_R = 4.8, slope = r => ramp(r);
+let found = null;
+export function crossing(at) {
+  if (found?.at === at) return found.hit;
+  const { x: X, z: Z } = SITES.harriman;
+  let Y = -1e9;
+  for (let i = 0; i < 24; i++) Y = Math.max(Y, at(X + Math.cos(i / 24 * 2 * Math.PI) * 46, Z + Math.sin(i / 24 * 2 * Math.PI) * 46));
+  found = { at, hit: null };
+  if (!PLAN.ride?.hints?.some(h => h.kind === 'harriman')) return null;
+  const path = ridePath(PLAN, at), { s, dist } = path.near(X, Z);
+  const rock = p => {
+    const x = p.x - X, z = p.z - Z, r = Math.hypot(x, z), y = p.y - Y;
+    return y > ROOF - 8 || y < FLOOR + 8 || ((x * WEDGE[0] + z * WEDGE[1]) / Math.max(r, .01) > WEDGE[2] ? r > LIP || y < ramp(r) : r > cave(y));
+  };
+  if (dist > 40 || rock(path.sample(s))) return null;
+  let s0 = s, s1 = s;
+  while (s - s0 < 320 && !rock(path.sample(s0 - 1))) s0--;
+  while (s1 - s < 320 && !rock(path.sample(s1 + 1))) s1++;
+  const line = [];
+  for (let q = s0 - 12; q <= s1 + 12; q += 3) { const p = path.sample(q); line.push([p.x, p.z]); }
+  const gap = (x, z) => line.reduce((d, [a, b]) => Math.min(d, Math.hypot(a - x, b - z)), 1e9);
+  let turn = 0, best = 0;
+  for (let i = 0; i < 60; i++) {
+    let d = 1e9;
+    for (let k = 0; k < 6; k++) { const a = Math.atan2(WEDGE[1], WEDGE[0]) + (i / 60 + k) * Math.PI / 3; d = Math.min(d, gap(X + Math.cos(a) * 11.4, Z + Math.sin(a) * 11.4)); }
+    if (d > best + .01) { best = d; turn = i / 60 * Math.PI / 3; }
+  }
+  return found.hit = { X, Y, Z, path, s, s0, s1, off: dist, y: path.sample(s).y - Y, gap, turn };
+}
+
 const BELOW_V = `
-  attribute vec4 aLook; uniform vec3 uAt; uniform float uTime; varying vec4 vLook; varying vec3 vWP, vN, vC;
+  attribute vec4 aLook; uniform vec3 uAt, uRope[2]; uniform vec2 uHall; uniform float uTime; varying vec4 vLook; varying vec3 vWP, vN, vC;
   void main() {
     vec4 p = modelMatrix * vec4(position, 1.); vec3 m = normal; float kind = floor(aLook.w + .5);
     if (kind == 9.) { float b = uTime * 5.2 + aLook.x * 40.; p.y += 1.3 * abs(sin(b)); p.x += .6 * sin(b * .5); p.z += .6 * cos(b * .5 + aLook.z * 6.); }
     if (kind == 10.) { float a = uTime * aLook.x, c = cos(a), s = sin(a); vec2 q = p.xz - uAt.xz; p.xz = uAt.xz + vec2(q.x * c - q.y * s, q.x * s + q.y * c); m.xz = vec2(m.x * c - m.z * s, m.x * s + m.z * c); }
-    if (kind == 12.) p.y += aLook.x * smoothstep(.1, .9, abs(fract(uTime * .035 + aLook.z) * 2. - 1.));
+    if (kind == 13.) p.xz += vec2(cos(aLook.x), sin(aLook.x)) * 18. * fract(uTime * .055 + aLook.z);
+    if (kind == 15.) { float k = fract(uTime * aLook.x + aLook.z); p.xyz += (uRope[1] - uRope[0]) * k - vec3(0., 18. * k * (1. - k), 0.); }
+    if (kind == 14.) { vec2 q = p.xz - uAt.xz; float a = .56 + 5.163 * fract(uTime * aLook.x + aLook.z), c = cos(a), s = sin(a); p.xz = uAt.xz + vec2(q.x * c - q.y * s, q.x * s + q.y * c); m.xz = vec2(m.x * c - m.z * s, m.x * s + m.z * c); }
+    if (kind == 12.) {
+      p.y += aLook.x * smoothstep(.1, .9, abs(fract(uTime * .035 + aLook.z) * 2. - 1.));
+
+      // The lifts swing out round the loop's tube.
+
+      p.xz += normalize(p.xz - uAt.xz) * uHall.y * (1. - smoothstep(8., 13., abs(p.y - uHall.x)));
+    }
     vWP = p.xyz; vN = mat3(modelMatrix) * m; vC = color; vLook = aLook;
     gl_Position = projectionMatrix * viewMatrix * p;
   }`;
@@ -41,11 +93,13 @@ const BELOW_V = `
 // aLook is (a, b, c, kind), with b the glow. Kinds: 0 plain, 1 walls with windows (a brightness, c 1 on curved walls),
 // 2 planted or stocked tank, 3 rock, 4 projections on the subdome's skin, 5 the spindle, 6 neon, 7 a floor with people, 8 a dance floor or a wall of light
 // bars (a 1), 9 a dancer (a and c the beat), 10 runs round the spindle (a the speed), 11 rays that run outward (c the
-// place), 12 a lift car (a the climb, c the phase).
+// place), 12 a lift car (a the climb, c the phase), 13 walks 18 m and starts over (a the heading, c the phase), 14 runs
+// round the back of the shaft, built on the wedge's axis (a the rate, c the phase), 15 a cabin on the ropeway (a the
+// rate, c the phase), 16 the roof over the cut, which shows only from inside the shaft.
 
 const f1 = n => n.toFixed(1), v3 = c => `vec3(${c.map(n => n.toFixed(3)).join(',')})`;
 const BELOW_F = `
-  uniform vec3 uAt; uniform vec2 uAxis, uClub; uniform float uTime;
+  uniform vec3 uAt, uMouthDir[2]; uniform vec4 uMouth[2]; uniform vec2 uAxis, uClub; uniform float uTime, uHaze;
   varying vec4 vLook; varying vec3 vWP, vN, vC;
   float cell(vec2 p) { vec3 q = fract(vec3(p.xyx) * vec3(.1031, .1030, .0973)); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
   float wave(float x) { return sin(x) * .5 + sin(x * 2.3 + 1.7) * .3 + sin(x * 5.1 + .4) * .2; }
@@ -57,12 +111,17 @@ const BELOW_F = `
   }
   float seg(vec2 p, vec2 a, vec2 b) { vec2 d = b - a, q = p - a; return length(q - d * clamp(dot(q, d) / dot(d, d), 0., 1.)); }
   void main() {
-    vec3 n = normalize(vN) * (gl_FrontFacing ? 1. : -1.), V = normalize(cameraPosition - vWP);
+    vec3 n = normalize(vN + 1e-6) * (gl_FrontFacing ? 1. : -1.), V = normalize(cameraPosition - vWP);
     vec2 q = vWP.xz - uAt.xz;
     float r = length(q), y = vWP.y - uAt.y, ang = atan(dot(q, vec2(-uAxis.y, uAxis.x)), dot(q, uAxis)), kind = floor(vLook.w + .5);
     float px = max(length(fwidth(vWP)), .01);
+
+    // The loop's two mouths in the rock.
+
+    if (kind > 2.5 && kind < 3.5) for (int i = 0; i < 2; i++) { vec3 d = vWP - uMouth[i].xyz; float l = dot(d, uMouthDir[i]); if (abs(l) < 26. && length(d - uMouthDir[i] * l) < uMouth[i].w) discard; }
     vec3 L = spill(y, r, n.y), key = vec3(.10, .13, .19) * (.35 + .65 * max(dot(n, normalize(vec3(uAxis.x, 1.1, uAxis.y))), 0.)), c;
     vec3 lightOn = L * (.35 + .4 * max(n.y, 0.) + .25 * abs(dot(n, V))) * .62 + key;
+    if (kind > 15.5 && uHaze < .02) discard;
     if (kind < .5) c = vC * (lightOn + vLook.y);
     else if (kind < 1.5) {
       vec2 t = normalize(vec2(-n.z, n.x) + 1e-4);
@@ -91,7 +150,7 @@ const BELOW_F = `
       float frond = vnoise(vec2(u * 1.7, v * .7 - uTime * .05) + vLook.z * 31.), leaf = smoothstep(.35, .7, frond) * (.6 + .4 * vnoise(vec2(u, v) * 3.));
       vec2 bg = vec2(u * .9, v * .55 - uTime * .5), bi = floor(bg);
       float bub = step(.72, cell(bi + 3.)) * smoothstep(.22, .1, length((fract(bg) - .5) * vec2(1., 1.6))) * smoothstep(.6, .2, px);
-      float rim = pow(1. - abs(dot(n, V)), 2.);
+      float rim = pow(clamp(1. - abs(dot(n, V)), 0., 1.), 2.);
       c = vC * vLook.y * (.42 + .85 * leaf + 1.1 * bub + .7 * rim) + vC * key;
     } else if (kind < 3.5) {
 
@@ -109,6 +168,10 @@ const BELOW_F = `
       rock = mix(rock, vec3(.13, .125, .118) * (.7 + .5 * vnoise(vec2(r, y) * .5)), smoothstep(-15., -9., line) * .8);
       vec3 cool = vec3(.62, .75, 1.) * (.5 + .5 * max(n.y, 0.));
       c = rock * (cool * mix(1., .55, smoothstep(105., 170., r) * (1. - cutFace)) + L * 2.1);
+
+      // From inside the shaft, floodlights pick out the slopes.
+
+      c += rock * vec3(2.4, 2.4, 2.5) * uHaze * (1. - cutFace) * smoothstep(80., 130., r) * (.5 + 3.2 * pow(vnoise(q * .035 + 3.), 3.));
       if (cutFace > .5 && vLook.z != 0.) {
         vec2 p = vec2(r, y);
         float s = vLook.z, d = s > 0.
@@ -170,11 +233,38 @@ const BELOW_F = `
       c = vC * (lightOn * 1.2 + vLook.y * glowy) * tile;
       c = mix(c, mix(vec3(.9, .35, .2), vec3(.25, .5, .8), w.x) * .8, man * smoothstep(1.2, .4, px) * .9);
     }
+
+    // Dusty air, seen only from inside the shaft.
+
+    c += vC * vec3(.09, .11, .14) * uHaze * (.6 + .4 * abs(dot(n, V)));
+    c = mix(c, vec3(.03, .034, .05) + L * .16, uHaze * (1. - exp(-pow(distance(cameraPosition, vWP) / 340., 1.7))));
     gl_FragColor = vec4(c, 1.);
   }`;
 
+// The shaft's own material. The loop's bridge uses it too, so both take the levels' light.
+
+const mats = new WeakMap();
+export function belowMat(light, at) {
+  if (mats.has(light)) return mats.get(light);
+  const { x: X, z: Z } = SITES.harriman, hit = crossing(at), phi = Math.atan2(WEDGE[1], WEDGE[0]);
+  let Y = -1e9;
+  for (let i = 0; i < 24; i++) Y = Math.max(Y, at(X + Math.cos(i / 24 * 2 * Math.PI) * 46, Z + Math.sin(i / 24 * 2 * Math.PI) * 46));
+  const mouth = [hit?.s0, hit?.s1].map(s => hit ? hit.path.sample(s) : { x: 0, y: 0, z: 0, dir: [1, 0, 0] });
+  const mat = new THREE.ShaderMaterial({
+    vertexColors: true, side: THREE.DoubleSide, vertexShader: BELOW_V, fragmentShader: BELOW_F,
+    uniforms: {
+      uAt: { value: new THREE.Vector3(X, Y, Z) }, uAxis: { value: new THREE.Vector2(WEDGE[0], WEDGE[1]) }, uClub: { value: new THREE.Vector2(Math.cos(phi), Math.sin(phi)).multiplyScalar(80) }, uTime: light.uTime, uHaze: { value: 0 },
+      uHall: { value: new THREE.Vector2(hit ? Y + hit.y : 0, hit && hit.off < 20 ? 2.8 : 0) },
+      uRope: { value: [new THREE.Vector3(), new THREE.Vector3()] },
+      uMouth: { value: mouth.map(p => new THREE.Vector4(p.x, p.y, p.z, hit ? LOOP_R + 2.4 : 0)) }, uMouthDir: { value: mouth.map(p => new THREE.Vector3(...p.dir)) },
+    },
+  });
+  mats.set(light, mat);
+  return mat;
+}
+
 export default async function build(K) {
-  const { THREE, V, HUE, P, at, rnd, lerp, ring, TAU, face } = K, [X, Z] = K.center, F = live(K), Air = air(K), D2 = air(K);
+  const { THREE, V, HUE, P, at, rnd, lerp, ring, TAU, face } = K, [X, Z] = K.center, F = live(K), Air = air(K), U = K.deep(), D2 = air(Object.assign(Object.create(K), { light: deepOf(K.light) })), hit = crossing(at);
   let Y = -1e9;
   ring(24, a => { Y = Math.max(Y, at(X + Math.cos(a) * 46, Z + Math.sin(a) * 46)); });
   const cut = K.cut ?? { a: new THREE.Vector4(), b: new THREE.Vector4() };
@@ -694,9 +784,6 @@ export default async function build(K) {
     const ys = [ROOF]; for (let y = ROOF - 4; y > FLOOR; y -= 5.7) ys.push(y); ys.push(FLOOR);
     const rim = (a, r) => { const p = pol(a, r, 0); return at(p.x, p.z) - Y - .08; }, NW = 16;
 
-    // The ramp's height at radius r, steep from the floor to the lip.
-
-    const LIP = WEDGE[3] - 10, ramp = r => r < 124 ? FLOOR : r > LIP ? lerp(-9, -.4, Math.min(1, (r - LIP) / 10)) : lerp(FLOOR, -9, ((r - 124) / (LIP - 124)) ** 1.08);
     const rough = (a, y) => 1.6 * Math.sin(a * 9 + y * .21) + 1.1 * Math.sin(a * 17 - y * .37);
     for (let j = 0; j < ys.length - 1; j++) for (let i = 0; i < 48; i++) {
       const a = lerp(HALF, TAU - HALF, i / 48), b = lerp(HALF, TAU - HALF, (i + 1) / 48), k = (q, y) => (q === HALF || q > TAU - HALF - .001 ? 0 : rough(q, y));
@@ -738,10 +825,21 @@ export default async function build(K) {
 
     // The spindle with its collars, and the risers beside it.
 
-    S.drum(X, Y + FLOOR, Z, 8.4, 8.4, -FLOOR - 10, { seg: 12, open: true, color: 0xffd98a, glow: .95, kind: 5 });
-    for (let y = -20; y > FLOOR + 8; y -= 13) S.drum(X, Y + y, Z, 9.6, 9.6, 1.6, { seg: 6, color: PALE });
-    ring(6, a => S.bar(pol(a, 9.3, -10), pol(a, 9.3, FLOOR), .55, { color: PALE, seg: 5 }), TAU / 12);
-    [[.62, 21, -10, -124], [-.62, 21, -10, -124], [1.5, 20, -26, -124], [-1.6, 23, -10, -124], [2.6, 22, -10, -148]].forEach(([a, r, y0, y1], i) => {
+    // Where the loop runs through the spindle, a hall 17 m high takes the spindle's place (under/harriman.js builds it).
+
+    const hall = hit && hit.off < 15 ? hit.y : null, runs = hall === null ? [[-10, FLOOR]] : [[-10, hall + 8.5], [hall - 8.5, FLOOR]];
+    for (const [y1, y0] of runs) {
+      S.drum(X, Y + y0, Z, 8.4, 8.4, y1 - y0, { seg: 12, open: true, color: 0xffd98a, glow: .95, kind: 5 });
+      ring(6, a => S.bar(pol(a, 9.3, y1), pol(a, 9.3, y0), .55, { color: PALE, seg: 5 }), TAU / 12 + (hit?.turn ?? 0));
+    }
+    for (let y = -20; y > FLOOR + 8; y -= 13) if (hall === null || Math.abs(y + .8 - hall) > 10) S.drum(X, Y + y, Z, 9.6, 9.6, 1.6, { seg: 6, color: PALE });
+
+    // What would stand in the loop's tube moves round the shaft or stops below it.
+
+    const HW = LOOP_R + 3.6, clear = (a, r, y0, y1) => { if (!hit || y0 < hit.y - 8 || y1 > hit.y + 8) return a; for (let k = 0; k < 60; k++) for (const s of [1, -1]) { const p = pol(a + s * k * .05, r, 0); if (hit.gap(p.x, p.z) > HW) return a + s * k * .05; } return a; };
+    const under = (p, y, h, rr) => hit && y < hit.y && hit.gap(p.x, p.z) < rr + HW ? Math.min(h, Math.max(1, hit.y - 7.4 - y)) : h;
+    [[.62, 21, -10, -124], [-.62, 21, -10, -124], [1.5, 20, -26, -124], [-1.6, 23, -10, -124], [2.6, 22, -10, -148]].forEach(([a0, r, y0, y1], i) => {
+      const a = clear(a0, r, y0, y1);
       S.bar(pol(a, r, y0), pol(a, r, y1), 1.1, { color: i % 2 ? 0xffd23a : PALE, glow: i % 2 ? .5 : 0, seg: 8 });
       for (let y = y0 - 5; y > y1; y -= 9) S.bar(pol(a, r, y), pol(a, r, y - 1), 1.6, { color: STEEL, seg: 8, open: false });
     });
@@ -794,8 +892,8 @@ export default async function build(K) {
     wheel(S, y, R, 8, { glow: [.35, .9, .8], gap: GAP });
     ring(30, (a, i) => {
       if (off(a) < GAP + .06) return;
-      if (i % 5 === 4) { mod(S, a, R - 7, y + 1.6, 10, 9, 13, { color: PALE, kind: 1, win: 1.1 }); mod(S, a, R - 7, y + 10.6, 7, 2, 9, { color: STEEL }); return; }
-      const p = pol(a, R - 4.5, y + 1.8), tall = 10 + 4 * rnd();
+      if (i % 5 === 4) { const h = under(pol(a, R - 7, y), y + 1.6, 9, 9); mod(S, a, R - 7, y + 1.6, 10, h, 13, { color: PALE, kind: 1, win: 1.1 }); if (h > 8) mod(S, a, R - 7, y + 10.6, 7, 2, 9, { color: STEEL }); return; }
+      const p = pol(a, R - 4.5, y + 1.8), tall = under(p, y + 1.8, 10 + 4 * rnd(), 3.8);
       S.drum(p.x, p.y, p.z, 3.4, 3.4, tall, { seg: 14, open: true, color: [0x2ad0c0, 0x35b8e8, 0x40e09a][i % 3], glow: .72, kind: 2, gloss: rnd() });
       S.drum(p.x, p.y + tall, p.z, 3.8, 3, 1.4, { seg: 14, color: PALE }); S.drum(p.x, p.y - .6, p.z, 4, 4, 1, { seg: 14, color: STEEL });
     });
@@ -843,7 +941,7 @@ export default async function build(K) {
     for (const [r, h, c] of [[44.5, 5, 0xffc060], [47, 9, 0x7ae0a0]]) { S.add(new THREE.TorusGeometry(r, .7, 6, 72).rotateX(Math.PI / 2), { color: c, glow: .8, at: [X, Y + y + h, Z] }); ring(12, a => S.bar(pol(a, r, y), pol(a, r, y + h), .35, { color: PALE, seg: 5 })); }
 
     for (const [r, h, sp, c] of [[44.5, 6.3, .09, 0xffe2a0], [47, 10.3, -.07, 0xa8ffc8], [44.5, 6.3, .09, 0xffe2a0]]) for (let i = 0; i < 4; i++) { const a = i * .085 + h, p = pol(a, r, y + h); S.box(p.x, p.y, p.z, 1.7, 1.9, 3.4, { color: 0xd8dce4, kind: 10, win: sp, yaw: PHI + a }); S.box(p.x, p.y + .8, p.z, 1.85, .7, 3, { color: c, glow: 1.6, kind: 10, win: sp, yaw: PHI + a }); }
-    for (let i = 0; i < 6; i++) { const a = i / 6 * TAU, c = pol(a, 11.4, -240); S.box(c.x, c.y, c.z, 2.8, 4, 2.8, { color: 0x4a5462, kind: 12, win: 205, gloss: i * .29 % 1, yaw: PHI + a }); S.box(c.x, c.y + .7, c.z, 3, 2.4, 3, { color: 0xfff0cc, glow: 1.7, kind: 12, win: 205, gloss: i * .29 % 1, yaw: PHI + a }); }
+    for (let i = 0; i < 6; i++) { const a = i / 6 * TAU + (hit?.turn ?? 0), c = pol(a, 11.4, -240); S.box(c.x, c.y, c.z, 2.8, 4, 2.8, { color: 0x4a5462, kind: 12, win: 205, gloss: i * .29 % 1, yaw: PHI + a }); S.box(c.x, c.y + .7, c.z, 3, 2.4, 3, { color: 0xfff0cc, glow: 1.7, kind: 12, win: 205, gloss: i * .29 % 1, yaw: PHI + a }); }
 
     // 6 The rings: curved terraces of middling homes that step out from the hub, in five wedges with gaps between.
 
@@ -964,7 +1062,7 @@ export default async function build(K) {
       S.beam(pol(a, r0, y), pol(a, r - 4, y), 3.4, 3.4, { color: STEEL, kind: 1, win: .9 }); S.beam(pol(a, r0, y + 1.9), pol(a, r - 4, y + 1.9), .5, .4, { color: c, glow: 1.1 });
       for (let k = r0 + 4; k < r - 6; k += 6) S.beam(pol(a, k, y), pol(a, k + 1, y), 4.2, 4.2, { color: PALE });
       S.drum(o.x, o.y - 7, o.z, 5, 6, 16, { seg: 6, color: PALE, kind: 1, win: .8 }); S.drum(o.x, o.y + 9, o.z, 6.6, 3, 2, { seg: 6, color: STEEL }); S.drum(o.x, o.y - 26, o.z, .6, 5, 19, { seg: 6, color: STEEL });
-      S.beam(o.clone().setY(o.y + 11), o.clone().setY(o.y + 19), .4, .4, { color: PALE }); S.add(new THREE.OctahedronGeometry(.8), { color: c, glow: 2.2, at: [o.x, o.y + 19.5, o.z] });
+      const mast = under(o, y + 11, 8, 1); S.beam(o.clone().setY(o.y + 11), o.clone().setY(o.y + 11 + mast), .4, .4, { color: PALE }); S.add(new THREE.OctahedronGeometry(.8), { color: c, glow: 2.2, at: [o.x, o.y + 11.5 + mast, o.z] });
       const e = (b, d, h) => new V(o.x + Math.cos(b) * d, o.y + h, o.z + Math.sin(b) * d);
       fill(e, o);
       S.add(new THREE.TorusGeometry(16.5, .9, 6, 48).rotateX(Math.PI / 2), { color: STEEL, at: [o.x, o.y - 2.6, o.z] }); S.add(new THREE.TorusGeometry(17.5, .22, 5, 48).rotateX(Math.PI / 2), { color: c, glow: 1.3, at: [o.x, o.y - 2.6, o.z] });
@@ -979,12 +1077,10 @@ export default async function build(K) {
     for (const [a, y0] of [[HALF + .5, -104], [-HALF - .6, -138], [2.4, -186], [-2.5, -74]]) { const r0 = 30, r1 = cave(y0) + 6; S.bar(pol(a, r0, y0), pol(a, r1, y0), 4, { color: STEEL, seg: 14 }); for (let r = r0; r < r1; r += 5) S.bar(pol(a, r, y0), pol(a, r + .8, y0), 4.4, { color: PALE, seg: 14, open: false }); }
   });
   await K.rest();
-  const below = new THREE.ShaderMaterial({
-    vertexColors: true, side: THREE.DoubleSide, vertexShader: BELOW_V, fragmentShader: BELOW_F,
-    uniforms: { uAt: { value: new V(X, Y, Z) }, uAxis: { value: new THREE.Vector2(WEDGE[0], WEDGE[1]) }, uClub: { value: new THREE.Vector2(Math.cos(PHI), Math.sin(PHI)).multiplyScalar(80) }, uTime: K.light.uTime },
-  });
+  const below = belowMat(K.light, at);
   deep.traverse(o => { if (o.isMesh) { o.material = below; o.userData.noShadow = true; o.frustumCulled = false; } });
-  deep.visible = false;
+  U.group.add(deep);
+  U.group.visible = false;
 
   // Signs below ground: each level's number and name on an arm that reaches out from its rim, on both sides of the cut.
   // The closed ground hides them.
@@ -992,12 +1088,16 @@ export default async function build(K) {
   const across = new V(Math.cos(front), 0, Math.sin(front));
   for (const s of [-1, 1]) LEVELS.forEach(([y, R, name, c], i) => {
     const color = new THREE.Color(...c.map(v => Math.min(1, v * .8 + .3))).getHex(), rim = pol(0, 0, y + [6, 6, 6, 6, 10, 12, 40][i]).add(dir(0).multiplyScalar((R + 8) * .7)).addScaledVector(across, s * (R + 8) * .72), size = i > 3 ? 7 : 5.6;
-    const long = K.letters(name, { at: rim.clone().addScaledVector(across, s < 0 ? 0 : size * 1.7), yaw: front, size, align: s < 0 ? 'right' : 'left', color, mode: 'lit', glow: 1.25 });
+
+    // A sign that would stand in the loop's tube is left out; its twin across the cut stays.
+
+    if (hit && Math.abs(y + 6 - hit.y) < 14 && [0, 10, 22].some(k => hit.gap(rim.x + across.x * s * k, rim.z + across.z * s * k) < 9)) return;
+    const long = U.letters(name, { at: rim.clone().addScaledVector(across, s < 0 ? 0 : size * 1.7), yaw: front, size, align: s < 0 ? 'right' : 'left', color, mode: 'lit', glow: 1.25 });
     const n = rim.clone().addScaledVector(across, s < 0 ? -(long + size) : size * .5);
-    K.letters(String(i + 1), { at: n.setY(n.y + size * .4), yaw: front, size: size * 1.9, color, mode: 'lit', glow: 1.1 });
+    U.letters(String(i + 1), { at: n.setY(n.y + size * .4), yaw: front, size: size * 1.9, color, mode: 'lit', glow: 1.1 });
   });
-  K.letters('HARRIMAN DOME', { at: pol(0, 49.4, -6), yaw: front, size: 3.6, around: 49.4, color: 0xffe2b0, mode: 'lit' });
-  K.letters('WYLDSIDE', { at: CLUB[8].clone().add(new V(0, 34, 0)), yaw: front, size: 14, color: 0xff4ab0, mode: 'holo', glow: 1.8 });
+  U.letters('HARRIMAN DOME', { at: pol(0, 49.4, -6), yaw: front, size: 3.6, around: 49.4, color: 0xffe2b0, mode: 'lit' });
+  U.letters('WYLDSIDE', { at: CLUB[8].clone().add(new V(0, 34, 0)), yaw: front, size: 14, color: 0xff4ab0, mode: 'holo', glow: 1.8 });
 
   // Light in the club's air and haze over its floor. The spindle, the tanks and the plaza get a soft glow.
 
@@ -1005,21 +1105,27 @@ export default async function build(K) {
   for (const [i, k, size, c] of [[5, .3, 26, 0xff2a9a], [6, .3, 24, 0xa04aff], [8, .22, 26, 0xb8ff3a], [9, .3, 13, 0xffa03a], [10, .4, 12, 0xff4ab0]]) D2.glow(CLUB[i].clone().add(new V(0, 4, 0)), size, c, { k, rate: .83, phase: i * .2 });
   LEVELS.forEach(([y, R, , c], i) => { if (i < 5) D2.glow(pol(0, 16, y + 6), R * .8, new THREE.Color(...c), { k: .13, rate: .07, phase: i * .2 }); });
   D2.glow(pol(-.62, 72, LEVELS[4][0] + 9), 20, 0xff4aa8, { k: .4, rate: .55 });
-  const haze = D2.done();
-  { const f = dir(-.62); K.letters('STARBURST', { at: pol(-.62, 68, LEVELS[4][0] + 23), yaw: face(f.x, f.z), size: 3.6, color: 0xff7ac8, mode: 'holo', glow: 1.3 }); }
+  U.group.add(D2.done());
+  { const f = dir(-.62); U.letters('STARBURST', { at: pol(-.62, 68, LEVELS[4][0] + 23), yaw: face(f.x, f.z), size: 3.6, color: 0xff7ac8, mode: 'holo', glow: 1.3 }); }
 
 
   // Moving parts stay inside this ball, so the renderer may skip them when it is out of view.
 
   for (const m of [F.done(5000), Air.done(9000)]) { m.geometry.boundingSphere = new THREE.Sphere(new V(X, Y - 60, Z), 520); m.frustumCulled = true; }
-  let open = 0, want = 0;
+  let open = 0, want = 0, sunk = false;
   const smooth = k => k * k * (3 - 2 * k);
   return {
     update(t, dt, cam, d) {
       if (d < 1300) want = 1; else if (d > 1500) want = 0;
       open = want > open ? Math.min(1, open + dt / 2) : Math.max(0, open - dt / 2);
       cut.a.w = smooth(open);
-      deep.visible = haze.visible = open > 0; F.show(d); Air.show(d);
+      U.group.visible = sunk || open > 0; F.show(d); Air.show(d);
+      const s = (a, b, v) => smooth(Math.max(0, Math.min(1, (v - a) / (b - a))));
+      below.uniforms.uHaze.value = s(-14, -50, cam.position.y - Y) * s(330, 270, Math.hypot(cam.position.x - X, cam.position.z - Z));
     },
+
+    // Hides all but the shaft while a rider is underground.
+
+    under(on) { sunk = on; for (const c of K.group.children) if (c !== U.group) c.visible = !on; U.group.visible = on || open > 0; },
   };
 }

@@ -4,6 +4,8 @@
 //   POST /api/requests  → spikes/map/requests/<id>.json and <id>.png
 // GET /api/requests lists the request files. /api/feedback keeps the review notes in spikes/map/feedback/
 // (feedback-store.mjs).
+// GET /api/heinlein reads the Moon's plan.json and POST writes it, for the planner (tools/heinlein). HEINLEIN_PLAN names
+// another file for tests. POST /api/heinlein/aerial draws the planner's pictures again (heinlein-data.mjs), GET reports it.
 // POST /api/check { key, label } runs the quick checks for a moved landmark; GET /api/check reports the run.
 // Run from anywhere: node spikes/map/gen/serve.mjs [port]   (default 8766)
 
@@ -90,6 +92,22 @@ async function runCheck(key, label) {
   RUN.lines.push(RUN.failed.length ? `DONE: failed in ${RUN.failed.join(', ')}` : 'DONE: all passed');
 }
 
+// ---------- the planner's pictures ----------
+// One run at a time. The script stops itself after 6 minutes and reads HEINLEIN_PLAN too.
+
+const HEINLEIN = process.env.HEINLEIN_PLAN || join(MAP, 'settings', 'new-angeles', 'beanstalk', 'moon', 'plan.json');
+let AERIAL = null;
+function drawAerial() {
+  const run = AERIAL = { running: true, failed: false, lines: [], started: Date.now(), ended: null };
+  const child = spawn(process.execPath, ['heinlein-data.mjs'], { cwd: GEN, stdio: ['ignore', 'pipe', 'pipe'] });
+  const take = c => { run.lines.push(...String(c).split('\n').filter(l => l.trim())); run.lines = run.lines.slice(-40); };
+  const end = failed => { if (run.running) Object.assign(run, { running: false, failed, ended: Date.now() }); };
+  child.stdout.on('data', take);
+  child.stderr.on('data', take);
+  child.on('error', e => { take(e.message); end(true); });
+  child.on('close', code => end(code !== 0));
+}
+
 const send = (res, code, body, type = 'application/json') => {
   res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store' });
   res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body));
@@ -124,6 +142,8 @@ async function api(req, res, path) {
     return send(res, 200, rows);
   }
   if (path === '/api/check' && req.method === 'GET') return send(res, 200, RUN ?? { running: false, lines: [] });
+  if (path === '/api/heinlein' && req.method === 'GET') return send(res, 200, readFileSync(HEINLEIN));
+  if (path === '/api/heinlein/aerial' && req.method === 'GET') return send(res, 200, AERIAL ?? { running: false, failed: false, lines: [] });
   if (req.method !== 'POST') return send(res, 405, { error: 'method' });
   if (!sameOrigin(req) || !String(req.headers['content-type']).startsWith('application/json')) return send(res, 403, { error: 'origin' });
   let body;
@@ -136,6 +156,22 @@ async function api(req, res, path) {
 
     writeFileSync(PLACES, `{\n${Object.entries(body).map(([k, v]) => `  ${JSON.stringify(k)}: ${JSON.stringify(v)}`).join(',\n')}\n}\n`);
     return send(res, 200, { ok: true, file: 'spikes/map/places.json' });
+  }
+
+  if (path === '/api/heinlein') {
+
+    // The planner's rules sit beside tools/heinlein, which the public export leaves out, so they load on use.
+
+    const { planError, planText } = await import('./heinlein-shape.mjs');
+    const error = planError(body, JSON.parse(readFileSync(HEINLEIN, 'utf8')));
+    if (error) return send(res, 400, { error });
+    writeFileSync(HEINLEIN, planText(body));
+    return send(res, 200, { ok: true });
+  }
+  if (path === '/api/heinlein/aerial') {
+    if (AERIAL?.running) return send(res, 409, { error: 'The pictures are being drawn already.' });
+    drawAerial();
+    return send(res, 200, { ok: true });
   }
 
   if (path === '/api/requests') {

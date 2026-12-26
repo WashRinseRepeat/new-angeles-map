@@ -44,6 +44,14 @@
 //     (gone, far and px in lights.js).
 //   crew(x, z, r, { n, H, y, color })   work lights crawling over a dome (pass a dome()'s result as r for its shape).
 //   slim(mat), slimOf(parts)   the thin-wire vertex code for a material of a landmark's own.
+//
+// Underground (on K only): deep parts take no sun, Earthlight, sky light or lamp pools and look the same in both light
+// modes. A steady lamp shade from above shows their color, and glow and win work as above ground at night (kinds 6, 8
+// and 9 always glow). Bake lamp light into the colors, or add it with emit.
+//   deep()   a second set of shapes, one mesh plus one for its px bars, with letters() and beacon() of its own. Its
+//     .group holds them, so a build can hide it or move it.
+//   part(fill, { deep: true }), copies(fill, places, { deep: true })   a moving part and an instanced set down there.
+//   deepLit(mat, o)   lit() for a material of a landmark's own. In emit, uNight is always 1.
 
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -123,6 +131,23 @@ const CRETE = `
     return tone * (1. - (.3 + .25 * poor) * streak * mid);
   }`;
 
+// The light underground: the time and the screen's height are shared with light, the rest stands still, so nothing down
+// there changes with the light mode. lit() leaves out every light from the surface when light.deep is set.
+
+const deeps = new WeakMap();
+export function deepOf(light) {
+  if (!deeps.has(light)) deeps.set(light, Object.defineProperty({ ...guard(light), uNight: { value: 1 }, uWin: { value: 1 }, uGlass: { value: 1 }, uPoolK: { value: 0 } }, 'deep', { value: true }));
+  return deeps.get(light);
+}
+
+// Lamps overhead: faces turned up are brightest, faces turned down keep a quarter.
+
+const LAMPS = `
+        {
+          vec3 n = normalize(vWN) * (gl_FrontFacing ? 1. : -1.);
+          totalEmissiveRadiance += diffuseColor.rgb * mix(.09, .34, .5 + .5 * n.y);
+        }`;
+
 // Gives any lit three.js material the colony's light: the land's and the buildings' shadows, the lamp pools on walls
 // near the ground, and a faint Earthlit rim at night. look adds the kit's vertex attributes. emit is GLSL that may add to
 // totalEmissiveRadiance, with vWP (world point), vWN (world normal) and uTime in reach. pools scales the lamp light, 0
@@ -131,6 +156,7 @@ const CRETE = `
 
 export function lit(mat, light, { look = false, emit = '', head = '', key = '', pools = 1, deck = pools === 1 ? 1 : 0, slim = false } = {}) {
   guard(light);
+  const { deep = false } = light;
   mat.onBeforeCompile = s => {
     Object.assign(s.uniforms, light, mat.userData.uniforms);
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
@@ -154,8 +180,8 @@ export function lit(mat, light, { look = false, emit = '', head = '', key = '', 
     s.fragmentShader = capped(s.fragmentShader).replace('#include <common>', `#include <common>
         ${look ? 'varying vec4 vLook;' : ''} varying vec3 vWP, vWN; uniform float uTime;
         ${SUNLIT} ${CELL} ${GROUND} ${look ? CRETE : ''} ${head}`)
-      .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight ); directLight.color *= sunlit(vWP);'))
-      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      .replace('#include <lights_fragment_begin>', deep ? '' : THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight ); directLight.color *= sunlit(vWP);'))
+      .replace('#include <emissivemap_fragment>', deep ? `#include <emissivemap_fragment> ${LAMPS} { ${emit} }` : `#include <emissivemap_fragment>
         {
           vec3 n = normalize(vWN), eye = normalize(cameraPosition - vWP);
           float hg = max(aboveGround(vWP), 0.), side = 1. - abs(n.y);
@@ -188,7 +214,7 @@ export function lit(mat, light, { look = false, emit = '', head = '', key = '', 
           if (kind > 3.5 && kind < 5.5) {
             float poor = step(4.5, kind), wx = abs(wn.x) / (abs(wn.x) + abs(wn.z) + 1e-4), pxw = max(length(fwidth(vWP)), 1e-4);
             tone = abs(wn.y) > .97 ? crete(vWP.xz, poor, pxw) : mix(crete(vec2(vWP.x, vWP.y), poor, pxw), crete(vec2(vWP.z, vWP.y), poor, pxw), wx);
-            tone *= 1. - (.3 + .2 * poor) * exp(-max(aboveGround(vWP), 0.) / 2.2);
+            ${deep ? '' : 'tone *= 1. - (.3 + .2 * poor) * exp(-max(aboveGround(vWP), 0.) / 2.2);'}
             own = mix(own, own * vec3(.95, .9, .8), poor * .6);
           }
           if (kind > 6.5 && kind < 7.5) {
@@ -234,7 +260,11 @@ export function lit(mat, light, { look = false, emit = '', head = '', key = '', 
           totalEmissiveRadiance += mix(vec3(1., .62, .3), vec3(.8, .88, 1.), step(.88, cell(id + 31.))) * glow * 1.6 * uWin * mix(1., 1.2, uNight);
         }`);
   };
-  mat.customProgramCacheKey = () => `moon ${look} ${slim} ${key} ${pools} ${deck}`;
+  if (deep) {
+    const surface = mat.onBeforeCompile;
+    mat.onBeforeCompile = s => { surface(s); s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_maps>', '').replace(/#include <lights_fragment_end>[\s\S]*?\n        }/, ''); };
+  }
+  mat.customProgramCacheKey = () => `moon ${deep ? 'deep' : ''} ${look} ${slim} ${key} ${pools} ${deck}`;
   return mat;
 }
 
@@ -244,6 +274,14 @@ const slims = new WeakMap(), _sz = new THREE.Vector2();
 export function slimMat(light) {
   if (!slims.has(light)) slims.set(light, lit(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide }), light, { look: true, slim: true, key: 'kit' }));
   return slims.get(light);
+}
+
+// The kit's material underground, one per light set.
+
+const deepMats = new WeakMap();
+function deepMat(light) {
+  if (!deepMats.has(light)) deepMats.set(light, lit(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide }), light, { look: true, key: 'kit' }));
+  return deepMats.get(light);
 }
 
 // Keeps a landmark's own material's thin bars at least a few pixels wide: aSlim holds each bar's radius, its least
@@ -275,7 +313,7 @@ const _q = new THREE.Quaternion(), _m = new THREE.Matrix4(), _a = new V(), _b = 
 // ctx: at(x, z) ground height, light, mat (the shared material), lamps, places, holes. center is the landmark's x, z.
 
 export function kit(ctx, { x: cx = 0, z: cz = 0, seed = 1, accent = 0xffffff } = {}) {
-  const group = new THREE.Group(), layers = [], standing = [], { at } = ctx;
+  const group = new THREE.Group(), layers = [], standing = [], below = [], { at } = ctx;
   let s = seed * 7919 | 0;
   const rnd = () => { s = s + 0x6d2b79f5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
   const P = (x, h, z) => new V(x, at(x, z) + h, z);
@@ -285,12 +323,10 @@ export function kit(ctx, { x: cx = 0, z: cz = 0, seed = 1, accent = 0xffffff } =
   // Lets the page draw when a build has used up its share of the frame. Long builds await it between steps.
 
   const rest = ctx.rest ?? (() => {});
-  const wires = g => Object.assign(new THREE.Mesh(g, slimMat(ctx.light)), { onBeforeRender: tallOf(ctx.light) });
+  // A set of shapes that ends up as one geometry, for the surface or, with the light of deepOf(), for underground.
 
-  // A set of shapes that ends up as one geometry.
-
-  function shapes() {
-    const parts = [];
+  function shapes(light = ctx.light, lights = L) {
+    const parts = [], mat = light.deep ? deepMat(light) : ctx.mat, wires = g => Object.assign(new THREE.Mesh(g, slimMat(light)), { onBeforeRender: tallOf(light) });
     const S = {
       parts,
 
@@ -439,7 +475,7 @@ export function kit(ctx, { x: cx = 0, z: cz = 0, seed = 1, accent = 0xffffff } =
 
       meshes() {
         const out = [], thin = parts.filter(g => g.slim), thick = parts.filter(g => !g.slim);
-        if (thick.length) out.push(new THREE.Mesh(mergeGeometries(thick), ctx.mat));
+        if (thick.length) out.push(new THREE.Mesh(mergeGeometries(thick), mat));
         if (thin.length) {
           const g = mergeGeometries(thin);
           g.setAttribute('aSlim', new THREE.BufferAttribute(slimOf(thin), 3));
@@ -454,12 +490,12 @@ export function kit(ctx, { x: cx = 0, z: cz = 0, seed = 1, accent = 0xffffff } =
       async packed() {
         const out = [], thin = parts.filter(g => g.slim), thick = parts.filter(g => !g.slim);
         parts.length = 0;
-        if (thick.length) out.push(new THREE.Mesh(await solid.pack(thick, rest), ctx.mat));
+        if (thick.length) out.push(new THREE.Mesh(await solid.pack(thick, rest), mat));
         if (thin.length) out.push(wires(await solid.pack(thin, rest, slimOf(thin))));
         return out;
       },
     };
-    Object.assign(S, more(S, { at, rnd, P, HUE, lights: L }));
+    Object.assign(S, more(S, { at, rnd, P, HUE, lights }));
     return S;
   }
   const K = Object.assign(shapes(), {
@@ -477,19 +513,30 @@ export function kit(ctx, { x: cx = 0, z: cz = 0, seed = 1, accent = 0xffffff } =
 
     pool(x, z, r, k = 1, rgb = [1, .72, .42]) { ctx.lamps.push({ x, z, r, k, rgb }); },
 
-    // Leaves a hole in the ground: round with radius rx, or a rectangle of half sizes rx, rz. The kit adds no walls.
+    // Leaves a hole in the ground: round with radius rx, or a rectangle of half sizes rx, rz turned by yaw. The kit adds no
+    // walls.
 
-    hole(x, z, rx, rz = 0) { ctx.holes.push([x, z, rx, rz]); },
+    hole(x, z, rx, rz = 0, yaw = 0) { ctx.holes.push([x, z, rx, rz, yaw]); },
 
     // Shapes that show only within dist meters of the landmark. Returns a second set of shapes.
 
     near(dist) { const n = shapes(); layers.push({ shapes: n, dist }); return n; },
 
+    // Shapes underground (see the header).
+
+    deep() {
+      const light = deepOf(ctx.light), lights = lightSet(light, at), signs = signSet(light), n = shapes(light, lights);
+      Object.assign(n, { group: new THREE.Group(), lights, signs, letters: (text, o = {}) => signs.add(n, text, o), beacon(p, color, o = {}) { lights.beacon(p, color, o); return n; } });
+      group.add(n.group);
+      below.push(n);
+      return n;
+    },
+
     // One moving part: fill(shapes) builds it round its own origin. It casts no shadow on the map. With an async fill it
     // returns a promise.
 
-    part(fill) {
-      const n = shapes(), done = fill(n);
+    part(fill, { deep = false } = {}) {
+      const n = deep ? shapes(deepOf(ctx.light)) : shapes(), done = fill(n);
       return done?.then ? done.then(() => K.moving(n)) : K.moving(n);
     },
     moving(n) {
@@ -501,10 +548,11 @@ export function kit(ctx, { x: cx = 0, z: cz = 0, seed = 1, accent = 0xffffff } =
 
     // The same shape many times. fill builds one, places is a list of Matrix4. moving leaves it out of the shadows.
 
-    copies(fill, places, { moving = false, dist = 0 } = {}) {
-      const n = shapes(); fill(n);
-      const m = new THREE.InstancedMesh(n.geometry(), ctx.mat, places.length);
-      if (!moving && !dist) standing.push({ g: m.geometry, places: places.map(p => p.clone()) });
+    copies(fill, places, { moving = false, dist = 0, deep = false } = {}) {
+      const n = deep ? shapes(deepOf(ctx.light)) : shapes(); fill(n);
+      const m = new THREE.InstancedMesh(n.geometry(), deep ? deepMat(deepOf(ctx.light)) : ctx.mat, places.length);
+      if (deep) m.userData.noShadow = true;
+      if (!moving && !dist && !deep) standing.push({ g: m.geometry, places: places.map(p => p.clone()) });
       places.forEach((p, i) => m.setMatrixAt(i, p));
       m.computeBoundingSphere();
       if (moving) { m.userData.noShadow = true; m.frustumCulled = false; }
@@ -516,6 +564,7 @@ export function kit(ctx, { x: cx = 0, z: cz = 0, seed = 1, accent = 0xffffff } =
     // A material of the landmark's own that takes the same sunlight (see lit above).
 
     lit: (mat, o) => lit(mat, ctx.light, o),
+    deepLit: (mat, o) => lit(mat, deepOf(ctx.light), o),
     slim: mat => slim(mat, ctx.light), slimOf, face,
 
     // Glass, signs and point lights: one mesh each for the whole landmark (see the header).
@@ -536,6 +585,7 @@ export function kit(ctx, { x: cx = 0, z: cz = 0, seed = 1, accent = 0xffffff } =
         l.mesh = ms.length > 1 ? new THREE.Group().add(...ms) : ms[0];
         group.add(l.mesh);
       }
+      for (const n of below) for (const m of [...await n.packed(), ...n.signs.meshes(), n.lights.mesh()]) if (m) { m.userData.noShadow = true; n.group.add(m); }
       for (const m of [G.mesh(), ...T.meshes(), ctx.points ? null : L.mesh()]) if (m) group.add(m);
       if (lod >= 0) group.traverse(o => { if (o.userData.far) stay.push(o); });
       return { group, stay, center: new V(cx, at(cx, cz), cz), layers: layers.filter(l => l.mesh), lod };

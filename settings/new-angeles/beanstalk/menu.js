@@ -8,6 +8,13 @@
 export const RIDE = { midway: 50, castle: 104, moon: 182 };
 
 const go = (id, cls = '') => `<button id="${id}"${cls && ` class="${cls}"`} disabled aria-busy="true">Loading…</button>`;
+// The ride at the end of the Moon's atlas. Tube-lev is the Moon's maglev. The loop is INVENTED.
+
+export const LOOP = { name: 'Tube-lev loop', text: 'Ride a tube-lev, a magnetic train in a glass tube, round Heinlein and under it. About MIN minutes.' };
+export const loopRow = min => `
+<div class="hd">Ride</div>
+<button class="leaf loop" data-ride="loop"><i style="background:var(--accent)"></i><span>${LOOP.name}<small>${LOOP.text.replace('MIN', min)}</small></span></button>`;
+
 export const menu = `
 <div class="bsStops">
   <ol>
@@ -32,5 +39,5 @@ export const menu = `
 <div class="bsMoon">
   <div class="hd">Heinlein · the Moon</div>
   <div class="row"><button id="bsMHome">Home</button><button id="bsMCastle">Fly to the Castle</button><button id="bsMEarth">Home to Earth</button></div>
-  <small><span class="desk">Drag to move over the ground. Right-drag turns and tilts.</span><span class="touch">Drag to move. Turn two fingers to turn, slide them to tilt.</span> Atlas lists the colony's places.</small>
+  <small><span class="desk">Drag to move over the ground. Right-drag turns and tilts.</span><span class="touch">Drag to move. Turn two fingers to turn, slide them to tilt.</span> Atlas lists the colony's places and the tube-lev ride.</small>
 </div>`;

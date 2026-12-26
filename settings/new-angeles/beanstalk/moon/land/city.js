@@ -1,141 +1,99 @@
 // The colony between the landmarks: tube-lev lines, satellite dome clusters, gravel groundroads, conveyor beds, pads,
-// masts, solar fields and old foundations, and the traffic on and over them. The lines follow HEINLEIN.md's Layout.
-// Routes between the stations, cluster sites and all shapes are INVENTED.
+// masts, solar fields and old foundations, and the traffic on and over them. The lines, roads and belts are in plan.json
+// (ends.js and ride-path.js turn them into paths) and follow HEINLEIN.md's Layout. Routes between the stations, cluster
+// sites and all shapes are INVENTED.
 
 import * as THREE from 'three';
-import { SITES, TRACK } from '../layout.js';
+import { PLAN, SITES, TRACK } from '../layout.js';
+import { inCut, network, ridePath } from '../ride-path.js';
+import { HUE } from '../kit.js';
 import { hopper } from './arena.js';
 import { dress, embers, figure, glows } from './melange.js';
 import { person } from './tranquility.js';
 
 export const site = { x: 0, z: 0, accent: 0x9fdcff };
 
-const { PI, abs, sin, cos, hypot, min, max, round, floor, ceil, exp, sqrt } = Math, D = PI / 180, TAU = PI * 2;
+const { PI, abs, sin, cos, hypot, min, max, round, floor, ceil, exp, sqrt } = Math, TAU = PI * 2;
 const sat = v => min(1, max(0, v)), mix = (a, b, k) => a + (b - a) * k;
 
-// ---------- where the lines end ----------
-
-// Each end is [x, z, height of the tube's center over the ground]. They meet the stations the landmarks built.
-
-const S = SITES, toward = (a, b, r) => { const L = hypot(b.x - a.x, b.z - a.z); return [a.x + (b.x - a.x) / L * r, a.z + (b.z - a.z) / L * r]; };
-const polar = (s, deg, r) => [s.x + sin(deg * D) * r, s.z - cos(deg * D) * r];
-const turned = (x, z, dx, dz, a, b) => { const L = hypot(dx, dz), fx = dx / L, fz = dz / L; return [x + fz * a + fx * b, z - fx * a + fz * b]; };
-const U = [.9306, .3662], fmEnd = (k, dx, dz) => { const L = hypot(dx, dz), v = 30 * sin(k * 3.1) * (1 - .35), x = S.framauro.x + U[0] * 214 * k - U[1] * v, z = S.framauro.z + U[1] * 214 * k + U[0] * v; return [x + dx / L * 63, z + dz / L * 63, 4.6]; };
-const SHIELD = { x: S.sprawl.starshield[0], z: S.sprawl.starshield[1] }, STOP = { x: S['melange-se'].station[0], z: S['melange-se'].station[1] };
-const deck = (s, a, b, to) => { const [x, z] = turned(s.x, s.z, SHIELD.x - S.sprawl.x, SHIELD.z - S.sprawl.z, a, b); return [...toward({ x, z }, to, 24), 5]; };
-const dock = (deg, to) => { const [x, z] = polar(S.docklands, deg, 1385); return [...toward({ x, z }, to, 24), 5]; };
-
-const ENDS = {
-  lunaKaguya: [...toward(S.lunacent, S.kaguya, 802), 4.6], lunaDocks: [...toward(S.lunacent, S.framauro, 802), 4.6], lunaMelange: [...toward(S.lunacent, S.hbrd, 802), 4.6],
-  lunaSun: [...toward(S.lunacent, S.sunwoods, 802), 3.4], lunaArena: [...toward(S.lunacent, S.arena, 802), 3.4], lunaHarriman: [...toward(S.lunacent, S.harriman, 802), 3.4],
-  arena: [S.arena.x + 210.6, S.arena.z + 113.6, 5], sunwoods: [S.sunwoods.x + 402.6, S.sunwoods.z - 129, 5],
-  hbSouth: [S.hbrd.x + sin(.4) * 445, S.hbrd.z + cos(.4) * 445, 4.4], hbEast: [S.hbrd.x + sin(2.03) * 445, S.hbrd.z + cos(2.03) * 445, 4.4],
-  portNorth: [...polar(S.kaguya, .8, 2015), 7], portWest: [...polar(S.kaguya, 289.9, 2015), 7], portEast: [...polar(S.kaguya, 123.3, 2015), 7],
-  sunEast: [S.bluesun.x + cos(20 * D) * 498, S.bluesun.z + sin(20 * D) * 498, 4.4], sunWest: [S.bluesun.x + cos(163 * D) * 498, S.bluesun.z + sin(163 * D) * 498, 4.4],
-  jinEast: [...toward(S.jinteki, S.bluesun, 376), 9.4], jinSouth: [...toward(S.jinteki, S.tranquility, 401), 9.4], jinWest: [...toward(S.jinteki, S.tsuki, 376), 9.4],
-  tranq: [...toward({ x: S.tranquility.x + 72, z: S.tranquility.z - 535 }, { x: S.tranquility.x + 72 + S.jinteki.x - S.tranquility.x, z: S.tranquility.z - 535 + S.jinteki.z - S.tranquility.z }, 31), 9.4],
-  tsuki: [...toward(S.tsuki, S.jinteki, 283), 9.4],
-  fmEast: fmEnd(1, S.lunacent.x - S.framauro.x, S.lunacent.z - S.framauro.z), fmWest: fmEnd(-1, S.docklands.x - S.framauro.x, S.docklands.z - S.framauro.z),
-  docksEast: dock(109.7, S.framauro), docksSouth: dock(211.4, S.sprawl),
-  sprawlNorth: deck(S.sprawl, -14, -482, S.docklands), sprawlSouth: deck(S.sprawl, 52, 470, SHIELD),
-  melange: [...toward({ x: polar(S.melange, 243, 676)[0], z: polar(S.melange, 243, 676)[1] }, S.hbrd, 20), 6],
-  seGate: [...toward({ x: polar(S['melange-se'], 303, 2950)[0], z: polar(S['melange-se'], 303, 2950)[1] }, { x: 4060, z: 3620 }, 19), 6],
-};
-{ const [x, z] = turned(SHIELD.x, SHIELD.z, S.sprawl.x - SHIELD.x, S.sprawl.z - SHIELD.z, 58, 365); ENDS.shield = [...toward({ x, z }, S.sprawl, 24), 5]; }
-const E = ENDS, xz = e => [e[0], e[1]];
-
-// The foot of Mons Wolff's cable car: d meters across the slope, r down from the summit.
-
-const foot = (d, r) => [S.monswolff.x + sin(.39) * r + cos(.39) * d, S.monswolff.z + cos(.39) * r - sin(.39) * d];
-
-// Junctions, where a branch leaves a line, and the ends of the spurs.
-
-const JUNCTION = { north: [1300, -3150], lab: [1060, -3560], sea: [4060, 3620], west: [-3355, -1600] };
-const OUT = { lovell: [7410, -2210], wolff: foot(-4, 2416), agarum: [8920, 780], tycho: [700, 8555], club: [8866, 8334], clarke: [-7999, -2800], stopEast: [STOP.x + 640, STOP.z + 540], stopWest: [STOP.x - 430, STOP.z + 300], xian: [-6852, 3708], leon: [-5972, -6446] };
-
-// Every line: its points, the height of its two ends, cars per train, and the stretches (shares of the length) that run
-// between lit banks. over lifts it across another line, a belt or the launch track (x, z, meters). dead lines are dark
-// and broken. twin is meters between trains, more on the long spurs.
-
-const LINES = [
-  { name: 'port', pts: [xz(E.lunaKaguya), [2100, -170], [2120, 130], xz(E.portNorth)], ends: [E.lunaKaguya[2], 7], cars: 5, twin: 900, cut: [[.25, .6]] },
-  { name: 'docks', pts: [xz(E.lunaDocks), [800, -1530], [250, -1740], xz(E.fmEast)], ends: [4.6, 4.6], cars: 4, twin: 1100, cut: [[.5, .72]] },
-  { name: 'docks2', pts: [xz(E.fmWest), [-930, -2410], xz(E.docksEast)], ends: [4.6, 5], cars: 4, twin: 1100 },
-  { name: 'sprawl', pts: [xz(E.docksSouth), JUNCTION.west, xz(E.sprawlNorth)], ends: [5, 5], cars: 3, twin: 1200, poor: true },
-  { name: 'shield', pts: [xz(E.sprawlSouth), xz(E.shield)], ends: [5, 5], cars: 2, twin: 900, poor: true },
-  { name: 'labs', pts: [xz(E.lunaMelange), [1540, -2620], JUNCTION.north, JUNCTION.lab, xz(E.hbSouth)], ends: [4.6, 4.4], cars: 4, twin: 1300, over: [[1720, -2160, 9]] },
-  { name: 'melange', pts: [xz(E.hbEast), [1750, -4720], [2750, -5420], xz(E.melange)], ends: [4.4, 6], cars: 4, twin: 1700, cut: [[.4, .6]] },
-  { name: 'sun', pts: [xz(E.lunaSun), [1240, -860], xz(E.sunwoods)], ends: [3.4, 5], cars: 2, twin: 900 },
-  { name: 'arena', pts: [xz(E.arena), [1250, -1750], xz(E.lunaArena)], ends: [5, 3.4], cars: 2, twin: 900 },
-  { name: 'power', pts: [xz(E.portWest), xz(E.sunEast)], ends: [7, 4.4], cars: 3, twin: 900 },
-  { name: 'garden', pts: [xz(E.sunWest), [-1190, 1640], [-1400, 1720], xz(E.jinEast)], ends: [4.4, 9.4], cars: 3, twin: 1100 },
-  { name: 'home', pts: [xz(E.jinSouth), [-1830, 2800], [-1780, 3600], xz(E.tranq)], ends: [9.4, 9.4], cars: 4, twin: 1100, cut: [[.35, .66]] },
-  { name: 'temple', pts: [xz(E.jinWest), [-2920, 2260], xz(E.tsuki)], ends: [9.4, 9.4], cars: 2, twin: 1200 },
-  { name: 'fields', pts: [xz(E.portEast), JUNCTION.sea, xz(E.seGate)], ends: [7, 6], cars: 3, twin: 1200 },
-  { name: 'lovell', pts: [JUNCTION.north, [1950, -2690], [2700, -2560], [3700, -2750], [4900, -3050], [6200, -2960], [7000, -2560], OUT.lovell], ends: [11, 9], cars: 2, twin: 3600, far: true, over: [[3960, -2820, 13]] },
-  { name: 'wolff', pts: [JUNCTION.lab, [300, -3640], [-80, -4300], [-60, -5300], [-420, -6400], [-850, -7220], [-1240, -7760], foot(-560, 2490), foot(-130, 2426), OUT.wolff], ends: [11, 5], cars: 2, twin: 5200, far: true, over: [[-840, -7200, 34]] },
-  { name: 'club', pts: [OUT.stopEast, [6400, 8900], [7450, 8880], [8300, 8480], OUT.club], ends: [9, 5.6], cars: 2, twin: 3200, far: true },
-  { name: 'tycho', pts: [OUT.stopWest, [3700, 8350], [2250, 8180], [1050, 8060], OUT.tycho], ends: [9, 5.6], cars: 2, twin: 3600, far: true },
-  { name: 'clarke', pts: [JUNCTION.west, [-4700, -1650], [-6300, -1850], [-7450, -2690], OUT.clarke], ends: [11, 5.6], cars: 2, twin: 3600, far: true },
-  { name: 'agarum', pts: [JUNCTION.sea, [4420, 2900], [5300, 2330], [6600, 2230], [8000, 1700], OUT.agarum], ends: [11, 9], cars: 1, twin: 9000, far: true, guard: true, over: [[4450, 2880, 13]] },
-  { name: 'xiangong', pts: [[-4170, 2565], [-5200, 3350], [-6200, 3700], OUT.xian], ends: [5, 5], dead: true, far: true },
-  { name: 'leonovsk', pts: [[-3625, -4090], [-4750, -5200], OUT.leon], ends: [5, 5], dead: true, far: true },
-  { name: 'ruins', pts: [[-2790, 5065], [-3450, 5200], [S.ruins.x + cos(-22 * D) * 394, S.ruins.z + sin(-22 * D) * 394]], ends: [5, 6], dead: true, far: true },
-];
-
-// Gravel groundroads and conveyor beds, from point to point. rough roads have no lamps.
-
-const ROADS = [
-  { pts: [[-2400, 2115], [-2470, 1700], [-2050, 1330], [-1200, 1170], [-500, 780], [100, 300], [700, 0], [1200, -290], [1525, -440]] },
-  { pts: [[2235, -440], [2340, -150], [2310, 150], [2260, 475]] },
-  { pts: [[2895, -1300], [3300, -1800], [3350, -2700], [3110, -3300], [2990, -3555]] },
-  { pts: [[3230, -4295], [3450, -4650], [3700, -5000], [3850, -5250]] },
-  { pts: [[1355, -940], [1050, -1180], [500, -1240], [-300, -1350], [-1400, -1440], [-2600, -1240], [-2950, -1150], [-3205, -1060]] },
-  { pts: [[-4250, 505], [-4330, 1050], [-4230, 1700], [-4030, 2135]] },
-  { pts: [[-560, -2505], [-850, -2720], [-1185, -2730]] },
-  { pts: [[-2750, 5155], [-3400, 5520], [-4115, 5710]], rough: true },
-  { pts: [[STOP.x + 400, STOP.z + 440], [6300, 9200], [7700, 9320], [8710, 9050]], rough: true },
-];
-const BELTS = [[[3880, -5230], [4080, -4500], [4000, -3400], [3900, -2300], [3560, -1200], [3440, 0], [3520, 700], [3695, 1035]], [[4760, 3160], [4500, 2920], [4145, 2825]]];
+const S = SITES, SHIELD = { x: S.sprawl.starshield[0], z: S.sprawl.starshield[1] }, STOP = { x: S['melange-se'].station[0], z: S['melange-se'].station[1] };
+const J = PLAN.junctions;
 
 // The launch track's direction, breech to muzzle.
 
 const BED = [TRACK.to[0] - TRACK.from[0], TRACK.to[1] - TRACK.from[1]].map((d, i, a) => d / hypot(...a));
 
+// ---------- the tube and its cars, shared with land/loop.js ----------
+
+export const LINE = 0x9fdcff, R = 4.8;
+
+// The clear tube's material. The geometry has aT, the meters along the line, the turn round the tube and 1 on a live
+// line, and aW, the gap between trains (negative when
+// they run only against the line's direction) and the line's length. speed is the trains', in m/s. glint caps
+// the sun's highlight, for a tube that is seen from inside.
+
+export function tubeGlass(K, speed, glint = 0) {
+  const mat = K.lit(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .22, metalness: 0, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }), {
+    key: `levtube${speed}`, head: 'varying vec3 vT; varying vec2 vW; float hoop, clear_;', emit: `
+      float lamps = .55 + .45 * cos(vT.y * 6.2832 - 1.5708), live = vT.z;
+      totalEmissiveRadiance += mix(vec3(.42, .72, 1.), vec3(1., .74, .45), .25 + .5 * step(vT.z, .9)) * live * lamps * (1. - .8 * hoop) * mix(.03, .1, uNight) * uGlass;
+
+      // A wave of light runs along the rings ahead of each train.
+
+      float gap = abs(vW.x), up = mod(vT.x - uTime * ${speed.toFixed(1)}, gap), down = mod(vW.y - vT.x - uTime * ${speed.toFixed(1)} - .43 * gap, gap);
+      totalEmissiveRadiance += vec3(.45, .85, 1.) * hoop * live * (exp(-up / 55.) * step(0., vW.x) + exp(-down / 55.)) * mix(.55, .9, uNight);`,
+  }), was = mat.onBeforeCompile;
+  mat.onBeforeCompile = s => {
+    was(s);
+    if (glint) s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\nreflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(${glint.toFixed(2)}));\nreflectedLight.directDiffuse *= mix(.25, 1., hoop);`);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aT; attribute vec2 aW; varying vec3 vT; varying vec2 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvT = aT; vW = aW;');
+    s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', `
+      {
+        float px = max(fwidth(vT.x), 1e-4), d = abs(fract(vT.x / 12. + .5) - .5) * 12., big = step(abs(fract(vT.x / 72. + .5) - .5) * 72., 6.), w = mix(.35, .9, big);
+        hoop = mix(1. - smoothstep(w, w + px, d), w / 6., smoothstep(2., 7., px));
+        float pa = max(fwidth(vT.y), 1e-5), e = abs(fract(vT.y * 6.) - .5) / 6.;
+        hoop = max(hoop, (1. - smoothstep(.0035, .0035 + pa, e)) * (1. - smoothstep(.004, .02, pa)));
+        float f = pow(1. - abs(dot(normalize(vWN), normalize(cameraPosition - vWP))), 2.5);
+        diffuseColor.rgb = mix(vec3(.2, .3, .36), vec3(.5, .52, .53), hoop) * mix(.45, 1., step(.1, vT.z));
+        diffuseColor.a = mix(.07 + .4 * f, .95, hoop);
+      }`);
+  };
+  return mat;
+}
+
+// A pylon 1 m high: two splayed legs, a cross beam and a saddle.
+
+export function pylon(n) {
+  for (const s of [-1, 1]) { const g = new THREE.BoxGeometry(1.2, 1.06, 1.6).translate(0, .47, 0), v = g.attributes.position; for (let i = 0; i < v.count; i++) v.setX(i, v.getX(i) + s * (5.2 - 2.6 * v.getY(i))); g.computeVertexNormals(); n.add(g, { color: 0x8d8f8e, kind: 2, gloss: .3 }); }
+  n.box(0, .98, 0, 8.4, .02, 2, { color: HUE.iron, kind: 0, gloss: .4 });
+}
+
+// A car, and the nose and the tail lamp of a train.
+
+export function tramCar(n) {
+  n.box(0, -1.5, 0, 2.7, 1.1, 15, { color: 0x878e94, gloss: .6, kind: 2 }).box(0, .75, 0, 2.7, .35, 15, { color: 0x878e94, gloss: .6 }).box(0, 1.1, 0, 1.9, .4, 14, { color: 0x5c6468 }).box(0, -.4, 0, 2, 1.15, 14.6, { color: 0xffc98a, glow: .55 }).box(0, 1.5, 0, .4, .12, 13, { color: 0xbfd8ff, glow: 1.6, kind: 6 });
+  for (const s of [-1, 1]) {
+    for (let k = 0; k < 6; k++) { const z = -6 + k * 2.4; n.box(s * 1.28, -.4, z - 1.2, .2, 1.15, k % 3 ? .35 : 1, { color: 0x6d7479 }); if (k * 5 % 6 < 4) n.box(s * 1.05, -.4, z + (k % 2 ? .3 : -.2), .2, .62, .55, { color: 0x15161a }).box(s * 1.05, .22, z + (k % 2 ? .3 : -.2), .2, .3, .3, { color: 0x15161a }); }
+    n.box(s * 1.37, -.75, 0, .06, .16, 14.6, { color: LINE, glow: 1.1 });
+  }
+}
+export function tramNose(n) {
+  const g = new THREE.BoxGeometry(2.7, 2.3, 4).translate(0, -.35, 9.4), v = g.attributes.position; for (let i = 0; i < v.count; i++) if (v.getZ(i) > 9) { v.setX(i, v.getX(i) * .6); v.setY(i, v.getY(i) > 0 ? .1 : -1.4); } g.computeVertexNormals();
+  n.add(g, { color: 0xffffff, gloss: .6, glow: .3 }).box(0, -.25, 9.6, 1.9, .5, 3, { color: 0x10151b, gloss: .9 }); for (const s of [-1, 1]) n.box(s * .55, -1.15, 11.35, .5, .3, .12, { color: 0xffffff, glow: 4 }).box(s * 1.4, -1.3, 7, .08, .5, 5, { color: 0xffffff, glow: .9 });
+}
+export const tramTail = n => { n.box(0, -.9, -7.7, 2.2, .35, .3, { color: 0xff2a22, glow: 3.4 }).box(0, .3, -7.65, .9, .2, .2, { color: 0xff2a22, glow: 2.4 }); };
+
 export default async function build(K) {
   await K.rest();
   const { V, HUE, P, at, rnd, group, quality, face } = K, low = quality === 'low', M4 = THREE.Matrix4;
   const span = (a, b) => a + rnd() * (b - a), pick = a => a[floor(rnd() * a.length)];
-  const LINE = 0x9fdcff, WARM = [1, .72, .42], COOL = [.62, .84, 1], R = 4.8;
+  const WARM = [1, .72, .42], COOL = [.62, .84, 1];
 
   // ---------- paths ----------
 
-  // Rounds the corners of a line of points.
+  // Every path has X, Y, Z, the length S and the ground G at each of its n points, and its length len.
 
-  const curve = (pts, step) => {
-    if (pts.length === 2) { const n = max(1, round(hypot(pts[1][0] - pts[0][0], pts[1][1] - pts[0][1]) / step)); return Array.from({ length: n + 1 }, (_, i) => [mix(pts[0][0], pts[1][0], i / n), mix(pts[0][1], pts[1][1], i / n)]); }
-    const c = new THREE.CatmullRomCurve3(pts.map(([x, z]) => new V(x, 0, z)), false, 'centripetal'), L = c.getLength();
-    c.arcLengthDivisions = max(200, round(L / 10)); c.updateArcLengths();
-    return c.getSpacedPoints(max(2, round(L / step))).map(p => [p.x, p.z]);
-  };
-
-  // A path with a height for each point. The line bridges hollows narrower than reach meters and then smooths out, so it
-  // crosses small craters on tall legs. rise(u, x, z) is the height over that line. ends pins both ends to the stations.
-
-  function path(pts, step, rise, { reach = 0, ends = null } = {}) {
-    const out = curve(pts, step), n = out.length, g = out.map(([x, z]) => at(x, z)), W = round(reach / step), X = new Float32Array(n), Y = new Float32Array(n), Z = new Float32Array(n), Sm = new Float32Array(n), G = new Float32Array(n);
-    const win = (a, w, f) => a.map((_, i) => { let v = a[i]; for (let k = max(0, i - w); k <= min(n - 1, i + w); k++) v = f(v, a[k]); return v; });
-    let y = W ? win(win(g, W, max), W, min) : g;
-    for (let pass = 0; pass < (reach ? 3 : 0); pass++) y = y.map((_, i) => { let s = 0, w = 0; for (let k = -2; k <= 2; k++) { const j = min(n - 1, max(0, i + k)); s += y[j] * (3 - abs(k)); w += 3 - abs(k); } return s / w; });
-    out.forEach(([x, z], i) => { X[i] = x; Z[i] = z; Sm[i] = i ? Sm[i - 1] + hypot(x - X[i - 1], z - Z[i - 1]) : 0; });
-    const len = Sm[n - 1];
-    out.forEach(([x, z], i) => {
-      let v = max(y[i], g[i] - .5) + rise(Sm[i] / len, x, z);
-      if (ends) for (const [e, s] of [[0, Sm[i]], [1, len - Sm[i]]]) { const k = sat(s / 170), q = k * k * (3 - 2 * k), foot = (e ? g[n - 1] : g[0]) + ends[e]; v = mix(max(foot, g[i] + min(ends[e], 4.4)), v, q); }
-      Y[i] = v; G[i] = g[i];
-    });
-    return { X, Y, Z, S: Sm, G, n, len };
-  }
+  const net = network(PLAN, at), { lines, roads, belts, walk } = net;
   const sideOf = (p, i) => { const a = max(0, i - 1), b = min(p.n - 1, i + 1), x = p.X[b] - p.X[a], z = p.Z[b] - p.Z[a], L = hypot(x, z) || 1; return [-z / L, x / L]; };
 
   // Sweeps a cross section [side, height] along a path between two of its points. ground sets the height from the land.
@@ -155,13 +113,6 @@ export default async function build(K) {
   const vec = (p, i, h = 0) => new V(p.X[i], p.Y[i] + h, p.Z[i]);
 
   // ---------- the tube-lev lines ----------
-
-  const inCut = (l, u) => { for (const [a, b] of l.cut ?? []) { const e = 150 / l.len0; if (u > a && u < b) return sat(min(u - a, b - u) / e); } return 0; };
-  const lines = LINES.map(l => {
-    l.len0 = l.pts.slice(1).reduce((s, q, i) => s + hypot(q[0] - l.pts[i][0], q[1] - l.pts[i][1]), 0);
-    const p = path(l.pts, l.far ? 48 : 36, (u, x, z) => { let h = mix(l.dead ? 6 : 11, 3.6, inCut(l, u)); for (const [a, b, up] of l.over ?? []) h += up * exp(-(((x - a) ** 2 + (z - b) ** 2) / 150 ** 2)); return h; }, { reach: l.dead ? 120 : 260, ends: l.ends });
-    return Object.assign(p, { l });
-  });
 
   await K.rest();
 
@@ -226,30 +177,7 @@ export default async function build(K) {
     g.setAttribute('aT', new THREE.Float32BufferAttribute(glass.t, 3));
     g.setAttribute('aW', new THREE.Float32BufferAttribute(glass.w, 2));
     g.setIndex(glass.idx);
-    const mat = K.lit(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .22, metalness: 0, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }), {
-      key: 'levtube', head: 'varying vec3 vT; varying vec2 vW; float hoop, clear_;', emit: `
-        float lamps = .55 + .45 * cos(vT.y * 6.2832 - 1.5708), live = vT.z;
-        totalEmissiveRadiance += mix(vec3(.42, .72, 1.), vec3(1., .74, .45), .25 + .5 * step(vT.z, .9)) * live * lamps * (1. - .8 * hoop) * mix(.03, .1, uNight) * uGlass;
-
-        // A wave of light runs along the rings ahead of each train.
-
-        float up = mod(vT.x - uTime * ${SPEED.toFixed(1)}, vW.x), down = mod(vW.y - vT.x - uTime * ${SPEED.toFixed(1)} - .43 * vW.x, vW.x);
-        totalEmissiveRadiance += vec3(.45, .85, 1.) * hoop * live * (exp(-up / 55.) + exp(-down / 55.)) * mix(.55, .9, uNight);`,
-    }), was = mat.onBeforeCompile;
-    mat.onBeforeCompile = s => {
-      was(s);
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aT; attribute vec2 aW; varying vec3 vT; varying vec2 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvT = aT; vW = aW;');
-      s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', `
-        {
-          float px = max(fwidth(vT.x), 1e-4), d = abs(fract(vT.x / 12. + .5) - .5) * 12., big = step(abs(fract(vT.x / 72. + .5) - .5) * 72., 6.), w = mix(.35, .9, big);
-          hoop = mix(1. - smoothstep(w, w + px, d), w / 6., smoothstep(2., 7., px));
-          float pa = max(fwidth(vT.y), 1e-5), e = abs(fract(vT.y * 6.) - .5) / 6.;
-          hoop = max(hoop, (1. - smoothstep(.0035, .0035 + pa, e)) * (1. - smoothstep(.004, .02, pa)));
-          float f = pow(1. - abs(dot(normalize(vWN), normalize(cameraPosition - vWP))), 2.5);
-          diffuseColor.rgb = mix(vec3(.2, .3, .36), vec3(.5, .52, .53), hoop) * mix(.45, 1., step(.1, vT.z));
-          diffuseColor.a = mix(.07 + .4 * f, .95, hoop);
-        }`);
-    };
+    const mat = tubeGlass(K, SPEED);
     const m = new THREE.Mesh(g, mat);
     m.renderOrder = 2;
     m.userData.noShadow = true;
@@ -258,15 +186,20 @@ export default async function build(K) {
 
   // ---------- ground that is taken ----------
 
-  const roads = ROADS.map(r => Object.assign(path(r.pts, 21, () => 0), { r })), belts = BELTS.map(b => path(b, 30, () => 9, { reach: 200 }));
   await K.rest();
-  const walk = path([[2478, -2109], [2095, -2162], [1710, -2162], [1400, -2060], [1149, -1917]], 24, () => 2.6), taken = [];
+  const taken = [];
+
   // Sites, Starshield, the Battleground and the launch track's bed.
 
   const inSite = (x, z, m) => { for (const k in S) { const s = S[k]; if (hypot(x - s.x, z - s.z) < s.r + m) return true; } return hypot(x - SHIELD.x, z - SHIELD.z) < 480 + m || (x > S.armstrong.x - 2000 - m && x < S.armstrong.x - 700 + m && z > S.armstrong.z - 300 - m && z < S.armstrong.z + 950 + m) || (abs((z - TRACK.from[1]) * BED[0] - (x - TRACK.from[0]) * BED[1]) < 350 + m && x > TRACK.to[0] - 300 && x < TRACK.from[0] + 400); };
+
+  // The ride's loop (land/loop.js) where it runs above ground or just under it.
+
+  const loop = { X: [], Z: [], n: 0 };
+  { const p = ridePath(PLAN, at, net.all); for (let s = 0; s < p.len; s += 24) { const q = p.sample(s); if (q.y - q.ground > -16) { loop.X.push(q.x); loop.Z.push(q.z); loop.n++; } } }
   const nearPath = (list, x, z, d, step) => list.some(p => { for (let i = 0; i < p.n; i += step) if (hypot(p.X[i] - x, p.Z[i] - z) < d) return true; return false; });
   const steep = (x, z, r) => { let a = 1e9, b = -1e9; for (let i = 0; i < 8; i++) { const h = at(x + cos(i / 8 * TAU) * r, z + sin(i / 8 * TAU) * r); a = min(a, h); b = max(b, h); } return b - a; };
-  const free = (x, z, r, { line = r + 16, tilt = r * .2 } = {}) => !inSite(x, z, r + 20) && !taken.some(([a, b, q]) => hypot(a - x, b - z) < q + r) && !nearPath(lines, x, z, line, 1) && !nearPath(roads, x, z, r + 12, 2) && !nearPath(belts, x, z, r + 14, 1) && !nearPath([walk], x, z, r + 8, 1) && steep(x, z, r) < tilt;
+  const free = (x, z, r, { line = r + 16, tilt = r * .2 } = {}) => !inSite(x, z, r + 20) && !taken.some(([a, b, q]) => hypot(a - x, b - z) < q + r) && !nearPath(lines, x, z, line, 1) && !nearPath([loop], x, z, r + 6, 1) && !nearPath(roads, x, z, r + 12, 2) && !nearPath(belts, x, z, r + 14, 1) && !nearPath([walk], x, z, r + 8, 1) && steep(x, z, r) < tilt;
   const claim = (x, z, r) => taken.push([x, z, r]);
 
   // ---------- details that show only near the camera ----------
@@ -426,7 +359,7 @@ export default async function build(K) {
         detail(x, z, n => { for (let i = 0; i < 4; i++) n.box(X + span(-.35, .35) * w * -sin(a), y + 1.4, Z + span(-.35, .35) * w * cos(a), .7, span(.3, .9), .7, { color: pick([0xff8a3a, 0x9fd04a, 0xe8e0c8, 0xd84a6a, 0x5ab8ff]), glow: .5, yaw: rnd() }); const k = R - span(3, 5), b = a + span(-.06, .06); person(K, n, x + cos(b) * k, y, z + sin(b) * k, yw + PI + span(-.6, .6), pick([0x5a7390, 0xa05a50, 0xd0c8b4, 0xc8963c, 0x6f8a62]), { h: 1.15 }); });
       }
       for (let k = 0; k < 8; k++) { const a = k / 8 * TAU, p = [new V(x, y + d.H * .72, z), new V(x + cos(a) * r * .8, y + d.H * .32, z + sin(a) * r * .8)]; K.sag(p[0], p[1], .1, .1, 5, { color: k % 2 ? 0xffd08a : hue, glow: 2, px: .7, gone: 2500, seg: 3 }); }
-      sign(name, { at: [x, top + r * .3, z], yaw, size: r * .3, color: hue, mode: 'holo', glow: 1.5 }); sign(name, { at: [x, top + r * .3, z], yaw: yaw + PI, size: r * .3, color: hue, mode: 'holo', glow: 1.5 });
+      sign(name, { at: [x, top + r * .3, z], yaw, size: r * .3, color: hue, mode: 'holo', front: true, glow: 1.5 }); sign(name, { at: [x, top + r * .3, z], yaw: yaw + PI, size: r * .3, color: hue, mode: 'holo', front: true, glow: 1.5 });
       for (const s of [-1, 1]) { const F = frame(x, z, yaw, top); K.bar(F.p(s * r * .2, 0, -r * .05), F.p(s * r * .2, 0, r * .12), .3, { px: .8 }); }
       K.pool(x, z, r * 2, .3, hue === 0x35e0d0 ? [.3, 1, .9] : hue === 0x7a8cff ? [.5, .6, 1] : [1, .5, .4]);
       return { ...d, clear: true, signed: true };
@@ -526,7 +459,7 @@ export default async function build(K) {
     for (let k = 0; k < 4; k++) { const a = k * PI / 2 + .6; sign(name, { at: [x + cos(a) * 36.6, y + 17.4, z + sin(a) * 36.6], yaw: face(cos(a), sin(a)), size: 2.8, color: 0xcfeaff, mode: 'lit', glow: .85, back: 0x15181c }); }
     K.pool(x, z, 120, .5, COOL); K.beacon(new V(x, m.apex + 2, z), HUE.white, { size: 1.6, mode: 'pulse', rate: .3 }); claim(x, z, 60); domes.push(m); halls.push({ x, z, y: m.top, apex: m.apex, k: 0 });
   }
-  junction(JUNCTION.north, 'NORTH CROSS'); junction(JUNCTION.sea, 'SEA CROSS'); junction(JUNCTION.west, 'WEST CROSS'); junction(JUNCTION.lab, 'LAB CROSS');
+  junction(J.north, 'NORTH CROSS'); junction(J.sea, 'SEA CROSS'); junction(J.west, 'WEST CROSS'); junction(J.lab, 'LAB CROSS');
 
   // The stops of the outskirts that have no stop of their own: a hall with a barrel of glass lamps, a round waiting dome and a lock toward the place.
 
@@ -538,8 +471,8 @@ export default async function build(K) {
     if (guard) for (const s of [-1, 1]) { const t = F.p(s * 40, 60); K.drum(t.x, at(t.x, t.z) - 1, t.z, 5, 3.4, 18, { seg: 8, color: 0x55585c, kind: 2 }).drum(t.x, at(t.x, t.z) + 17, t.z, 5, 5, 3, { seg: 8, color: HUE.iron, win: 1.6 }); K.beacon(P(t.x, 22, t.z), HUE.ruby, { size: 1.6 }); }
   }
   await K.rest();
-  halt(OUT.lovell, S.lovell); halt(OUT.agarum, S.agarum, true);
-  halt(OUT.stopEast, STOP); halt(OUT.stopWest, STOP);
+  halt(J.lovell, S.lovell); halt(J.agarum, S.agarum, true);
+  halt(J.stopEast, STOP); halt(J.stopWest, STOP);
 
   // The walking corridor from Harriman Dome to Angel Arena passes Lunacent's north side under the line to the labs.
 
@@ -667,12 +600,9 @@ export default async function build(K) {
 
   const zero = new M4().makeScale(0, 0, 0), q4 = new THREE.Quaternion(), up = new V(0, 1, 0), one = new V(1, 1, 1);
 
-  // A pylon 1 m high, stretched to its height: two splayed legs, a cross beam and a saddle.
+  // Each pylon is stretched to its height.
 
-  K.copies(n => {
-    for (const s of [-1, 1]) { const g = new THREE.BoxGeometry(1.2, 1.06, 1.6).translate(0, .47, 0), v = g.attributes.position; for (let i = 0; i < v.count; i++) v.setX(i, v.getX(i) + s * (5.2 - 2.6 * v.getY(i))); g.computeVertexNormals(); n.add(g, { color: 0x8d8f8e, kind: 2, gloss: .3 }); }
-    n.box(0, .98, 0, 8.4, .02, 2, { color: HUE.iron, kind: 0, gloss: .4 });
-  }, pylons.map(([x, y, z, h, yaw, torn]) => new M4().compose(new V(x, y, z), q4.setFromEuler(new THREE.Euler(torn ? .12 : 0, yaw - PI / 2, 0)), new V(1, h - 3.2, 1))));
+  K.copies(pylon, pylons.map(([x, y, z, h, yaw, torn]) => new M4().compose(new V(x, y, z), q4.setFromEuler(new THREE.Euler(torn ? .12 : 0, yaw - PI / 2, 0)), new V(1, h - 3.2, 1))));
   await K.rest();
   const postM = K.copies(n => { n.bar(new V(0, -1, 0), new V(0, 8, 0), .2, { seg: 5, open: true }).beam(new V(0, 8, 0), new V(0, 8.4, 3), .3, .3).box(0, 8.1, 2.8, .8, .25, 1.4, { color: HUE.white, glow: 2.6 }); },
     posts.map(([x, y, z, yaw]) => new M4().compose(new V(x, y, z), q4.setFromAxisAngle(up, -yaw), one)), { moving: false });
@@ -684,20 +614,11 @@ export default async function build(K) {
   for (const p of belts) { const n = round(p.len / 90); for (let k = 0; k < n; k++) trays.push({ p, off: k / n, cars: 1, way: 1, lane: 0 }); }
   for (const p of roads) if (!p.r.rough) { const n = max(1, round(p.len / 900)); for (const way of [1, -1]) for (let k = 0; k < n; k++) rovers.push({ p, off: (k + rnd() * .5) / n, cars: 1, way, lane: way * 2.6 }); }
   const many = (list, fill) => K.copies(fill, Array.from({ length: list.reduce((s, c) => s + c.cars, 0) }, () => zero), { moving: true });
-  const carM = many(trains, n => {
-    n.box(0, -1.5, 0, 2.7, 1.1, 15, { color: 0x878e94, gloss: .6, kind: 2 }).box(0, .75, 0, 2.7, .35, 15, { color: 0x878e94, gloss: .6 }).box(0, 1.1, 0, 1.9, .4, 14, { color: 0x5c6468 }).box(0, -.4, 0, 2, 1.15, 14.6, { color: 0xffc98a, glow: .55 }).box(0, 1.5, 0, .4, .12, 13, { color: 0xbfd8ff, glow: 1.6, kind: 6 });
-    for (const s of [-1, 1]) {
-      for (let k = 0; k < 6; k++) { const z = -6 + k * 2.4; n.box(s * 1.28, -.4, z - 1.2, .2, 1.15, k % 3 ? .35 : 1, { color: 0x6d7479 }); if (k * 5 % 6 < 4) n.box(s * 1.05, -.4, z + (k % 2 ? .3 : -.2), .2, .62, .55, { color: 0x15161a }).box(s * 1.05, .22, z + (k % 2 ? .3 : -.2), .2, .3, .3, { color: 0x15161a }); }
-      n.box(s * 1.37, -.75, 0, .06, .16, 14.6, { color: LINE, glow: 1.1 });
-    }
-  });
+  const carM = many(trains, tramCar);
 
   // Each train wears its line's color on the nose and a red lamp at its tail.
 
-  const ends = () => trains.map(() => ({ cars: 1 })), noseM = many(ends(), n => {
-    const g = new THREE.BoxGeometry(2.7, 2.3, 4).translate(0, -.35, 9.4), v = g.attributes.position; for (let i = 0; i < v.count; i++) if (v.getZ(i) > 9) { v.setX(i, v.getX(i) * .6); v.setY(i, v.getY(i) > 0 ? .1 : -1.4); } g.computeVertexNormals();
-    n.add(g, { color: 0xffffff, gloss: .6, glow: .3 }).box(0, -.25, 9.6, 1.9, .5, 3, { color: 0x10151b, gloss: .9 }); for (const s of [-1, 1]) n.box(s * .55, -1.15, 11.35, .5, .3, .12, { color: 0xffffff, glow: 4 }).box(s * 1.4, -1.3, 7, .08, .5, 5, { color: 0xffffff, glow: .9 });
-  }), tailM = many(ends(), n => { n.box(0, -.9, -7.7, 2.2, .35, .3, { color: 0xff2a22, glow: 3.4 }).box(0, .3, -7.65, .9, .2, .2, { color: 0xff2a22, glow: 2.4 }); });
+  const ends = () => trains.map(() => ({ cars: 1 })), noseM = many(ends(), tramNose), tailM = many(ends(), tramTail);
   { const c = new THREE.Color(), HUES = [0x2f8fff, 0xffa81e, 0xff4a5a, 0x3fd08a, 0xb06aff, 0xff7a2a, 0x30c8d8]; trains.forEach((q, i) => noseM.setColorAt(i, c.set(q.p.l.guard ? 0xff3030 : HUES[lines.indexOf(q.p) % 7]))); }
 
   const trayM = many(trays, n => { n.box(0, 0, 0, 3.4, .6, 7, { color: HUE.iron }).add(new THREE.IcosahedronGeometry(1.9, 0).scale(1, .7, 1.7), { color: 0x4a443a, at: [0, 1, 0] }).box(0, .4, 3.4, 3, .4, .4, { color: 0xffb050, glow: 3 }); });

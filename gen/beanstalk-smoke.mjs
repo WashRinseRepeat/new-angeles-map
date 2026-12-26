@@ -1,6 +1,6 @@
 // Fast smoke test for the Beanstalk part of the map. About 2-4 min, most of it building the Moon. Run it after every Beanstalk change.
 // Checks the tab, its list on the first tap, the ride times in it, the Moon deep link, one atlas card each at Midway, the Castle and the Moon,
-// the Moon's light switch both ways, a trip to the Moon started from New Angeles while the colony still builds, page,
+// the Moon's light switch both ways, the tube-lev ride, a trip to the Moon started from New Angeles while the colony still builds, page,
 // shader or GL errors, and any console error at the Moon.
 // Usage: node spikes/map/gen/beanstalk-smoke.mjs
 
@@ -20,7 +20,10 @@ async function open(query, every = false) {
   page.on('pageerror', e => errors.push(`pageerror: ${e.message}`));
   page.on('console', m => { if (/GL_INVALID/.test(m.text())) invalid++; });
   page.on('console', m => { if (m.type() === 'error' && (every && !/Failed to load resource/.test(m.text()) || /shader|glsl|webgl|program/i.test(m.text()))) errors.push(`console: ${m.text().slice(0, 200)}`); });
-  if (every) page.on('response', r => { if (r.status() >= 400 && !/(net\.json|build\.json|map-index\.json|fill\.bin)$/.test(r.url())) errors.push(`console: ${r.status()} ${r.url()}`); });
+
+  // The test's server holds the map folder alone, so the music in static/ is always missing here.
+
+  if (every) page.on('response', r => { if (r.status() >= 400 && !/(net\.json|build\.json|map-index\.json|fill\.bin|podcasts\/ride\/[\w-]+\.mp3)$/.test(r.url())) errors.push(`console: ${r.status()} ${r.url()}`); });
   await routeThree(page);
   await page.addInitScript(() => { try { localStorage.setItem('na-map-welcomed', '1'); } catch {} });
   await page.goto(`${url}${query}`);
@@ -126,6 +129,51 @@ try {
         say(now.saved === mode && now.shown === mode && (how === 'reload' || now.lit === mode), `moon light to ${mode} by ${how}`, JSON.stringify(now));
       }
     } catch (e) { say(false, 'moon stop', e.message.split('\n')[0]); }
+    await page.close();
+  }
+
+  // The tube-lev ride: the deep link starts it, the car moves, and leaving it on the surface hands the camera back. Then
+  // the atlas row starts it again and Escape ends it in the tunnel.
+
+  {
+    const page = await open('?beanstalk=moon&moonlight=sun&ride=loop&at=20000', true);
+    const riding = on => page.waitForFunction(v => !!window.__bs.debug().S?.ex.moon?.ride?.on === v, on, { timeout: on ? 180000 : 20000, polling: 250 });
+    const now = () => page.evaluate(() => { const ex = window.__bs.debug().S.ex.moon, { x, y, z } = ex.cam.position; return { s: ex.ride.state?.s, x, y, z, T: ex.ctl.target.toArray(), ctl: ex.ctl.enabled, panel: !document.getElementById('mRide').hidden, next: document.getElementById('mNext').textContent, focus: document.body.classList.contains('focus') }; });
+    try {
+      await hold(page);
+      await riding(true);
+      await page.waitForTimeout(1500);
+      const a = await now();
+      await page.waitForTimeout(3000);
+      const b = await now(), went = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
+      say(b.s - a.s > 20 && Math.abs(went - (b.s - a.s)) < 20 && b.panel && !!b.next, 'the tube-lev deep link rides', `${(b.s - a.s).toFixed(0)} m, "${b.next}"`);
+      await page.evaluate(() => document.getElementById('mExit').click());
+      await riding(false);
+      const c = await now();
+      say(c.ctl && !c.panel && !c.focus && c.y > 100, 'leaving the ride returns to the explorer', JSON.stringify({ y: Math.round(c.y), ctl: c.ctl, panel: c.panel }));
+      await page.evaluate(() => { document.querySelector('.bsAtlas[data-stop=moon] [data-ride]').click(); });
+      await riding(true);
+      await page.waitForFunction(() => !window.__bs.debug().S.ex.moon.ride.state.blend, null, { timeout: 30000, polling: 250 });
+      await page.evaluate(() => { const { state, clock } = window.__bs.debug().S.ex.moon.ride; state.t = clock.time(2500); });
+      await page.waitForTimeout(1500);
+      const under = await now();
+
+      // The light switch bakes the buildings' shadows, so the surface must show in that moment, also from the tunnel.
+
+      const bake = await page.evaluate(async () => {
+        const { moon } = window.__bs.debug().S, { town } = moon, whole = town.whole, hb = town.built.find(b => b.name === 'hbrd').group, hidden = () => hb.children.filter(o => !o.visible).length, out = { inside: town.inside, before: hidden() };
+        town.whole = () => { whole.call(town); out.bake = hidden(); };
+        await moon.relight('earth'); await moon.relight('sun');
+        town.whole = whole;
+        await new Promise(ok => setTimeout(ok, 500));
+        return { ...out, after: hidden() };
+      });
+      say(bake.inside && bake.before > 0 && bake.bake === 0 && bake.after === bake.before, 'a light switch in the tunnel bakes with the surface shown', JSON.stringify(bake));
+      await page.keyboard.press('Escape');
+      await riding(false);
+      const d = await now(), off = Math.hypot(d.x - c.x, d.y - c.y, d.z - c.z);
+      say(under.s > 2450 && off < 5 && d.ctl, 'the atlas row rides and Escape leaves the tunnel', `${off.toFixed(2)} m from the view left`);
+    } catch (e) { say(false, 'the tube-lev ride', e.message.split('\n')[0]); }
     await page.close();
   }
 

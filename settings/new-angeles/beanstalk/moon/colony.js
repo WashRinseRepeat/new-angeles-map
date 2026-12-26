@@ -11,7 +11,7 @@ import { lightSet } from './lights.js';
 import { SITES } from './layout.js';
 
 export const NAMES = ['city', 'lunacent', 'harriman', 'arena', 'hbrd', 'kaguya', 'bluesun', 'melange', 'melange-se', 'track', 'docklands', 'sprawl', 'tsuki', 'jinteki', 'armstrong', 'tranquility', 'ruins',
-  'sunwoods', 'framauro', 'depot', 'lovell', 'monswolff', 'agarum', 'tycho', 'clubluna', 'clarke', 'xiangong', 'leonovsk', 'beachhead'];
+  'sunwoods', 'framauro', 'depot', 'lovell', 'monswolff', 'agarum', 'tycho', 'clubluna', 'clarke', 'xiangong', 'leonovsk', 'beachhead', 'loop'];
 
 // The ferry's berth comes from land/kaguya.js (port). Without Kaguya it falls back to the crater's center.
 
@@ -28,15 +28,17 @@ export function lands() {
   return code;
 }
 
-// Past FAR meters plus its radius, a place draws as its low-poly copy (far.js) and stands still.
+// Past FAR meters plus its radius, a place draws as its low-poly copy (far.js) and stands still. From the loop's cab,
+// which passes many places at once, that starts at three quarters of FAR.
 
 const FAR = { high: 3350, low: 2700 };
 
 export async function colony({ at, light, quality = 'high', only = null, cut = null, rest = () => {} }) {
-  const group = new THREE.Group(), lamps = [], places = [], holes = [], built = [], names = only ?? NAMES, cards = names.map(() => []);
+  const group = new THREE.Group(), over = new THREE.Group(), lamps = [], places = [], holes = [], built = [], names = only ?? NAMES, cards = names.map(() => []);
   let port = PORT, approach = 214;
   const far = farSet(light), points = lightSet(light, at), reach = quality === 'high' ? FAR.high : FAR.low;
   group.name = 'colony';
+  group.add(over);
   const mat = lit(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide }), light, { look: true, key: 'kit' });
 
   // Builds one place. The far batches and the cards keep the order of names.
@@ -50,10 +52,11 @@ export async function colony({ at, light, quality = 'high', only = null, cut = n
       K.quality = quality;
       points.far(SITES[name]?.glow ?? 1, slot);
       K.cut = cut;
-      const api = await m.default(K) ?? {}, done = await K.finish({ far: name !== 'city', glow: SITES[name]?.glow });
+      const api = await m.default(K) ?? {}, done = await K.finish({ far: name !== 'city' && name !== 'loop', glow: SITES[name]?.glow });
       done.group.name = name;
       done.group.userData.noShadow = SITES[name]?.cast === false;
-      group.add(done.group, ...done.stay);
+      group.add(done.group);
+      if (done.stay.length) over.add(...done.stay);
       built.push({ ...done, api, name, r: SITES[name]?.r ?? 0, reach: reach * (SITES[name]?.near ?? 1) });
     } catch (e) { console.error(`colony ${name}`, e); }
   }
@@ -62,20 +65,33 @@ export async function colony({ at, light, quality = 'high', only = null, cut = n
   sun.position.copy(light.uSun.value).multiplyScalar(1e4);
   group.add(sun, sky);
 
+  // True while the camera rides the loop's tunnel. Then only the places with an under() draw, which hides their parts
+  // above ground, and the lights stay, because a new count of lights compiles every shader again.
+
+  let inside = false;
+  function surface(on) {
+    if (on !== inside) return;
+    inside = !on;
+    over.visible = on;
+    for (const b of built) b.api.under?.(!on);
+  }
+
   return {
+    get inside() { return inside; },
     group, places, holes, built, sun, sky, approach, port: new THREE.Vector3(port[0], at(...port), port[1]),
 
     // Builds the other places, then what all of them share. each(name) runs after every place.
 
     async fill(rest = () => {}, each = () => {}) {
       for (const name of names) { if (name !== 'kaguya') await place(name, rest); await each(built.find(b => b.name === name)); }
-      for (const m of [...await far.meshes(rest), points.mesh()]) if (m) group.add(m);
+      for (const m of [...await far.meshes(rest), points.mesh()]) if (m) over.add(m);
       places.push(...cards.flat());
     },
 
-    // Shows every place whole, for the shadow map. The next update() picks near or far again.
+    // Shows every place whole, for the shadow map, and the surface too if the camera is in the tunnel. The next update()
+    // picks near or far and hides the surface again.
 
-    whole() { for (const b of built) { b.group.visible = true; for (const l of b.layers) l.mesh.visible = true; } },
+    whole() { surface(true); for (const b of built) { b.group.visible = true; for (const l of b.layers) l.mesh.visible = true; } },
 
     // Empties the ferry's berth while the flight runs.
 
@@ -102,8 +118,11 @@ export async function colony({ at, light, quality = 'high', only = null, cut = n
     },
     update(t, dt, cam) {
       light.uTime.value = t;
+      const loop = built.find(b => b.name === 'loop')?.api;
+      surface(!(loop?.inside(cam) ?? false));
       for (const b of built) {
-        const d = cam.position.distanceTo(b.center), away = b.lod >= 0 && d > b.reach + b.r;
+        if (inside) { b.group.visible = !!b.api.under; if (b.api.under) b.api.update?.(t, dt, cam, cam.position.distanceTo(b.center)); continue; }
+        const d = cam.position.distanceTo(b.center), away = b.lod >= 0 && d > b.reach * (loop?.riding ? .75 : 1) + b.r;
         b.group.visible = !away;
         far.show(b.lod, away);
         if (away) continue;

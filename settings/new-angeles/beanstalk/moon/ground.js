@@ -414,7 +414,7 @@ export const SUNLIT = `
 // the baked heights and bends it round the Moon. The fragment shader takes its light from the finest shade map that
 // covers the point, and adds craters too small for the map up close.
 
-// holes are gaps for pits and trenches, as [x, z, radius] or [x, z, half width, half depth]. cut is one round shaft with
+// holes are gaps for pits and trenches, as [x, z, radius] or [x, z, half width, half depth, yaw]. cut is one round shaft with
 // a wedge beside it that opens for a view below ground: a is x, z, the shaft's radius and how far it is open (0 to 1),
 // b the wedge's direction (x, z), the cosine of half its angle and its length.
 
@@ -535,7 +535,7 @@ export async function land(baked, light, { detail = 1, holes = [], cut = cutaway
   // The triangles draw in four parts, so each pixel pays only for what its ground holds: plain ground, Melange's
   // fields, the ground round a hole or the cutaway, and the rings beyond SPAN.
 
-  const boxes = [...holes.slice(0, HOLES).map(([x, z, a, b]) => [x, z, a, b || a]), ...(cut.b.w ? [[cut.a.x, cut.a.y, cut.b.w, cut.b.w]] : [])];
+  const boxes = [...holes.slice(0, HOLES).map(([x, z, a, b, turn = 0]) => { const c = Math.abs(Math.cos(turn)), s = Math.abs(Math.sin(turn)); return b ? [x, z, a * c + b * s, a * s + b * c] : [x, z, a, a]; }), ...(cut.b.w ? [[cut.a.x, cut.a.y, cut.b.w, cut.b.w]] : [])];
   const fans = [...new Map(FIELDS.map(f => [`${f.x} ${f.z}`, [f.x, f.z, f.r1 + 60]])).values()], parts = [[], [], [], []];
   for (let t = 0; t < idx.length; t += 3) {
     if (t % 30000 === 0) await rest();
@@ -560,6 +560,7 @@ export async function land(baked, light, { detail = 1, holes = [], cut = cutaway
     uTone: { value: 1 }, uFill: { value: 1 }, uPitBake: { value: 0 }, uPitTile: { value: null },
     uField: { value: FIELDS.map(f => new THREE.Vector4(f.x, f.z, f.r0, f.r1)) }, uFieldA: { value: FIELDS.map(f => new THREE.Vector2(f.a0 * D2, f.a1 * D2)) },
     uHoles: { value: Array.from({ length: HOLES }, (_, i) => new THREE.Vector4(...(holes[i] ?? [0, 0, -1, 0]))) }, uHoleN: { value: Math.min(HOLES, holes.length) },
+    uHoleTurn: { value: Array.from({ length: HOLES }, (_, i) => new THREE.Vector2(Math.cos(holes[i]?.[4] ?? 0), Math.sin(holes[i]?.[4] ?? 0))) },
     uCut: { value: cut.a }, uCutDir: { value: cut.b },
   };
   const make = defines => new THREE.ShaderMaterial({
@@ -593,6 +594,7 @@ export async function land(baked, light, { detail = 1, holes = [], cut = cutaway
       uniform vec3 uSun, uEarth, uKeyCol, uFillCol, uFillAmb, uBounce;
       uniform vec4 uHoles[${HOLES}], uCut, uCutDir, uField[${FIELDS.length}];
       uniform vec2 uFieldA[${FIELDS.length}];
+      uniform vec2 uHoleTurn[${HOLES}];
       uniform int uHoleN, uPitBake;
       uniform sampler2D uPitTile;
       varying vec2 vP;
@@ -629,7 +631,8 @@ export async function land(baked, light, { detail = 1, holes = [], cut = cutaway
       void main() {
         #ifdef HOLED
           for (int i = 0; i < uHoleN; i++) {
-            vec2 q = vP - uHoles[i].xy;
+            vec2 q = vP - uHoles[i].xy, w = uHoleTurn[i];
+            q = vec2(dot(q, w), dot(q, vec2(-w.y, w.x)));
             if (uHoles[i].w > 0. ? abs(q.x) < uHoles[i].z && abs(q.y) < uHoles[i].w : dot(q, q) < uHoles[i].z * uHoles[i].z) discard;
           }
           if (uCut.w > 0.) {

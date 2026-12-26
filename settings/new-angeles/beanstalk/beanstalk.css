@@ -104,3 +104,46 @@ body.nolabels .bsLabels { display: none; }
   #bsAlt { font-size: 18px; }
   #bsCap { top: 12vh; }
 }
+
+/* ---------- the tube-lev ride ---------- */
+
+/* The atlas row that starts it, and its panel, after New Angeles' (#ride in ui.css). --p is the way to the next sight. */
+
+#bsAtlas .loop { height: auto; padding-block: 8px; align-items: flex-start; text-align: left; }
+#bsAtlas .loop i { flex: none; margin-top: 5px; }
+#bsAtlas .loop small { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; line-height: 1.4; white-space: normal; }
+
+#mRide { --c: var(--accent); position: fixed; z-index: 6; right: 16px; bottom: 16px; box-sizing: border-box; width: 316px; padding: 12px 14px 14px; touch-action: manipulation; }
+#mRide[hidden] { display: none; }
+#mRide .hd { display: flex; align-items: flex-start; gap: 10px; }
+#mRide .hd > div { flex: 1; min-width: 0; }
+#mRide .kicker { display: flex; align-items: center; gap: 8px; color: var(--text-2); }
+#mRide .kicker::before { content: ''; flex: none; width: 20px; height: 5px; border-radius: 3px; background: var(--c); }
+#mRide h2 { margin: 5px 0 1px; font-size: 18px; line-height: 1.25; }
+#mWhere { font-size: 13px; line-height: 1.35; color: var(--muted-2); font-variant-numeric: tabular-nums; }
+#mRide svg { display: block; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#mRide svg .solid { fill: currentColor; stroke: none; }
+#mExit { flex: none; display: grid; place-items: center; width: 32px; height: 32px; min-height: 0; margin: -2px -4px 0 0; padding: 0; border-radius: 50%; }
+#mExit svg { width: 16px; height: 16px; }
+#mRide .track { position: relative; height: 14px; margin: 10px 0 12px; }
+#mRide .track::before, #mRide .track .done { content: ''; position: absolute; left: 12px; right: 12px; top: 5px; height: 4px; background: var(--c); }
+#mRide .track::before { opacity: .5; }
+#mRide .track i { transition: transform .25s linear; }
+#mRide .track.jump i { transition: none; }
+#mRide .track .done { transform-origin: 0 0; transform: scaleX(var(--p, 0)); }
+#mRide .track .train { position: absolute; z-index: 1; inset: 0; transform: translateX(calc(var(--p, 0) * (100% - 24px))); }
+#mRide .track .train::before { content: ''; position: absolute; left: 0; top: 0; box-sizing: border-box; width: 24px; height: 14px; border: 2px solid var(--bg); border-radius: 7px; background: #fff; }
+#mRide .bar { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+#mRide .bar button { display: grid; justify-items: center; align-content: center; gap: 4px; min-width: 0; height: 52px; padding: 0; border-radius: 8px; font-size: 12px; line-height: 1; white-space: nowrap; }
+#mRide .bar :is(svg, b) { height: 20px; color: var(--text-strong); }
+#mRide .bar b { font-size: 16px; line-height: 20px; font-variant-numeric: tabular-nums; }
+#mRide .bar .on :is(svg, b) { color: var(--accent); }
+@media (hover: hover) { #mRide :is(.bar button, #mExit):hover { background: var(--hover); border-color: var(--line-on); } }
+#mRide button:active { transform: scale(.97); }
+#mRide button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+#mHint { position: absolute; left: 0; right: 0; bottom: calc(100% + 10px); width: max-content; margin: 0 auto; padding: 6px 12px; border-radius: 999px; background: var(--subtitle-bg); color: var(--subtitle); font-size: 13px; pointer-events: none; opacity: 0; animation: rHint 8s 2.4s ease-in-out; }
+#mHint[hidden] { display: none; }
+@media (max-width: 600px) {
+  #mRide { left: 8px; right: 8px; bottom: max(8px, env(safe-area-inset-bottom)); width: auto; }
+  #mExit { width: 40px; height: 40px; margin: -4px -6px 0 0; }
+}
