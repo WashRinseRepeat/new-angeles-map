@@ -78,6 +78,8 @@ The budget is a phone at 30 fps or more. A desktop is held back by pixels, draw 
 - **Exit early from screen-space effects beyond their reach.** AO faded to nothing past 500 m but still ran 16 samples and a blur on every pixel. [59484b7]
 - **Compute procedural detail only where it shows and is bigger than a pixel:** cobbles only on paving, grass blades only up close. [a589a05]
 - **Lay fine ground grids only near content.** [44885f8]
+- **Run the sun's terms once, outside the light loop.** The Castle rock's shader held them inside `if (is the sun)` in the loop, so they compiled once per light. Gathering the sun's color first, skipping all of it where the sun shadow leaves nothing, and skipping crater heights that cannot matter in the bump shadow together saved 2 to 3 ms at 18 MP. [castle fill rate, 2026-12-26]
+- **Bound a shadow march before you sample.** A step whose sun line passes over the highest bump cannot cast, so skip it. The picture stays the same in Chrome (within run noise); Firefox shows isolated changed pixels. [castle fill rate, 2026-12-26]
 
 - **Look up a shadow only where direct light falls.** A face turned from the sun has none to lose. [performance-2026-12-23]
 - **Size a soft shadow's search to its caster.** No penumbra is wider than the highest caster near by allows. Two small maps of the least and greatest shadow depth round each point tell that height, and settle most points without a tap. The old search always looked 4 m round, so it missed lamp posts and people and speckled their shadows. [performance-2026-12-23]

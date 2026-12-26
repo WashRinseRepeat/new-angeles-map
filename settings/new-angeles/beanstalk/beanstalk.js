@@ -17,7 +17,6 @@
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { OFFWORLD } from '../../../engine/offworld.js';
 import { PATHS, REVIEW } from '../../../engine/paths.js';
 import { EXTRAS, NEAR, QUALITY, camera, composer as cityComposer, controls, labels, renderer, scene } from '../../../engine/render.js';
@@ -32,7 +31,7 @@ import { DISTRICTS as PLAN } from './moon/layout.js';
 import { EARTH, space } from './space.js';
 import { midway } from './station.js';
 import { AIM, BEATS, DEPART, DOCKED, END, ENTER, GLIDE, HANDOVER, HC, HS, IN, RIDE_BLOOM, climb } from './climb.js';
-import { explore, homeView, tripBloom } from './midway.js';
+import { explore, homeView, tripBloom, tripOutput } from './midway.js';
 import { TAIL, board } from './board.js';
 import { menu } from './menu.js';
 
@@ -341,7 +340,7 @@ async function build() {
   composer.addPass(new RenderPass(far.scene, far.camera, null, new THREE.Color(0), 1));
   composer.addPass(near);
   composer.addPass(bloom);
-  composer.addPass(new OutputPass());
+  composer.addPass(tripOutput(bloom));
 
   // Without the hall, the ride down reaches the start view as the pod's eye passes its height, so the camera never
   // sinks below it.

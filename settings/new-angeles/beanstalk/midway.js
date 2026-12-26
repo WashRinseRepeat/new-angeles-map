@@ -9,6 +9,7 @@
 // plane follows the nearest surface, labels behind the rock fade, and the eye adapts.
 
 import * as THREE from 'three';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GEO, SUN } from './space.js';
@@ -51,6 +52,21 @@ export function tripBloom(renderer, strength, radius, threshold) {
       for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) sum += brightTap(vUv + vec2(i, j) * px, outputColor);
       gl_FragColor = sum / 9.;`);
   return bloom;
+}
+
+// An output pass that adds the bloom itself and switches the bloom's own blend off, which saves a full-screen blend at
+// device pixels.
+
+export function tripOutput(bloom) {
+  const output = new OutputPass(), draw = output.render.bind(output);
+  bloom.blendMaterial.visible = false;
+  Object.assign(output.uniforms, { tBloom: { value: bloom.renderTargetsHorizontal[0].texture }, uBloom: { value: 1 } });
+  output.material.fragmentShader = output.material.fragmentShader
+    .replace('uniform sampler2D tDiffuse;', 'uniform sampler2D tDiffuse, tBloom;\n    uniform float uBloom;')
+    .replace('gl_FragColor = texture2D( tDiffuse, vUv );', `gl_FragColor = texture2D( tDiffuse, vUv );
+      if (uBloom > 0.) { vec4 glow = texture2D( tBloom, vUv ); gl_FragColor.rgb += glow.rgb * glow.a; }`);
+  output.render = (...a) => { output.uniforms.uBloom.value = +bloom.enabled; draw(...a); };
+  return output;
 }
 
 // ---------- the tether ----------

@@ -19,7 +19,7 @@
 //     lod                      { budget, split, hold }: the chunk budget and the facet sizes in pixels that split
 //     cost()                   the rock's draw calls and triangles in the last frame
 //     busy()                   true while chunks are still on their way from the worker
-//     warm(renderer, { scene, camera })  compiles the rock's three programs before the first frame (see warm below)
+//     warm(renderer, { scene, camera })  compiles the rock's programs before the first frame (see warm below)
 //     dispose()                stops the worker and frees the meshes
 //   }
 //
@@ -59,7 +59,7 @@ export function rock({ stamps = [], quality = 'high' } = {}) {
   group.name = 'rock';
   group.add(ground, stones, walls, casters);
   const n = quality === 'high' ? 1024 : 512, stats = { n };
-  let C = cube(n), H = null, rmax = 3000, live = false, worker = null, index = null, mat = null, frame = 0, next = 1;
+  let C = cube(n), H = null, rmax = 3000, live = false, worker = null, index = null, mat = null, cutMat = null, frame = 0, next = 1;
   const waiting = new Map(), uniforms = {}, boulderMats = [], tiles = [];
   let shadowOn = quality !== 'low';
 
@@ -199,7 +199,10 @@ export function rock({ stamps = [], quality = 'high' } = {}) {
       uCutMin: { value: [0, 1, 2, 3].map(() => new THREE.Vector3()) }, uCutMax: { value: [0, 1, 2, 3].map(() => new THREE.Vector3()) }, uCutN: { value: 0 },
     });
     const shadow = light?.shadowChunk ?? 'float sunVis(vec3 p, vec3 n) { return 1.; }';
-    mat = new THREE.ShaderMaterial({ name: 'rock', uniforms, vertexShader: chunkVertex, fragmentShader: chunkFragment(shadow), lights: true });
+
+    // The ground draws with mat, and with cutMat while a cut is open.
+
+    [mat, cutMat] = [false, true].map(cut => new THREE.ShaderMaterial({ name: 'rock', uniforms, vertexShader: chunkVertex, fragmentShader: chunkFragment(shadow, cut), lights: true }));
 
     // One boulder material per class: large ones stay, the rest shrink away by distance. The smallest class skips the
     // shaved flats, which no one sees at its size.
@@ -242,7 +245,8 @@ export function rock({ stamps = [], quality = 'high' } = {}) {
     g.setAttribute('aA', new THREE.BufferAttribute(c.a, 4, true));
     g.setAttribute('aB', new THREE.BufferAttribute(c.b, 4, true));
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(c.sphere[0], c.sphere[1], c.sphere[2]), c.sphere[3] + 4);
-    nd.mesh = new THREE.Mesh(g, mat);
+    nd.mesh = new THREE.Mesh(g, uniforms.uCutN.value ? cutMat : mat);
+    nd.mesh.renderOrder = 1;   // after the buildings, which hide some of its costly pixels
     nd.mesh.name = `rock ${nd.f}/${nd.level}/${nd.cx}/${nd.cy}`;
     nd.mesh.matrixAutoUpdate = false;
     nd.mesh.userData.casts = false;
@@ -398,6 +402,7 @@ export function rock({ stamps = [], quality = 'high' } = {}) {
     boxes = boxes.slice(0, 4);
     boxes.forEach((b, i) => { uniforms.uCutMin.value[i].copy(b.min); uniforms.uCutMax.value[i].copy(b.max); });
     uniforms.uCutN.value = boxes.length;
+    for (const m of ground.children) m.material = boxes.length ? cutMat : mat;
     if (wallMesh) { walls.remove(wallMesh); wallMesh.geometry.dispose(); wallMesh = null; }
     if (!boxes.length) return;
     const pos = [], nor = [], dep = [], p = new THREE.Vector3(), poly = [];
@@ -460,12 +465,12 @@ export function rock({ stamps = [], quality = 'high' } = {}) {
   async function warm(renderer, { scene, camera = new THREE.PerspectiveCamera() } = {}) {
     await ready;
     if (!scene) { scene = group; while (scene.parent) scene = scene.parent; }
-    const probe = new THREE.Mesh(new THREE.BufferGeometry(), walls.userData.material), target = new THREE.WebGLRenderTarget(1, 1), prev = renderer.getRenderTarget();
+    const probe = new THREE.Mesh(new THREE.BufferGeometry(), walls.userData.material), cutProbe = new THREE.Mesh(probe.geometry, cutMat), target = new THREE.WebGLRenderTarget(1, 1), prev = renderer.getRenderTarget();
     probe.geometry.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 1, 0, 0, 0, 1, 0], 3));
-    walls.add(probe);
+    walls.add(probe, cutProbe);
     renderer.setRenderTarget(target);
     let done;
-    try { done = renderer.compileAsync(group, camera, scene); } finally { renderer.setRenderTarget(prev); walls.remove(probe); }
+    try { done = renderer.compileAsync(group, camera, scene); } finally { renderer.setRenderTarget(prev); walls.remove(probe, cutProbe); }
     await done;
     probe.geometry.dispose();
     target.dispose();
@@ -477,7 +482,7 @@ export function rock({ stamps = [], quality = 'high' } = {}) {
     live = false;
     worker?.terminate();
     group.traverse(o => { if (o.isMesh) { if (o.geometry.index === index) o.geometry.setIndex(null); o.geometry.dispose(); } });
-    for (const m of [mat, ...boulderMats, walls.userData.material]) m?.dispose();
+    for (const m of [mat, cutMat, ...boulderMats, walls.userData.material]) m?.dispose();
     uniforms.uDetail?.value.dispose();
     group.clear();
   }

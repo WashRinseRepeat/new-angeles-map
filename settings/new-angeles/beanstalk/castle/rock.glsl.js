@@ -32,6 +32,9 @@ struct PointLight { vec3 position; vec3 color; float distance; float decay; };
 uniform PointLight pointLights[NUM_POINT_LIGHTS];
 #endif
 
+float pow2(float x) { return x * x; }
+float pow4(float x) { x *= x; return x * x; }
+float pow5(float x) { return pow4(x) * x; }
 vec3 safe(vec3 v) { return v * inversesqrt(max(dot(v, v), 1e-12)); }
 
 float hash3(vec3 p) {
@@ -87,17 +90,21 @@ float pitH(vec3 p, float cell, float k) {
 // ground most (axis 0 x, 1 y, 2 z), and the 41 m craters. k1, k2 and kp are their slope gains. Heights true to the
 // normals' slopes are low, a few meters per 30 m bump, so they shade only a sun under about 10 degrees; uBump.z
 // deepens them for the march alone. The march runs in branches that differ per pixel, so it picks its mip levels
-// lod from the pixel's size instead of from derivatives.
+// lod from the pixel's size instead of from derivatives. A height that cannot pass need, a height over uBump.z, comes
+// back without its crater, which costs most.
 
-float bumpH(vec3 p, int axis, float k1, float k2, float kp, vec2 lod) {
+float bumpH(vec3 p, int axis, float k1, float k2, float kp, vec2 lod, float need) {
   vec2 u = axis == 0 ? p.zy : axis == 1 ? p.xz : p.xy;
   float h = k1 * 211. * textureLod(uDetail, u / 211., lod.x).b;
   if (k2 > 0.) h += k2 * 26.3 * textureLod(uDetail, u / 26.3, lod.y).b;
-  return uBump.z * (uBump.y * h + pitH(p, 41., kp));
+  h *= uBump.y;
+  return uBump.z * (kp > 0. && h + .436 * kp > need ? h + pitH(p, 41., kp) : h);
 }
 
 // How much sun the bumps leave P: a march from P toward the sun along the ground's plane, in steps from 2 m to about
 // 100 m. Ground that rises above the sun's line casts a shadow, soft by a tenth of a meter per meter of distance.
+// top is the greatest height the bumps can reach (a crater's lip is .436 kp), so a step whose sun line passes over it
+// is skipped, and so are the steps after full shade. The loop keeps a fixed count, which Apple's GPUs run faster.
 
 float bumpShadow(vec3 P, vec3 G, vec3 w, float k1, float k2, float kp, float pixel) {
   float up = dot(uSun, G);
@@ -109,9 +116,11 @@ float bumpShadow(vec3 P, vec3 G, vec3 w, float k1, float k2, float kp, float pix
   int axis = w.x > w.y && w.x > w.z ? 0 : w.y > w.z ? 1 : 2;
   float n = float(textureSize(uDetail, 0).x);
   vec2 lod = log2(max(pixel * n / vec2(211., 26.3), 1.));
-  float rise = up / tl, h0 = bumpH(P, axis, k1, k2, kp, lod), s = 2., occ = 0.;
+  float top = uBump.z * (uBump.y * (k1 * 211. + k2 * 26.3) + .436 * kp), rise = up / tl, s = 2., occ = 0.;
+  float h0 = bumpH(P, axis, k1, k2, kp, lod, -1e9);
   for (int i = 0; i < 6; i++) {
-    occ = max(occ, (bumpH(P + t * s, axis, k1, k2, kp, lod) - h0 - rise * s) / (s * .1));
+    float need = h0 + (rise + occ * .1) * s;
+    if (occ < 1. && top > need) occ = max(occ, (bumpH(P + t * s, axis, k1, k2, kp, lod, need / max(uBump.z, 1e-3)) - h0 - rise * s) / (s * .1));
     s *= 2.2;
   }
   return 1. - uBump.x * smoothstep(0., 1., occ);
@@ -133,10 +142,15 @@ float bumpShadow(vec3 P, vec3 G, vec3 w, float k1, float k2, float kp, float pix
 const vec3 COOL = vec3(.72, .86, 1.);
 
 // The slope variance of the detail that faded out with distance. The highlight widens by it, so far rock turns
-// rough rather than glossy (Toksvig). bumpVis is the sun the bumps leave a point (bumpShadow). Each fragment shader
-// sets both before shade().
+// rough rather than glossy (Toksvig). Each fragment shader sets it before shade(). bumpK holds bumpShadow's k1, k2
+// and kp and bumpW its side weights, for a shader that defines BUMPS. shade() asks for the bumps' shadow only where
+// the sun shadow map leaves some sun.
 
-float lostSlope = 0., bumpVis = 1.;
+float lostSlope = 0.;
+#ifdef BUMPS
+vec3 bumpK = vec3(0.), bumpW = vec3(0.);
+float bumpPixel = 1.;
+#endif
 const vec3 AXES2 = vec3(2400. * 2400., 2700. * 2700., 2100. * 2100.);
 
 vec3 shade(vec3 P, vec3 S, vec3 N, vec3 G, vec3 V, vec3 alb, float ao, float gloss, float edge, float crinkle, vec3 flood) {
@@ -145,25 +159,33 @@ vec3 shade(vec3 P, vec3 S, vec3 N, vec3 G, vec3 V, vec3 alb, float ao, float glo
   float dist = length(V), mu = max(dot(n, v), 0.), grazing = (1. - max(dot(gv, v), 0.)) * (.55 + .45 * smoothstep(300., 3000., dist));
   vec3 direct = vec3(0.), fill = ambientLightColor, spec = vec3(0.), glow = vec3(0.);
 #if NUM_DIR_LIGHTS > 0
+
+  // The loop only gathers the sun's color, so the costly sun terms compile once, not once per light.
+
+  vec3 c = vec3(0.);
   for (int i = 0; i < NUM_DIR_LIGHTS; i++) {
-    vec3 l = directionalLights[i].direction, c = directionalLights[i].color;
-    float mu0 = dot(n, l), g0 = dot(gv, l), face = smoothstep(-.06, .08, g0);
-    if (dot(l, sunV) > .995) {
+    vec3 l = directionalLights[i].direction;
+    if (dot(l, sunV) > .995) c += directionalLights[i].color;
+    else fill += directionalLights[i].color * max(dot(n, l), 0.) * smoothstep(-.06, .08, dot(gv, l)) * ao;
+  }
+  float g0 = dot(gv, sunV), face = smoothstep(-.06, .08, g0), vis = 0.;
+  if (face > 0.) vis = sunVis(S + G * uShadowLift + uSun * (uShadowLift * .5), G) * face;
+#ifdef BUMPS
+  if (vis > 0. && dist < 14000.) vis *= bumpShadow(P, G, bumpW, bumpK.x, bumpK.y, bumpK.z, bumpPixel);
+#endif
 
-      // The mesh normal carries the flat lunar half and the bent normal the Lambert half, so fine bumps shade
-      // softly even where the sun rakes the ground.
+  // The mesh normal carries the flat lunar half and the bent normal the Lambert half, so fine bumps shade softly
+  // even where the sun rakes the ground.
 
-      float vis = face > 0. ? sunVis(S + G * uShadowLift + uSun * (uShadowLift * .5), G) * face * bumpVis : 0.;
-      float soft = smoothstep(-.3, .2, mu0), ls = max(g0, 0.) / max(max(g0, 0.) + max(dot(gv, v), 0.), 1e-3) * soft;
-      float ll = (1. - uMatte.x) * max(mu0, 0.) + uMatte.x * 2. * ls;
-      direct += c * ll * vis * mix(1., ao, .6);
-      vec3 hv = safe(l + v);
-      float nh = max(dot(n, hv), 0.), a = min(uShine.x + uShine.w * lostSlope, 1.), d = a / (3.1416 * pow(nh * nh * (a - 1.) + 1., 2.));
-      float fr = min((.04 + .96 * pow(1. - max(dot(v, hv), 0.), 5.)) / .0402, uShine.y), k = .12, nl = max(mu0, 0.);
-      float sm = nl / (nl * (1. - k) + k) * .25 / (mu * (1. - k) + k);
-      spec += c * d * fr * sm * smoothstep(.97, .75, dot(l, v)) * vis * gloss;
-      glow += c * (edge * smoothstep(-.1, .35, g0) * uEdge.x + pow(grazing, 4.) * nl * uEdge.y) * vis;
-    } else fill += c * max(mu0, 0.) * face * ao;
+  if (vis > 0.) {
+    float mu0 = dot(n, sunV), nl = max(mu0, 0.), soft = smoothstep(-.3, .2, mu0), ls = max(g0, 0.) / max(max(g0, 0.) + max(dot(gv, v), 0.), 1e-3) * soft;
+    direct += c * (((1. - uMatte.x) * nl + uMatte.x * 2. * ls) * vis * mix(1., ao, .6));
+    vec3 hv = safe(sunV + v);
+    float nh = max(dot(n, hv), 0.), a = min(uShine.x + uShine.w * lostSlope, 1.), q = nh * nh * (a - 1.) + 1., d = a / (3.1416 * q * q);
+    float fr = min((.04 + .96 * pow5(1. - max(dot(v, hv), 0.))) / .0402, uShine.y), k = .12;
+    float sm = nl / (nl * (1. - k) + k) * .25 / (mu * (1. - k) + k);
+    spec += c * (d * fr * sm * smoothstep(.97, .75, dot(sunV, v)) * vis * gloss);
+    glow += c * ((edge * smoothstep(-.1, .35, g0) * uEdge.x + pow4(grazing) * nl * uEdge.y) * vis);
   }
 #endif
 #if NUM_HEMI_LIGHTS > 0
@@ -172,15 +194,15 @@ vec3 shade(vec3 P, vec3 S, vec3 N, vec3 G, vec3 V, vec3 alb, float ao, float glo
 #if NUM_POINT_LIGHTS > 0
   for (int i = 0; i < NUM_POINT_LIGHTS; i++) {
     vec3 d = pointLights[i].position - V;
-    float len = max(length(d), 1.), cut = pointLights[i].distance > 0. ? pow(clamp(1. - pow(len / pointLights[i].distance, 4.), 0., 1.), 2.) : 1.;
-    direct += pointLights[i].color * cut / max(pow(len, pointLights[i].decay), .01) * max(dot(n, d / len), 0.) * ao;
+    float len = max(length(d), 1.), cut = pointLights[i].distance > 0. ? pow2(max(1. - pow4(len / pointLights[i].distance), 0.)) : 1.;
+    if (cut > 0.) direct += pointLights[i].color * cut / max(pow(len, pointLights[i].decay), .01) * max(dot(n, d / len), 0.) * ao;
   }
 #endif
 
   // The rim: bumps seen edge-on near the outline of the base ellipsoid, lit or dark, from a few km out. crinkle
   // breaks it into flecks, so it reads as crumpled rock catching a cool light.
 
-  glow += vec3(pow(1. - mu, 4.) * smoothstep(.8, .97, 1. - abs(dot(e, v))) * smoothstep(3000., 8000., dist) * crinkle * uEdge.z);
+  glow += vec3(pow4(1. - mu) * smoothstep(.8, .97, 1. - abs(dot(e, v))) * smoothstep(3000., 8000., dist) * crinkle * uEdge.z);
   vec3 col = alb * uLook.x * (direct + fill * uLook.y + flood * ao) + (spec * uLook.z + glow) * COOL;
   col = min(col, vec3(uLook.w));
   return all(greaterThanEqual(col, vec3(0.))) ? col : vec3(0.);
@@ -214,7 +236,11 @@ void main() {
 }
 `;
 
-export const chunkFragment = shadow => /* glsl */`
+// cut adds the box cut's discard. It lives in a program of its own, because a discard keeps the GPU from skipping
+// hidden ground.
+
+export const chunkFragment = (shadow, cut) => /* glsl */`
+#define BUMPS
 varying vec3 vPos;
 varying vec3 vNor;
 varying vec3 vView;
@@ -224,8 +250,8 @@ varying float vSkirt;
 ${shadow}
 ${COMMON}
 void main() {
-  if (uCutN > 0 && inCut(vPos)) discard;
-  vec3 G = safe(vNor), w = pow(abs(G), vec3(4.)), g = vec3(0.);
+  ${cut ? 'if (inCut(vPos)) discard;' : ''}
+  vec3 G = safe(vNor), w = G * G * G * G, g = vec3(0.);
   w /= w.x + w.y + w.z;
   float dist = length(vView), ao = vA.x, cav = vA.y * 2. - 1., tone = vA.z * 2.008 - 1.008, pond = vA.w, cutK = vB.x;
   float pixel = length(fwidth(vPos)) * .7;
@@ -263,8 +289,8 @@ void main() {
   alb *= mix(vec3(1.), vec3(1.45, 1.05, .68), uMatte.w * (.35 + .65 * ridge) * smoothstep(.3, .7, d1.x));
   alb *= mix(vec3(1.), vec3(.82, .95, 1.18), uMatte.w * crease);
   float bk = uShine.z * uShine.z, kp = dist < 2600. * reach ? (1. - smoothstep(900. * reach, 2600. * reach, dist)) * (1. - .7 * cutK) : 0.;
-  bumpVis = dist < 14000. ? bumpShadow(vPos, G, w, .65 * rough * f1 * uShine.z, rough * f2 * uShine.z, kp * uShine.z, pixel) : 1.;
-  lostSlope = .3 * bk * (pow(.65 * rough * (1. - f1), 2.) + pow(rough * (1. - f2), 2.) + pow((.4 + .6 * rough) * (1. - f3), 2.));
+  bumpK = vec3(.65 * rough * f1, rough * f2, kp) * uShine.z; bumpW = w; bumpPixel = pixel;
+  lostSlope = .3 * bk * (pow2(.65 * rough * (1. - f1)) + pow2(rough * (1. - f2)) + pow2((.4 + .6 * rough) * (1. - f3)));
   float gloss = (.45 + .9 * ridge + .3 * max(tone, 0.)) * (1. - .7 * pond) * (.6 + .8 * d1.y);
   vec3 flood = vB.yzw * vB.yzw * 8.;
 
@@ -352,7 +378,7 @@ varying vec3 vC;
 ${shadow}
 ${COMMON}
 void main() {
-  vec3 G = safe(vNor), w = pow(abs(G), vec3(4.)), g = vec3(0.);
+  vec3 G = safe(vNor), w = G * G * G * G, g = vec3(0.);
   w /= w.x + w.y + w.z;
   float dist = length(vView), size = vUp.z, near = 1. - smoothstep(90., 300., dist);
   vec3 q = vPos + vUp.y * 37.;
@@ -372,7 +398,7 @@ void main() {
   // texels takes the light of the ground it stands on instead of the shadow of its own bump. Large stones cast into
   // the map and ask from their surface.
 
-  lostSlope = .3 * uShine.z * uShine.z * (pow(1.1 * (1. - near), 2.) + pow(.5 * (1. - near), 2.));
+  lostSlope = .3 * uShine.z * uShine.z * (pow2(1.1 * (1. - near)) + pow2(.5 * (1. - near)));
   vec3 S = vPos + (vC * .5 + uSun * .6) * size * (1. - smoothstep(5., 12., size));
   gl_FragColor = vec4(shade(vPos, S, N, G, vView, alb, ao, .25 + .3 * d1.y, 0., 1., vFlood), 1.);
   #include <tonemapping_fragment>
