@@ -65,6 +65,18 @@ The Moon layer shows Heinlein, the twelfth district of New Angeles, on the Sea o
 | Prosperity Mining Depot | The depot bombed during a miners' protest, which started the Insurrection. Site INVENTED. | A breached, airless depot kept as a memorial: a fence, a plaque wall, names lit at night. | WoA p. 151, SotB p. 210 |
 
 Additions to the places above:
+- The Cinch (INVENTED, site `cinch`): a terraced crater town 1.6 km across, 14 streets deep under a net roof. A ride can cross its open bowl in a glass tube.
+- The Gyre (INVENTED, site `gyre`): a leaning fabric ring full of warm and cold air, where winged flyers circle on the draft.
+- Along the Melange Loop (all INVENTED, names and stories too):
+  - Peakworks (site `peakworks`): an ice drillers' camp on the great crater's central peak, with lit terraces, a railway and a beacon mast.
+  - Dandelion Crater (`raycrater`): a small young crater with pale rays, a survey camp and two laser heads.
+  - Mirrorworks (`mirrorworks`): a solar furnace in rings of mirrors that melts dust into glass blocks.
+  - Skylight (`skylight`): a camp on the floor of a collapsed lava tube, under a crane.
+  - Wolff Slide (`slide`): a boulder slope below Mons Wolff, held by nets and fences.
+  - Wolff Relay Line (`masts`): seven radio masts with a light that runs down the line.
+  - Melange Boneyard (`boneyard`): a scrapyard for old harvesters.
+- The Quiet Field (INVENTED, site `dishes`): a radio observatory beside the Tube-lev Loop.
+- Each of these builds only if the plan has its site.
 - Kaguya: the clone hanamachi, a lantern-lit entertainment lane (WoA p. 156); the Flying Saucer Diner, a kitsch tourist diner secretly owned by Weyland (SotB ch. 1); the Tycho Hilton and the Lunar Madre, named hotels in the rim ring that look across the plain to Lunacent's spires (WoA p. 152); the free trader IFT Estelar parked at a private pad (SotB ch. 1).
 - Tranquility Home: the grave of the first man to die on the Moon, under glass in a street (WoA p. 157).
 - The Docklands: a guarded Weyland freeport (WoA p. 162); Stormriders, a small honest courier shop (SotB p. 217).
@@ -133,6 +145,8 @@ Relief (`relief` in plan.json, shapes in ground.js, INVENTED). It bakes into the
 
 - The sun stands 4.6 degrees high, so a height throws a shadow 12 times its length to the west. Check that no place lies in it before you raise a rim or a hill.
 - `near` in `plan.json` keeps a site whole farther than the others. `cast: false` keeps its own shadows off the ground.
+- The relief flattens inside a site's `r` (`PADS` in ground.js). On a slope that cuts a round step, which shows as a dark ring at sunrise. `pad: false` leaves the relief alone, so the kit must take every height from `at()`.
+- The ground has room for 48 holes (`HOLES` in ground.js), and the plan uses about 34. Tunnel portals and pits share them. The page logs a warning when some stay covered.
 
 Connections (city.js), following the map's drawn tubes and SotB p. 210:
 - Tube corridors: Lunacent – Harriman – Angel Arena, and the ring of small domes round Lunacent.
@@ -152,38 +166,77 @@ Connections (city.js), following the map's drawn tubes and SotB p. 210:
 | `track` | The launch track, breech to muzzle (`TRACK`) |
 | `junctions` | Named points that lines share |
 | `lines`, `roads`, `belts` | The ways between the places |
-| `ride` | The Tube-lev loop (INVENTED): `pts` as `[x, z, y]`, `sights`, `hints` |
+| `rides` | The rides (INVENTED), a list. The map rides every one |
+
+A ride's fields:
+
+| Key | Holds |
+|---|---|
+| `id` | Short, lowercase, unique and stable. `?ride=<id>` and the music key use it |
+| `name`, `color` | What the planner, the atlas, the panel, the portals and the stations show |
+| `closed` | true for a loop (3 points or more), false for a line (2 or more), which runs from end to end and turns back at its last stop |
+| `music` | `key` (`moon-<id>` if left out) and `mood`, the text for the track's prompt |
+| `pts` | The route's points as `[x, z, y]` |
+| `stops` | `name`, `at`, and `dwell` in seconds if the stop sets its own. Otherwise 3 s, or 12 s at the first and last stops of a line (`DWELL`, `END_DWELL` in `ride-time.js`) |
+| `sights`, `hints` | What the ride slows down for, and the windows in its tunnels |
 
 - A line's point is `[x, z]`, `"@end"` (a station end, which follows its place) or `"#junction"`.
 - A ride point's `y` is the tube center's height over the ground under it, or its depth when negative.
 - A hint's `side` is 1 for the right of the direction of travel and -1 for the left.
 - `layout.js` loads the file and exports `PLAN`, `SITES`, `RELIEF` and `TRACK`. `FIELDS` follows the Melange sites. Views, light modes and accents stay in JS. `layout.js` uses fetch, so it loads only in a page; a Node script reads `plan.json` itself.
 - `ends.js` works out the station ends and resolves a line's points.
-- `ride-path.js` turns the data into paths. `network(plan, at)` gives the lines, roads and belts to `city.js`. `ridePath(plan, at)` gives the loop. Neither needs three.js or the page. The calls are described in the file.
-- A line rises over the belts, the launch track, the Harriman corridor and the lines before it in the list. The loop rises over all of them. The code finds the crossings, so nothing about them is in the data.
-- Between two points over the ground the loop keeps its height over the ground and bridges hollows. Every other stretch runs straight from point to point, through hills and across craters. A portal stands wherever the loop meets the ground, so a straight stretch through a crater crosses it in the open, on pylons, with a portal in each wall.
+- `ride-path.js` turns the data into paths. `network(plan, at)` gives the lines, roads and belts to `city.js`. `ridePaths(plan, at)` gives every ride's path, `routePath(ride, at, lines)` one ride, and `ridePath(plan, at)` the ride `loop`. `ridesOf(plan)` lists the rides and also reads a version 1 plan, which has one loop under `ride`. None of them needs three.js or the page. The calls are described in the file.
+- A line rises over the belts, the launch track, the Harriman corridor and the lines before it in the list. A ride rises over all of them and, above ground, over the rides before it in the list. The code finds the crossings, so nothing about them is in the data.
+- Between two points over the ground a ride keeps its height over the ground and bridges hollows. Every other stretch runs straight from point to point, through hills and across craters. A line may start or end underground, with no portal at that end. A portal stands wherever a ride meets the ground, so a straight stretch through a crater crosses it in the open, on pylons, with a portal in each wall.
 - `HEINLEIN_PLAN=<file>` makes `serve.mjs`, `heinlein-data.mjs` and every harness page (`shot.mjs`, smoke) use that plan in place of `plan.json`.
 
 Underground parts use `K.deep()`, `{ deep: true }` or `K.deepLit()` (see the header of `kit.js`). They look the same in both light modes only if the view keeps one exposure and one bloom, because the modes differ in both.
 
-- `ride-time.js` holds the ride's speeds and its timetable. The ride and the planner share it.
+- `ride-time.js` holds a ride's speeds and its timetable, with its stops. The ride and the planner share it.
 
-## Tube-lev loop
+## Tube-lev rides
 
-A ride in the front of a tube-lev, 20.9 km round, about 5:25 at 1x, 6.3 km of it underground (all INVENTED; tube-lev itself is canon). It is the last row of the Moon's atlas. The camera stays in the cab.
+A visitor rides in the front of a tube-lev, on any ride in `plan.json` (all INVENTED; tube-lev itself is canon). Each ride is a row of the group "Tube-lev rides" in the Moon's atlas. The camera stays in the cab. A loop laps. A line runs to its last stop, waits and comes back.
+
+The cab shows place labels as New Angeles does, and hides them in a tunnel. The Labels button shares New Angeles' stored choice (`rideLabels`). A tapped label opens its card, docked to the ride's panel, and the view holds the place in the part of the screen they leave free until a drag or an arrow key.
 
 | File | Does |
 |---|---|
-| `land/loop.js` | Builds the tube, the portals with their doors, the bore, the trains, and opens the bore for the hints |
-| `ride.js` | The cab, the camera, the panel, and the turn of the view toward a hint on one side (`GLANCE`) or a place above ground that a sight names (`PLACE`) |
+| `land/loop.js` | Builds every ride: tube, portals with doors, bore, trains, line ends, a station at every stop. Opens the bore for the hints |
+| `station.js` | One stop. Above ground a glass vault over two platforms, underground a hall in the rock |
+| `ride.js` | The cab, the camera, the panel, the stops, and the turn of the view toward a hint on one side (`GLANCE`) or a place above ground that a sight names (`PLACE`) |
 | `train.js` | The oncoming trains within 150 m of the camera. Farther trains use the lines' cars in `land/city.js` |
-| `ride-path.js`, `ride-time.js` | The path and the timetable, plain JS |
-| `under/<kind>.js` | One hint each: `service`, `station`, `harriman`, `sealed`, `foundations`, `vault` |
+| `ride-path.js`, `ride-time.js` | The paths and the timetable, plain JS |
+| `under/<kind>.js` | One hint each: `service`, `station`, `harriman`, `sealed`, `foundations`, `vault`, `cinch`, `cistern`, `lavatube`, `crossbore`, `seam` |
+
+### Stops
+
+- A station takes 78 m of the tube or the bore (`SPAN`) and 34 m of ground to each side (`WIDE`). The city keeps clear of it.
+- A stop on a portal's ramp or behind its doors gets no platform. `loop.js` logs a warning and the planner shows one.
+- A road under a stop can meet an entrance dome or a leg. The planner warns, and about 60 m along the ride is enough.
+- A stop's hall takes the place of a hint that it cuts into.
+- The gates open beside the visitor's train when it stands, and `doors(side, k)` opens them for the other trains.
+
+### Interchanges
+
+- Stops of two rides join when they share a name and lie within 60 m of each other. `interchanges()` in `ride-path.js` finds them for the map and the planner.
+- Stacked: the tubes lie 10 m or more apart in height, at any angle over about 3 degrees. The later ride's lift is level over the platforms.
+- Side by side: both tubes on the surface or both underground, within 25 degrees of parallel, 8 to 40 m apart.
+- Three or more rides join only if all run side by side or all are stacked. A ride that crosses over a side-by-side pair keeps a plain station, and the planner warns.
+- `interchange(K, { kind, stops })` in `station.js` builds one model for all its stops and returns `{ update, doors(i, side, k), below }`. `i` is the stop's index, and `below` lists the parts that show from the tunnel. `loop.js` falls back to plain stations if it fails.
+- `guest()` in `loop.js` draws the train that a rider waits for after a change in `ride.js`.
+- The planner's tools "Snap to the crossing" and "Run alongside" are in `tools/heinlein/join.js`. "Run alongside" keeps the old route if every way has a grade over 12 %, a bend under 110 m or tubes too close.
+
+### Drawing cost
+
+- The tube and the guideway have a point every 12 m in bends and up to 48 m on straights (`sparse()` in `loop.js`).
+- The bore is cut into cells of 1 km (`cells()`), so only the cells in view and within 1.5 km draw. `colony.js` calls the loop's `packed()` for it once the kit has merged its shapes.
+- Measure explorer views with `shot.mjs --after=2`. The first frames also draw parts that hide a moment later.
 
 ### Editing the route
 
 1. Run `node spikes/map/gen/serve.mjs` (add another port if 8766 is taken) and open `http://127.0.0.1:8766/spikes/map/tools/heinlein/`.
-2. Drag places, lines or loop points. The profile at the bottom sets heights and depths. Warnings name steep grades, tight bends, shallow tunnels, a tube that barely breaks the surface, hints too close to a portal and buildings in the way. Warnings that the saved plan has too stand in their own group.
+2. Drag places, lines or the points of a ride. The Rides tab lists every ride and makes new ones. The profile at the bottom sets the chosen ride's heights and depths. Warnings name steep grades, tight bends, shallow tunnels, a tube that barely breaks the surface, hints or stops too close to a portal, a road, a line or another ride through a stop, stops on a slope, a wrong Cinch crossing, buildings in the way, lines without a stop at each end, stops too close together and rides too close to each other. Warnings that the saved plan has too stand in their own group.
 3. "Save to the map" writes `plan.json`. Reload the Moon, or press "Ride it".
 4. After places move, run `node spikes/map/gen/heinlein-data.mjs` (10 s) for a fresh picture and ground. Commit its files with `plan.json`.
 
@@ -197,14 +250,17 @@ A tunnel must lie 7.6 m deep within 700 m of each portal (`COVER` in `ride-path.
 - `build(K, a)` returns `{ update }`, or null. `a` holds the anchor (`x`, `y`, `z`, `dir`, `side`, `s`), the loop's `path`, the `bore` radius and `at`. The bore bends, so follow `a.path.sample(a.s + k)`.
 - The hint draws its own frame and glass, and hides itself when the camera is far away or above ground.
 - `harriman` needs a pass within 40 m of its shaft's axis, and `vault` one 58 to 80 m from Haas-Bioroid's axis, which stands 60 m north of the site's center. If these limits change, change `shaftOf()` and `warnings()` in the planner too.
+- `cistern` takes a grade up to 3.5 %. `crossbore` needs 125 m of rock to each side.
+- `cinch` stands where the ride passes nearest to the Cinch's center, 150 m or more from it and 25 to 300 m under its rim. The planner checks this.
 - Behind closed doors only the bore, the hints and places with an `under(on)` hook draw. A place needs that hook only if a part of it shows from the tunnel.
 - Underground parts use `K.deep()`, `{ deep: true }` or `K.deepLit()` (see the header of `kit.js`). The ride turns exposure and bloom to one fixed setting there (`DEEP` in `ride.js`), so both light modes look the same.
 
 ### Checks
 
-- `index.html?beanstalk=moon&ride=loop` starts the ride. `&at=<meters>` starts it there, `&pause=1` holds it, `&moonlight=sun|earth` sets the light.
-- After a change to the route or the city, ride the whole loop in both lights. Keep every point under 3 M triangles. The heaviest stretch is round the portal at Lunacent.
-- `node spikes/map/gen/beanstalk-smoke.mjs` starts the ride. It ignores missing music, so check `static/podcasts/ride/moon-tubelev.mp3` by hand.
+- `index.html?beanstalk=moon&ride=<id>` starts a ride. `&stop=<name>` starts it at a stop, `&at=<meters>` at a point, `&pause=1` holds it, `&moonlight=sun|earth` sets the light.
+- After a change to the route or the city, ride every ride it touches in both lights. Keep every point under 3 M triangles.
+- `node spikes/map/gen/beanstalk-smoke.mjs` starts the ride. It then runs a second ride past a stop and a line round its end, if the plan has them. It ignores missing music.
+- Render a new ride's track with `python3 podcast/music.py <music key>`, `git add` the MP3 in `static/podcasts/ride/`, and add `[key, ride name]` to "The Beanstalk" in `setting.js`, so "Choose track" lists it. `deploy.sh` and the public export name the rides without a track.
 
 ## Light modes
 

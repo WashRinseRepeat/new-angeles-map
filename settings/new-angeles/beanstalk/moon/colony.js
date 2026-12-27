@@ -11,7 +11,12 @@ import { lightSet } from './lights.js';
 import { SITES } from './layout.js';
 
 export const NAMES = ['city', 'lunacent', 'harriman', 'arena', 'hbrd', 'kaguya', 'bluesun', 'melange', 'melange-se', 'track', 'docklands', 'sprawl', 'tsuki', 'jinteki', 'armstrong', 'tranquility', 'ruins',
-  'sunwoods', 'framauro', 'depot', 'lovell', 'monswolff', 'agarum', 'tycho', 'clubluna', 'clarke', 'xiangong', 'leonovsk', 'beachhead', 'loop'];
+  'sunwoods', 'framauro', 'depot', 'lovell', 'monswolff', 'agarum', 'tycho', 'clubluna', 'clarke', 'xiangong', 'leonovsk', 'beachhead', 'loop', 'cinch', 'gyre',
+  'peakworks', 'skylight', 'raycrater', 'mirrorworks', 'dishes', 'slide', 'masts', 'boneyard'];
+
+// city and loop span the colony; every other place builds only while plan.json has its site.
+
+const SPANS = new Set(['city', 'loop']);
 
 // The ferry's berth comes from land/kaguya.js (port). Without Kaguya it falls back to the crater's center.
 
@@ -45,6 +50,7 @@ export async function colony({ at, light, quality = 'high', only = null, cut = n
 
   async function place(name, rest) {
     const slot = names.indexOf(name);
+    if (!SPANS.has(name) && !SITES[name]) return;
     try {
       const m = await lands()[name];
       if (m.port) ({ port, approach = 214 } = m);
@@ -53,6 +59,7 @@ export async function colony({ at, light, quality = 'high', only = null, cut = n
       points.far(SITES[name]?.glow ?? 1, slot);
       K.cut = cut;
       const api = await m.default(K) ?? {}, done = await K.finish({ far: name !== 'city' && name !== 'loop', glow: SITES[name]?.glow });
+      api.packed?.();
       done.group.name = name;
       done.group.userData.noShadow = SITES[name]?.cast === false;
       group.add(done.group);

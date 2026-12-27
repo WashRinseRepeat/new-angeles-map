@@ -60,6 +60,16 @@ export function explore(body, far, canvas, fov) {
     Object.assign(ctl, { enablePan: !on, zoomToCursor: !on });
   };
   function select(p, back = false) {
+
+    // On a ride the card opens without a flight, and the cab's view holds on its place.
+
+    if (ride?.on) {
+      chosen = p;
+      if (card) card.hidden = !p;
+      ride.focus(p ? p.look ?? p.at : null);
+      if (p) fill(p);
+      return;
+    }
     if (p && !chosen) before = now();
     if (!p && back && before) to(before);
     if (!p) before = null;
@@ -69,6 +79,22 @@ export function explore(body, far, canvas, fov) {
     if (!p) return;
     const T = p.look ?? p.at;
     to({ T, C: eye(T, { ...p.view, dist: Math.max(p.view?.dist ?? 900, p.min ?? NEAR) }) });
+    fill(p);
+  }
+  // A card opened on a ride docks to the ride's panel, as in New Angeles (dock in engine/ui.js). --up and --in are how
+  // far the panel reaches up and in from the window's bottom right corner.
+
+  // The cab then holds the place in the middle of what the card and the panel leave free: left of them where the card
+  // stands beside the panel, above them where it stands over it.
+
+  function dock() {
+    const rp = document.getElementById('mRide'), b = rp && !rp.hidden && rp.getBoundingClientRect();
+    card?.classList.toggle('docked', !!b);
+    if (b) { card.style.setProperty('--up', `${innerHeight - b.top}px`); card.style.setProperty('--in', `${innerWidth - b.left}px`); }
+    const c = card?.getBoundingClientRect(), W = innerWidth, H = innerHeight;
+    if (c?.width) ride.aim(c.left > W * .35 ? [c.left / W - 1, 0] : [0, 1 - Math.min(c.top, b?.top ?? H) / H]);
+  }
+  function fill(p) {
     if (!card) return;
     card.classList.remove('min');
     card.querySelector('.cmin').textContent = '–';
@@ -84,7 +110,8 @@ export function explore(body, far, canvas, fov) {
   // screen slides its text in, and the dot stays on the place.
 
   function place() {
-    const shown = [...covers()];
+    const shown = [...covers()], rp = ride?.on && document.getElementById('mRide');
+    for (const el of rp ? [rp, chosen && card] : []) if (el && !el.hidden) { const b = el.getBoundingClientRect(); shown.push([b.left, b.top, b.right, b.bottom]); }
     cam.updateMatrixWorld();
     for (const l of labels) l.d = cam.position.distanceTo(l.p.at);
     labels.sort((a, b) => (a.p === chosen ? -1 : b.p === chosen ? 1 : a.p.pri - b.p.pri || b.on - a.on || a.d - b.d));
@@ -120,11 +147,16 @@ export function explore(body, far, canvas, fov) {
   // gets no click, so lift() picks it.
 
   let hit = null;
+  let tap = null;
   layer.addEventListener('pointerdown', e => {
     hit = labels.find(l => l.el === e.target && e.button === 0);
+    tap = ride?.on && hit && !ride.leaving() ? { l: hit, id: e.pointerId, x: e.clientX, y: e.clientY } : null;
+    if (ride?.on) hit = null;
     try { canvas.setPointerCapture(e.pointerId); } catch {}
     canvas.dispatchEvent(new PointerEvent('pointerdown', e));
   });
+  addEventListener('pointerup', e => { if (tap?.id === e.pointerId && ride?.on && !ride.leaving() && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) <= 5) select(tap.l.p); tap = null; });
+  addEventListener('pointercancel', () => { tap = null; });
   layer.addEventListener('wheel', e => { e.preventDefault(); canvas.dispatchEvent(new WheelEvent('wheel', e)); }, { passive: false });
   layer.addEventListener('contextmenu', e => e.preventDefault());
   const keys = e => { if (e.key === 'Escape' && chosen && !e.target.closest?.('input, textarea, select')) select(null, true); }, wheel = () => { fly = null; };
@@ -138,15 +170,15 @@ export function explore(body, far, canvas, fov) {
     return { sun: far.sail(cam, { earth, sun: body.sun ?? SUN, block: { at: under.set(-cam.position.x, -RM - cam.position.y, -cam.position.z).divideScalar(1000), r: RM / 1000 - 1.5 }, belt: 0, wide: EARTH_WIDE, stars: .8 }) };
   }
 
-  // The tube-lev ride (ride.js) takes the camera from here and hands it back at the view the visitor left. An open card
+  // A tube-lev ride (ride.js) takes the camera from here and hands it back at the view the visitor left. An open card
   // shuts first, and its own way back counts as that view.
 
   const lend = on => { ctl.enabled = !on; listen(!on); layer.hidden = on; };
   async function board(on) {
     ride = await (await import('./ride.js')).tubeRide(body, scene, cam, canvas, {
       ...on,
-      start() { lend(true); on.start?.(); },
-      stop({ C, T }) { cam.position.copy(C); ctl.target.copy(T); ctl.update(); far.scene.visible = true; lend(false); on.stop?.(); },
+      start(r) { lend(true); on.start?.(r); },
+      stop({ C, T }) { if (chosen) select(null); cam.position.copy(C); ctl.target.copy(T); ctl.update(); far.scene.visible = true; lend(false); on.stop?.(); },
     });
     return ride;
   }
@@ -204,7 +236,17 @@ export function explore(body, far, canvas, fov) {
     frame(dt, t) {
       if (ride?.on) {
         ride.frame(dt);
-        if (ride.on) return draw(dt, t);
+        if (ride.on) {
+
+          // The cab shows place names as New Angeles does, unless the rider turned them off. In a tunnel they hide.
+
+          const view = draw(dt, t);
+          if (chosen && ride.leaving()) select(null);
+          if (chosen) dock();
+          layer.hidden = !ride.labels() || ride.inside() || ride.under();
+          if (!layer.hidden) place();
+          return view;
+        }
       }
       if (fly) {
         fly.t = Math.min(1, fly.t + dt / fly.d);

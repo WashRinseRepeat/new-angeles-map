@@ -95,7 +95,7 @@ async function runCheck(key, label) {
 // ---------- the planner's pictures ----------
 // One run at a time. The script stops itself after 6 minutes and reads HEINLEIN_PLAN too.
 
-const HEINLEIN = process.env.HEINLEIN_PLAN || join(MAP, 'settings', 'new-angeles', 'beanstalk', 'moon', 'plan.json');
+const MOON_PLAN = join(MAP, 'settings', 'new-angeles', 'beanstalk', 'moon', 'plan.json'), HEINLEIN = process.env.HEINLEIN_PLAN || MOON_PLAN;
 let AERIAL = null;
 function drawAerial() {
   const run = AERIAL = { running: true, failed: false, lines: [], started: Date.now(), ended: null };
@@ -217,6 +217,10 @@ createServer(async (req, res) => {
 
     let file = normalize(join(ROOT, path));
     if (file !== ROOT.slice(0, -1) && !file.startsWith(ROOT)) return send(res, 403, 'forbidden', 'text/plain');
+
+    // With HEINLEIN_PLAN set, the map page loads the same plan as the planner.
+
+    if (file === MOON_PLAN) file = HEINLEIN;
     if (existsSync(file) && statSync(file).isDirectory()) {
       if (!path.endsWith('/')) { res.writeHead(301, { Location: path + '/' + new URL(req.url, 'http://x').search }); return res.end(); }
       file = join(file, 'index.html');

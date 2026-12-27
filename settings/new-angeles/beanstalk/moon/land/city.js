@@ -5,7 +5,7 @@
 
 import * as THREE from 'three';
 import { PLAN, SITES, TRACK } from '../layout.js';
-import { inCut, network, ridePath } from '../ride-path.js';
+import { inCut, network, passes, ridePaths, shallows } from '../ride-path.js';
 import { HUE } from '../kit.js';
 import { hopper } from './arena.js';
 import { dress, embers, figure, glows } from './melange.js';
@@ -193,14 +193,17 @@ export default async function build(K) {
 
   const inSite = (x, z, m) => { for (const k in S) { const s = S[k]; if (hypot(x - s.x, z - s.z) < s.r + m) return true; } return hypot(x - SHIELD.x, z - SHIELD.z) < 480 + m || (x > S.armstrong.x - 2000 - m && x < S.armstrong.x - 700 + m && z > S.armstrong.z - 300 - m && z < S.armstrong.z + 950 + m) || (abs((z - TRACK.from[1]) * BED[0] - (x - TRACK.from[0]) * BED[1]) < 350 + m && x > TRACK.to[0] - 300 && x < TRACK.from[0] + 400); };
 
-  // The ride's loop (land/loop.js) where it runs above ground or just under it.
+  // The rides (land/loop.js) where they run above ground or just under it. BESIDE keeps 8 m from the glass of their tubes.
 
-  const loop = { X: [], Z: [], n: 0 };
-  { const p = ridePath(PLAN, at, net.all); for (let s = 0; s < p.len; s += 24) { const q = p.sample(s); if (q.y - q.ground > -16) { loop.X.push(q.x); loop.Z.push(q.z); loop.n++; } } }
-  const nearPath = (list, x, z, d, step) => list.some(p => { for (let i = 0; i < p.n; i += step) if (hypot(p.X[i] - x, p.Z[i] - z) < d) return true; return false; });
+  const routes = ridePaths(PLAN, at, net.all), rides = routes.flatMap(p => shallows(p)), BESIDE = R + 8;
+  const nearPath = (list, x, z, d) => list.some(p => passes(p, x, z, d));
   const steep = (x, z, r) => { let a = 1e9, b = -1e9; for (let i = 0; i < 8; i++) { const h = at(x + cos(i / 8 * TAU) * r, z + sin(i / 8 * TAU) * r); a = min(a, h); b = max(b, h); } return b - a; };
-  const free = (x, z, r, { line = r + 16, tilt = r * .2 } = {}) => !inSite(x, z, r + 20) && !taken.some(([a, b, q]) => hypot(a - x, b - z) < q + r) && !nearPath(lines, x, z, line, 1) && !nearPath([loop], x, z, r + 6, 1) && !nearPath(roads, x, z, r + 12, 2) && !nearPath(belts, x, z, r + 14, 1) && !nearPath([walk], x, z, r + 8, 1) && steep(x, z, r) < tilt;
+  const free = (x, z, r, { line = r + 16, tilt = r * .2 } = {}) => !inSite(x, z, r + 20) && !taken.some(([a, b, q]) => hypot(a - x, b - z) < q + r) && !nearPath(lines, x, z, line) && !nearPath(rides, x, z, r + BESIDE) && !nearPath(roads, x, z, r + 12) && !nearPath(belts, x, z, r + 14) && !nearPath([walk], x, z, r + 8) && steep(x, z, r) < tilt;
   const claim = (x, z, r) => taken.push([x, z, r]);
+
+  // A ride's station above the ground covers 78 by 68 m.
+
+  for (const o of routes.flatMap(p => p.stops)) if (!o.under) claim(o.x, o.z, 52);
 
   // ---------- details that show only near the camera ----------
 
@@ -413,17 +416,19 @@ export default async function build(K) {
       K.box(e[0], gy + h - .7, e[1], 11.3, .4, 10.3, { color: LINE, glow: 1.4, yaw }); K.pool(...e, 34, .9, COOL);
     }
 
-    // The far dome on its arm, away from the line.
+    // The far dome on its arm, away from the line. Next to a ride it swings round the hall to the first free spot.
 
-    const turn = span(-.9, .9) + PI, far = r * span(2.6, 3.6), q = F.p(sin(turn) * far, cos(turn) * far), r2 = r * span(.28, .42), k0 = (r * .98) / far;
+    const turn = span(-.9, .9) + PI, far = r * span(2.6, 3.6), r2 = r * span(.28, .42), k0 = (r * .98) / far, spot = a => F.p(sin(turn + a) * far, cos(turn + a) * far), beside = q => nearPath(rides, q.x, q.z, r2 + BESIDE);
     {
-      const ok = !nearPath(lines, q.x, q.z, r2 + 14, 1) && !nearPath(roads, q.x, q.z, r2 + 12, 1) && !inSite(q.x, q.z, r2 + 10);
+      const open = q => !nearPath(lines, q.x, q.z, r2 + 14) && !nearPath(roads, q.x, q.z, r2 + 12) && !inSite(q.x, q.z, r2 + 10);
+      let q = spot(0), ok = open(q);
+      if (ok && beside(q)) { q = [.3, -.3, .6, -.6, .9, -.9, 1.2, -1.2].map(spot).find(q => open(q) && !beside(q)); ok = !!q; }
       if (ok) { arm(mix(x, q.x, k0), mix(z, q.z, k0), q.x, q.z, max(1.8, r * .06), { kind, color: 0xa39f95, band: 1.3 * dim, windows: false, rib: 84 }); domes.push(K.dome(q.x, q.z, r2, { type: r2 < 18 ? 'hex' : 'geo', ring: 1.5 * dim, win: 1.3 * dim, color: poor ? HUE.patch : pick(TONES), ...tone })); skirt(q.x, q.z, r2, .9 * dim); claim(q.x, q.z, r2 * 1.6); }
     }
 
     // Gantries by the works, barrels of living space or glowing seed beds by the rest.
 
-    const S1 = -s, g = F.p(S1 * r * 2.05, -r * .35), clear = (a, m) => !nearPath(lines, a.x, a.z, m, 1) && !nearPath(roads, a.x, a.z, m, 1) && !nearPath(belts, a.x, a.z, m, 1) && !inSite(a.x, a.z, m);
+    const S1 = -s, g = F.p(S1 * r * 2.05, -r * .35), clear = (a, m) => !nearPath(lines, a.x, a.z, m) && !nearPath(roads, a.x, a.z, m) && !nearPath(belts, a.x, a.z, m) && !nearPath(rides, a.x, a.z, m + BESIDE) && !inSite(a.x, a.z, m);
     if (r > 28 && (type === 'shop' || type === 'tanks') && clear(g, r * 1.0)) { mid(g.x, g.z, n => gantries(n, g.x, g.z, yaw + span(-.3, .3), r * 1.5, r * 1.9, { n: 6 + round(r / 12), color: type === 'shop' ? 0xb08a4a : 0xa9adae })); K.pool(g.x, g.z, r * 1.5, .3, WARM); }
     else if (type !== 'tanks') for (let k = 0, all = type === 'green' ? 4 : 2 + floor(rnd() * 2); k < all; k++) {
       const b = F.p(S1 * r * (1.5 + k * .42), span(-.3, .3) * r); if (!clear(b, 26)) continue;
@@ -483,7 +488,7 @@ export default async function build(K) {
 
   // Hand-set ones in the small craters, then a scatter along the lines that thins out away from Lunacent.
 
-  for (const [x, z, r, o] of [[2150, -3350, 78, {}], [-1000, 2750, 40, { poor: true, dim: .8 }], [-2600, 7600, 52, { dim: .8 }], [10300, -2500, 34, { dim: .7 }]]) cluster(x, z, r, o);
+  for (const [x, z, r, o] of [[2150, -3350, 78, {}], [-1000, 2750, 40, { poor: true, dim: .8 }], [-2600, 7600, 52, { dim: .8 }], [10300, -2500, 34, { dim: .7 }]]) if (!SITES.cinch || hypot(x - SITES.cinch.x, z - SITES.cinch.z) > SITES.cinch.r) cluster(x, z, r, o);
   await K.rest();
   const heart = [1800, -1500];
   const town = lines.filter(p => !p.l.dead && !p.l.guard), plain = town.filter(p => !p.l.far);
@@ -696,7 +701,7 @@ export default async function build(K) {
     for (let i = 5, k = 0; i < p.n - 5; i += step, k++) {
       if (inCut(p.l, p.S[i] / p.len) > 0 || p.Y[i] - p.G[i] > 24 || p.Y[i] - p.G[i] < 6) continue;
       const [sx, sz] = sideOf(p, i), e = k % 4 < 2 ? 1 : -1, q = (d, a = 0) => [p.X[i] + sx * e * d + sz * a, p.Z[i] + sz * e * d - sx * a], yaw = face(-sx * e, -sz * e), t = k % 5, c = q(13), id = `${p.l.name[0]}${i}`;
-      if (nearPath(roads, ...c, 12, 2) || taken.some(([a, b, r]) => hypot(a - c[0], b - c[1]) < r * .55)) continue;
+      if (nearPath(roads, ...c, 12) || taken.some(([a, b, r]) => hypot(a - c[0], b - c[1]) < r * .55)) continue;
       detail(...c, n => {
         const y = at(...c), bx = (d, a, h, w, t_, l, o) => { const v = q(d, a); n.box(v[0], at(...v) + h, v[1], w, t_, l, { yaw, ...o }); };
         if (t === 0) { bx(14, 0, -.6, 9, 5, 6, { color: HUE.crete, kind: 4, win: .8 }); bx(14, 0, 4.4, 10, .6, 7, { color: 0x6f7376, kind: 2 }); bx(10.8, 0, 0, 2, 3, .3, { color: 0xffb870, glow: 1.1 }); bx(14, 3, 5, 1.6, 1.4, 1.6, { color: HUE.foil, kind: 2 }); }

@@ -24,12 +24,17 @@ try {
 // The track the map asks for right now. null means the theme.
 
 let asked = null;
-export function tune(key) {
+const names = {};
+
+// name is shown for a track that SETTING.music does not list.
+
+export function tune(key, name) {
   asked = key ?? null;
+  if (key && name) names[key] = name;
   update();
 }
 const wanted = () => (state.on ? (state.auto ? asked ?? BASE : state.pick ?? BASE) : null);
-const nameOf = key => TRACKS.find(t => t.file === key)?.name ?? key?.replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase()) ?? '';
+const nameOf = key => TRACKS.find(t => t.file === key)?.name ?? names[key] ?? key?.replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase()) ?? '';
 
 // ---------- playback ----------
 

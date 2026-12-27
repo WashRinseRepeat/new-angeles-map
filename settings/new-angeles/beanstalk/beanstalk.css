@@ -100,18 +100,45 @@ body.nolabels .bsLabels { display: none; }
 #bsCard:not([hidden]) { display: block; }
 #bsCard h2 { padding-right: 60px; }
 
+/* A card opened on a tube-lev ride docks to the ride's panel, as in New Angeles: beside it where the window is wide, or
+   short and wider than a phone, above it elsewhere. explorer.js sets --up and --in. */
+
+body:has(#mRide:not([hidden])) #bsCard.docked { bottom: calc(var(--up) + 8px); }
+body:has(#mRide:not([hidden])) #bsCard.docked .body { max-height: min(52vh, calc(100vh - var(--up) - 210px)); }
+@media (max-width: 600px), (max-height: 500px) { body:has(#mRide:not([hidden])) #bsCard.docked .body { max-height: min(32vh, calc(100vh - var(--up) - 60px)); } }
+@media (min-width: 951px), (max-height: 500px) and (min-width: 601px) {
+  body:has(#mRide:not([hidden])) #bsCard.docked { left: auto; right: calc(var(--in) + 12px); bottom: 16px; }
+  body:has(#mRide:not([hidden])) #bsCard.docked .body { max-height: 52vh; }
+}
+@media (max-height: 500px) and (min-width: 601px) {
+  body:has(#mRide:not([hidden])) #bsCard.docked { bottom: 8px; width: min(320px, calc(100vw - var(--in) - 20px)); }
+  body:has(#mRide:not([hidden])) #bsCard.docked .body { max-height: 40vh; }
+}
+
 @media (max-width: 700px) {
   #bsAlt { font-size: 18px; }
   #bsCap { top: 12vh; }
 }
 
-/* ---------- the tube-lev ride ---------- */
+/* ---------- the tube-lev rides ---------- */
 
-/* The atlas row that starts it, and its panel, after New Angeles' (#ride in ui.css). --p is the way to the next sight. */
+/* The atlas rows that start them, and their panel, after New Angeles' (#ridePick and #ride in ui.css). --c is the ride's
+   color and --p the way to the next stop or sight. */
 
-#bsAtlas .loop { height: auto; padding-block: 8px; align-items: flex-start; text-align: left; }
-#bsAtlas .loop i { flex: none; margin-top: 5px; }
-#bsAtlas .loop small { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; line-height: 1.4; white-space: normal; }
+#bsAtlas p.rides { margin: 2px 0 6px; padding: 0 4px 0 18px; color: var(--muted); font-size: 12px; line-height: 1.4; }
+#bsAtlas details.ride > summary i { flex: none; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; }
+#bsAtlas .stns { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 4px 8px 18px; }
+#bsAtlas .stns button { font-size: 12px; }
+#bsAtlas .stn > summary { padding: 7px 12px; border: 1px solid var(--line); border-radius: 8px; font-size: 12px; cursor: pointer; }
+#bsAtlas .stn[open] { flex-basis: 100%; }
+#bsAtlas .stn[open] > summary { width: fit-content; border-color: var(--line-on); }
+#bsAtlas .stn > div { display: grid; gap: 4px; padding: 6px 0 6px 10px; }
+#bsAtlas .stn span { color: var(--muted); font-size: 12px; }
+#bsAtlas .stn button { display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: left; }
+#bsAtlas .stn small { color: var(--muted); white-space: nowrap; }
+#bsAtlas .leaf.ride { height: auto; padding-block: 8px; align-items: flex-start; text-align: left; }
+#bsAtlas .leaf.ride i { flex: none; margin-top: 5px; }
+#bsAtlas .leaf.ride small { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; line-height: 1.4; white-space: normal; }
 
 #mRide { --c: var(--accent); position: fixed; z-index: 6; right: 16px; bottom: 16px; box-sizing: border-box; width: 316px; padding: 12px 14px 14px; touch-action: manipulation; }
 #mRide[hidden] { display: none; }
@@ -128,12 +155,20 @@ body.nolabels .bsLabels { display: none; }
 #mRide .track { position: relative; height: 14px; margin: 10px 0 12px; }
 #mRide .track::before, #mRide .track .done { content: ''; position: absolute; left: 12px; right: 12px; top: 5px; height: 4px; background: var(--c); }
 #mRide .track::before { opacity: .5; }
+#mRide .track::after { content: ''; position: absolute; inset: 1px 6px; background: radial-gradient(circle at 6px 50%, var(--bg) 2.6px, #fff 3.2px 5.4px, transparent 6px), radial-gradient(circle at calc(100% - 6px) 50%, var(--bg) 2.6px, #fff 3.2px 5.4px, transparent 6px); }
 #mRide .track i { transition: transform .25s linear; }
 #mRide .track.jump i { transition: none; }
 #mRide .track .done { transform-origin: 0 0; transform: scaleX(var(--p, 0)); }
 #mRide .track .train { position: absolute; z-index: 1; inset: 0; transform: translateX(calc(var(--p, 0) * (100% - 24px))); }
 #mRide .track .train::before { content: ''; position: absolute; left: 0; top: 0; box-sizing: border-box; width: 24px; height: 14px; border: 2px solid var(--bg); border-radius: 7px; background: #fff; }
-#mRide .bar { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+#mChange { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 6px; margin-bottom: 6px; }
+#mChange[hidden] { display: none; }
+#mChange button { min-height: 44px; padding: 6px 10px; border: 0; border-radius: 8px; background: var(--c); color: #08111c; font-size: 13px; font-weight: 600; line-height: 1.2; }
+@media (hover: hover) { #mChange button:hover { filter: brightness(1.15); } }
+#mRide .bar { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+#mRide #mLabels .off { display: none; }
+#mRide #mLabels[aria-pressed=false] .off { display: inline; }
+#mRide #mLabels[aria-pressed=false] svg { color: var(--muted); }
 #mRide .bar button { display: grid; justify-items: center; align-content: center; gap: 4px; min-width: 0; height: 52px; padding: 0; border-radius: 8px; font-size: 12px; line-height: 1; white-space: nowrap; }
 #mRide .bar :is(svg, b) { height: 20px; color: var(--text-strong); }
 #mRide .bar b { font-size: 16px; line-height: 20px; font-variant-numeric: tabular-nums; }
@@ -141,8 +176,8 @@ body.nolabels .bsLabels { display: none; }
 @media (hover: hover) { #mRide :is(.bar button, #mExit):hover { background: var(--hover); border-color: var(--line-on); } }
 #mRide button:active { transform: scale(.97); }
 #mRide button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-#mHint { position: absolute; left: 0; right: 0; bottom: calc(100% + 10px); width: max-content; margin: 0 auto; padding: 6px 12px; border-radius: 999px; background: var(--subtitle-bg); color: var(--subtitle); font-size: 13px; pointer-events: none; opacity: 0; animation: rHint 8s 2.4s ease-in-out; }
-#mHint[hidden] { display: none; }
+#mLook { position: absolute; left: 0; right: 0; bottom: calc(100% + 10px); width: max-content; margin: 0 auto; padding: 6px 12px; border-radius: 999px; background: var(--subtitle-bg); color: var(--subtitle); font-size: 13px; pointer-events: none; opacity: 0; animation: rHint 8s 2.4s ease-in-out; }
+#mLook[hidden] { display: none; }
 @media (max-width: 600px) {
   #mRide { left: 8px; right: 8px; bottom: max(8px, env(safe-area-inset-bottom)); width: auto; }
   #mExit { width: 40px; height: 40px; margin: -4px -6px 0 0; }

@@ -71,7 +71,7 @@ The engine (`engine/`) is generic. Everything that belongs to New Angeles lives 
 | `requests/` | GM change requests, one JSON and PNG each. `requests/README.md` says how to work them |
 | `gen/serve.mjs` | local dev server with `POST /api/places`, `POST /api/requests` `/api/feedback` and `/api/heinlein`; serves byte ranges, so tour audio can seek |
 | `gen/heinlein-data.mjs`, `gen/heinlein-shape.mjs` | the Heinlein planner's heights and pictures (10 s, rerun after places on the Moon change), and the check of a plan before it is saved |
-| `tools/heinlein/` | the Heinlein planner: moves places, lines and the tube-lev loop's route on the Moon and saves them to `moon/plan.json` |
+| `tools/heinlein/` | the Heinlein planner: moves places, lines and the tube-lev rides with their stops on the Moon and saves them to `moon/plan.json` |
 | `districts.json` | one-line canon summaries per district, for the atlas |
 | `layouts/index.mapindex.json` (site) | `map-index.json`: locations and recaps with their location links in order, for tours and search |
 | `settings/new-angeles/` | the New Angeles setting pack: `setting.js`, styles, station kits, tour moves, kits, places, card texts, landmarks |
@@ -198,15 +198,18 @@ New Angeles' Beanstalk ride lives in `settings/new-angeles/beanstalk/`:
 | `midway/` | Midway's landmarks and the deck top, one file each, built from station.js's `KIT` |
 | `probe.html` | Midway alone, for `gen/station-shot.mjs`, which renders the station in seconds without the city |
 | `midway.js` | exploring Midway: orbit, labels, cards, interiors that open up close |
-| `moon/HEINLEIN.md` | the Moon's brief: places, data, light modes, the tube-lev loop and how to edit it |
-| `moon/plan.json` | every place, hill, line, road and belt of Heinlein, and the ride's route. `tools/heinlein` edits it |
-| `moon/ends.js`, `moon/ride-path.js`, `moon/ride-time.js` | the stations' ends, the lines' and the loop's paths, the ride's timetable. Plain JS, shared with the planner |
-| `moon/land/loop.js` | the tube-lev loop: tube, portals and doors, bore, trains |
-| `moon/ride.js` | the ride on the loop: cab, camera, panel |
-| `moon/train.js` | the loop's trains as seen from the cab a few meters away |
+| `moon/HEINLEIN.md` | the Moon's brief: places, data, light modes, the tube-lev rides and how to edit them |
+| `moon/plan.json` | every place, hill, line, road and belt of Heinlein, and the rides. `tools/heinlein` edits it |
+| `moon/ends.js`, `moon/ride-path.js`, `moon/ride-time.js` | the stations' ends, the lines' and the rides' paths, a ride's timetable. Plain JS, shared with the planner |
+| `moon/land/loop.js` | every tube-lev ride: tube, portals and doors, bore, trains, stations |
+| `moon/station.js` | one stop of a ride, above ground or in a tunnel |
+| `moon/land/cinch.js`, `gyre.js` | the Cinch, a crater town with an open bowl, and the Gyre, a flight ring. Both build only if the plan has their site |
+| `moon/ride.js` | a ride: cab, camera, panel, stops |
+| `moon/train.js` | the rides' trains as seen from the cab a few meters away |
 | `moon/under/service.js`, `station.js` | sights beside the tunnel: Lunacent's service levels, a small station. `service.js` holds the shader and figures of both |
 | `moon/under/sealed.js`, `foundations.js` | a sealed side tunnel, old mining foundations. `sealed.js` holds the rock tools of both |
 | `moon/under/harriman.js`, `vault.js` | the bridge through Harriman's shaft, the window into Haas-Bioroid's vault. They work with `land/harriman.js` and `land/hbrd.js` |
+| `moon/under/cinch.js` | the glass tube through the Cinch's bowl. It works with `land/cinch.js` |
 
 The camera flies to the docked pod and boards it. The climb up to about 8 km is the map itself, with its camera in the pod. Above that the module draws its own frames, and the city stays in memory. Both ways, the step between the two happens inside a cloud deck that covers the view for about a second. The whole ride stays in the pod, which rises into the dock bay inside Midway Station Down. Once it docks, the camera backs out through the glass and glides to Midway's home view, where the station's orbit takes over. The ride down starts with the same glide in reverse. It ends with the camera leaving the pod for a view over the top of the Root (`LAND` in `beanstalk.js`), where the map takes over. To redraw `topdown-night.jpg`, see the comment above `CITY` in `space.js`.
 

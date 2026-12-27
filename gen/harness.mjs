@@ -83,8 +83,10 @@ export const INIT = (o = {}) => {
 
 // Routes the CDN three.js requests to the local copy. In three.module.js each Math.random() call becomes
 // __threeRandom(), the same stream INIT gives it, since reading the stack on each of its many id draws slows the load.
+// HEINLEIN_PLAN names a file the Moon loads in place of moon/plan.json, as in serve.mjs.
 
 export async function routeThree(page) {
+  if (process.env.HEINLEIN_PLAN) await page.route('**/beanstalk/moon/plan.json', r => r.fulfill({ path: process.env.HEINLEIN_PLAN, contentType: 'application/json' }));
   const three = join(GEN, 'node_modules/three/'), vendor = join(GEN, '../vendor/three/');
   if (!existsSync(three)) throw new Error('three.js not found. Run `npm install` in spikes/map/gen.');
 
@@ -123,8 +125,7 @@ export async function slot() {
 // server, and closing the browser frees its slot. MAP_QUERY adds URL parameters to every page, such as
 // MAP_QUERY=worker=0 for a whole run with the land built on the main thread. With timeout (ms), a page that does
 // not load in time throws with the page's errors. The page opens at 640x400, so anything it sizes at load (a
-// Beanstalk stop's home view) keeps that size after setViewportSize until the page sizes it again. HEINLEIN_PLAN
-// names a file the Moon loads in place of moon/plan.json, as in serve.mjs.
+// Beanstalk stop's home view) keeps that size after setViewportSize until the page sizes it again.
 
 export async function openMap(query = '', page = 'index.html', { timeout = 0 } = {}) {
   if (process.env.MAP_QUERY) query = `${query || '?'}${query ? '&' : ''}${process.env.MAP_QUERY}`;
@@ -140,7 +141,6 @@ export async function openMap(query = '', page = 'index.html', { timeout = 0 } =
     p.on('console', m => { if (m.type() === 'error') errors.push(m.text()); else if (m.type() === 'warning') warnings.push(m.text()); });
     p.on('pageerror', e => errors.push(`pageerror: ${e.message}`));
     await routeThree(p);
-    if (process.env.HEINLEIN_PLAN) await p.route('**/beanstalk/moon/plan.json', r => r.fulfill({ path: process.env.HEINLEIN_PLAN, contentType: 'application/json' }));
     await p.addInitScript(INIT);
     await p.goto(`${url}${page === 'index.html' ? '' : page}${query}`);
     await p.waitForFunction(READY, null, { polling: 250 });

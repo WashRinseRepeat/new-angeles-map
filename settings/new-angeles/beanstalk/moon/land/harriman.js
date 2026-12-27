@@ -4,7 +4,7 @@
 
 import * as THREE from 'three';
 import { PLAN, SITES } from '../layout.js';
-import { ridePath } from '../ride-path.js';
+import { network, ridesOf, routePath } from '../ride-path.js';
 import { deepOf } from '../kit.js';
 import { figure, rover, live, air } from './arena.js';
 
@@ -48,8 +48,9 @@ export function crossing(at) {
   let Y = -1e9;
   for (let i = 0; i < 24; i++) Y = Math.max(Y, at(X + Math.cos(i / 24 * 2 * Math.PI) * 46, Z + Math.sin(i / 24 * 2 * Math.PI) * 46));
   found = { at, hit: null };
-  if (!PLAN.ride?.hints?.some(h => h.kind === 'harriman')) return null;
-  const path = ridePath(PLAN, at), { s, dist } = path.near(X, Z);
+  const ride = ridesOf(PLAN).find(r => r.hints?.some(h => h.kind === 'harriman'));
+  if (!ride) return null;
+  const path = routePath(ride, at, network(PLAN, at).all), { s, dist } = path.near(X, Z);
   const rock = p => {
     const x = p.x - X, z = p.z - Z, r = Math.hypot(x, z), y = p.y - Y;
     return y > ROOF - 8 || y < FLOOR + 8 || ((x * WEDGE[0] + z * WEDGE[1]) / Math.max(r, .01) > WEDGE[2] ? r > LIP || y < ramp(r) : r > cave(y));

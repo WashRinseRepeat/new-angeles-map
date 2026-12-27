@@ -42,8 +42,9 @@ export const EARTH_WIDE = 2.4;
 const LEVELS = [1.9e6, 3.2e5, 5.2e4, 1.44e4], FINE = 1.25;
 
 // Craters placed by hand: x, z, radius, depth, share of the radius that is flat floor. The first two hold Starport
-// Kaguya (Hypatia-C) and the Docklands.
+// Kaguya (Hypatia-C) and the Docklands. The Cinch fills a crater whose center lies on its site.
 
+const filled = ([x, z]) => SITES.cinch && Math.hypot(x - SITES.cinch.x, z - SITES.cinch.z) < SITES.cinch.r;
 export const CRATERS = [
   [SITES.kaguya.x, SITES.kaguya.z, 2000, 120, .72], [SITES.docklands.x, SITES.docklands.z, 1400, 160, .55],
   [-1000, 2750, 420, 120, .3], [-3350, 800, 300, 90, .3], [-3050, 4150, 180, 60, .2], [2150, -3350, 480, 140, .4],
@@ -52,7 +53,7 @@ export const CRATERS = [
   [-52e3, 47e3, 17e3, 2100, .6], [36e3, 78e3, 21e3, 2300, .6], [-110e3, 150e3, 34e3, 3000, .7], [60e3, 205e3, 26e3, 2600, .65],
   [-215e3, 260e3, 48e3, 3400, .7], [-60e3, 330e3, 30e3, 2700, .6],
   ...RELIEF.craters.map(c => [c.x, c.z, c.r, c.depth, .45]),
-];
+].filter(c => !filled(c));
 
 const NOISE = `
   float h1(vec2 p) { p = fract(p * vec2(.1031, .1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
@@ -118,9 +119,9 @@ const NOISE = `
   }`;
 
 // Ground the places claim, as x, z, radius: the sites (not the launch track) and Melange's north fields. The land
-// flattens there.
+// flattens there. A site with pad: false follows the relief.
 
-const PADS = Object.entries(SITES).filter(([k]) => k !== 'track').map(([k, s]) => [s.x, s.z, k === 'melange' ? 3400 : s.r]);
+const PADS = Object.entries(SITES).filter(([k, s]) => k !== 'track' && s.pad !== false).map(([k, s]) => [s.x, s.z, k === 'melange' ? 3400 : s.r]);
 const f1 = n => n.toFixed(1);
 
 // Hills with a flat top: they fall away from the top to the plain, with ridges and gullies down the slope. A site on a
@@ -418,7 +419,7 @@ export const SUNLIT = `
 // a wedge beside it that opens for a view below ground: a is x, z, the shaft's radius and how far it is open (0 to 1),
 // b the wedge's direction (x, z), the cosine of half its angle and its length.
 
-const HOLES = 32;
+const HOLES = 48;
 export const cutaway = () => ({ a: new THREE.Vector4(0, 0, 0, 0), b: new THREE.Vector4(0, 1, 1, 0) });
 
 // The mesh: a fine grid over the core (IN), a band of cells twice as wide out to SPAN, then rings. meshHeight
@@ -535,6 +536,7 @@ export async function land(baked, light, { detail = 1, holes = [], cut = cutaway
   // The triangles draw in four parts, so each pixel pays only for what its ground holds: plain ground, Melange's
   // fields, the ground round a hole or the cutaway, and the rings beyond SPAN.
 
+  if (holes.length > HOLES) console.warn(`The Moon's ground has room for ${HOLES} holes, but the places ask for ${holes.length}. The last ones stay covered. Raise HOLES in ground.js.`);
   const boxes = [...holes.slice(0, HOLES).map(([x, z, a, b, turn = 0]) => { const c = Math.abs(Math.cos(turn)), s = Math.abs(Math.sin(turn)); return b ? [x, z, a * c + b * s, a * s + b * c] : [x, z, a, a]; }), ...(cut.b.w ? [[cut.a.x, cut.a.y, cut.b.w, cut.b.w]] : [])];
   const fans = [...new Map(FIELDS.map(f => [`${f.x} ${f.z}`, [f.x, f.z, f.r1 + 60]])).values()], parts = [[], [], [], []];
   for (let t = 0; t < idx.length; t += 3) {

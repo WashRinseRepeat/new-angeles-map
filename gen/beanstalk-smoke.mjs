@@ -173,6 +173,89 @@ try {
       await riding(false);
       const d = await now(), off = Math.hypot(d.x - c.x, d.y - c.y, d.z - c.z);
       say(under.s > 2450 && off < 5 && d.ctl, 'the atlas row rides and Escape leaves the tunnel', `${off.toFixed(2)} m from the view left`);
+
+      // Every ride of the plan has its atlas row, boards at each of its stops and names it on the panel.
+
+      const wrong = await page.evaluate(() => {
+        const ex = window.__bs.debug().S.ex.moon, { ride } = ex, out = [], text = id => document.getElementById(id).textContent;
+        for (const { id, name, path } of ride.rides) {
+          if (!document.querySelector(`.bsAtlas[data-stop=moon] [data-ride="${id}"]`)) out.push(`${id} has no row`);
+          for (const o of path.stops) {
+            ex.depart({ ride: id, stop: o.name, paused: true, cut: true });
+            if (text('mLine') !== name || text('mNext') !== (/station$/i.test(o.name) ? o.name : `${o.name} station`) || Math.abs(ride.state.s - o.s) > 3) out.push(`${id}, ${o.name}: "${text('mLine')}", "${text('mNext')}", ${ride.state.s.toFixed(0)} m`);
+            ride.release();
+          }
+        }
+        return out;
+      });
+      say(!wrong.length, 'every ride has its row and boards at each stop', wrong.join('; '));
+
+      // A second ride runs through a stop at 8x. A line turns back at its last stop, and Turn back pressed just after
+      // its departure never snaps the view. The panel's button updates late, so it is switched on by hand. The checks step the ride's own frames, so a slow machine changes nothing.
+
+      const runs = await page.evaluate(() => {
+        const ex = window.__bs.debug().S.ex.moon, { ride } = ex, out = {}, other = ride.rides.find(r => r.id !== 'loop' && r.path.stops.length > 1), line = ride.rides.find(r => !r.path.closed && r.path.stops.length > 1);
+        const board = (r, stop) => { ex.depart({ ride: r.id, stop: stop.name, cut: true }); ride.state.mul = 8; };
+        const step = (n, f) => { for (let i = 0; i < n; i++) { const was = ex.cam.quaternion.clone(); ride.frame(1 / 60); if (f(ride.clock.state(ride.state.t), was.angleTo(ex.cam.quaternion) * 180 / Math.PI)) return true; } return false; };
+        if (other) {
+          const o = other.path.stops[1];
+          board(other, other.path.stops[0]);
+          ride.state.t = ride.clock.when(o.s, 1) - 12;
+          const stood = step(600, c => c.stands && c.stop?.name === o.name), left = step(600, c => !c.stands && Math.abs(c.s - o.s) > 50);
+          out.stop = { ok: stood && left, at: `${other.name}, ${o.name}` };
+          ride.release();
+        }
+        if (line) {
+          const [a, z] = [line.path.stops[0], line.path.stops.at(-1)];
+          board(line, a);
+          ride.state.t = ride.clock.when(z.s, 1) - 12;
+          const there = step(600, c => c.end), back = step(900, c => !c.end && c.dir < 0) && step(300, () => ride.state.dir === -1 && ride.state.turn === 1);
+          ride.release();
+          let most = 0, turned = true;
+          for (const stop of [a, z]) {
+            board(line, stop);
+            step(600, c => !c.stands && !c.end);
+            const flip = document.getElementById('mFlip'), way = ride.state.dir;
+            step(6, () => false);
+            flip.disabled = false;
+            flip.click();
+            turned &&= ride.state.dir === -way;
+            step(600, (c, d) => { most = Math.max(most, d); });
+            ride.release();
+          }
+          out.line = { ok: there && back && turned && most < 30, at: `${line.name}, ${there ? 'arrives' : 'no end'}, ${back ? 'turns back' : 'no return'}, ${turned ? '' : 'the button does nothing, '}${most.toFixed(1)} degrees in a frame at most` };
+        }
+        return out;
+      });
+      if (runs.stop) say(runs.stop.ok, 'a second ride stands at a stop and leaves', runs.stop.at);
+
+      // At each interchange the rider changes to every other ride there and leaves both ways.
+
+      const swaps = await page.evaluate(async () => {
+        const ex = window.__bs.debug().S.ex.moon, { ride } = ex, bad = [], step = (n, f) => { for (let i = 0; i < n; i++) { ride.frame(1 / 30); if (f()) return true; } return false; };
+        let n = 0;
+        for (const { id, path } of ride.rides) for (const stop of path.stops) for (const o of ride.changesAt(stop)) for (const flip of [false, true]) {
+          ex.depart({ ride: id, stop: stop.name, cut: true, paused: true });
+          ride.change(o);
+          for (let i = 0; i < 100 && !ride.state?.wait; i++) await new Promise(ok => setTimeout(ok, 50));
+          const w = ride.state?.wait, at = `${stop.name}, ${id} to ${o.R.id}${flip ? ', back' : ''}`;
+          if (!w) bad.push(`${at}: no wait`);
+          else if (!flip || w.opts.length > 1) {
+            if (flip) document.getElementById('mFlip').click();
+            const { dir } = w.opts[w.i], s = o.stop.s;
+            n++;
+            step(900, () => !ride.state.wait || ride.state.going);
+            for (let i = 0; i < 100 && ride.state.wait; i++) await new Promise(ok => setTimeout(ok, 50));
+            if (ride.state.wait) bad.push(`${at}: no train`);
+            else if (Math.abs(ride.state.s - s) > 3) bad.push(`${at}: boards ${Math.round(ride.state.s - s)} m off`);
+            else if (!step(900, () => Math.abs(ride.state.s - s) > 50) || ride.now !== o.R || ride.state.dir !== dir) bad.push(`${at}: leaves the wrong way`);
+          }
+          ride.release();
+        }
+        return { n, bad };
+      });
+      if (swaps.n) say(!swaps.bad.length, `${swaps.n} changes at interchanges`, swaps.bad.join('; '));
+      if (runs.line) say(runs.line.ok, 'a line turns back at its end and by the button', runs.line.at);
     } catch (e) { say(false, 'the tube-lev ride', e.message.split('\n')[0]); }
     await page.close();
   }

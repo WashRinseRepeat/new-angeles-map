@@ -4,7 +4,7 @@
 // names are INVENTED.
 
 import { PLAN, SITES } from '../layout.js';
-import { ridePath } from '../ride-path.js';
+import { ridesOf, routePath } from '../ride-path.js';
 import { live, air } from '../land/arena.js';
 
 const { PI, abs, atan2, cos, floor, hypot, min, sin, sqrt } = Math, TAU = PI * 2;
@@ -32,8 +32,9 @@ export function pass(at) {
   return passes.get(at);
 }
 function find(at) {
-  if (!PLAN.ride?.hints?.some(h => h.kind === 'vault')) return null;
-  const path = ridePath(PLAN, at, []), h = path.hints.find(q => q.kind === 'vault'), { x, z } = SHAFT, dx = h.x - x, dz = h.z - z, dist = hypot(dx, dz);
+  const ride = ridesOf(PLAN).find(r => r.hints?.some(h => h.kind === 'vault'));
+  if (!ride) return null;
+  const path = routePath(ride, at, []), h = path.hints.find(q => q.kind === 'vault'), { x, z } = SHAFT, dx = h.x - x, dz = h.z - z, dist = hypot(dx, dz);
   const Y = at(x, z) + 1.4, c = h.y, lo = c + FLOOR, hi = c + TOP, side = h.dir[2] * dx - h.dir[0] * dz > 0 ? 1 : -1;
   if (dist < 58 || dist > 80 || side !== h.side || lo < Y - SHAFT.deep + 6 || hi > Y - 12) return null;
   const a0 = atan2(dx, dz), way = cos(a0) * h.dir[0] - sin(a0) * h.dir[2] > 0 ? 1 : -1;

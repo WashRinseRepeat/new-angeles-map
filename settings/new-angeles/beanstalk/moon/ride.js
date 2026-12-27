@@ -1,11 +1,12 @@
-// The ride along the tube-lev loop, seen from the cab. It takes over the Moon explorer's camera (explorer.js) and gives
-// it back. The loop, its name and the timetable are INVENTED. The path comes from the loop's builder (land/loop.js),
-// or straight from plan.json while that place is missing.
+// The tube-lev rides, seen from the cab. A ride takes over the Moon explorer's camera (explorer.js) and gives it back. It
+// stops at its stations. A line turns back at its ends. At an interchange the rider can change to another ride. The rides, their names and the timetables are INVENTED. The
+// paths come from the rides' builder (land/loop.js), or straight from plan.json while that place is missing.
 
 import * as THREE from 'three';
 import { DISTRICTS, PLAN, SITES } from './layout.js';
-import { ridePath } from './ride-path.js';
+import { interchanges, network, ridePaths, ridesOf, sameName } from './ride-path.js';
 import { OPEN, SPAN, timetable } from './ride-time.js';
+import { OPEN as HALL } from './station.js';
 
 const { clamp, lerp, smoothstep: smooth, smootherstep: smoother } = THREE.MathUtils, { abs, asin, atan2, cos, exp, hypot, max, min, PI, sin, sqrt } = Math;
 const near = (a, b) => a + atan2(sin(b - a), cos(b - a));
@@ -56,10 +57,16 @@ function cabFrame() {
 const GLANCE = {
   service: { a: 50, in: [-85, -30], out: [25, 75] }, sealed: { a: 45, in: [-60, -14], out: [12, 55], ahead: true, aside: 18, on: 35 },
   foundations: { a: 50, in: [-85, -28], out: [22, 70] }, vault: { a: 68, in: [-70, -8], out: [18, 70] },
+  cistern: { a: 50, in: [-85, -30], out: [25, 75] }, lavatube: { a: 45, in: [-46, -12], out: [14, 50] },
+  crossbore: { a: 50, in: [-80, -28], out: [22, 70] }, seam: { a: 50, in: [-80, -28], out: [22, 70] },
 };
 
+// Through the Cinch the view follows the town's middle and dips to the garden, both in degrees.
+
+const TOWN = { a: 88, dip: 5, in: [-480, -240], out: [60, 400] };
+
 // Above ground the view follows the place a sight names, from the meters before to the meters after the point where the
-// loop passes it. REACH is the farthest a place may stand from the loop.
+// ride passes it. REACH is the farthest a place may stand from the ride.
 
 const PLACE = { a: 95, in: [-760, -330], out: [30, 300] }, REACH = 2600;
 
@@ -67,11 +74,17 @@ const PLACE = { a: 95, in: [-760, -330], out: [30, 300] }, REACH = 2600;
 
 const HINTS = {
   service: 'Lunacent service levels', station: 'Lower Columbiad, an underground stop', harriman: 'Lower levels of Harriman Dome',
-  sealed: 'Sealed side tunnel', foundations: 'Old mining foundations', vault: 'Haas-Bioroid vault hall',
+  sealed: 'Sealed side tunnel', foundations: 'Old mining foundations', vault: 'Haas-Bioroid vault hall', cinch: 'The Cinch, a terraced crater town',
+  cistern: 'Water cistern', lavatube: 'Natural lava tube', crossbore: 'Freight bore', seam: 'Ilmenite seam',
 };
-const SPEEDS = [.5, 1, 3, 8], BOARD = 2.4, LEAVE = 2, TURN = 2.2;
+const SPEEDS = [.5, 1, 3, 8], BOARD = 2.4, LEAVE = 2, TURN = 2.2, WALK = 1.6;
 
-// The rider's car runs LANE meters right of the tube's center, seen along the loop, so left of it below 0, as the
+// A rider who changes rides waits on the platform: ASIDE meters from the tube's center on the side of the rider's lane, EYES
+// over the center, between two gates (GATES in station.js) near the front of the train. AWAIT is the wait in seconds.
+
+const ASIDE = 5.1, EYES = -.15, SPOT = { 1: 8.9, [-1]: -7.1 }, AWAIT = 8;
+
+// The rider's car runs LANE meters right of the tube's center, seen along the route, so left of it below 0, as the
 // trains of the other lines do. The eye sits EYE meters over the center, at the car's windows.
 
 const LANE = -1.95, EYE = .1;
@@ -83,86 +96,111 @@ const DEEP = { exposure: 1, strength: .5, radius: .5, threshold: .8 };
 const $ = id => document.getElementById(id), svg = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const PAUSE = '<path class="solid" d="M7 5h3.6v14H7zM13.4 5H17v14h-3.6z"/>', PLAY = '<path class="solid" d="M8 4.8v14.4L19.5 12z"/>';
 
-// on.start() and on.stop() run as the ride takes the camera and as it lets go. on.cut(f) runs f under a dissolve, or returns
+// on.start(ride) and on.stop() run as the ride takes the camera and as it lets go. on.cut(f) runs f under a dissolve, or returns
 // false if it cannot.
 // on.sound(v) gets the speed each frame, 1 at the top speed of 1x, and on.hush() ends the sound.
 
 export async function tubeRide(body, scene, cam, canvas, on = {}) {
-  const api = body.town.built.find(b => b.name === 'loop')?.api, path = api?.path ?? ridePath(PLAN, body.at), lane = api?.lane ?? LANE;
+  const api = body.town.built.find(b => b.name === 'loop')?.api, cab = cabFrame();
 
-  // The windows: how long each hint opens the bore (OPEN in under/). A hint without a file has none.
+  // R is the ride on now, or the last one. to(a, b) is the way from a to b along it, the shorter way round on a loop and
+  // below 0 when b lies behind.
 
-  const windows = (await Promise.all(path.hints.map(async h => {
-    const open = await import(`./under/${h.kind}.js`).then(m => m.OPEN, () => null), o = typeof open === 'function' ? open(h, body.at) : open;
-    return o && { s: h.s + (o.mid ?? 0), len: o.len, kind: h.kind };
-  }))).filter(Boolean);
-  const clock = timetable(path, windows), cab = cabFrame(), { len } = path;
-  const along = (a, b) => ((b - a) % len + len) % len, apart = (a, b) => min(along(a, b), along(b, a));
-  let ride = null, drag = null;
+  let R = null, ride = null, drag = null;
+  const to = (a, b, { len, closed } = R.path) => (closed ? b - a - len * Math.round((b - a) / len) : b - a), apart = (a, b, path) => abs(to(a, b, path));
+
+  const bare = () => { const paths = ridePaths(PLAN, body.at, network(PLAN, body.at).all); return ridesOf(PLAN).map((r, i) => ({ ...r, path: paths[i] })); };
+  const built = api?.rides ?? bare();
+
+  // Every ride with its timetable and what its riders look at. windows holds how long each hint opens the bore (OPEN in
+  // under/). A hint without a file has none. A hint that a stop's hall cuts into is not built (land/loop.js), so it is left out.
+
+  const rides = await Promise.all(built.map(async ({ id, name, color, music, path, lane = LANE }) => {
+    const halls = path.stops.filter(o => path.sample(o.s).under), cut = new Set();
+    const windows = (await Promise.all(path.hints.map(async h => {
+      const open = await import(`./under/${h.kind}.js`).then(m => m.OPEN, () => null), o = typeof open === 'function' ? open(h, body.at) : open;
+      if (o && halls.some(q => apart(q.s, h.s + (o.mid ?? 0), path) < (HALL.len + o.len) / 2)) return void cut.add(h);
+      return o && { s: h.s + (o.mid ?? 0), len: o.len, kind: h.kind };
+    }))).filter(Boolean), hints = path.hints.filter(h => !cut.has(h));
+    return { id, name, color, music, path, lane, windows, hints, clock: timetable(path, windows), looks: hints.filter(h => GLANCE[h.kind] && windows.some(w => w.kind === h.kind)).map(h => ({ ...GLANCE[h.kind], s: h.s, side: h.side })), places: [...placesOf(path), ...windows.filter(w => w.kind === 'cinch').map(w => ({ ...TOWN, x: SITES.cinch.x, z: SITES.cinch.z, s: w.s }))] };
+  }));
+
+  R = rides[0];
+
+  // The other rides that share a stop of the ride on now, as { R, stop }.
+
+  const joins = interchanges(rides.map(r => r.path)).map(i => i.stops.map(({ ride, s }) => ({ R: rides[ride], stop: rides[ride].path.stops.find(o => o.s === s) })));
+  const changesAt = stop => (joins.find(i => i.some(o => o.stop === stop)) ?? []).filter(o => o.stop !== stop);
 
   // ---------- the pose ----------
   // The eye looks down a chord to a point ahead, farther on at speed, so it looks into a bend. Both ends run
-  // smoothly along the loop, so the view needs no easing of its own.
+  // smoothly along the route, so the view needs no easing of its own. Past a line's end the chord runs straight on.
 
   const A = new THREE.Vector3(), B = new THREE.Vector3(), E = new THREE.Vector3(), F = new THREE.Vector3(), Q = new THREE.Euler(0, 0, 0, 'YXZ');
   function seat(s, out) {
-    const p = path.sample(s), [dx, , dz] = p.dir, l = hypot(dx, dz) || 1;
+    const { path, lane } = R, p = path.sample(s), [dx, , dz] = p.dir, l = hypot(dx, dz) || 1;
     return out.set(p.x - dz / l * lane, p.y + EYE, p.z + dx / l * lane);
   }
   function heading(s, dir) {
-    seat(s, A); seat(s + dir * (18 + .45 * clock.speed(s)), B).sub(A);
+    seat(s, A); seat(s + dir * (18 + .45 * R.clock.speed(s)), B).sub(A);
     return { yaw: atan2(-B.x, -B.z), pitch: atan2(B.y, hypot(B.x, B.z)) };
   }
 
-  // The glance at the sights beside the track, in radians to the left of the car's heading.
+  // The places a ride's sights name above the ground, each where the ride passes it.
 
-  const looks = path.hints.filter(h => GLANCE[h.kind] && windows.some(w => w.kind === h.kind)).map(h => ({ ...GLANCE[h.kind], s: h.s, side: h.side }));
-  const places = path.sights.filter(o => !path.sample(o.s).under).flatMap(o => {
+  function placesOf(path) { return path.sights.filter(o => !path.sample(o.s).under).flatMap(o => {
     const card = body.town.places.find(p => p.name === o.name)?.at, p = path.sample(o.s), c = card ?? Object.values(SITES).sort((a, b) => hypot(a.x - p.x, a.z - p.z) - a.r - hypot(b.x - p.x, b.z - p.z) + b.r)[0], n = path.near(c.x, c.z);
-    return n.dist > REACH || n.dist < 20 ? [] : [{ x: c.x, z: c.z, s: apart(n.s, o.s) < 700 && !path.sample(n.s).under ? n.s : o.s }];
-  });
+    return n.dist > REACH || n.dist < 20 ? [] : [{ x: c.x, z: c.z, s: apart(n.s, o.s, path) < 700 && !path.sample(n.s).under ? n.s : o.s }];
+  }); }
 
   // The angle from the car's heading to a point, to the left. soft() bends an angle to its limit without a corner.
 
   const soft = (v, a) => a * Math.tanh(v / a);
   const toward = (s, dir, x, z) => { const p = seat(s, F), h = heading(s, dir).yaw; return near(0, atan2(p.x - x, p.z - z) - h); };
+
+  // The glance at the sights beside the track, in radians to the left of the car's heading and down.
+
   function glance(s, dir) {
-    let yaw = 0, sum = 0, turn = 0;
-    for (const o of places) {
-      const d = dir > 0 ? along(o.s, s) : along(s, o.s), k = d > len / 2 ? d - len : d, w = smoother(k, ...PLACE.in) * (1 - smoother(k, ...PLACE.out));
-      if (w > 0) { turn += w * soft(toward(s, dir, o.x, o.z) * 180 / PI, PLACE.a) * PI / 180; sum += w; }
+    let yaw = 0, sum = 0, turn = 0, dip = 0;
+    for (const o of R.places) {
+      const k = dir * to(o.s, s), w = smoother(k, ...(o.in ?? PLACE.in)) * (1 - smoother(k, ...(o.out ?? PLACE.out)));
+      if (w > 0) { turn += w * soft(toward(s, dir, o.x, o.z) * 180 / PI, o.a ?? PLACE.a) * PI / 180; sum += w; dip += w * (o.dip ?? 0) * PI / 180; }
     }
     yaw = turn / max(1, sum);
-    for (const o of looks) {
+    for (const o of R.looks) {
       if (o.ahead && dir < 0) continue;
-      const d = dir > 0 ? along(o.s, s) : along(s, o.s), k = d > len / 2 ? d - len : d;
+      const k = dir * to(o.s, s);
       const a = o.aside ? soft(atan2(o.aside, max(o.on - k, .1)) * 180 / PI, o.a) : o.a;
       yaw -= dir * o.side * a * PI / 180 * smoother(k, ...o.in) * (1 - smoother(k, ...o.out));
     }
-    return yaw;
+    return [yaw, dip];
   }
 
   // The view at the ride's place: the eye in E, and the car's heading, on the way round while it turns back.
 
   function view() {
     const r = ride, h = heading(r.s, r.dir);
-    h.look = glance(r.s, r.dir);
+    [h.look, h.dip] = glance(r.s, r.dir);
     if (r.turn < 1) {
       const o = heading(r.s, -r.dir), k = smoother(r.turn, 0, 1);
       h.yaw = o.yaw + (((h.yaw - o.yaw) % (2 * PI) + 2 * PI) % (2 * PI)) * k;
       h.pitch = lerp(o.pitch, h.pitch, k);
-      h.look = lerp(glance(r.s, -r.dir), h.look, k);
+      const [look, dip] = glance(r.s, -r.dir);
+      h.look = lerp(look, h.look, k);
+      h.dip = lerp(dip, h.dip, k);
     }
     seat(r.s, E);
     return h;
   }
 
-  // How far the light has turned to the tunnel's own, from 0 to 1, over the first 90 m behind a portal.
+  // How far the light has turned to the tunnel's own, from 0 to 1, over the first 90 m behind a portal. The rider's place
+  // is the platform during a wait.
 
+  const place = () => ride.wait?.stop.s ?? ride.s;
   function deep() {
-    const p = path.sample(ride.s);
-    if (!p.under) return 0;
-    return smooth(min(...path.portals.map(q => apart(q.s, ride.s))), 5, 90);
+    const { path } = R, s = place();
+    if (!path.sample(s).under) return 0;
+    return smooth(min(...path.portals.map(q => apart(q.s, s))), 5, 90);
   }
 
   // ---------- one frame ----------
@@ -177,26 +215,53 @@ export async function tubeRide(body, scene, cam, canvas, on = {}) {
       return;
     }
 
+    if (r.wait) return waiting(dt);
+
     // The car waits while the rider boards. A pause, a new speed and a turn all ease the clock's rate.
 
     r.turn = min(1, r.turn + dt / TURN);
+    if (r.again && r.turn >= 1) { r.again = false; $('mFlip').click(); }
     if (r.blend) r.blend.t = min(1, r.blend.t + dt / BOARD);
-    const want = r.paused || r.blend?.t < .8 ? 0 : r.dir * r.mul, was = r.rate;
+    const want = r.paused || r.blend?.t < .8 ? 0 : r.sign * r.mul, was = r.rate;
     r.rate += (want - r.rate) * (1 - exp(-dt * 2.6));
     if (abs(want - r.rate) < .002) r.rate = want;
     r.t += (was + r.rate) / 2 * dt;
-    r.s = clock.place(r.t);
+    const now = R.clock.state(r.t), dir = now.dir * r.sign;
+    r.s = now.s;
+    if (r.train && !(r.blend?.t < .7)) { r.train = null; api?.guest?.(null); }
+
+    // At the end of a line the cab swings round to the way back while the train waits. A turn already running ends first.
+
+    if (dir !== r.dir && r.turn >= 1) { r.dir = dir; r.turn = 0; }
 
     // The look off the heading eases back once the drag has ended for a second.
 
     if (!drag) r.idle += dt;
     if (r.idle > 1) { const k = exp(-dt * 1.6 * smooth(r.idle, 1, 2)); r.yaw *= k; r.pitch *= k; }
-    r.ey += (r.yaw - r.ey) * (1 - exp(-dt * 14)); r.ep += (r.pitch - r.ep) * (1 - exp(-dt * 14));
-
     const h = view();
+
+    // The rider's own look wins. A drag takes over the view where the glance has it, and glances ease back in 2 s after it.
+
+    r.gw ??= 1;
+    if (r.idle < 2 && r.gw > 0) { const y = h.look * r.gw, p = h.dip * r.gw; r.yaw += y; r.ey += y; r.pitch -= p; r.ep -= p; r.gw = 0; }
+    else if (r.idle >= 2) r.gw += (1 - r.gw) * (1 - exp(-dt * 1.2));
+
+    // A place whose card the rider opened holds the view, as in New Angeles. It stands at r.off, the middle of the part
+    // of the screen that the card and the panel leave free (x and y from -1 to 1). The view eases in world angles
+    // (fa, fp), so the place stays put while the cab turns. A drag or an arrow key lets go.
+
+    if (r.focus) {
+      F.copy(r.focus).sub(E);
+      const t = Math.tan(cam.fov * PI / 360), [ox, oy] = r.off ?? [0, 0], k = 1 - exp(-dt * 3), yaw = h.yaw + h.look * r.gw, pitch = h.pitch - h.dip * r.gw;
+      r.fa ??= yaw + r.ey; r.fp ??= pitch + r.ep;
+      r.fa += (near(r.fa, atan2(-F.x, -F.z) + Math.atan(ox * t * cam.aspect)) - r.fa) * k;
+      r.fp += (clamp(atan2(F.y, hypot(F.x, F.z)) - Math.atan(oy * t), -1.2, 1.2) - r.fp) * k;
+      r.yaw = r.ey = near(r.ey, r.fa - yaw); r.pitch = r.ep = r.fp - pitch; r.idle = 0;
+    }
+    r.ey += (r.yaw - r.ey) * (1 - exp(-dt * 14)); r.ep += (r.pitch - r.ep) * (1 - exp(-dt * 14));
     cab.group.position.copy(E);
     cab.group.rotation.set(-h.pitch, h.yaw + PI, 0);
-    const to = { C: E, yaw: h.yaw + h.look + r.ey, pitch: clamp(h.pitch + r.ep, -1.3, 1.3) };
+    const to = { C: E, yaw: h.yaw + h.look * r.gw + r.ey, pitch: clamp(h.pitch - h.dip * r.gw + r.ep, -1.3, 1.3) };
     if (r.blend) {
       fly(r.blend.from, to, smoother(r.blend.t, 0, 1));
       cab.show(smooth(r.blend.t, .9, 1));
@@ -209,7 +274,7 @@ export async function tubeRide(body, scene, cam, canvas, on = {}) {
     cam.near = NEAR;
     cam.updateProjectionMatrix();
     cam.updateMatrixWorld();
-    on.sound?.(abs(r.rate) * clock.speed(r.s) / OPEN);
+    on.sound?.(now.stands ? 0 : abs(r.rate) * R.clock.speed(r.s) / OPEN);
     hud();
   }
 
@@ -224,19 +289,92 @@ export async function tubeRide(body, scene, cam, canvas, on = {}) {
   }
   const facing = () => { Q.setFromQuaternion(cam.quaternion, 'YXZ'); return { C: cam.position.clone(), yaw: Q.y, pitch: Q.x }; };
 
+  // ---------- line changes ----------
+
+  // A change moves the rider to the other ride's platform to wait. Each way the new train can leave is an option, as the
+  // clock's sign and the time t of the train's arrival. The way closest to the old heading comes first. A move through
+  // rock dissolves. came is the way the train comes in, against its way out at a line's ends.
+
+  function change({ R: to, stop }) {
+    if (!ride || ride.wait || ride.exit || ride.going) return;
+    const old = heading(ride.s, ride.dir).yaw, [x, , z] = to.path.sample(stop.s).dir, ends = to.path.stops, dirs = to.path.closed ? [1, -1] : [1, -1].filter(d => stop !== (d > 0 ? ends.at(-1) : ends[0]));
+    const opts = dirs.map(dir => { const sign = to.path.closed ? dir : 1, out = to.clock.leaves(stop, dir); return { dir, sign, came: !to.path.closed && [ends[0], ends.at(-1)].includes(stop) ? -dir : dir, t: sign < 0 ? out : out - stop.dwell, dot: -dir * (x * sin(old) + z * cos(old)) }; }).sort((a, b) => b.dot - a.dot);
+    const { y } = to.path.sample(stop.s), rock = R.path.sample(ride.s).under || stop.under, far = rock && abs(y - R.path.sample(ride.s).y) > 8;
+    const move = () => {
+      if (!ride) return;
+      R = to;
+      Object.assign(ride, { going: false, paused: false, blend: null, turn: 1, rode: false, last: null, yaw: 0, pitch: 0, ey: 0, ep: 0, idle: 9, gw: 1, focus: null, fa: null, fp: null, wait: { stop, opts, i: 0 } });
+      showPause();
+      waiting(0, true, far);
+      on.start?.(R);
+    };
+    if (!far) return move();
+    ride.going = true;
+    if (!on.cut?.(move)) move();
+  }
+
+  // Starts the chosen train so that it comes in AWAIT seconds from now. The rider looks back down the track at it.
+
+  function summon(cut = false) {
+    const r = ride, w = r.wait, o = w.opts[w.i], p = R.path.sample(w.stop.s + SPOT[o.came]), [x, , z] = p.dir, l = hypot(x, z), side = Math.sign(R.lane) * ASIDE;
+    r.sign = o.sign;
+    r.rate = o.sign * r.mul;
+    r.t = o.t - o.sign * AWAIT * r.mul;
+    w.C = new THREE.Vector3(p.x - z / l * side, p.y + EYES, p.z + x / l * side);
+    seat(w.stop.s - o.came * 60, B).sub(w.C);
+    w.yaw = atan2(-B.x, -B.z);
+    w.move = { t: cut ? 1 : 0, from: facing() };
+  }
+
+  // One frame of the wait. The rider boards once the train stands, through a dissolve, because a flight to the seat would cross
+  // the car's side. A drag turns the head as in the cab.
+
+  function waiting(dt, first = false, cut = false) {
+    if (first) { shown = ''; summon(cut); }
+    const r = ride, w = r.wait, want = r.paused || r.going ? 0 : r.sign * r.mul, was = r.rate;
+    r.rate += (want - r.rate) * (1 - exp(-dt * 2.6));
+    r.t += (was + r.rate) / 2 * dt;
+    const now = R.clock.state(r.t), here = now.stands && now.stop === w.stop, dir = now.dir * r.sign;
+    r.s = now.s;
+    if (!drag) r.idle += dt;
+    r.ey += (r.yaw - r.ey) * (1 - exp(-dt * 14)); r.ep += (r.pitch - r.ep) * (1 - exp(-dt * 14));
+    w.move.t = min(1, w.move.t + dt / WALK);
+    cab.show(0);
+    fly(w.move.from, { C: w.C, yaw: w.yaw + r.ey, pitch: clamp(r.ep, -1.3, 1.3) }, smoother(w.move.t, 0, 1));
+    r.dir = here ? w.opts[w.i].dir : dir;
+    r.train = { id: R.id, s: r.s, dir: w.opts[w.i].came, open: here ? 1 : 0 };
+    api?.guest?.(r.train);
+    on.sound?.(0);
+    if (here && w.move.t >= 1 && !r.going) {
+      const board = () => { if (ride === r) Object.assign(r, { going: false, wait: null, rate: 0, yaw: 0, pitch: 0, ey: 0, ep: 0 }); };
+      r.going = true;
+      r.rate = 0;
+      if (!on.cut?.(board)) board();
+    }
+    hud();
+  }
+
   // ---------- start and exit ----------
 
-  // back is the explorer's view to return to. at starts the car that many meters along the loop. cut skips the flight in.
+  // back is the explorer's view to return to, and id the ride. The train leaves a stop 1 s after the rider boards, the first
+  // stop if stop names none. at starts it that many meters along the route instead. cut skips the flight in. way is 1 along
+  // the route or -1 against it. Without it a loop runs along the route and a line toward its farther end.
 
-  function start({ back, at = 0, paused = false, cut = false }) {
+  function start({ back, ride: id, stop, at = null, way = 0, paused = false, cut = false }) {
     if (ride) return;
-    ride = { back, t: clock.time(at), s: at, dir: 1, mul: 1, rate: 0, paused, turn: 1, yaw: 0, pitch: 0, ey: 0, ep: 0, idle: 9, blend: cut ? null : { t: 0, from: facing() } };
+    R = rides.find(r => r.id === id) ?? rides[0];
+    const { clock, path: { stops, closed } } = R, i = max(0, stops.findIndex(o => o.name === stop)), from = at == null || stop ? stops[i] : null;
+    const go = !closed && from && (!i || from === stops.at(-1)) ? (i ? -1 : 1) : way || (closed || !from || 2 * from.s < stops[0].s + stops.at(-1).s ? 1 : -1), sign = closed ? go : 1;
+    const t = !from ? clock.when(at ?? 0, go) : sign < 0 ? clock.leaves(from) - from.dwell + 1 : clock.leaves(from, go) - 1, now = clock.state(t), { s } = now, dir = now.dir * sign;
+    ride = { back, t, s, dir, sign, mul: 1, rate: 0, paused, turn: 1, yaw: 0, pitch: 0, ey: 0, ep: 0, idle: 9, gw: 1, blend: cut ? null : { t: 0, from: facing() } };
+    try { quiet = localStorage.getItem('rideLabels') === 'off'; } catch {}
+    showLabels();
     scene.add(cab.group);
     listen(true);
     panel.hidden = false;
     shown = '';
     hint(); showPause(); showSpeed();
-    on.start?.();
+    on.start?.(R);
     frame(0);
   }
 
@@ -246,7 +384,7 @@ export async function tubeRide(body, scene, cam, canvas, on = {}) {
     if (!ride || ride.exit || ride.going) return;
     drag = null;
     panel.hidden = true;
-    if (path.sample(ride.s).under && !ride.blend) { ride.going = true; if (!on.cut?.(release)) release(); return; }
+    if (R.path.sample(place()).under && !ride.blend) { ride.going = true; if (!on.cut?.(release)) release(); return; }
     on.hush?.();
     const { C, T } = ride.back, d = T.clone().sub(C);
     ride.exit = { t: 0, from: facing(), to: { C: C.clone(), yaw: atan2(-d.x, -d.z), pitch: asin(clamp(d.y / d.length(), -1, 1)) } };
@@ -254,6 +392,7 @@ export async function tubeRide(body, scene, cam, canvas, on = {}) {
   function release() {
     if (!ride) return;
     const { back } = ride;
+    api?.guest?.(null);
     ride = drag = null;
     panel.hidden = true;
     cab.show(0);
@@ -268,51 +407,95 @@ export async function tubeRide(body, scene, cam, canvas, on = {}) {
   document.getElementById('mRide')?.remove();
   const panel = Object.assign(document.createElement('div'), { id: 'mRide', className: 'panel', hidden: true });
   panel.innerHTML = `
-    <p id="mHint" hidden>Drag to look around</p>
-    <div class="hd"><div><div class="kicker">Tube-lev loop</div><h2 id="mNext"></h2><div id="mWhere"></div></div>
+    <p id="mLook" hidden>Drag to look around</p>
+    <div class="hd"><div><div class="kicker" id="mLine"></div><h2 id="mNext"></h2><div id="mWhere"></div></div>
       <button id="mExit" aria-label="Leave the train" title="Leave the train">${svg('<path d="M7 7l10 10M17 7L7 17"/>')}</button></div>
     <div class="track" id="mTrack" aria-hidden="true"><i class="done"></i><i class="train"></i></div>
+    <div id="mChange" hidden></div>
     <div class="bar"><button id="mPause"></button><button id="mSpeed"></button>
-      <button id="mFlip">${svg('<path d="M7 20V9a5 5 0 0 1 10 0v7M13 12.5l4 4 4-4"/>')}<span>Turn back</span></button></div>`;
+      <button id="mFlip">${svg('<path d="M7 20V9a5 5 0 0 1 10 0v7M13 12.5l4 4 4-4"/>')}<span>Turn back</span></button>
+      <button id="mLabels">${svg('<path d="M4 6.5h9.5L20 12l-6.5 5.5H4z"/><path d="M8 12h.01"/><path class="off" d="M4 3l16 18"/>')}<span>Labels</span></button></div>`;
   document.body.append(panel);
   const showPause = () => { $('mPause').classList.toggle('on', ride.paused); $('mPause').innerHTML = ride.paused ? `${svg(PLAY)}<span>Resume</span>` : `${svg(PAUSE)}<span>Pause</span>`; };
   const showSpeed = () => { const b = $('mSpeed'); b.classList.toggle('on', ride.mul !== 1); b.ariaLabel = `Speed ${ride.mul}×. Change the speed`; b.innerHTML = `<b>${ride.mul}×</b><span>Speed</span>`; };
+  // Place labels can hide while riding, as in New Angeles. The choice shares New Angeles' key, and leaving the train shows
+  // them again.
+
+  let quiet = false;
+  try { quiet = localStorage.getItem('rideLabels') === 'off'; } catch {}
+  const showLabels = () => { $('mLabels').setAttribute('aria-pressed', !quiet); $('mLabels').querySelector('span').textContent = quiet ? 'Labels off' : 'Labels'; };
+  showLabels();
+  $('mLabels').onclick = () => { quiet = !quiet; try { localStorage.setItem('rideLabels', quiet ? 'off' : 'on'); } catch {} showLabels(); };
   $('mExit').onclick = leave;
   $('mPause').onclick = () => { if (ride) { ride.paused = !ride.paused; showPause(); } };
   $('mSpeed').onclick = () => { if (ride) { ride.mul = SPEEDS[(SPEEDS.indexOf(ride.mul) + 1) % SPEEDS.length]; showSpeed(); } };
 
-  // The car brakes to a stop while the cab swings round to the other end of the line, then runs back.
+  // During a wait the button picks the train the other way. On board, the car brakes to a stop while the cab swings round,
+  // then runs back. A press during the turn counts once the turn ends. A loop runs its clock backwards. A line's clock
+  // moves to the same place on the way back, and its rate turns negative, so the car first runs on.
 
-  $('mFlip').onclick = () => { if (ride && ride.turn >= 1) { ride.dir *= -1; ride.turn = 0; } };
+  $('mFlip').onclick = () => {
+    const w = ride?.wait;
+    if (w) { if (w.opts.length > 1 && !ride.going) { w.i = 1 - w.i; summon(); } return; }
+    if (!ride || R.clock.state(ride.t).end) return;
+    if (ride.turn < 1) { ride.again = !ride.again; return; }
+    if (R.path.closed) ride.sign *= -1;
+    else { ride.t = R.clock.flip(ride.t); ride.rate *= -1; }
+    ride.dir *= -1;
+    ride.turn = 0;
+  };
 
+  const stationName = name => (/\bstation$/i.test(name.trim()) ? name : `${name} station`);
   const far = m => (m < 1000 ? `${Math.max(10, Math.round(m / 10) * 10)} m` : `${(m / 1000).toFixed(1)} km`);
   function where(close) {
-    const { s } = ride, w = windows.find(q => apart(q.s, s) < q.len / 2 + 40) ?? path.hints.find(q => !windows.some(o => o.kind === q.kind) && apart(q.s, s) < 60);
+    const { s } = ride, { path, windows, hints } = R, w = windows.find(q => apart(q.s, s) < q.len / 2 + 40) ?? hints.find(q => !windows.some(o => o.kind === q.kind) && apart(q.s, s) < 60);
     if (w) return HINTS[w.kind] ?? w.kind;
     const p = path.sample(s);
     if (p.under) return `${Math.max(1, Math.round(p.ground - p.y))} m underground`;
     if (close) return '';
     let best = 500, name = null;
-    for (const q of Object.values(SITES)) { const d = hypot(q.x - p.x, q.z - p.z) - q.r; if (d < best && DISTRICTS[q.district]) { best = d; name = DISTRICTS[q.district].title; } }
-    return name ? `${name} district` : 'Over open ground';
+    for (const q of Object.values(SITES)) { const d = hypot(q.x - p.x, q.z - p.z) - q.r; if (d < best && DISTRICTS[q.district]) { best = d; name = q.district; } }
+    return !name ? 'Over open ground' : name === 'outskirts' ? DISTRICTS[name].title : `${DISTRICTS[name].title} district`;
   }
   let shown = '', hudAt = 0, runAt = 0;
   function hud() {
     if (shown && performance.now() - hudAt < 250) return;
     hudAt = performance.now();
-    const { s, dir } = ride, ahead = q => (dir > 0 ? along(s, q.s) : along(q.s, s)), list = [...path.sights].sort((a, b) => ahead(a) - ahead(b)), next = list[0], prev = list.at(-1), here = list.find(q => apart(q.s, s) < SPAN), then = here === next ? list[1] : next;
-    if (!next) {
-      const txt = where();
-      $('mTrack').style.setProperty('--p', dir > 0 ? s / len : 1 - s / len);
-      if (txt !== shown) { shown = txt; $('mNext').textContent = 'Tube-lev loop'; $('mWhere').textContent = txt; }
-      return;
-    }
-    const gap = dir > 0 ? along(prev.s, next.s) || len : along(next.s, prev.s) || len, k = clamp(1 - ahead(next) / gap, 0, 1);
-    $('mTrack').classList.toggle('jump', k < runAt);
-    $('mTrack').style.setProperty('--p', runAt = k);
-    const txt = here && then ? [`Passing ${here.name.replace(/^The /, 'the ')}`, `Next: ${then.name}, ${far(ahead(then))}`] : [`Next: ${next.name}`, [far(ahead(next)), where(ahead(next) < 500)].filter(Boolean).join(' · ')];
-    if (txt.join('|') === shown) return;
-    shown = txt.join('|');
+    const { s, dir } = ride, { path, name } = R, { closed, len, stops, sights } = path, { stands, stop, end } = R.clock.state(ride.t), way = q => dir * to(s, q.s);
+
+    // The meters to each mark ahead of the train and behind it. A train stands up to 2 m off its stop, so within 3 m
+    // a mark is behind only if the train stood there last.
+
+    if (stands) ride.last = stop; else if (ride.last && abs(way(ride.last)) > 3) ride.last = null;
+    const marks = stops.length ? stops : sights, left = q => { const d = way(q); return abs(d) > 3 ? d : q === ride.last ? -1e-3 : 0; };
+    const ahead = q => { const d = left(q); return d >= 0 ? d : closed ? d + len : Infinity; }, behind = q => { const d = -left(q); return d > 0 ? d : closed ? d + len : Infinity; };
+    const least = (list, f) => list.reduce((a, q) => (f(q) < a.d ? { q, d: f(q) } : a), { q: null, d: Infinity }), next = least(marks, ahead), prev = least(marks, behind), pass = sights.find(q => apart(q.s, s) < SPAN && !(stops.length && [next.q, prev.q].some(o => o && sameName(o.name, q.name))));
+    const togo = next.q ? next.d : dir > 0 ? len - s : s, gone = prev.q ? prev.d : dir > 0 ? s : len - s;
+
+    // The train's mark runs from the last stop, or sight, to the next. It stays at the end of its way while the train stands.
+
+    if (!stands && ride.rate) ride.rode = true;
+    const p = stands ? +!!ride.rode : clamp(gone / (gone + togo || 1), 0, 1), coming = `Next: ${next.q?.name ?? 'end of the line'}`, passing = pass && `Passing ${pass.name.replace(/^The /, 'the ')}`;
+    $('mTrack').classList.toggle('jump', p < runAt);
+    $('mTrack').style.setProperty('--p', runAt = p);
+    const w = ride.wait, others = stands && !w ? changesAt(stop) : [];
+    const txt = w ? [stationName(w.stop.name), `Waiting for the ${name} train`]
+      : stands ? [stop ? stationName(stop.name) : 'End of the line', end && stop ? `End of the line · ${coming}` : coming]
+      : !marks.length && closed ? [name, where()]
+      : !stops.length && pass && next.q ? [passing, `${coming}, ${far(togo)}`]
+      : [coming, [far(togo), stops.length && passing || where(togo < 500)].filter(Boolean).join(' · ')];
+    $('mFlip').disabled = w ? w.opts.length < 2 : end;
+    const key = [name, ...txt, ...others.map(o => o.R.id)].join('|');
+    if (key === shown) return;
+    shown = key;
+    panel.style.setProperty('--c', R.color ?? 'var(--accent)');
+    $('mLine').textContent = name;
+    $('mChange').hidden = !others.length;
+    $('mChange').replaceChildren(...others.map(o => {
+      const b = Object.assign(document.createElement('button'), { textContent: `Change to ${o.R.name}`, onclick: () => change(o) });
+      b.style.setProperty('--c', o.R.color);
+      return b;
+    }));
     [$('mNext').textContent, $('mWhere').textContent] = txt;
   }
 
@@ -321,13 +504,21 @@ export async function tubeRide(body, scene, cam, canvas, on = {}) {
   function hint(done) {
     let looked = !!done;
     try { if (done) localStorage.setItem('rideLooked', '1'); looked ||= !!localStorage.getItem('rideLooked'); } catch {}
-    $('mHint').hidden = looked;
+    $('mLook').hidden = looked;
+  }
+
+  // Letting go of a place brings the look back within half a turn, so the ease back to the heading takes the short way.
+
+  function unfocus() {
+    if (!ride?.focus) return;
+    const w = near(0, ride.yaw) - ride.yaw;
+    Object.assign(ride, { focus: null, fa: null, fp: null, yaw: ride.yaw + w, ey: ride.ey + w });
   }
 
   // ---------- input ----------
   // A drag turns the view as if it grabbed the world. A second finger changes nothing.
 
-  const press = e => { if (!drag && e.button === 0) { drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; try { canvas.setPointerCapture(e.pointerId); } catch {} } };
+  const press = e => { if (!drag && e.button === 0) { drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; if (ride) ride.idle = 0; try { canvas.setPointerCapture(e.pointerId); } catch {} } };
   const move = e => {
     if (!ride || drag?.id !== e.pointerId) return;
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
@@ -337,7 +528,7 @@ export async function tubeRide(body, scene, cam, canvas, on = {}) {
     drag.x = e.clientX; drag.y = e.clientY;
   };
   const lift = e => { if (drag?.id === e.pointerId) drag = null; };
-  const look = (y, p) => { ride.yaw = clamp(ride.yaw + y, -PI, PI); ride.pitch = clamp(ride.pitch + p, -1.2, 1.2); ride.idle = 0; };
+  const look = (y, p) => { unfocus(); ride.yaw = clamp(ride.yaw + y, -PI, PI); ride.pitch = clamp(ride.pitch + p, -1.2, 1.2); ride.idle = 0; };
   const keys = e => {
     if (!ride || e.target.matches?.('input, textarea, select')) return;
     const turn = { ArrowLeft: [.12, 0], ArrowRight: [-.12, 0], ArrowUp: [0, .08], ArrowDown: [0, -.08] }[e.key];
@@ -351,10 +542,30 @@ export async function tubeRide(body, scene, cam, canvas, on = {}) {
   }
 
   return {
-    path, clock, windows, start, leave, release, frame,
+    rides, start, leave, release, frame,
+
+    // The changes at a stop, and one change, for the checks.
+
+    changesAt, change,
+
+    // The ride on now, or the last one, for the checks.
+
+    get now() { return R; }, get path() { return R.path; }, get clock() { return R.clock; }, get windows() { return R.windows; },
     get on() { return !!ride; },
+
+    // The place an open card shows, or null, where on the screen it should stand, and whether the rider wants place
+    // labels.
+
+    focus(at) { if (!ride) return; if (at && !ride.wait) ride.focus = at.clone(); else unfocus(); },
+    aim(off) { if (ride) ride.off = off; },
+
+    // Whether the rider is leaving the train, and whether the rider stands below ground on a platform or while boarding.
+
+    leaving: () => !!ride && (!!ride.exit || panel.hidden),
+    under: () => !!ride && !!(ride.wait || ride.blend) && R.path.sample(place()).under,
+    labels: () => !quiet,
     get state() { return ride; },
-    inside: () => !!ride && !ride.exit && !ride.blend && !!(api?.inside?.(cam) ?? false),
+    inside: () => !!ride && !ride.exit && !ride.blend && !(ride.wait?.move.t < 1) && !!(api?.inside?.(cam) ?? false),
 
     // The light mode's exposure and bloom, turned to the tunnel's own underground.
 
