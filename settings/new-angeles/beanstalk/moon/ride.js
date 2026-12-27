@@ -169,8 +169,8 @@ export async function tubeRide(body, scene, cam, canvas, on = {}) {
   const toward = (s, dir, x, z) => { const p = seat(s, F), h = heading(s, dir).yaw; return near(0, atan2(p.x - x, p.z - z) - h); };
 
   // The glance at the sights beside the track, in radians to the left of the car's heading and down. A place with a
-  // card also lifts the view toward the card's point, up to LIFT degrees. A sight in skip is left out, and every sight
-  // in view goes into seen.
+  // card also lifts the view toward the card's point, up to LIFT degrees, except under a station's roof. A sight in skip
+  // is left out, and every sight in view goes into seen.
 
   function glance(s, dir, skip, seen) {
     let yaw = 0, sum = 0, turn = 0, dip = 0;
@@ -179,7 +179,7 @@ export async function tubeRide(body, scene, cam, canvas, on = {}) {
       if (w <= 0) continue;
       seen?.add(o);
       if (skip?.has(o)) continue;
-      const up = o.y == null ? 0 : (() => { const p = seat(s, F); return atan2(o.y - p.y, hypot(o.x - p.x, o.z - p.z)) - heading(s, dir).pitch; })();
+      const up = o.y == null ? 0 : (() => { const p = seat(s, F); return (atan2(o.y - p.y, hypot(o.x - p.x, o.z - p.z)) - heading(s, dir).pitch) * smooth(min(...R.path.stops.map(q => apart(q.s, s)), 1e9), 40, 100); })();
       turn += w * soft(toward(s, dir, o.x, o.z) * 180 / PI, o.a ?? PLACE.a) * PI / 180; sum += w;
       dip += w * ((o.dip ?? 0) - soft(up * 180 / PI, LIFT)) * PI / 180;
     }
