@@ -4,6 +4,7 @@
 import { SITES } from '../layout.js';
 import { figure, hopper, trails, rover, live, air } from './arena.js';
 import { haze } from './tycho.js';
+import { ico } from '../solid.js';
 
 export const site = { ...SITES.sunwoods, accent: 0x9be070 };
 
@@ -210,7 +211,7 @@ export default async function build(K) {
   // spire. Blossom keeps to two groves.
 
   const leaf = [0x5d9440, 0x44782f, 0x7fae4c, 0x4f8a44, 0x3c6a34], jig = (S, x, y, z, r, k, d, seed) => {
-    const g = new THREE.IcosahedronGeometry(r, d), q = g.attributes.position; for (let i = 0; i < q.count; i++) { const vx = q.getX(i), vy = q.getY(i), vz = q.getZ(i), f = 1 + .24 * Math.sin(vx * 2.7 / r + seed) * Math.cos(vz * 3.1 / r + seed * 2) + .14 * Math.sin(vy * 5 / r + seed * 3); q.setXYZ(i, vx * f, vy * f * k, vz * f); }
+    const g = ico(r, d), q = g.attributes.position; for (let i = 0; i < q.count; i++) { const vx = q.getX(i), vy = q.getY(i), vz = q.getZ(i), f = 1 + .24 * Math.sin(vx * 2.7 / r + seed) * Math.cos(vz * 3.1 / r + seed * 2) + .14 * Math.sin(vy * 5 / r + seed * 3); q.setXYZ(i, vx * f, vy * f * k, vz * f); }
     g.computeVertexNormals(); const shade = .72 + .5 * ((seed * 7) % 5) / 5; S.add(g.scale(.7, .7, .7).translate(x, y, z), { color: new THREE.Color(shade * .5, shade * .5, shade * .45), glow: .1, gloss: 0 });
     leaves.clump(new V(x, y, z), r, r * k, d ? 15 : 11, [0xffffff, 0xe4e4d4, 0xc8ccb8], .52);
   };
@@ -282,7 +283,7 @@ export default async function build(K) {
       const x = s - w + 7 + k * (w * 2 - 14) / (n ? 5 : 8), t = (next[2] + t1) / 2 + (k % 2 ? 1.4 : -.8), p = C(x, t, ty);
       K.add(new THREE.ConeGeometry(2.2, .9, 8), { color: k % 2 ? 0xe8e0cc : 0x4a8a50, glow: .22, at: [p.x, p.y + 3.4, p.z] }); K.bar(p, p.clone().add(new V(0, 3.2, 0)), .09, { color: TRIM }); K.drum(p.x, p.y + .9, p.z, 1, 1, .12, { seg: 10, color: WARM, glow: .9 });
       for (const e of [-1, 1]) figure(near, K, p.x + e * 1.6, p.y, p.z, face(-e, 0), { color: [0x2f3b55, 0xe9e2d4, 0x7a2f3a][(k + n) % 3], trim: WARM });
-      slab(x + 4.4, edge - 1.3, ty, 5, .8, 1.3, { color: WOOD }); for (let c = 0; c < 4; c++) { const q = C(x + 2.7 + c * 1.2, edge - 1.3, ty + 1.2); K.add(new THREE.IcosahedronGeometry(.8, 0).scale(1, .9 + (c % 2) * .7, 1), { color: LEAF[(c + k) % 3], glow: .12, at: q }); }
+      slab(x + 4.4, edge - 1.3, ty, 5, .8, 1.3, { color: WOOD }); for (let c = 0; c < 4; c++) { const q = C(x + 2.7 + c * 1.2, edge - 1.3, ty + 1.2); K.add(ico(.8, 0).scale(1, .9 + (c % 2) * .7, 1), { color: LEAF[(c + k) % 3], glow: .12, at: q }); }
     }
   }
 
@@ -302,7 +303,7 @@ export default async function build(K) {
   slab(8, 131, .6, 9, 5, .5, { color: 0xfff0cc, glow: .9 });
   slab(8, 156, -2.2, 116, 2.5, 22, { color: 0x5f5b55, kind: 2 });
   await K.rest();
-  for (let i = 0; i < 12; i++) { const x = -46 + i * 9.8; if (Math.abs(x - 8) < 15) continue; const p = C(x, 148, .3); K.drum(p.x, p.y, p.z, 1.5, 1.8, 1.4, { seg: 8, color: STONE }); K.glass(p.x, p.z, 2.2, { y: p.y + .9, h: 1.25, ribs: 6, rings: 1, tint: 0xb8ffa0, glow: 1, collar: .5, ribGlow: .3 }); K.add(new THREE.IcosahedronGeometry(1.3, 0).scale(1, 1.4, 1), { color: LEAF[i % 3], glow: .25, at: [p.x, p.y + 2.8, p.z] }); K.box(p.x + 4.8, p.y, p.z, .5, 1.2, .5, { color: WARM, glow: 2.6 }); }
+  for (let i = 0; i < 12; i++) { const x = -46 + i * 9.8; if (Math.abs(x - 8) < 15) continue; const p = C(x, 148, .3); K.drum(p.x, p.y, p.z, 1.5, 1.8, 1.4, { seg: 8, color: STONE }); K.glass(p.x, p.z, 2.2, { y: p.y + .9, h: 1.25, ribs: 6, rings: 1, tint: 0xb8ffa0, glow: 1, collar: .5, ribGlow: .3 }); K.add(ico(1.3, 0).scale(1, 1.4, 1), { color: LEAF[i % 3], glow: .25, at: [p.x, p.y + 2.8, p.z] }); K.box(p.x + 4.8, p.y, p.z, .5, 1.2, .5, { color: WARM, glow: 2.6 }); }
   for (const [x, t, c] of [[-20, 156, 0x1f3a28], [30, 158, 0xd8d0c0], [44, 157, 0x5a1f2a]]) { const p = C(x, t, .4); rover(K, K, p.x, p.y, p.z, Math.PI / 2, { s: 1.15, color: c, load: c }); }
   for (let i = 0; i < 7; i++) { const p = C(-6 + i * 5, 150 + (i % 3), .4); figure(near, K, p.x, p.y, p.z, rnd() * TAU, { color: [0x2f3b55, 0xe9e2d4, 0x7a2f3a][i % 3], trim: WARM }); }
   { const p = C(8, 158, 0); K.pool(p.x, p.z, 46, .36, [1, .8, .48]); }
@@ -359,7 +360,7 @@ export default async function build(K) {
       K.box(p.x, p.y + .3, p.z + 13, 24, 1, 5, { color: WOOD }); K.box(p.x, p.y + 5, p.z + 13, 25, .4, 6, { color: 0xddd5c4 }); for (let k = -2; k <= 2; k++) { K.box(p.x + k * 4.6 - 2.3, p.y + 1.3, p.z + 13, .2, 3.8, 4, { color: 0xffe2b0, glow: .5 }); figure(near, K, p.x + k * 4.6, p.y + 1.3, p.z + 12, Math.PI, { arms: 1, color: [0x2f3b55, 0xe9e2d4, 0x7a2f3a][(k + 2) % 3], trim: WARM }); F.put({ move: 'loop', to: new V(-k * 3, 8, -17), mphase: k * .23, mrate: .3 }, S => S.box(p.x + k * 4.6, p.y + 2, p.z + 10, .5, .5, .5, { color: 0xffffff, glow: 5 })); }
     }
     if (i === 2) { K.add(new THREE.CircleGeometry(r * .62, 28).rotateX(-Math.PI / 2), { color: 0x9ccf6a, glow: .3, at: [p.x, p.y + .5, p.z] }); K.add(new THREE.CircleGeometry(3, 16).rotateX(-Math.PI / 2).scale(1.5, 1, 1), { color: 0xe6d6a4, glow: .3, at: [p.x - 6, p.y + .6, p.z + 7] }); for (const [a, b] of [[4, 3], [-4, -3], [3, -6]]) { K.bar(new V(p.x + a, p.y, p.z + b), new V(p.x + a, p.y + 4, p.z + b), .08, { px: .8, color: 0xffffff, glow: 1 }); K.box(p.x + a + .7, p.y + 3, p.z + b, 1.3, .9, .1, { color: 0xff4a3a, glow: 1.8 }); figure(near, K, p.x + a - 2, p.y + .5, p.z + b + 1, 1, { arms: 1, color: 0x2f3b55, trim: WARM }); } }
-    if (i === 0) for (let k = -4; k <= 4; k++) { const l = Math.sqrt(1 - (k / 4.8) ** 2) * r * 1.7, n = Math.floor(l / 2.6); K.box(p.x, p.y + .4, p.z + k * r * .185, l, .7, 2.6, { color: 0x6a4a30 }); for (let c = 0; c < n; c++) K.add(new THREE.IcosahedronGeometry(.95, 0).scale(1, .8 + ((c + k * 3 + 40) % 4) * .35, 1), { color: LEAF[(c + k + 9) % 3], glow: .22, at: [p.x - l / 2 + (c + .5) * l / n, p.y + 1.6, p.z + k * r * .185] }); if (k % 2) K.box(p.x, p.y + 4.6, p.z + k * r * .185, l * .8, .25, .4, { color: 0xffb0e8, glow: 2 }); }
+    if (i === 0) for (let k = -4; k <= 4; k++) { const l = Math.sqrt(1 - (k / 4.8) ** 2) * r * 1.7, n = Math.floor(l / 2.6); K.box(p.x, p.y + .4, p.z + k * r * .185, l, .7, 2.6, { color: 0x6a4a30 }); for (let c = 0; c < n; c++) K.add(ico(.95, 0).scale(1, .8 + ((c + k * 3 + 40) % 4) * .35, 1), { color: LEAF[(c + k + 9) % 3], glow: .22, at: [p.x - l / 2 + (c + .5) * l / n, p.y + 1.6, p.z + k * r * .185] }); if (k % 2) K.box(p.x, p.y + 4.6, p.z + k * r * .185, l * .8, .25, .4, { color: 0xffb0e8, glow: 2 }); }
     const a = pt(s, W + 2); K.tube([[a.x, a.z], [p.x + (a.x - p.x) / (t - W) * r, p.z + (a.z - p.z) / (t - W) * r]], 2, { nodes: false }); K.pool(p.x, p.z + r, 34, .3, [.7, 1, .5]);
   }
 

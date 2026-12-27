@@ -127,7 +127,7 @@ body:has(#hud.tuning) #nav { z-index: 4; }
 #gfxPanel { z-index: 6; top: 56px; right: 12px; width: 250px; padding: 12px 16px; font-size: 13px; }
 #gfxPanel h2 { font-size: 14px; margin: 0 0 6px; padding-right: 30px; letter-spacing: .12em; text-transform: uppercase; color: var(--accent); }
 #gfxPanel label { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 8px 0; color: var(--text-2); }
-#gfxPanel select { background: var(--button); color: var(--button-text); border: 1px solid var(--line-2); border-radius: 6px; padding: 3px 6px; font: inherit; font-size: 12px; }
+#gfxPanel select, #tune select { background: var(--button); color: var(--button-text); border: 1px solid var(--line-2); border-radius: 6px; padding: 3px 6px; font: inherit; font-size: 12px; }
 #gfxPanel input[role=switch] { appearance: none; position: relative; flex: none; width: 34px; height: 20px; margin: 0; border-radius: 999px;
   background: var(--button); border: 1px solid var(--line-2); cursor: pointer; transition: background .15s, border-color .15s; }
 #gfxPanel input[role=switch]::before { content: ''; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%;
@@ -212,6 +212,7 @@ body:has(#hud.tuning) #nav { z-index: 4; }
 #tune .group h4 { margin: 10px 0 0; font-size: 11px; color: var(--accent); text-transform: uppercase; letter-spacing: .06em; }
 #sliders:not(.finding) .group h4 { display: none; }
 #tinfo { position: fixed; z-index: 20; max-width: 240px; padding: 8px 10px; background: var(--card); color: var(--text-2); border: 1px solid var(--line-on); border-radius: 8px; font-size: 12px; line-height: 1.4; box-shadow: 0 6px 24px rgba(0,0,0,.5); pointer-events: none; }
+#tune .choice { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; font-size: 12px; }
 #tune .note { font-size: 11px; color: var(--note); margin-top: 6px; }
 #tune output { color: var(--accent); font-variant-numeric: tabular-nums; }
 #tune .row { display: flex; gap: 8px; margin-top: 10px; }
@@ -439,7 +440,7 @@ body.focus #clock, body.editing #clock, body.focus #depth, body.editing #depth {
   #musicPanel { top: 104px; left: 8px; right: 8px; width: auto; max-height: calc(100vh - 120px); }
   #musicPanel .tracks button, #musicPanel .seg button { min-height: 40px; }
   #gfxPanel { top: 104px; left: 8px; right: 8px; width: auto; }
-  #gfxPanel select { min-height: 36px; font-size: 16px; }
+  #gfxPanel select, #tune select { min-height: 36px; font-size: 16px; }
   #clock { right: 8px; bottom: 8px; padding: 6px 12px; }
   #depth { right: 8px; bottom: 50px; }
   #minimap svg { height: 46vh; }

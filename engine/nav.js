@@ -13,6 +13,7 @@ import { EPISODES, initAudioTour, resumeAt, startAudioTour, stopAudioTour } from
 import { ROUTES } from './transport.js';
 import { TOURS, startRide, stopRide } from './ride.js';
 import { closeTrainMap, openTrainMap } from './trainmap.js';
+import { OFFWORLD } from './offworld.js';
 import { endOnboard, guideAt, initOnboard, onboarding, startOnboard } from './onboard.js';
 
 const $ = id => document.getElementById(id);
@@ -425,9 +426,7 @@ if (OFF && (!OFF.gate || (GATE && GATE !== '0'))) {
   const b = Object.assign(document.createElement('button'), { textContent: OFF.tab });
   const body = Object.assign(document.createElement('div'), { className: 'body', id: 'offworld' });
 
-  // cover does nothing yet. The render loop's pause goes here: nothing of the map shows while cover is on.
-
-  const hooks = { stop: () => { stopAudioTour(); endTour(); endOnboard(); hideCard(); }, show: () => { if (!onboarding() && !document.body.classList.contains('focus')) tab('offworld', true); }, hide: () => tab(''), tab: name => tab(name), cover: () => {}, search: searchIn, guide: at => { guideAt(at); welcomeAt(at); } };
+  const hooks = { stop: () => { stopAudioTour(); endTour(); endOnboard(); hideCard(); }, show: () => { if (!onboarding() && !document.body.classList.contains('focus')) tab('offworld', true); }, hide: () => tab(''), tab: name => tab(name), cover: on => { OFFWORLD.covered = on; }, search: searchIn, guide: at => { guideAt(at); welcomeAt(at); } };
   b.dataset.tab = 'offworld';
   rail.querySelector('.tabs').append(b);
   rail.append(body);

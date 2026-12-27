@@ -6,6 +6,7 @@
 
 import * as THREE from 'three';
 import { workings } from './sealed.js';
+import { ico } from '../solid.js';
 
 const V = THREE.Vector3, { sin, cos, max, min, abs, sqrt, PI, floor } = Math, TAU = PI * 2;
 const LO = -2.3, HI = 4.9, HALF = 42, END = 56, FLOOR = -5, ROOF = 10.5, FACE = 28;
@@ -101,7 +102,7 @@ export default async function build(K, a) {
   for (const e of [-1, 1]) { const p = [RX + e * 1.3, G + 2.9, RZ + .7]; S.box(...p, .5, .4, .3, { color: 0xeaf6ff, glow: 6 }); W.halo([p[0], p[1] + .2, p[2] + .2], [.8, .9, 1], 1.8); W.cone([p[0], p[1] + .2, p[2] + .2], [e * .2, .22, 1], 9, 3.4, [.16, .18, .2], 4); }
   const joints = tips.map(([x, y], i) => [v(RX + (i ? 1 : -1), G + 2.2, RZ + .4), v((RX + x) / 2 + (i ? 1.4 : -1.4), max(G + 4.2, y), RZ + 3.6), v(x, y, RZ + 5.6)]);
   for (const [p, q, r] of joints) {
-    S.beam(p, q, .55, .6, ochre).beam(q, r, .42, .46, ochre).add(new THREE.IcosahedronGeometry(.46, 1), { color: STEEL, gloss: .8, at: q }).add(new THREE.IcosahedronGeometry(.4, 1), { color: STEEL, gloss: .8, at: r });
+    S.beam(p, q, .55, .6, ochre).beam(q, r, .42, .46, ochre).add(ico(.46, 1), { color: STEEL, gloss: .8, at: q }).add(ico(.4, 1), { color: STEEL, gloss: .8, at: r });
     S.bar(p.clone().add(v(0, -.5, 0)), p.clone().lerp(q, .7), .12, { color: STEEL, gloss: 1, seg: 8 });
     S.beam(v(r.x, r.y - .1, r.z - 1.6), v(r.x, r.y - .1, FACE + 1.6), .3, .22, { color: 0x6c7276, kind: 23, gloss: .6 });
   }
@@ -158,7 +159,7 @@ export default async function build(K, a) {
   // Ore on the belt, a lump every PITCH meters, so the belt runs on when it jumps back by one.
 
   const PITCH = 6;
-  for (let x = X0; x < X1 - 3 - PITCH; x += PITCH) for (let k = 0; k < 8; k++) { const h = k * 7.3 + 1, r = .2 + .2 * abs(sin(h * 3)); S.add(new THREE.IcosahedronGeometry(r, 0), { color: k % 3 ? 0x8a8494 : 0x6a5a4c, gloss: 1.4, at: [x + k * .74, BY + r * .5, BZ + .5 * sin(h * 5)] }); }
+  for (let x = X0; x < X1 - 3 - PITCH; x += PITCH) for (let k = 0; k < 8; k++) { const h = k * 7.3 + 1, r = .2 + .2 * abs(sin(h * 3)); S.add(ico(r, 0), { color: k % 3 ? 0x8a8494 : 0x6a5a4c, gloss: 1.4, at: [x + k * .74, BY + r * .5, BZ + .5 * sin(h * 5)] }); }
   const ore = W.mesh(S, [0, BY, BZ]);
 
   // The loader drives between the heap and the feeder with a full bucket and backs away.
@@ -168,7 +169,7 @@ export default async function build(K, a) {
     S.box(c - .6, y + .9, z, 4.6, 1.2, 1.9, ochre).box(c - 2, y + 2.1, z, 1.8, .7, 1.7, { color: 0x6c7276, kind: 23 }).box(c + .3, y + 2.1, z, 1.4, 1.5, 1.5, ochre).box(c + 1.02, y + 2.6, z, .06, .8, 1.2, { color: 0x9fe8ff, glow: 1 });
     for (const e of [-.8, .8]) S.beam(v(c + 1.4, y + 1.5, z + e), v(c + 3.4, y + 1, z + e), .24, .3, ochre).box(c + 1.7, y + 2, z + e, .2, .28, .36, { color: 0xf4fbff, glow: 7 });
     S.box(c + 4, y + .4, z, 1.7, .3, 2.9, rust).box(c + 3.2, y + .4, z, .25, 1.3, 2.9, rust); for (const e of [-1.4, 1.4]) S.box(c + 4, y + .4, z + e, 1.7, 1, .14, rust);
-    for (let k = 0; k < 6; k++) S.add(new THREE.IcosahedronGeometry(.5, 0), { color: 0xffffff, kind: 20, at: [c + 3.7 + (k % 2) * .6, y + 1.2, z - 1 + k * .4] });
+    for (let k = 0; k < 6; k++) S.add(ico(.5, 0), { color: 0xffffff, kind: 20, at: [c + 3.7 + (k % 2) * .6, y + 1.2, z - 1 + k * .4] });
     S.drum(c + .3, y + 3.6, z, .16, .12, .26, { seg: 8, color: 0xff8020, glow: 5 }); }
   const loader = W.mesh(S, [-10, FLOOR, 18.6]);
 

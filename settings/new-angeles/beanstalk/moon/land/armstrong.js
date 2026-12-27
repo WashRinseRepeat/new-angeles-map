@@ -4,6 +4,7 @@
 
 import { SITES } from '../layout.js';
 import { person } from './tranquility.js';
+import { oct } from '../solid.js';
 
 export const site = { ...SITES.armstrong, accent: 0x8a9bb0 };
 
@@ -526,7 +527,7 @@ export default async function build(K) {
     vec2 q = floor(vec2(dot(vWP, vec3(.9, .5, .2)), dot(vWP, vec3(-.2, .6, .9))) / 1.1);
     vec3 w = vec3(cell(q), cell(q + 17.), cell(q + 41.)) - .5;
     vec3 r = normalize(reflect(-eye, normalize(n + w * .3 * fine)));
-    float f = .2 + .8 * pow(1. - max(dot(n, eye), 0.), 3.);
+    float f = .2 + .8 * pow(max(1. - max(dot(n, eye), 0.), 0.), 3.);
     vec3 film = vec3(.34, .43, .56) * f * smoothstep(-.15, .7, r.y) * mix(.28, .5, uNight) * (1. - .8 * smoothstep(2500., 4500., far_));
     film += vec3(.75, .9, 1.15) * pow(max(dot(r, normalize(uEarth)), 0.), 18.) * mix(.35, .9, uNight);
     film += vec3(1., .86, .66) * min(pow(max(dot(r, normalize(uSun)), 0.), 20.) * .9, .55) * (1. - uNight) * sunlit(vWP);
@@ -626,7 +627,7 @@ export default async function build(K) {
     fragmentShader: `uniform vec3 uSun, uEarth, uSweep; uniform float uNight; varying vec3 vP, vN, vL;
       void main() {
         vec3 e = normalize(cameraPosition - vP), n = normalize(normalize(vN) + .13 * vec3(sin(vP.y * 3.1 + vP.x * 1.7), sin(vP.x * 2.3 + vP.z), sin(vP.z * 2.9 - vP.y * 2.)));
-        float f = pow(1. - max(dot(n, e), 0.), 3.); vec3 r = reflect(-e, n), d = uSweep - vP; float dd = length(d);
+        float f = pow(max(1. - max(dot(n, e), 0.), 0.), 3.); vec3 r = reflect(-e, n), d = uSweep - vP; float dd = length(d);
         float drip = smoothstep(.35, .05, vL.y) * pow(.5 + .5 * sin(atan(vL.z, vL.x) * 23.), 6.);
         vec3 c = vec3(.34, .46, .62) * f * mix(.75, .6, uNight) + vec3(.05, .06, .075) * drip;
         c += vec3(.7, .88, 1.15) * smoothstep(.93, .985, dot(r, normalize(uEarth))) * mix(.3, .8, uNight);
@@ -705,7 +706,7 @@ export default async function build(K) {
 
   // ---------- drones and hoppers on patrol ----------
 
-  const DR = 9, drones = K.copies(S => { S.add(new THREE.OctahedronGeometry(1.6, 0).scale(1.4, .5, 1), { color: 0x4a4d52, gloss: .5 }); S.box(1.6, -.7, 0, .8, .7, .8, { color: COLD, glow: 6 }).box(-1.8, .2, 0, .6, .6, .6, { color: HUE.red, glow: 5 }); }, Array.from({ length: DR }, () => m4), { moving: true });
+  const DR = 9, drones = K.copies(S => { S.add(oct(1.6, 0).scale(1.4, .5, 1), { color: 0x4a4d52, gloss: .5 }); S.box(1.6, -.7, 0, .8, .7, .8, { color: COLD, glow: 6 }).box(-1.8, .2, 0, .6, .6, .6, { color: HUE.red, glow: 5 }); }, Array.from({ length: DR }, () => m4), { moving: true });
   const HOP = 3, hoppers = K.copies(S => { hopper(S); S.drum(0, 1.6, 0, 1.4, 2, 1, { seg: 8, color: 0xa8d0ff, glow: 2.4 }).box(0, 7.4, 0, .9, .8, .9, { color: HUE.red, glow: 5 }).box(4.6, 5, 0, .8, .8, 2.4, { color: COLD, glow: 2 }); }, Array.from({ length: HOP }, () => m4), { moving: true });
 
   // ---------- searchlights ----------
@@ -729,7 +730,7 @@ export default async function build(K) {
       fragmentShader: `varying vec3 vN, vP; varying vec2 vK;
         void main() {
           float e = abs(dot(normalize(vN), normalize(cameraPosition - vP)));
-          gl_FragColor = vec4(vec3(.72, .87, 1.1) * (vK.y < .5 ? .22 * pow(e, 1.6) * (1. - .8 * vK.x) : .55 * pow(1. - vK.x, 1.3)), 1.);
+          gl_FragColor = vec4(vec3(.72, .87, 1.1) * (vK.y < .5 ? .22 * pow(e, 1.6) * (1. - .8 * vK.x) : .55 * pow(max(1. - vK.x, 0.), 1.3)), 1.);
         }` }));
     m.frustumCulled = false; m.userData.noShadow = true; K.group.add(m);
   }

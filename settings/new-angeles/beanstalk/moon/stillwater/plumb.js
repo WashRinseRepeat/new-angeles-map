@@ -449,7 +449,7 @@ export default function build(K) {
       // The polished stone mirrors the hall above it.
 
       vec3 look = normalize(vWP - cameraPosition), R = vec3(look.x, abs(look.y), look.z);
-      float s = -dot(p - uSwing, R.xz) / max(dot(R.xz, R.xz), 1e-5), h = vWP.y + R.y * s - ${(TIP.y - POINT).toFixed(2)}, w = length(p - uSwing + R.xz * s), sh = .13 + .8 * pow(1. - R.y, 4.);
+      float s = -dot(p - uSwing, R.xz) / max(dot(R.xz, R.xz), 1e-5), h = vWP.y + R.y * s - ${(TIP.y - POINT).toFixed(2)}, w = length(p - uSwing + R.xz * s), sh = .13 + .8 * pow(max(1. - R.y, 0.), 4.);
       if (s > 0. && h > 0. && h < 150.) {
         float in_ = smoothstep(0., 2. + px, girth(h) - w), fl = fract((h - 41.) / 7.);
         vec3 c = h < 12. ? vec3(.3) : h < 40. ? vec3(1., .68, .36) * .8 : vec3(1., .66, .36) * .55 * smoothstep(.05, .2, fl) * smoothstep(1., .85, fl);

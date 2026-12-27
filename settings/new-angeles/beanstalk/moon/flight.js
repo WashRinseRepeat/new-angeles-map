@@ -204,6 +204,9 @@ export function flight(body, moon, far, fov) {
     e.addScaledVector(u, -e.dot(u)).normalize();
     return e.multiplyScalar(Math.cos(want)).addScaledVector(u, Math.sin(want));
   }
+
+  // Once the colony shows, these two hide and the colony's own lights carry theirs too (moon.share).
+
   scene.add(ship, spark, sun, sun.target, sky);
 
   // A soft dot that keeps its size on screen, in pixels.
@@ -511,6 +514,8 @@ export function flight(body, moon, far, fov) {
     }
     sun.intensity = (out ? 2.4 : night() ? .9 : 1.7) * lit;
     sky.intensity = lerp(.05, .32, lit);
+    sun.visible = sky.visible = out;
+    if (!out) moon.share(sun, sky);
     keyShare.value = !out && night() ? .5 : 1;
 
     // The exposure ends on the explorer's, so the handover shows no step.

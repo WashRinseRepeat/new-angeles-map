@@ -240,7 +240,7 @@ export function hotels(M, P, K) {
       uniform vec3 tint; varying vec3 vN; varying vec3 vV;
       void main() {
         #include <clipping_planes_fragment>
-        float f = pow(1. - abs(dot(normalize(vN), normalize(vV))), 4.);
+        float f = pow(max(1. - abs(dot(normalize(vN), normalize(vV))), 0.), 4.);
         gl_FragColor = vec4(tint * (.015 + .55 * f), 1.);
       }`,
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, clipping: true,

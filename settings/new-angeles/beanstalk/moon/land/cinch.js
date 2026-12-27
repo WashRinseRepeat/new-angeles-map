@@ -271,7 +271,7 @@ export default async function build(K) {
           const a = v.a + s * half;
           S.beam(polar(foot, a, y0 + .9), polar(r0 + 1, a, y1 + 2), 1.6, 3.4, { color: 0xd8cfbc, kind: 4 });
           S.beam(polar(foot, a, y0 + 3.3), polar(r0 + 1, a, y1 + 4.4), .7, .7, { color: HUE.amber, glow: main ? 1.5 : .9, kind: 4 });
-          S.add(new THREE.OctahedronGeometry(.9), { color: HUE.amber, glow: 2.2, kind: 4, at: polar(foot, a, y0 + 5) });
+          S.add(solid.oct(.9), { color: HUE.amber, glow: 2.2, kind: 4, at: polar(foot, a, y0 + 5) });
           S.box(...polar(foot, a, y0).toArray(), .5, 4.4, .5, { color: HUE.basalt, kind: 4 });
         }
       }
@@ -460,7 +460,7 @@ export default async function build(K) {
     if (y > 40) for (const s of [-1, 1]) K.box(s * (w(y) + 3.4), y, 0, 1.2, .8, 1.2, { color: HUE.amber, glow: 2.4 });
   }
   K.spindle(new V(0, 312, 0), new V(0, 352, 0), 1.5, { color: HUE.chalk });
-  K.add(new THREE.OctahedronGeometry(1.8, 1), { color: HUE.white, glow: 2.2, at: [0, 353, 0] });
+  K.add(solid.oct(1.8, 1), { color: HUE.white, glow: 2.2, at: [0, 353, 0] });
   for (const s of [-1, 1]) K.bar(new V(30 * s, 268, 0), new V(23 * s, 264, 0), 1.5, { color: HUE.iron, gloss: .6, seg: 8 });
   K.box(0, 199, 0, 20, 8, 13, { color: HUE.foil, win: 1.5, gloss: .4 });
   K.drum(0, 197.6, 0, 13, 13, 1.2, { color: HUE.iron, seg: 16 });
@@ -591,7 +591,7 @@ export default async function build(K) {
   const close = K.copies(S => {
     ring(128, a => { S.bar(polar(771, a, RIM - .2), polar(771, a, RIM + 1.3), .07, { seg: 4 }); S.beam(polar(771, a, RIM + 1.25), polar(771, a + TAU / 128, RIM + 1.25), .12, .12); });
     ring(96, a => { const b = a + .02; S.box(...polar(760, b, RIM - .1).toArray(), .25, 3.4, .25, { color: HUE.basalt }); S.box(...polar(760, b, RIM + 3.4).toArray(), .8, .35, .5, { color: HUE.amber, glow: 2.6, yaw: a }); });
-    const person = (x, y, z) => { const c = [0xe6e2d8, 0x4fa35a, 0xb06a3c, 0x54657a, 0xd9b25c][Math.floor(rnd() * 5)]; S.box(x, y, z, .5, 1.35, .32, { color: c, kind: 4, glow: .12, yaw: rnd() * 3 }); S.add(new THREE.OctahedronGeometry(.2), { color: 0xc99a78, kind: 4, glow: .1, at: [x, y + 1.6, z] }); };
+    const person = (x, y, z) => { const c = [0xe6e2d8, 0x4fa35a, 0xb06a3c, 0x54657a, 0xd9b25c][Math.floor(rnd() * 5)]; S.box(x, y, z, .5, 1.35, .32, { color: c, kind: 4, glow: .12, yaw: rnd() * 3 }); S.add(solid.oct(.2), { color: 0xc99a78, kind: 4, glow: .1, at: [x, y + 1.6, z] }); };
     const lamp = p => { S.box(p.x, p.y - .2, p.z, .16, 4, .16, { color: HUE.basalt, kind: 4 }); S.box(p.x, p.y + 3.9, p.z, .5, .5, .5, { color: HUE.amber, glow: 2.6, kind: 4 }); };
     for (const [r, n] of [[126, 24], [210, 36], [295, 48], [368, 64]]) ring(n, a => lamp(polar(r, a, FLOOR)));
     for (let i = 0; i < 90; i++) { const r = [130, 215, 300, 370][i % 4] + (rnd() - .5) * 4, p = polar(r, rnd() * TAU, FLOOR); person(p.x, p.y, p.z); }
@@ -611,7 +611,7 @@ export default async function build(K) {
 
   const BLOCKS = 22, crowd = K.copies(S => {
     const o = { kind: 4, glow: .34 };
-    for (const [x, z, c] of [[-4.2, .4, 0xe6e2d8], [-3.4, .7, 0xb06a3c], [2.6, 2.1, 0x4fa35a], [4.4, -.6, 0xd9b25c]]) { S.box(x, 0, z, .5, 1.35, .32, { ...o, color: c, yaw: x * 2 }); S.add(new THREE.OctahedronGeometry(.22), { ...o, color: 0xc99a78, at: [x, 1.62, z] }); }
+    for (const [x, z, c] of [[-4.2, .4, 0xe6e2d8], [-3.4, .7, 0xb06a3c], [2.6, 2.1, 0x4fa35a], [4.4, -.6, 0xd9b25c]]) { S.box(x, 0, z, .5, 1.35, .32, { ...o, color: c, yaw: x * 2 }); S.add(solid.oct(.22), { ...o, color: 0xc99a78, at: [x, 1.62, z] }); }
     S.box(1.5, 0, 4, 3.2, 1, 1.1, { ...o, color: 0x7a5636 }).box(1.5, 1, 4, 2.9, .3, .8, { ...o, color: 0xd98a3a, glow: .5 });
     for (const x of [0, 3]) S.box(x, 0, 3.2, .1, 2.6, .1, { ...o, color: HUE.basalt });
     for (let k = 0; k < 4; k++) S.add(new THREE.PlaneGeometry(.9, 2.4).rotateX(-1.2).translate(.15 + k * .9, 2.85, 4), { ...o, color: k % 2 ? 0xe6dcc4 : 0xa8452c, glow: .22 });

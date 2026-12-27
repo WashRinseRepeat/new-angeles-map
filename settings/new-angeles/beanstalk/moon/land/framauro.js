@@ -3,6 +3,7 @@
 
 import { SITES } from '../layout.js';
 import { figure as person, rover, live, air } from './arena.js';
+import { ico, oct } from '../solid.js';
 
 export const site = { ...SITES.framauro, accent: 0x9fd4ff };
 
@@ -60,7 +61,7 @@ export default async function build(K) {
 
     const q = (k, b) => up(spot(k, Math.cos(b) * 5.6), 5.4 + Math.sin(b) * 4.4);
     for (let j = 0; j < 7; j++) K.beam(q(k0, j / 7 * Math.PI), q(k0, (j + 1) / 7 * Math.PI), .38, .38, { color: 0xffe2b8, kind: 6, glow: 1.1 });
-    for (let j = 0; j < 9; j++) F.put({ fx: 'run', phase: ((i * 9 + j) % 6) / 6, rate: 1.2, amp: 2.2 }, S => { const c = q(k0, (j + .5) / 9 * Math.PI), o = up(mid(k0), 5.4), n = c.clone().sub(o).normalize(); S.add(new THREE.OctahedronGeometry(.42), { color: j % 2 ? 0xffd08a : TONES[i % 7], glow: 2.2, at: c.addScaledVector(n, .5) }); });
+    for (let j = 0; j < 9; j++) F.put({ fx: 'run', phase: ((i * 9 + j) % 6) / 6, rate: 1.2, amp: 2.2 }, S => { const c = q(k0, (j + .5) / 9 * Math.PI), o = up(mid(k0), 5.4), n = c.clone().sub(o).normalize(); S.add(oct(.42), { color: j % 2 ? 0xffd08a : TONES[i % 7], glow: 2.2, at: c.addScaledVector(n, .5) }); });
 
     // Outside, the back walls carry pilasters, pipes, vents, tanks and small bracket signs. Some of the signs fail.
 
@@ -96,7 +97,7 @@ export default async function build(K) {
   K.drum(C.x, cy, C.z, 2.2, 1.5, OY - cy - 6, { seg: 12, ...brass });
   for (const [h, w] of [[-31, 3.4], [-22, 2.8], [-13, 3], [-8, 4.2]]) K.drum(C.x, OY + h, C.z, w, w * .7, 1.6, { seg: 14, ...brass });
   ring(6, a => { K.beam(new V(C.x + Math.cos(a) * 10, RG.apex - 1.4, C.z + Math.sin(a) * 10), new V(C.x + Math.cos(a) * 1.6, OY - 16, C.z + Math.sin(a) * 1.6), .5, .8, brass); K.spindle(new V(C.x + Math.cos(a) * 2, OY - 9, C.z + Math.sin(a) * 2), new V(C.x + Math.cos(a) * 6.4, OY + 1, C.z + Math.sin(a) * 6.4), .4, brass); });
-  F.put({ fx: 'breathe', rate: .12, amp: .3, move: 'spin', to: SUN, mrate: .02 }, S => { S.add(new THREE.IcosahedronGeometry(6.4, 2), { color: 0xffb04a, glow: 1.15, at: SUN }); ring(16, (a, i) => { const e = i % 2 ? 11.5 : 9.4, q = r => new V(C.x + Math.cos(a) * r, OY, C.z + Math.sin(a) * r); S.bar(q(6), q(e), .7, { r1: .06, color: 0xffa83a, glow: 1.2 }); }); });
+  F.put({ fx: 'breathe', rate: .12, amp: .3, move: 'spin', to: SUN, mrate: .02 }, S => { S.add(ico(6.4, 2), { color: 0xffb04a, glow: 1.15, at: SUN }); ring(16, (a, i) => { const e = i % 2 ? 11.5 : 9.4, q = r => new V(C.x + Math.cos(a) * r, OY, C.z + Math.sin(a) * r); S.bar(q(6), q(e), .7, { r1: .06, color: 0xffa83a, glow: 1.2 }); }); });
   A.glow(SUN, 48, 0xffa040, { k: .1, rate: .12 }); A.glow(SUN, 16, 0xffe0a0, { k: .22, rate: .12 });
   [[15, 1.3, 0x9ab0c8, .05, .1], [21, 2, 0xe8a05a, .034, -.12], [28, 2.5, 0x4a90ff, .024, .08], [35, 1.9, 0xe0562e, .016, -.06], [44, 4, 0xe8c48a, .009, .1]].forEach(([r, w, c, sp, tilt], i) => {
     const m = new THREE.Matrix4().makeRotationZ(tilt).setPosition(SUN), g0 = S => { const n = S.parts.length; return () => { for (const g of S.parts.slice(n)) g.applyMatrix4(m); }; };
@@ -163,7 +164,7 @@ export default async function build(K) {
     },
     parasol(p) {
       const f = on(p), c = [0xff5a6a, 0xfff0d8];
-      part(p, { move: 'spin', to: p, mrate: .06 }, () => { for (let i = 0; i < 12; i++) { B.add(new THREE.SphereGeometry(6.6, 3, 6, i / 12 * TAU, TAU / 12, 0, 1.25).scale(1, .75, 1), { color: c[i % 2], glow: .5, at: f(0, 5) }); const a = i / 12 * TAU; B.add(new THREE.OctahedronGeometry(.32), { color: 0xffd080, glow: 2.4, at: [p.x + Math.cos(a) * 6.2, p.y + 6.2, p.z + Math.sin(a) * 6.2] }); } line(p, [[0, 10.4], [0, -1]], .4, { color: BRASS }); });
+      part(p, { move: 'spin', to: p, mrate: .06 }, () => { for (let i = 0; i < 12; i++) { B.add(new THREE.SphereGeometry(6.6, 3, 6, i / 12 * TAU, TAU / 12, 0, 1.25).scale(1, .75, 1), { color: c[i % 2], glow: .5, at: f(0, 5) }); const a = i / 12 * TAU; B.add(oct(.32), { color: 0xffd080, glow: 2.4, at: [p.x + Math.cos(a) * 6.2, p.y + 6.2, p.z + Math.sin(a) * 6.2] }); } line(p, [[0, 10.4], [0, -1]], .4, { color: BRASS }); });
     },
 
     // The fish swims a small round over its shop.
@@ -206,7 +207,7 @@ export default async function build(K) {
     const hx = type === 'hex', sk = (a, b, o = .25) => { const k = hx ? .9 : 1; return new V(p.x + Math.cos(a) * Math.cos(b) * (R * k + o), d.top - .3 + Math.sin(b) * (d.H * (hx ? .93 : 1) + o), p.z + Math.sin(a) * Math.cos(b) * (R * k + o)); }, dress = i % 4;
     if (dress === 0) for (let m = 0; m < 12; m++) for (let k = 0; k < 6; k++) K.beam(sk(m / 12 * TAU, k / 6 * 1.35), sk(m / 12 * TAU, (k + 1) / 6 * 1.35), R * .26 * Math.cos((k + .5) / 6 * 1.35), .3, { color: m % 2 ? tone : 0x7a5a48, gloss: .2, glow: .06 });
     if (dress === 1 || dress === 3) for (let m = 0; m < 26; m++) { const a = rnd() * TAU, b = .1 + rnd() * .9, w = 1.6 + rnd() * 3, c = [0x8a6a4a, 0x6f7a80, 0x9a4a3a, 0x4f6a5a, 0xb09a70][m % 5]; K.beam(sk(a, b, .2), sk(a + rnd() * .04, b + w / R, .2), w * (.7 + rnd() * .7), .4, { color: c, kind: 2, gloss: .3 }); }
-    if (dress === 2) for (let m = 0; m < 90; m++) { const b = m / 90 * 1.35, a = m * .24; F.put({ fx: 'run', phase: (m % 9) / 9, rate: .8, amp: 2.4 }, S => S.add(new THREE.OctahedronGeometry(.42), { color: m % 3 ? 0xffd08a : tone, glow: 2.1, at: sk(a, b, .5) })); }
+    if (dress === 2) for (let m = 0; m < 90; m++) { const b = m / 90 * 1.35, a = m * .24; F.put({ fx: 'run', phase: (m % 9) / 9, rate: .8, amp: 2.4 }, S => S.add(oct(.42), { color: m % 3 ? 0xffd08a : tone, glow: 2.1, at: sk(a, b, .5) })); }
     if (dress === 3 || dress === 0) for (let m = 0; m < 3; m++) { const a = Math.atan2(sf.z, sf.x) + 1.4 + m * .5, q = new V(p.x + Math.cos(a) * (R + 4), 0, p.z + Math.sin(a) * (R + 4)); q.y = at(q.x, q.z); K.drum(q.x, q.y - .4, q.z, 1.7, 1.7, 5.4, { seg: 12, color: [HUE.foil, 0x8a5a3a, 0x5a7a78][m], kind: 2 }); K.drum(q.x, q.y + 5, q.z, 1.7, .4, .9, { seg: 12, color: HUE.iron }); K.bar(new V(q.x, q.y + 4.4, q.z), sk(a, .22), .25, { color: HUE.iron }); }
     for (let m = 0; m < 5; m++) { const a = m * 1.27 + i, v = sk(a, .85); K.drum(v.x, v.y - .5, v.z, 1.1, .8, 1.7, { seg: 8, color: HUE.iron, kind: 2 }); K.drum(v.x, v.y + 1.2, v.z, 1.3, 1.3, .3, { seg: 8, color: 0x2a2826 }); }
     { const a = i * 2.1, v = sk(a, .5); K.bar(v, v.clone().add(new V(0, 9 + i % 3 * 3, 0)), .14, { px: .9 }); K.beacon(v.clone().add(new V(0, 9.4 + i % 3 * 3, 0)), HUE.ruby, { size: .6, mode: 'blink', rate: .4 }); }
@@ -325,7 +326,7 @@ export default async function build(K) {
         vec3 day = textureGrad(uDay, u, dx, dy).rgb, lamps = textureGrad(uNightMap, u, dx, dy).rgb; float cl = textureGrad(uCloud, vec2(vUv.x - turn * 1.3, vUv.y), dx, dy).r;
         vec3 side = normalize(cross(vec3(0., 1., 0.), eye)), sun = normalize(eye * .3 - side * .85 + vec3(0., .35, 0.)); float lit = smoothstep(-.12, .35, dot(n, sun));
         day = day * day * vec3(1.5, 1.45, 1.5) + day * .12;
-        vec3 c = mix(lamps * vec3(2.2, 1.6, .9) + vec3(.01, .02, .05), day + cl * .3, lit) + vec3(.12, .4, 1.) * pow(1. - nv, 3.) * .9;
+        vec3 c = mix(lamps * vec3(2.2, 1.6, .9) + vec3(.01, .02, .05), day + cl * .3, lit) + vec3(.12, .4, 1.) * pow(max(1. - nv, 0.), 3.) * .9;
         float px = fwidth(vP.y) * 3.4, line = mix(.84 + .16 * sin(vP.y * 21. - uTime * 3.), .9, smoothstep(.8, 2.4, px * 6.)), band = exp(-40. * abs(fract(vP.y * .03 - uTime * .08) - .5));
         c = c * line + vec3(.05, .16, .3) * band; c *= .96 + .04 * h(floor(uTime * 12.));
         gl_FragColor = vec4(c * mix(.62, .8, uNight), 1.);

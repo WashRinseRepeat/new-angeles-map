@@ -264,7 +264,7 @@ export function burn(THREE) {
             float a = atan(vF.y, vF.x) * 7., id = floor(a) + 50. * floor(uT * 24.), at_ = .1 + .6 * coin(id + 7.), on = step(.45, coin(id));
             c += uSpark * vec3(7., 3.4, 1.1) * (on * smoothstep(.5, .1, abs(fract(a) - .5)) * smoothstep(.16, 0., abs(r - at_)) + 1.4 * exp(-r * r * 60.) * step(.35, coin(floor(uT * 24.)))) * rim;
           } }
-        else c = vec3(.8, .9, 1.) * vF.z * pow(1. - vF.y, 1.6) * pow(max(0., 1. - vF.x * vF.x), 1.5) * 1.5;
+        else c = vec3(.8, .9, 1.) * vF.z * pow(max(1. - vF.y, 0.), 1.6) * pow(max(0., 1. - vF.x * vF.x), 1.5) * 1.5;
         gl_FragColor = vec4(c, 1.);
       }`,
   }));

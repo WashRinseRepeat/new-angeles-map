@@ -7,6 +7,7 @@
 
 import * as THREE from 'three';
 import { stage, person } from './service.js';
+import { ico } from '../solid.js';
 
 const V = THREE.Vector3, TAU = Math.PI * 2, { sin, cos, PI, max, abs, floor, sqrt } = Math;
 const HALF = 64, FLOOR = -1.9, EDGE = 3.95, WALL = 17, SPRING = 4.5, TOP = 13, MEZZ = 5.4, MZ = 34;
@@ -36,7 +37,7 @@ const HOLO_F = `
   uniform float uTime; varying vec3 vC, vP, vN, vV; varying vec2 vK;
   float h1(float x) { return fract(sin(x * 91.7) * 43758.5); }
   void main() {
-    float rim = pow(1. - abs(dot(normalize(vN), normalize(vV))), 1.6), px = fwidth(vP.y), t = uTime, seed = vK.y * 17.;
+    float rim = pow(max(1. - abs(dot(normalize(vN), normalize(vV))), 0.), 1.6), px = fwidth(vP.y), t = uTime, seed = vK.y * 17.;
     float scan = mix(.62 + .38 * sin(vP.y * 42. - t * 5.), .8, smoothstep(.03, .09, px)), flick = mix(1., .35, step(.955, h1(floor(t * 12.) + seed))), roll = 1. + .9 * smoothstep(.93, 1., fract(vP.y * .22 - t * .35 + seed));
     vec3 c = vC;
     if (vK.x > .5 && vK.x < 1.5) c = mix(vC, vec3(.3, .2, 1.), .5 + .5 * sin(vP.z * .35 + t * .8)) + vec3(.5, .9, 1.) * step(.93, h1(floor(vP.x * 5.) + floor(vP.y * 5.) * 7.1 + floor(vP.z * 4.) * 3.7)) * .4;
@@ -129,7 +130,7 @@ export default async function build(K, a) {
 
   { const x = 14.6, z = 20, y = FLOOR; S.box(x + .4, y, z, 3.6, 3.4, 8.4, { color: 0x5a2a20, kind: 2 }).box(x - 1.45, y, z, .1, 1.05, 8, { color: 0xc8502a, kind: 12, gloss: 1 }).box(x - 1.6, y + 1.05, z, .9, .1, 8.4, { color: 0xb87a44, gloss: .8 }).box(x - 1.43, y + 1.35, z, .08, 1.5, 7.6, { color: 0xffb060, glow: .75, kind: 1, win: .9 }).box(x - 1.9, y + 3.2, z, 2.4, .18, 8.8, { color: 0xb8321e, kind: 7 }).box(x - 2, y + 3.4, z, .3, 1.1, 7.6, { color: 0x2a1210 });
     S.letters('Lucky crater', { at: R.on(x - 2.12, y + 3.96, z), yaw: PI / 2, size: .6, color: 0xff8a3a, mode: 'lit', glow: 2, lift: .1 });
-    for (let i = 0; i < 6; i++) { const q = z - 3.4 + i * 1.36; S.drum(x - 2.6, y + .6, q, .22, .22, .08, { seg: 10, color: 0xd84a2a }).drum(x - 2.6, y, q, .05, .05, .6, { seg: 6, color: STEEL }); if (i % 3 !== 1) someone(x - 2.55, y + .24, q, .05, 0, { d: [rnd(), rnd(), 0, 2] }); S.add(new THREE.IcosahedronGeometry(.26, 1).scale(1, 1.25, 1), { color: 0xff6a30, glow: 1.6, at: [x - 2.8, y + 2.75, q + .5] }); if (i % 2) R.plume(x - 1.6, y + 1.1, q, 1, 1.9, 0xffd8b0, 1, .4); }
+    for (let i = 0; i < 6; i++) { const q = z - 3.4 + i * 1.36; S.drum(x - 2.6, y + .6, q, .22, .22, .08, { seg: 10, color: 0xd84a2a }).drum(x - 2.6, y, q, .05, .05, .6, { seg: 6, color: STEEL }); if (i % 3 !== 1) someone(x - 2.55, y + .24, q, .05, 0, { d: [rnd(), rnd(), 0, 2] }); S.add(ico(.26, 1).scale(1, 1.25, 1), { color: 0xff6a30, glow: 1.6, at: [x - 2.8, y + 2.75, q + .5] }); if (i % 2) R.plume(x - 1.6, y + 1.1, q, 1, 1.9, 0xffd8b0, 1, .4); }
     someone(x - .9, y + .25, z + 1, -.05, 0, { color: 0xf0f0ea, d: [.2, .4, 1, 0] }); }
   await K.rest();
 

@@ -221,16 +221,21 @@ const mark = n => performance.mark('bs:' + n);
 // slice is short. It is long while a link such as ?beanstalk=moon waits for its stop, because the city builds at the same
 // time. A hidden tab draws no frames, so there a timer runs the longest slices. The same timer takes over when a tab hides
 // while it waits for a frame.
+//
+// While the full-screen panel covers the map, the map draws nothing, so a slice is longer and pauses only to let input
+// in. It waits for a frame every 90 ms, so the panel keeps moving.
 
-const SLICE = { free: 20, link: 60, ride: 6, hidden: 400 };
-let since = 0;
+const SLICE = { free: 20, slow: 40, link: 60, ride: 6, hidden: 400 };
+let since = 0, framed = 0;
 const frameDone = () => new Promise(done => {
   const go = () => { since = performance.now(); done(); };
+  const soon = () => { const c = new MessageChannel(); c.port1.onmessage = go; c.port2.postMessage(0); };
   if (document.hidden) return setTimeout(go);
+  if (OFFWORLD.covered && performance.now() - framed < 90) return soon();
   setTimeout(go, 300);
-  requestAnimationFrame(() => { const c = new MessageChannel(); c.port1.onmessage = go; c.port2.postMessage(0); });
+  requestAnimationFrame(() => { framed = performance.now(); soon(); });
 });
-const idle = () => (performance.now() - since < SLICE[document.hidden ? 'hidden' : riding() ? 'ride' : DEV && !trip ? 'link' : 'free'] ? undefined : frameDone());
+const idle = () => (performance.now() - since < SLICE[document.hidden ? 'hidden' : riding() ? 'ride' : DEV && !trip ? 'link' : OFFWORLD.covered ? 'slow' : 'free'] ? undefined : frameDone());
 
 // The Castle builds while the visitor may already ride to Midway. Its build waits out each ride, so the ride keeps
 // its frame rate. The rest of the Moon builds on during a trip to the Moon (still), in short slices.
@@ -602,7 +607,7 @@ function moonTune(body) {
 async function moonPort() {
   const code = await Promise.all(['moon', 'flight', 'explorer', 'colony'].map(f => import(`./moon/${f}.js`)));
   code[3].lands();
-  const rest = async () => { if (seating) await S.castleReady; await calm(); };
+  const rest = async () => { if (seating) await S.castleReady; await still(); };
   await rest();
   const body = await code[0].moon(renderer, { quality: castleQuality(), light: moonlight(), rest });
   const warmUp = warmer(body.group);
@@ -617,21 +622,11 @@ async function buildMoon(port) {
     const { body, warmUp, flight, roam } = await port, leg = flight(S.castle, body, S.far, camera.fov);
     await leg.globe.bake(renderer, calm);
 
-    // The colony's lights count only once it shows, so the ferry's materials compile for both.
+    // The flight and the colony each light with one sun and one sky, so one compile covers both.
 
-    const town = body.town.group, kaguya = town.children.filter(o => !o.isLight);
-    town.remove(...kaguya);
-    leg.scene.add(body.group);
-    body.group.visible = false;
-    const first = compile(leg.scene, leg.cam);
-    body.group.visible = true;
-    await Promise.all([first, compile(leg.scene, leg.cam)]);
-    for (const on of [true, false]) {
-      await calm();
-      body.group.visible = on;
-      await draws(leg.scene, leg.cam, leg.scene.children.filter(o => !o.isLight && o !== body.group && !lit(o)), true);
-    }
-    town.add(...kaguya);
+    await compile(leg.scene, leg.cam);
+    await calm();
+    await draws(leg.scene, leg.cam, leg.scene.children.filter(o => !o.isLight && !lit(o)), true);
     leg.leave();
     S.legs.moon = leg;
     ready();
@@ -651,7 +646,7 @@ function noMoon(e) {
 
 async function buildColony(body, warmUp, roam) {
   try {
-    await body.finish(still, warmUp);
+    await body.finish(still, (o, later) => warmUp(o, still, later));
     mark('moon-built');
     await warmUp(body.group);
     const ex = roam(body, S.far, renderer.domElement, camera.fov);
@@ -669,58 +664,52 @@ async function buildColony(body, warmUp, roam) {
   } catch (e) { noMoon(e); }
 }
 
-// Compiles and uploads parts of the Moon before they show. It draws in the flight's lights and in the explorer's, so its
-// materials compile once for each. Then every mesh draws once by itself, which uploads it. During a ride a frame passes
-// between two new materials.
+// Compiles and uploads parts of the Moon before they show, under the Moon's own lights, which the flight and the
+// explorer share. Every mesh draws once by itself, which uploads it. During a ride a frame passes between two new
+// materials. The scene holds only the lights and the mesh, so a draw never walks the whole Moon.
+//
+// With later set, the shaders compile at once and the draws wait until LATER more parts have come, so the browser links
+// the shaders while the page builds on. A call without it draws all that waits.
 
+const LATER = 2;
 function warmer(group) {
-  const cam = new THREE.PerspectiveCamera(), flown = new THREE.Scene(), roamed = new THREE.Scene(), done = new Set();
-  flown.add(new THREE.DirectionalLight(0, 0), new THREE.HemisphereLight(0, 0, 0));
-  return async (top, rest = still) => {
+  const cam = new THREE.PerspectiveCamera(), scn = new THREE.Scene(), done = new Set(), lamps = [], waiting = [];
+  scn.matrixWorldAutoUpdate = false;
+  group.traverse(o => { if (o.isLight) lamps.push(o); });
+  scn.children = lamps;
+  return async (top, rest = still, later = false) => {
     const list = [], ready = [];
-    top.traverse(o => { if (o.geometry && !done.has(o)) { list.push(o); done.add(o); } });
+    top?.traverse(o => { if (o.geometry && !done.has(o)) { list.push(o); done.add(o); } });
     for (const o of list) {
       const keys = [o.material].flat().map(m => `${m.uuid} ${!!o.isInstancedMesh} ${!!o.instanceColor}`);
       if (keys.every(k => done.has(k))) continue;
       keys.forEach(k => done.add(k));
-      for (const scn of [flown, roamed]) {
-        ready.push(aside(scn, group, () => compile(o, cam, scn)));
-        await (riding() ? frameDone() : rest());
-      }
+      ready.push(compile(o, cam, scn));
+      await (riding() ? frameDone() : rest());
     }
-    await Promise.all(ready);
-    for (const o of list) for (const scn of [flown, roamed]) { await rest(); alone(scn, cam, group, o); }
+    waiting.push({ list, ready });
+    while (waiting.length > (later ? LATER : 0)) {
+      const next = waiting.shift();
+      await Promise.all(next.ready);
+      for (const o of next.list) { await rest(); alone(scn, cam, o); }
+    }
   };
 }
 
-// Runs f with the Moon in another scene, then puts the Moon back, so a flight that draws meanwhile never shows it.
-
-function aside(scn, group, f) {
-  const { parent, visible } = group;
-  scn.add(group);
-  group.visible = true;
-  try { return f(); } finally {
-    group.visible = visible;
-    if (parent) parent.add(group); else group.removeFromParent();
-  }
-}
-
-// Draws one mesh of the Moon by itself into a small target of the trip's own format, wherever the camera looks.
+// Draws one mesh of the Moon by itself, without its children, into a small target of the trip's own format, wherever the camera looks.
 
 let tiny = null;
-function alone(scn, cam, group, mesh) {
+function alone(scn, cam, mesh) {
   if (!tiny) { tiny = S.composer.renderTarget1.clone(); tiny.setSize(16, 16); }
-  const shown = [], was = renderer.getRenderTarget(), culled = mesh.frustumCulled;
-  aside(scn, group, () => {
-    group.traverse(o => { if (!o.isLight) { shown.push(o, o.visible); o.visible = !o.geometry; } });
-    for (let o = mesh; o; o = o.parent) o.visible = true;
-    mesh.frustumCulled = false;
-    renderer.setRenderTarget(tiny);
-    renderer.render(scn, cam);
-    renderer.setRenderTarget(was);
-    for (let i = 0; i < shown.length; i += 2) shown[i].visible = shown[i + 1];
-    mesh.frustumCulled = culled;
-  });
+  const lamps = scn.children, was = renderer.getRenderTarget(), { children, frustumCulled, visible } = mesh;
+  mesh.updateWorldMatrix(true, false);
+  scn.children = [...lamps, mesh];
+  Object.assign(mesh, { children: [], frustumCulled: false, visible: true });
+  renderer.setRenderTarget(tiny);
+  renderer.render(scn, cam);
+  renderer.setRenderTarget(was);
+  Object.assign(mesh, { children, frustumCulled, visible });
+  scn.children = lamps;
 }
 
 // Small draws from a stop's home upload its buffers and textures, so the first frame that shows it does not wait
@@ -936,7 +925,10 @@ export function open(body, hooks) {
       ctx.show();
     }).observe(hello, { attributeFilter: ['hidden'] });
   } else if (wait) stops.prepend(wait);
+  if (!building) OFFWORLD.building = true;
   building ??= build().then(async () => {
+    const rest = () => { OFFWORLD.building = false; };
+    (S.moonReady ?? Promise.resolve()).then(rest, rest);
     ready();
     if (!DEV) return;
     if (DEV === 'castle') await S.castleReady;
@@ -949,6 +941,7 @@ export function open(body, hooks) {
   building.catch(e => {
     console.error('beanstalk', e);
     midwayFailed = castleFailed = true;
+    OFFWORLD.building = false;
     ready();
   });
 }

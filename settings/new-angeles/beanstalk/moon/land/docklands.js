@@ -8,6 +8,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SITES } from '../layout.js';
 import { haze } from './tycho.js';
 import { live } from './arena.js';
+import { ico } from '../solid.js';
 
 export const site = { ...SITES.docklands, accent: 0xff3d6e };
 
@@ -254,7 +255,7 @@ export function effects(K, { cones = 1, discs = 1, dots = 1, welds = [] }) {
         vec3 a = normalize(instanceMatrix[1].xyz), n = normalize(mat3(instanceMatrix) * vec3(position.x, 0., position.z)), v = normalize(cameraPosition - w.xyz);
         v -= a * dot(v, a) * .98; vF = dot(n, normalize(v)); vY = position.y; float len = length(instanceMatrix[1].xyz); ${FADE} vC = instanceColor * far * smoothstep(.1 * len, .7 * len, -mv.z); gl_Position = projectionMatrix * mv;
       }`,
-    fragmentShader: 'varying vec3 vC; varying float vY, vF; void main() { float f = abs(vF); gl_FragColor = vec4(vC * f * f * f * pow(1. - vY, 1.6), 1.); }',
+    fragmentShader: 'varying vec3 vC; varying float vY, vF; void main() { float f = abs(vF); gl_FragColor = vec4(vC * f * f * f * pow(max(1. - vY, 0.), 1.6), 1.); }',
   }), cones);
   const flat = new THREE.CircleGeometry(1, 40).rotateX(-Math.PI / 2), rings = new THREE.InstancedBufferAttribute(new Float32Array(discs), 1);
   flat.setAttribute('aRing', rings);
@@ -679,7 +680,7 @@ export default async function build(base) {
       L.box(0, 0, 0, 84, 26, 40, { color: 0xd8ccae, win: 1.9, glow: .12 }, S); L.box(0, 0, 26.2, 88, 1.6, 44, { color: GOLD, gloss: .7 }, S);
       for (const s of [-1, 1]) { L.box(s * 32, 0, 20, 17, 26, 17, { color: 0xe0d4b8, win: 1.8 }, S); const q = L.p(s * 32, 0, 46.2), prof = [[8, 0], [10.4, 3], [9.6, 7], [5, 11.4], [1.6, 15], [.3, 20]].map(([r, y]) => new THREE.Vector2(r, y)); S.add(new THREE.LatheGeometry(prof, 14), { color: GOLD, glow: .5, gloss: .9, at: q }); }
       for (let i = -5; i <= 5; i++) L.box(i * 7, 21.4, 0, 1.8, 25, 2.4, { color: 0xefe6cc, glow: .15 }, S);
-      ring(16, t => { const r = span(50, 82), q = L.p(Math.cos(t) * r, Math.sin(t) * r); S.drum(q.x, q.y - 1, q.z, .7, .5, 6, { color: RUST, seg: 5 }); S.add(new THREE.IcosahedronGeometry(span(4, 6.5), 1), { color: 0x5f9a34, glow: .5, gloss: 0, at: [q.x, q.y + 8, q.z] }); S.box(q.x + 3, q.y, q.z, .5, 1.6, .5, { color: 0xffe2a0, glow: 3 }); });
+      ring(16, t => { const r = span(50, 82), q = L.p(Math.cos(t) * r, Math.sin(t) * r); S.drum(q.x, q.y - 1, q.z, .7, .5, 6, { color: RUST, seg: 5 }); S.add(ico(span(4, 6.5), 1), { color: 0x5f9a34, glow: .5, gloss: 0, at: [q.x, q.y + 8, q.z] }); S.box(q.x + 3, q.y, q.z, .5, 1.6, .5, { color: 0xffe2a0, glow: 3 }); });
       for (const h of [8.4, 16.8]) L.box(0, 0, h, 85.5, .7, 41.5, { color: GOLD, glow: .5 }, S); for (const s of [-1, 1]) for (let i = 0; i < 6; i++) L.box(s * 12, 26 + i * 4, .6, 4, .6, 3, { color: 0xffd9a0, glow: 1 }, S); L.box(0, 40, .4, 14, .5, 26, { color: 0x3ab0b8, glow: .6 }, S);
       S.drum(L.x, L.y - 2, L.z, R * .97, R * .97, 2.5, { color: 0x4a7030, glow: .3, gloss: 0, seg: 36 });
     });
@@ -957,7 +958,7 @@ export default async function build(base) {
     const [x, z] = B(108, 905), L = spot(K, x, z, face(X - x, Z - z));
     keep(x, z, 62);
     await K.rest();
-    for (const [a, b] of [[-36, 0], [-12, 0], [12, 0], [36, 0], [-24, -21], [0, -21], [24, -21]]) { const q = L.p(a, b), y = at(q.x, q.z); K.add(new THREE.IcosahedronGeometry(9.5, 3), { color: 0xc4bca8, kind: 5, at: [q.x, y + 13, q.z] }); ring(5, t => K.bar(new V(q.x + Math.cos(t) * 8, y - 1, q.z + Math.sin(t) * 8), new V(q.x + Math.cos(t) * 8.4, y + 11, q.z + Math.sin(t) * 8.4), .4, { color: RUST })); K.add(new THREE.TorusGeometry(9.7, .3, 4, 24).rotateX(Math.PI / 2), { color: 0xff7a1e, glow: 1.3, at: [q.x, y + 13, q.z] }); }
+    for (const [a, b] of [[-36, 0], [-12, 0], [12, 0], [36, 0], [-24, -21], [0, -21], [24, -21]]) { const q = L.p(a, b), y = at(q.x, q.z); K.add(ico(9.5, 3), { color: 0xc4bca8, kind: 5, at: [q.x, y + 13, q.z] }); ring(5, t => K.bar(new V(q.x + Math.cos(t) * 8, y - 1, q.z + Math.sin(t) * 8), new V(q.x + Math.cos(t) * 8.4, y + 11, q.z + Math.sin(t) * 8.4), .4, { color: RUST })); K.add(new THREE.TorusGeometry(9.7, .3, 4, 24).rotateX(Math.PI / 2), { color: 0xff7a1e, glow: 1.3, at: [q.x, y + 13, q.z] }); }
     K.letters('FUEL', { at: L.p(0, 14, 28), yaw: L.yaw, size: 9, mode: 'lit', color: 0xff7a1e, glow: 2.4, back: 0x1c1613 }); for (const s of [-1, 1]) K.bar(L.p(s * 11, 13.6, -2), L.p(s * 11, 13.6, 24), .5); K.pool(x, z, 95, .7, [1, .5, .2]);
   }
 

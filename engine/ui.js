@@ -639,12 +639,13 @@ viewEl.onclick = () => { const u = new URL(location.href); u.searchParams.set('v
 const ORDER = ['low', 'medium', 'high'], START = QUALITY.level;
 let slow = 0, fast = 0;
 // A trip off the map draws its own scenes, so its frame rate says nothing about the city's. Its level holds still
-// until the trip ends, and slow frames there only shed extras.
+// until the trip ends, and slow frames there only shed extras. While stops build behind the map, their work slows the
+// frames, so auto quality rests and its counts start again after.
 
 let wasOff = false;
 function autoQuality(fps) {
   if (OFFWORLD.active !== wasOff) { wasOff = OFFWORLD.active; slow = fast = 0; }
-  if (QUALITY.mode !== 'auto' || document.hidden) { slow = fast = 0; return; }
+  if (QUALITY.mode !== 'auto' || document.hidden || (OFFWORLD.building && !OFFWORLD.active)) { slow = fast = 0; return; }
   slow = fps < 28 ? slow + 1 : 0;
   fast = fps > 52 && !OFFWORLD.active ? fast + 1 : 0;
   const k = ORDER.indexOf(QUALITY.level);
@@ -938,6 +939,10 @@ renderer.setAnimationLoop(now => {
     if (sending || !left && S.drawn && !(S.owed && RISE.front)) { clock.getDelta(); return; }
   }
   coverTiles = TILES;
+
+  // A full-screen panel from the offworld module hides the map, so the map rests like it does under the train map.
+
+  if (OFFWORLD.covered) { clock.getDelta(); return; }
   lastFrame = now - Math.max(0, (since + EARLY) % SLOT - EARLY);
   const dt = Math.min(clock.getDelta(), .1), t = clock.elapsedTime;
 

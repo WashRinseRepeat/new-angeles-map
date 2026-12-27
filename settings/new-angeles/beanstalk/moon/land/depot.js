@@ -4,6 +4,7 @@
 
 import { SITES } from '../layout.js';
 import { figure, train, embers, glows, lift } from './melange.js';
+import { ico } from '../solid.js';
 
 export const site = { ...SITES.depot, accent: 0xffe2b8 };
 
@@ -100,7 +101,7 @@ export default async function build(K) {
     const o = { color: i % 2 ? RUST : 0x7d745f, kind: 2 }, g = (w, h, d, u) => K.add(new THREE.BoxGeometry(w, h, d).translate(...u).rotateX(tip).rotateY(tip * .5), { ...o, glow: .06, at: [HX + dx, FY + (tip ? 2.2 : 0), HZ - 5 + (tip ? 3 : 0)] });
     g(8, .5, 3.6, [0, 1.2, 0]); g(8, 2.6, .4, [0, 2.6, 1.8]); g(8, 2.6, .4, [0, 2.6, -1.8]); g(.4, 2.6, 3.6, [4, 2.6, 0]); g(.4, 2.6, 3.6, [-4, 2.6, 0]);
     for (const e of [-2.4, 2.4]) K.add(new THREE.CylinderGeometry(.9, .9, 3.4, 9).rotateX(Math.PI / 2).translate(e, .8, 0).rotateX(tip).rotateY(tip * .5), { color: IRON, at: [HX + dx, FY + (tip ? 2.2 : 0), HZ - 5 + (tip ? 3 : 0)] });
-    if (tip) for (let k = 0; k < 9; k++) near.add(new THREE.IcosahedronGeometry(.4 + rnd() * .7, 0), { color: 0x6f675b, at: [HX + dx + span(-6, 6), FY + .3, HZ + span(0, 8)] });
+    if (tip) for (let k = 0; k < 9; k++) near.add(ico(.4 + rnd() * .7, 0), { color: 0x6f675b, at: [HX + dx + span(-6, 6), FY + .3, HZ + span(0, 8)] });
   });
   for (let i = 0; i < 34; i++) { const x = HX - 74 + i * 2.1, open = i % 5 === 2; near.box(x, FY, HZ - 24, 1.9, 5.4, 1.8, { color: i % 7 === 3 ? 0x8a5a34 : 0x5f7078, kind: 2 }); near.box(x + (open ? .9 : 0), FY + .3, HZ - 22.9 + (open ? .8 : 0), open ? .15 : 1.6, 4.8, open ? 1.7 : .15, { color: 0x71828a }); near.box(x, FY + 4.4, HZ - 22.7, .9, .4, .1, { color: 0xd8cfae }); }
 
@@ -340,7 +341,7 @@ blades.push([new V(x - o[0] * 2.75, y + 1, z - o[1] * 2.75), new V(x - o[0] * 1.
         void main() {
           float k = fract(uTime / aE.x + aE.y), h = k * 46., w = aE.w + k * 3.4; vec3 p = position + vec3(cos(w), 0., sin(w)) * (1. + 9. * k * k) + vec3(sin(uTime * .5 + aE.w * 5.) * .8, h, 0.);
           vec4 q = viewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * q; float px = aE.z * 3.6 * uTall * projectionMatrix[1][1] * .5 / max(-q.z, 1.); gl_PointSize = clamp(px, 3., 60.);
-          vC = mix(vec3(1.5, .95, .5), vec3(1.3, .42, .16), k) * smoothstep(0., .1, k) * pow(1. - k, 1.3) * (.7 + .3 * sin(uTime * 3. + aE.w * 9.)) * clamp(px / 3., .6, 1.) * 1.7;
+          vC = mix(vec3(1.5, .95, .5), vec3(1.3, .42, .16), k) * smoothstep(0., .1, k) * pow(max(1. - k, 0.), 1.3) * (.7 + .3 * sin(uTime * 3. + aE.w * 9.)) * clamp(px / 3., .6, 1.) * 1.7;
         }`,
       fragmentShader: 'varying vec3 vC; void main() { float r = length(gl_PointCoord - .5) * 2.; gl_FragColor = vec4(vC * (pow(max(1. - r, 0.), 2.) * 1.3 + step(r, .3) * .8), 1.); }' }));
     m.frustumCulled = false; m.userData.noShadow = true; m.renderOrder = 7; K.group.add(m); return m;

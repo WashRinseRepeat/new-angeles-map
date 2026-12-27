@@ -4,6 +4,7 @@
 
 import { SITES, TRACK } from '../layout.js';
 import { bunker, heap, figure, train, embers, glows } from './melange.js';
+import { ico } from '../solid.js';
 
 const B = TRACK.from, DX = TRACK.to[0] - B[0], DZ = TRACK.to[1] - B[1], L = Math.hypot(DX, DZ), AX = DX / L, AZ = DZ / L, YAW = Math.atan2(AZ, AX);
 const RISE = .0075, RUN = 5, SHOT = 10, COLLAR = L - 332, SPAR = 58, BAY = 24, RM = 1737400;
@@ -317,7 +318,7 @@ export default async function build(K) {
     for (const k of [-.17, .17]) S.box(p.x - f[1] * k, p.y, p.z + f[0] * k, .24, .85, .3, { color: suit, yaw });
     S.box(p.x, p.y + .82, p.z, .62, .72, .38, { color: suit, yaw });
     S.box(p.x - f[0] * .34, p.y + .85, p.z - f[1] * .34, .5, .75, .26, { color: HUE.iron, yaw });
-    S.add(new THREE.IcosahedronGeometry(.27, 0), { color: suit, at: [p.x, p.y + 1.78, p.z] });
+    S.add(ico(.27, 0), { color: suit, at: [p.x, p.y + 1.78, p.z] });
     S.box(p.x + f[0] * .19, p.y + 1.68, p.z + f[1] * .19, .3, .2, .16, { color: HUE.amber, glow: 1.5, yaw });
   };
   const muzzleClose = K.part(n => {

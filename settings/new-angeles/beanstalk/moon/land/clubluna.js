@@ -7,6 +7,7 @@
 import { SITES } from '../layout.js';
 import { figure, hopper, trails } from './arena.js';
 import { band, garden, halt, panes, strollers, vault, water } from './tycho.js';
+import { ico, oct } from '../solid.js';
 
 export const site = { ...SITES.clubluna, accent: 0x5ff0e0 };
 
@@ -100,7 +101,7 @@ export default async function build(K) {
   disc(dx, dz, 7.5, Y + 1.8, 1.5, { color: 0x2a1c2c, gloss: .6 }); K.drum(X + dx, Y + 2.9, Z + dz, 7.6, 7.6, .3, { seg: 32, open: true, color: 0xffd0a0, glow: 1.6 });
   for (let i = 0; i < 6; i++) { const a = i / 6 * TAU, x = X + dx + Math.cos(a) * 4.6, z = Z + dz + Math.sin(a) * 4.6; figure(near, K, x, Y + 3.3, z, face(Math.cos(a), Math.sin(a)), { s: 1.5, color: 0xf4f0e6, trim: 0xffd27a, glow: .3, arms: 1 }); K.bar(new V(x, Y + 3.3, z), new V(X + dx + Math.cos(a) * 1.6, Y + 13, Z + dz + Math.sin(a) * 1.6), .16, { color: 0xffc890, glow: .8, seg: 5 }); }
   K.add(new THREE.TorusGeometry(2.6, .3, 6, 24).rotateX(Math.PI / 2), { color: 0xffe0b8, glow: 1.6, at: [X + dx, Y + 13, Z + dz] });
-  for (let i = 0; i < 26; i++) { const a = i * 2.4, r = 4 + i * 1.1, y = Y + 14 + (i * 7 % 12) + (1 - r / 34) * 10; K.add(new THREE.OctahedronGeometry(1.5, 1), { color: 0xffe0b8, glow: 3, kind: 6, at: [X + dx + Math.cos(a) * r, y, Z + dz + Math.sin(a) * r] }); }
+  for (let i = 0; i < 26; i++) { const a = i * 2.4, r = 4 + i * 1.1, y = Y + 14 + (i * 7 % 12) + (1 - r / 34) * 10; K.add(oct(1.5, 1), { color: 0xffe0b8, glow: 3, kind: 6, at: [X + dx + Math.cos(a) * r, y, Z + dz + Math.sin(a) * r] }); }
   for (let i = 0; i < 18; i++) { const a = i * 2.39996, r = 5 + 7.6 * Math.sqrt(i), x = ax + Math.cos(a) * r, z = az + Math.sin(a) * r; G.tree(X + x, Y + 1, Z + z, Math.min(26, sky(AVIARY, x, z) * .82), [0x4f9a3c, 0x7fbf50, 0x3f8a58]); G.fern(X + x + 2, Y + 1, Z + z, 3); }
 
   // Planting in the big dome and the bath.
@@ -150,7 +151,7 @@ export default async function build(K) {
     float lace = cell(floor(vec2(k.x * 9. + sin(v * 30.) * .6, v * 34. - uTime * 1.2))), foam = smoothstep(.68, 1., k.y) * (.45 + .55 * step(.42, lace));
     vec3 sea = mix(vec3(.004, .035, .085), vec3(.02, .3, .42), smoothstep(.05, .85, k.y));
     vec3 lightUp = sea * (.55 + 1.5 * band_) + vec3(.15, .65, .8) * fine * (.12 + .4 * band_) + vec3(.72, .92, 1.) * foam * .8;
-    float rim2 = pow(1. - abs(dot(normalize(vWN), normalize(cameraPosition - vWP))), 3.);
+    float rim2 = pow(max(1. - abs(dot(normalize(vWN), normalize(cameraPosition - vWP))), 0.), 3.);
     diffuseColor.rgb = vec3(.05, .16, .2); totalEmissiveRadiance = (lightUp + vec3(.1, .4, .5) * rim2 * .4) * mix(.75, 1., uNight);` });
   for (const g of wavy.p) { const o = new THREE.Mesh(g, face3); K.group.add(o); }
 
@@ -172,7 +173,7 @@ export default async function build(K) {
 
     // Foam of plascrete balls rides the lip, ribs brace the back, and lit ripples run out from the foot.
 
-    for (let i = 0; i < 90; i++) { const u = .06 + i / 90 * .88, q = w(u, 1 + rnd() * .03, -.8), r = (.5 + rnd() * 1.1) * (.4 + Math.sin(Math.PI * u) * .7); K.add(new THREE.IcosahedronGeometry(r, 0), { color: 0xd8e2e6, glow: .4, kind: 6, at: [q.x, q.y, q.z] }); }
+    for (let i = 0; i < 90; i++) { const u = .06 + i / 90 * .88, q = w(u, 1 + rnd() * .03, -.8), r = (.5 + rnd() * 1.1) * (.4 + Math.sin(Math.PI * u) * .7); K.add(ico(r, 0), { color: 0xd8e2e6, glow: .4, kind: 6, at: [q.x, q.y, q.z] }); }
     for (let i = 1; i < 12; i++) for (let j = 0; j < 9; j++) K.beam(w(i / 12, j / 9, -2.3), w(i / 12, (j + 1) / 9, -2.3), .7, 1.3, { color: 0xb9c2c6, gloss: .4 });
     for (let k = 0; k < 4; k++) for (let i = 0; i < 24; i++) { const f = j => { const u = .06 + j / 24 * .88, a = w(u, 0), b = w(u, .12), d = new V(a.x - b.x, 0, a.z - b.z).normalize().multiplyScalar(5 + k * 8 + 1.6 * Math.sin(u * 20 + k * 2)); return a.add(d).setY(at(a.x, a.z) + .5); }; K.beam(f(i), f(i + 1), .5 - k * .08, .3, { color: [0xdffbff, AQUA, 0x3fb0e0, 0x2f7fb0][k], glow: 1.8 - k * .3, kind: 6 }); }
   }

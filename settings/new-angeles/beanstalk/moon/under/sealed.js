@@ -6,6 +6,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PLAN } from '../layout.js';
 import { ridePath } from '../ride-path.js';
 import { face, HUE } from '../kit.js';
+import { ico } from '../solid.js';
 
 const V = THREE.Vector3, { sin, cos, sqrt, max, min, abs, floor, PI, hypot } = Math, TAU = PI * 2;
 export const BORE = 6.4;
@@ -221,11 +222,11 @@ export function workings(K, a, o) {
         S.bar(q(e * .14, .08, 0), q(e * .13, .52, .05), .1, { ...o, seg: 7, open: false }).bar(q(e * .13, .5, .05), q(e * .11, .98, 0), .125, { ...o, seg: 7, open: false });
         S.box(q(e * .14, 0, .05).x, y, q(e * .14, 0, .05).z, .19, .13, .34, { yaw, color: 0x3c3a38 });
         const w = e > 0 ? arm : .25, el = t(e * .36, 1.2 + .1 * w, .1 + .1 * w), ha = t(e * .3, 1.0 + .5 * w, .2 + .35 * min(w, 1));
-        S.bar(t(e * .27, 1.46, 0), el, .085, { ...o, seg: 6, open: false }).bar(el, ha, .075, { ...o, seg: 6, open: false }).add(new THREE.IcosahedronGeometry(.085, 1), { color: 0x3c3a38, at: ha });
+        S.bar(t(e * .27, 1.46, 0), el, .085, { ...o, seg: 6, open: false }).bar(el, ha, .075, { ...o, seg: 6, open: false }).add(ico(.085, 1), { color: 0x3c3a38, at: ha });
       }
       S.bar(t(0, .92, 0), t(0, 1.52, 0), .2, { ...o, r1: .25, seg: 10, open: false }).bar(t(0, 1.0, 0), t(0, 1.07, 0), .225, { color: trim, seg: 10, open: false });
       S.beam(t(0, 1.05, -.26), t(0, 1.62, -.26), .42, .24, { color: 0x8d8f8e, gloss: .4 }).beam(t(.12, 1.3, .24), t(-.12, 1.3, .24), .12, .08, { color: trim });
-      S.add(new THREE.IcosahedronGeometry(.19, 2), { ...o, at: t(0, 1.74, 0) }).add(new THREE.IcosahedronGeometry(.155, 2), { color: 0xffc27a, glow: glow * .35, gloss: 1, at: t(0, 1.74, .07) });
+      S.add(ico(.19, 2), { ...o, at: t(0, 1.74, 0) }).add(ico(.155, 2), { color: 0xffc27a, glow: glow * .35, gloss: 1, at: t(0, 1.74, .07) });
       for (const e of [-1, 1]) S.box(t(e * .17, 1.8, .08).x, t(0, 1.76, 0).y, t(e * .17, 1.8, .08).z, .04, .05, .06, { yaw, color: HUE.white, glow: glow * 1.6 });
       return t(0, 1.8, .2);
     },
@@ -341,13 +342,13 @@ export default async function build(K, a) {
 
   for (const e of [-1, 1]) { rod(e * .75, FLOOR, 5.2, e * .75, FLOOR + 1.25, 6, .09, rust); rod(e * .75, FLOOR, 4.2, e * .75, FLOOR + 1.2, 5.9, .07, rust); }
   bx(0, FLOOR + 1.05, 6.1, 2.3, .42, .28, { color: 0x9a2a22, kind: 7 });
-  { const p = P(.45, FLOOR + 1.66, 6.1); S.add(new THREE.IcosahedronGeometry(.2, 3), { color: 0xd8d2c4, gloss: .4, at: p }); S.add(new THREE.IcosahedronGeometry(.165, 3), { color: 0x181410, gloss: 1, at: P(.42, FLOOR + 1.66, 6.18) }); bx(.45, FLOOR + 1.46, 6.1, .3, .07, .3, { color: 0xd9702c }); }
+  { const p = P(.45, FLOOR + 1.66, 6.1); S.add(ico(.2, 3), { color: 0xd8d2c4, gloss: .4, at: p }); S.add(ico(.165, 3), { color: 0x181410, gloss: 1, at: P(.42, FLOOR + 1.66, 6.18) }); bx(.45, FLOOR + 1.46, 6.1, .3, .07, .3, { color: 0xd9702c }); }
 
   // A tipped ore cart beside the rails.
 
   { const c = P(-2.35, FLOOR + .55, 13), g = new THREE.CylinderGeometry(1.25, .8, 1.15, 4, 1, true).rotateY(PI / 4).scale(1.35, 1, .8).rotateX(1.15).rotateY(.5); S.add(g, { color: 0xa8702c, kind: 23, gloss: .4, at: c });
     for (const e of [-1, 1]) for (const k of [-1, 1]) S.add(new THREE.CylinderGeometry(.3, .3, .12, 14).rotateX(.4), { ...rust, at: [c.x + e * .75, c.y + .5 + k * .3, c.z - 1 - k * .2] });
-    for (let i = 0; i < 22; i++) S.add(new THREE.IcosahedronGeometry(.1 + rnd() * .22, 0), { color: 0xffffff, kind: 20, at: [c.x + rnd() * 2.6 - 1.3, FLOOR + .2, c.z + .6 + rnd() * 1.6] }); }
+    for (let i = 0; i < 22; i++) S.add(ico(.1 + rnd() * .22, 0), { color: 0xffffff, kind: 20, at: [c.x + rnd() * 2.6 - 1.3, FLOOR + .2, c.z + .6 + rnd() * 1.6] }); }
 
   // ---------- the bulkhead ----------
 
@@ -420,7 +421,7 @@ export default async function build(K, a) {
 
   // Fallen rock along the wall.
 
-  for (let i = 0; i < 90; i++) { const x = -12 + rnd() * 45, b = 2.6 + rnd() * 1.6, z = axis(x) + b / E, r = .06 + rnd() ** 3 * .5; if (z > B) S.add(new THREE.IcosahedronGeometry(r, 0).scale(1, .7, 1.2).rotateY(rnd() * 6), { color: [0x77736b, 0x8f7d66, 0x4a4a4e][i % 3], kind: 22, at: [x, dust(x, z) + r * .2, z] }); }
+  for (let i = 0; i < 90; i++) { const x = -12 + rnd() * 45, b = 2.6 + rnd() * 1.6, z = axis(x) + b / E, r = .06 + rnd() ** 3 * .5; if (z > B) S.add(ico(r, 0).scale(1, .7, 1.2).rotateY(rnd() * 6), { color: [0x77736b, 0x8f7d66, 0x4a4a4e][i % 3], kind: 22, at: [x, dust(x, z) + r * .2, z] }); }
 
   await K.rest();
   W.mesh(S);

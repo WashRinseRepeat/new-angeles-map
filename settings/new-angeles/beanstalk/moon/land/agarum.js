@@ -6,6 +6,7 @@ import { SITES } from '../layout.js';
 import { figure, hopper } from './arena.js';
 import { flood } from './monswolff.js';
 import { haze, strollers } from './tycho.js';
+import { ico } from '../solid.js';
 
 export const site = { ...SITES.agarum, accent: 0xdfe8f2 };
 
@@ -345,7 +346,7 @@ export default async function build(K) {
   const gun = K.copies(S => {
     slab(S, 0, 0, 0, 17, 9, 21, 0, [3, 3, 3, 6], { color: GRAY, gloss: .4 }); S.box(0, 9, -1, 8, 2, 9, { color: DARK, gloss: .4 }); for (const e of [-1, 1]) { S.box(e * 9, 1.4, -2, 2.4, 5, 10, { color: DARK }); S.box(e * 7.4, 7.6, -7, .5, .5, 4, { color: RED, glow: 2 }); }
     for (const e of [-1, 1]) { const a = new V(e * 5, 4.4, 5), f = k => a.clone().add(new V(0, k * .1, k)); S.bar(a, f(25), 1, { ...iron, kind: 0, r1: .75, seg: 10, open: false }); S.bar(f(21), f(26), 1.35, { color: GRAY, seg: 10, open: false }); for (const k of [4, 8, 12]) S.bar(f(k), f(k + 1), 1.3, { color: GRAY, seg: 10, open: false }); S.bar(f(26), f(26.2), .6, { color: RED, glow: 2, seg: 8, open: false }); }
-    S.add(new THREE.SphereGeometry(2.2, 14, 8), { color: BLACK, gloss: .9, at: [0, 11.6, 1] }); S.add(new THREE.IcosahedronGeometry(1.2, 2), { color: RED, glow: 5, at: [0, 12, 2.7] });
+    S.add(new THREE.SphereGeometry(2.2, 14, 8), { color: BLACK, gloss: .9, at: [0, 11.6, 1] }); S.add(ico(1.2, 2), { color: RED, glow: 5, at: [0, 12, 2.7] });
   }, guns.map(() => new THREE.Matrix4()), { moving: true }), aim = guns.map((p, i) => Math.atan2(p.x - X, p.z - Z) + Math.sin(i * 2.1) * .5);
   const thread = haze(K); thread.grid(4, 10, (u, v) => new V((u - .5) * 1.1, 12 + v * 2, 4 + v * 150), 0xff2d22, (u, v) => (1 - Math.abs(u - .5) * 2) * (1 - v) * .9); const sights = thread.mesh(K.group, guns.length);
 

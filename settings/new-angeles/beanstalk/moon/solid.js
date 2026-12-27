@@ -124,6 +124,58 @@ export function drum(top, foot, h, seg, open, up, m, x, y, z) {
   return spread(ring(seg, hasTop, hasFoot));
 }
 
+// Flat normals for loose triangles.
+
+export function facet(g) {
+  const p = g.attributes.position.array, n = p.length, q = floats(n);
+  for (let i = 0; i < n; i += 9) {
+    const x = p[i + 3], y = p[i + 4], z = p[i + 5], a = p[i + 6] - x, b = p[i + 7] - y, c = p[i + 8] - z, u = p[i] - x, v = p[i + 1] - y, w = p[i + 2] - z;
+    q[i] = b * w - c * v; q[i + 1] = c * u - a * w; q[i + 2] = a * v - b * u;
+    const d = q[i], e = q[i + 1], f = q[i + 2], s = 1 / (Math.sqrt(d * d + e * e + f * f) || 1);
+    q[i] = q[i + 3] = q[i + 6] = d * s; q[i + 1] = q[i + 4] = q[i + 7] = e * s; q[i + 2] = q[i + 5] = q[i + 8] = f * s;
+  }
+  g.attributes.normal = attr(q, 3);
+  return g;
+}
+
+// A ball of triangles, as three's IcosahedronGeometry and OctahedronGeometry make it, without uv. The unit ball of each
+// detail is kept in 64 bits, because three rounds only after the radius.
+
+const T = (1 + Math.sqrt(5)) / 2, UNITS = new Map(), SOLIDS = {
+  ico: [[-1, T, 0, 1, T, 0, -1, -T, 0, 1, -T, 0, 0, -1, T, 0, 1, T, 0, -1, -T, 0, 1, -T, T, 0, -1, T, 0, 1, -T, 0, -1, -T, 0, 1],
+    [0, 11, 5, 0, 5, 1, 0, 1, 7, 0, 7, 10, 0, 10, 11, 1, 5, 9, 5, 11, 4, 11, 10, 2, 10, 7, 6, 7, 1, 8, 3, 9, 4, 3, 4, 2, 3, 2, 6, 3, 6, 8, 3, 8, 9, 4, 9, 5, 2, 4, 11, 6, 2, 10, 8, 6, 7, 9, 8, 1]],
+  oct: [[1, 0, 0, -1, 0, 0, 0, 1, 0, 0, -1, 0, 0, 0, 1, 0, 0, -1], [0, 2, 4, 0, 4, 3, 0, 3, 5, 0, 5, 2, 1, 2, 5, 1, 5, 3, 1, 3, 4, 1, 4, 2]],
+};
+function unit(kind, detail) {
+  const key = kind + detail;
+  if (UNITS.has(key)) return UNITS.get(key);
+  const [at, idx] = SOLIDS[kind], n = detail + 1, out = [], corner = i => new THREE.Vector3().fromArray(at, i * 3), put = v => { const u = v.clone().normalize(); out.push(u.x, u.y, u.z); };
+  for (let f = 0; f < idx.length; f += 3) {
+    const [a, b, c] = [0, 1, 2].map(k => corner(idx[f + k])), v = Array.from({ length: n + 1 }, (_, i) => {
+      const p = a.clone().lerp(c, i / n), q = b.clone().lerp(c, i / n);
+      return Array.from({ length: n - i + 1 }, (_, j) => (i === n ? p : p.clone().lerp(q, j / (n - i))));
+    });
+    for (let i = 0; i < n; i++) for (let j = 0; j < 2 * (n - i) - 1; j++) {
+      const k = j >> 1;
+      for (const p of j % 2 ? [v[i][k + 1], v[i + 1][k + 1], v[i + 1][k]] : [v[i][k + 1], v[i + 1][k], v[i][k]]) put(p);
+    }
+  }
+  const u = Float64Array.from(out);
+  UNITS.set(key, u);
+  return u;
+}
+function round(kind, r, detail) {
+  const u = unit(kind, detail), n = u.length, p = floats(n), g = new THREE.BufferGeometry();
+  for (let i = 0; i < n; i++) p[i] = u[i] * r;
+  g.attributes.position = attr(p, 3);
+  if (!detail) return facet(g);
+  const q = floats(n);
+  for (let i = 0; i < n; i += 3) { const x = p[i], y = p[i + 1], z = p[i + 2], s = 1 / (Math.sqrt(x * x + y * y + z * z) || 1); q[i] = x * s; q[i + 1] = y * s; q[i + 2] = z * s; }
+  g.attributes.normal = attr(q, 3);
+  return g;
+}
+export const ico = (r = 1, detail = 0) => round('ico', r, detail), oct = (r = 1, detail = 0) => round('oct', r, detail);
+
 // Any geometry as loose triangles, with only the attributes the kit reads.
 
 const READ = ['position', 'normal', 'color', 'aLook'];

@@ -221,8 +221,8 @@ const LIN = `
     return mix(mix(p, q, w.x), mix(r, s, w.x), w.y);
   }`;
 
-// Bakes the levels. wait() returns a promise for the next idle moment, and the bake rests between levels. Returns
-// the textures, and at(x, z), the ground's height, read back from the two finest levels.
+// Bakes the levels. wait() returns a promise for the next idle moment, and the bake rests between levels. It resolves
+// once at(x, z), the ground's height, is read back from the two finest levels. The textures fill after that, until done.
 //
 // One full pass at 2048² keeps a phone's graphics card busy for up to 200 ms, so the map's frames would wait. The bake
 // sends one piece a frame, a band of rows for the heavy passes, so each frame carries a few milliseconds of it.
@@ -339,37 +339,56 @@ export async function bake(renderer, { size = 2048, key = SUN, back: readBack = 
     for (let k = 0; k < h.length; k++) h[k] = px[k * wide];
     return { half, n, h };
   };
-  const levels = [], back = [];
-  let up = null;
-  for (const [i, half] of LEVELS.entries()) {
-    await wait();
+  const levels = LEVELS.map((half, i) => {
     const n = i === LEVELS.length - 1 ? Math.round(size * FINE) : size;
-    let a = heights(n), b = heights(n);
-    mH.uniforms.uN.value = mN.uniforms.uN.value = n;
-    mH.uniforms.uHalf.value = half;
-    await run(mH, a, 16);
-    const S = mS.uniforms;
-    S.uHalf.value = half; S.uUp.value = up?.texture ?? null; S.uRatio.value = up ? half / LEVELS[i - 1] : 0;
-    for (let step = 2 * half / n, k = 0; step < half * 1.2 && k < 14; step *= 2, k++) {
-      S.uT.value = a.texture; S.uStep.value = step;
-      await run(mS, b);
-      [a, b] = [b, a];
-    }
-    b.dispose();
-    await wait();
     const shade = new THREE.WebGLRenderTarget(n, n, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
     shade.texture.anisotropy = 8;
-    mN.uniforms.uT.value = a.texture; mN.uniforms.uHalf.value = half;
-    await run(mN, shade, 4);
-    const height = shown(n);
-    mC.uniforms.uT.value = a.texture;
-    await run(mC, height, 2);
-    if (readBack && i >= 2) back.unshift(await read(a, half, n));
-    up?.dispose();
-    up = a;
-    levels.push({ half, n, height, shade });
+    return { half, n, height: shown(n), shade };
+  });
+  const back = [], raw = [];
+  const raise = async i => {
+    const { n, half } = levels[i], t = heights(n);
+    mH.uniforms.uN.value = n;
+    mH.uniforms.uHalf.value = half;
+    await run(mH, t, 16);
+    return t;
+  };
+
+  // The two finest heights bake and come back first. The shadow passes keep them as they are, and need their targets.
+
+  if (readBack) for (const i of [3, 2]) {
+    await wait();
+    raw[i] = await raise(i);
+    back.push(await read(raw[i], levels[i].half, levels[i].n));
   }
-  up.dispose();
+
+  async function finish() {
+    let up = null;
+    for (const [i, { half, n, height, shade }] of levels.entries()) {
+      await wait();
+      let a = raw[i] ?? await raise(i), b = heights(n);
+      mN.uniforms.uN.value = n;
+      const S = mS.uniforms;
+      S.uHalf.value = half; S.uUp.value = up?.texture ?? null; S.uRatio.value = up ? half / LEVELS[i - 1] : 0;
+      for (let step = 2 * half / n, k = 0; step < half * 1.2 && k < 14; step *= 2, k++) {
+        S.uT.value = a.texture; S.uStep.value = step;
+        await run(mS, b);
+        [a, b] = [b, a];
+      }
+      b.dispose();
+      await wait();
+      mN.uniforms.uT.value = a.texture; mN.uniforms.uHalf.value = half;
+      await run(mN, shade, 4);
+      mC.uniforms.uT.value = a.texture;
+      await run(mC, height, 2);
+      up?.dispose();
+      up = a;
+    }
+    up.dispose();
+    for (const m of [mH, mS, mN, mC]) m.dispose();
+    quad.geometry.dispose();
+  }
+
   function at(x, z) {
     const l = back.find(b => Math.abs(x) < b.half * .98 && Math.abs(z) < b.half * .98);
     if (!l) return 0;
@@ -377,10 +396,9 @@ export async function bake(renderer, { size = 2048, key = SUN, back: readBack = 
     const H = (a, b) => l.h[Math.min(n - 1, Math.max(0, b)) * n + Math.min(n - 1, Math.max(0, a))];
     return (H(i, j) * (1 - f) + H(i + 1, j) * f) * (1 - g) + (H(i, j + 1) * (1 - f) + H(i + 1, j + 1) * f) * g - (x * x + z * z) / (2 * RM);
   }
-  for (const m of [mH, mS, mN, mC]) m.dispose();
-  quad.geometry.dispose();
-  const dispose = () => { for (const l of levels) { l.height.dispose(); l.shade.dispose(); } };
-  return { levels, at, size, dispose };
+  const dispose = () => { for (const l of levels) { l.height.dispose(); l.shade.dispose(); } }, done = finish();
+  done.catch(() => {});
+  return { levels, at, size, dispose, done };
 }
 
 
@@ -561,61 +579,70 @@ export function meshHeight(at, detail = 1) {
   };
 }
 export async function land(baked, light, { detail = 1, holes = [], cut = cutaway(), rest = () => {} } = {}) {
-  const n = cells(detail), pos = [], idx = [];
-
-  // An even grid of N cells a side over ±half, without the cells inside ±gap. Its rim drops every other point, so it
-  // meets the coarser ground outside with no crack.
-
-  const grid = (N, half, gap = 0) => {
-    const base = pos.length / 3, w = 2 * half / N, rim = i => i === 0 || i === N, even = i => i - i % 2;
-    const id = (i, j) => base + (rim(i) ? even(j) : j) * (N + 1) + (rim(j) ? even(i) : i);
-    for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) pos.push((i / N * 2 - 1) * half, 0, (j / N * 2 - 1) * half);
-    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-      if (Math.max(Math.abs((i + .5) * w - half), Math.abs((j + .5) * w - half)) < gap) continue;
-      const a = id(i, j), b = id(i + 1, j), c = id(i, j + 1), d = id(i + 1, j + 1);
-      if (a !== b && a !== c) idx.push(a, c, b);
-      if (d !== b && d !== c) idx.push(b, c, d);
-    }
-  };
-  const N = Math.round(SPAN / IN * n / 2);
-  grid(n, IN);
-  await rest();
-  grid(N, SPAN, IN);
-  await rest();
-  const inner = idx.length, side = N / 2, ring = side * 4, grow = 1 + .034 / detail, base = pos.length / 3;
-  let rings = 0;
-  for (let s = SPAN; ; s = Math.min(s * grow, 1.7e6), rings++) {
-    for (let k = 0; k < ring; k++) {
-      const f = Math.floor(k / side), u = (k % side) / side * 2 - 1;
-      const [x, z] = [[u, -1], [1, u], [-u, 1], [-1, -u]][f];
-      pos.push(x * s, 0, z * s);
-    }
-    if (s >= 1.7e6) break;
-  }
-  for (let r = 0; r < rings; r++) for (let k = 0; k < ring; k++) {
-    const a = base + r * ring + k, b = base + r * ring + (k + 1) % ring, c = a + ring, d = b + ring;
-    idx.push(a, b, c, b, d, c);
-  }
+  const n = cells(detail), N = Math.round(SPAN / IN * n / 2), side = N / 2, ring = side * 4, grow = 1 + .034 / detail, spans = [];
+  for (let s = SPAN; ; s = Math.min(s * grow, 1.7e6)) { spans.push(s); if (s >= 1.7e6) break; }
+  const rings = spans.length - 1, count = (n + 1) ** 2 + (N + 1) ** 2 + spans.length * ring;
+  const pos = new Float32Array(count * 3), idx = new Uint32Array((n * n + N * N + rings * ring) * 6), of = new Uint8Array(idx.length / 3);
+  let v = 0, e = 0;
 
   // The triangles draw in four parts, so each pixel pays only for what its ground holds: plain ground, Melange's
-  // fields, the ground round a hole or the cutaway, and the rings beyond SPAN.
+  // fields, the ground round a hole or the cutaway, and the rings beyond SPAN. of holds each triangle's part.
 
   if (holes.length > HOLES) console.warn(`The Moon's ground has room for ${HOLES} holes, but the places ask for ${holes.length}. The last ones stay covered. Raise HOLES in ground.js.`);
   const boxes = [...holes.slice(0, HOLES).map(([x, z, a, b, turn = 0]) => { const c = Math.abs(Math.cos(turn)), s = Math.abs(Math.sin(turn)); return b ? [x, z, a * c + b * s, a * s + b * c] : [x, z, a, a]; }), ...(cut.b.w ? [[cut.a.x, cut.a.y, cut.b.w, cut.b.w]] : [])];
-  const fans = [...new Map(FIELDS.map(f => [`${f.x} ${f.z}`, [f.x, f.z, f.r1 + 60]])).values()], parts = [[], [], [], []];
-  for (let t = 0; t < idx.length; t += 3) {
-    if (t % 30000 === 0) await rest();
-    const [a, b, c] = [idx[t] * 3, idx[t + 1] * 3, idx[t + 2] * 3];
-    const x0 = Math.min(pos[a], pos[b], pos[c]), x1 = Math.max(pos[a], pos[b], pos[c]), z0 = Math.min(pos[a + 2], pos[b + 2], pos[c + 2]), z1 = Math.max(pos[a + 2], pos[b + 2], pos[c + 2]);
+  const fans = [...new Map(FIELDS.map(f => [`${f.x} ${f.z}`, [f.x, f.z, f.r1 + 60]])).values()];
+  const partOf = (x0, x1, z0, z1) => {
     const near = (x, z) => Math.hypot(Math.max(x0 - x, x - x1, 0), Math.max(z0 - z, z - z1, 0));
-    const part = t >= inner ? 3 : boxes.some(([x, z, w, d]) => x1 > x - w && x0 < x + w && z1 > z - d && z0 < z + d) ? 2 : fans.some(([x, z, r]) => near(x, z) < r) ? 1 : 0;
-    parts[part].push(idx[t], idx[t + 1], idx[t + 2]);
+    return boxes.some(([x, z, w, d]) => x1 > x - w && x0 < x + w && z1 > z - d && z0 < z + d) ? 2 : fans.some(([x, z, r]) => near(x, z) < r) ? 1 : 0;
+  };
+
+  // An even grid of N cells a side over ±half, without the cells inside ±gap. Its rim drops every other point, so it
+  // meets the coarser ground outside with no crack. Only the cells near a box or a fan test their triangles.
+
+  const grid = async (N, half, gap = 0) => {
+    const base = v / 3, w = 2 * half / N, line = Float64Array.from({ length: N + 1 }, (_, i) => (i / N * 2 - 1) * half), near = new Uint8Array(N * N);
+    const cell = x => THREE.MathUtils.clamp(Math.floor((x + half) / w), 0, N - 1);
+    for (const [x, z, a, b = a] of [...boxes, ...fans]) for (let j = cell(z - b - 2 * w); j <= cell(z + b + 2 * w); j++) near.fill(1, j * N + cell(x - a - 2 * w), j * N + cell(x + a + 2 * w) + 1);
+    for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++, v += 3) { pos[v] = line[i]; pos[v + 2] = line[j]; }
+    const tri = (ai, aj, bi, bj, ci, cj, close) => {
+      if (close) of[e / 3] = partOf(line[Math.min(ai, bi, ci)], line[Math.max(ai, bi, ci)], line[Math.min(aj, bj, cj)], line[Math.max(aj, bj, cj)]);
+      idx[e++] = base + aj * (N + 1) + ai; idx[e++] = base + bj * (N + 1) + bi; idx[e++] = base + cj * (N + 1) + ci;
+    };
+    for (let j = 0; j < N; j++) {
+      if (j % 16 === 0) await rest();
+      for (let i = 0; i < N; i++) {
+        if (Math.max(Math.abs((i + .5) * w - half), Math.abs((j + .5) * w - half)) < gap) continue;
+        const I = i + 1, J = j + 1, close = near[j * N + i];
+        const west = i === 0 ? j - j % 2 : j, west1 = i === 0 ? J - J % 2 : J, east = I === N ? j - j % 2 : j, east1 = I === N ? J - J % 2 : J;
+        const north = j === 0 ? i - i % 2 : i, north1 = j === 0 ? I - I % 2 : I, south = J === N ? i - i % 2 : i, south1 = J === N ? I - I % 2 : I;
+
+        // Corners a and b lie north, c and d south. A corner that falls on its neighbor leaves no triangle.
+
+        const ab = north === north1 && west === east, ac = north === south && west === west1, db = south1 === north1 && east1 === east, dc = south1 === south && east1 === west1;
+        if (!ab && !ac) tri(north, west, south, west1, north1, east, close);
+        if (!db && !dc) tri(north1, east, south, west1, south1, east1, close);
+      }
+    }
+  };
+  await grid(n, IN);
+  await grid(N, SPAN, IN);
+  await rest();
+  const inner = e, base = v / 3, rim = Array.from({ length: ring }, (_, k) => { const f = Math.floor(k / side), u = (k % side) / side * 2 - 1; return [[u, -1], [1, u], [-u, 1], [-1, -u]][f]; });
+  for (const s of spans) for (const [x, z] of rim) { pos[v] = x * s; pos[v + 2] = z * s; v += 3; }
+  for (let r = 0; r < rings; r++) for (let k = 0; k < ring; k++) {
+    const a = base + r * ring + k, b = base + r * ring + (k + 1) % ring, c = a + ring, d = b + ring;
+    idx[e++] = a; idx[e++] = b; idx[e++] = c; idx[e++] = b; idx[e++] = d; idx[e++] = c;
   }
   await rest();
-  const g = new THREE.BufferGeometry(), order = new Uint32Array(idx.length);
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  let from = 0;
-  parts.forEach((p, i) => { order.set(p, from); if (p.length) g.addGroup(from, p.length, i); from += p.length; });
+  of.fill(3, inner / 3, e / 3);
+
+  // The index goes part by part, each in the grid's own order.
+
+  const g = new THREE.BufferGeometry(), order = new Uint32Array(e), sizes = [0, 0, 0, 0], at = [];
+  for (let t = 0; t < e / 3; t++) sizes[of[t]] += 3;
+  sizes.reduce((from, size, i) => { at[i] = from; if (size) g.addGroup(from, size, i); return from + size; }, 0);
+  for (let t = 0; t < e; t += 3) { const k = of[t / 3], o = at[k]; order[o] = idx[t]; order[o + 1] = idx[t + 1]; order[o + 2] = idx[t + 2]; at[k] = o + 3; }
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setIndex(new THREE.BufferAttribute(order, 1));
 
   const [A, B, C, E] = baked.levels, D2 = Math.PI / 180;

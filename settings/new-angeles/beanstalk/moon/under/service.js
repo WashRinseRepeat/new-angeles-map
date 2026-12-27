@@ -7,12 +7,11 @@
 // Local axes: x out from the track, y up, z along it. y 0 is the tube's center.
 
 import * as THREE from 'three';
-import { pack } from '../solid.js';
+import { pack, ico } from '../solid.js';
 import { PLAN } from '../layout.js';
 import { ridePath } from '../ride-path.js';
 
 const V = THREE.Vector3, TAU = Math.PI * 2, { sin, cos, PI, max, min, abs, floor, hypot } = Math;
-const num = n => (+n).toFixed(4), vec = a => `vec3(${a.map(num).join(',')})`;
 
 const NOISE = `
   float cell(vec2 p) { vec3 q = fract(vec3(p.xyx) * vec3(.1031, .1030, .0973)); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
@@ -78,14 +77,24 @@ const VERT = `
 // 8 concrete, 9 a display (gloss its content), 10 lamps that run along the track, 11 ice, 12 tiles, 13 projected sky,
 // 14 hull plate with frost from the top. gloss is a shine from the lamps for the rest.
 
-const FRAG = (lights, amb, haze, thick) => `
+// uSpot holds each lamp's place and spacing along the track (0 for one lamp), uShine its color and squared reach. Halls
+// share two programs, for 3 and for 8 lamps (SIZES), and a hall with more lamps gets its own. Spare lamps are black with a
+// reach above 0, because 0 / 0 gives NaN.
+
+const SIZES = [3, 8];
+const FRAG = `
+  uniform vec4 uSpot[LAMPS], uShine[LAMPS]; uniform vec3 uAmbient[2], uHaze; uniform float uThick;
   uniform float uTime; varying vec4 vLook; varying vec3 vL, vN, vC, vV; ${NOISE}
   vec3 shine;
   vec3 lamps(vec3 p, vec3 n, vec3 r, float gloss) {
     vec3 s = vec3(0.), d; float q, k; shine = vec3(0.);
-    ${lights.map(({ at: [x, y, z], c, r, every = 0 }) => `d = ${vec([x, y, z])} - p; ${every ? `d.z = mod(d.z + ${num(every / 2)}, ${num(every)}) - ${num(every / 2)};` : ''}
-      q = dot(d, d); k = 1. / (1. + q / ${num(r * r)}) * exp(-q / ${num(r * r * 14)}); d *= inversesqrt(q + .01);
-      s += ${vec(c)} * k * (.3 + .7 * max(dot(n, d), 0.)); shine += ${vec(c)} * k * pow(max(dot(r, d), 0.), 22.);`).join('\n    ')}
+    for (int i = 0; i < LAMPS; i++) {
+      float every = uSpot[i].w, reach = uShine[i].w; vec3 c = uShine[i].rgb;
+      d = uSpot[i].xyz - p;
+      if (every > 0.) d.z = mod(d.z + every * .5, every) - every * .5;
+      q = dot(d, d); k = 1. / (1. + q / reach) * exp(-q / (reach * 14.)); d *= inversesqrt(q + .01);
+      s += c * k * (.3 + .7 * max(dot(n, d), 0.)); shine += c * k * pow(max(dot(r, d), 0.), 22.);
+    }
     shine *= gloss;
     return s;
   }
@@ -93,7 +102,7 @@ const FRAG = (lights, amb, haze, thick) => `
     vec3 V = normalize(vV), n = normalize(vN) * (gl_FrontFacing ? 1. : -1.), p = vL, a = abs(n), base = vC, add = vec3(0.);
     float far = length(vV), kind = floor(vLook.w + .5), glow = vLook.y, gloss = vLook.z, t = uTime;
     vec2 uv = a.y > .7 ? p.xz : vec2(a.x > a.z ? p.z : p.x, p.y);
-    float px = max(length(fwidth(uv)), 1e-4), fres = pow(1. - max(dot(n, V), 0.), 3.);
+    float px = max(length(fwidth(uv)), 1e-4), fres = pow(max(1. - max(dot(n, V), 0.), 0.), 3.);
     if (kind < .5) { base *= .86 + .28 * vnoise(uv * 1.7); add = vC * glow; gloss *= .8; }
     else if (kind < 1.5) {
       vec2 g = uv / vec2(3.1, 3.4), id = floor(g), f = fract(g); float aa = min(px / 3., .5), fade = smoothstep(2., .6, px), side = step(a.y, .5);
@@ -139,9 +148,9 @@ const FRAG = (lights, amb, haze, thick) => `
       float seam = smoothstep(.04, .015, min(abs(fract(p.z / 2. ) - .5), abs(fract(p.x / 2.) - .5) * 1.)) * smoothstep(.3, .05, px);
       add = mix(mix(vec3(.16, .4, .85), vec3(.42, .62, .9), abs(p.x) / 8.), vec3(.95, .93, .9), smoothstep(.42, .85, c) * .85) * glow * (1. - .35 * seam);
     } else { float f = smoothstep(-.2, 1.2, n.y + .9 * vnoise(uv * vec2(1.6, .5)) - .25 + vLook.x); base = mix(base, vec3(.78, .9, 1.), f * .9); add = vC * glow + vec3(.06, .1, .13) * f; gloss *= 1. - f; }
-    vec3 light = lamps(p, n, reflect(-V, n), gloss), c = base * (light + mix(${vec(amb[1])}, ${vec(amb[0])}, .5 + .5 * n.y)) + shine * (.25 + base) + add;
-    vec3 air = ${vec(haze)} + lamps(p, vec3(0., 1., 0.), V, 0.) * .055;
-    c = mix(air, c, exp(-far * ${num(thick)}));
+    vec3 light = lamps(p, n, reflect(-V, n), gloss), c = base * (light + mix(uAmbient[1], uAmbient[0], .5 + .5 * n.y)) + shine * (.25 + base) + add;
+    vec3 air = uHaze + lamps(p, vec3(0., 1., 0.), V, 0.) * .055;
+    c = mix(air, c, exp(-far * uThick));
     gl_FragColor = vec4(min(c, vec3(9.)), 1.);
   }`;
 
@@ -153,7 +162,7 @@ const AIR_V = `attribute vec4 aLook; attribute vec3 aCol; varying vec4 vLook; va
 const AIR_F = `uniform float uTime; varying vec4 vLook; varying vec3 vC, vL; varying vec2 vUv; varying float vFar; ${NOISE}
   void main() {
     float k = 0., e = 1. - abs(vUv.x * 2. - 1.), s = vLook.y * 31.; vec2 q = vUv;
-    if (vLook.x < .5) k = smoothstep(0., .7, e) * pow(q.y, 1.4) * (.75 + .5 * vnoise(vec2(q.x * 5. + s, q.y * 3. - uTime * .12)));
+    if (vLook.x < .5) k = smoothstep(0., .7, e) * pow(max(q.y, 0.), 1.4) * (.75 + .5 * vnoise(vec2(q.x * 5. + s, q.y * 3. - uTime * .12)));
     else if (vLook.x < 1.5) { float w = vnoise(vec2(q.x * 3. + s, q.y * 3.5 - uTime * .5)) * .6 + vnoise(vec2(q.x * 7. - s, q.y * 8. - uTime * .9)) * .4; k = smoothstep(.3, .8, w) * smoothstep(0., .5, e) * smoothstep(0., .12, q.y) * smoothstep(1., .35, q.y); }
     else if (vLook.x < 2.5) { float d = q.x * 2.2 - q.y * .55; k = .35 + smoothstep(.12, 0., abs(fract(d) - .4)) + .5 * smoothstep(.03, 0., abs(fract(d) - .62)); k *= .5 + .5 * vnoise(vL.zy * .7); }
     else if (vLook.x < 3.5) { float r = length(q * 2. - 1.); k = pow(max(1. - r, 0.), 2.2); }
@@ -164,7 +173,7 @@ const AIR_F = `uniform float uTime; varying vec4 vLook; varying vec3 vC, vL; var
 // A person about 1.75 m tall who faces +z. The coat takes the instance's color.
 
 export function person(S) {
-  const at = (limb, slot, o = {}) => ({ win: limb, gloss: slot, ...o }), ball = (r, x, y, z, sx, sy, sz, o) => S.add(new THREE.IcosahedronGeometry(r, 1).scale(sx, sy, sz), { ...o, at: [x, y, z] });
+  const at = (limb, slot, o = {}) => ({ win: limb, gloss: slot, ...o }), ball = (r, x, y, z, sx, sy, sz, o) => S.add(ico(r, 1).scale(sx, sy, sz), { ...o, at: [x, y, z] });
   for (const s of [-1, 1]) {
     const l = s < 0 ? 1 : 2;
     S.drum(s * .1, .44, 0, .075, .1, .48, { seg: 6, ...at(l, 2) }).drum(s * .1, .08, 0, .055, .075, .38, { seg: 6, ...at(l + 4, 2) }).box(s * .1, 0, .04, .11, .1, .27, { color: 0x15161a, ...at(l + 4, 0) });
@@ -196,6 +205,10 @@ function slice(g) {
   return n;
 }
 
+// The person's shape, one per build of the colony. Every hall draws the same buffers.
+
+const CROWDS = new WeakMap();
+
 export function stage(K, a, { side = a.side, slope = 1, lights, amb, haze, thick }) {
   const path = a.path ?? ridePath(PLAN, K.at), F = new V(a.dir[0], 0, a.dir[2]).normalize(), X = new V(-F.z, 0, F.x).multiplyScalar(side), UP = new V(0, 1, 0), Z = new V().crossVectors(X, UP), way = -side;
 
@@ -209,7 +222,9 @@ export function stage(K, a, { side = a.side, slope = 1, lights, amb, haze, thick
   g.matrix.makeBasis(X, UP, Z).setPosition(a.x, a.y, a.z);
   g.updateMatrixWorld(true);
   const uniforms = { uTime: K.light.uTime, uBX: { value: new THREE.Vector4(...bx) }, uBY: { value: new THREE.Vector4(...by) }, uSlope: { value: slope } };
-  const mat = defines => new THREE.ShaderMaterial({ uniforms, defines, vertexShader: VERT, fragmentShader: FRAG(lights, amb, haze, thick), vertexColors: true, side: THREE.DoubleSide });
+  const LAMPS = SIZES.find(n => n >= lights.length) ?? lights.length, slots = f => Array.from({ length: LAMPS }, (_, i) => new THREE.Vector4(...f(lights[i] ?? { at: [0, 0, 0], c: [0, 0, 0], r: 1 })));
+  const lamps = { ...uniforms, uSpot: { value: slots(l => [...l.at, l.every ?? 0]) }, uShine: { value: slots(l => [...l.c, l.r * l.r]) }, uAmbient: { value: amb.map(c => new V(...c)) }, uHaze: { value: new V(...haze) }, uThick: { value: thick } };
+  const mat = defines => new THREE.ShaderMaterial({ uniforms: lamps, defines: { LAMPS, ...defines }, vertexShader: VERT, fragmentShader: FRAG, vertexColors: true, side: THREE.DoubleSide });
   const still = mat({}), mover = mat({ MOVER: 1 });
   const show = m => { m.frustumCulled = false; m.userData.noShadow = true; g.add(m); return m; };
   const R = {
@@ -223,10 +238,9 @@ export function stage(K, a, { side = a.side, slope = 1, lights, amb, haze, thick
     // The same shape many times, each moving on its own. list holds [a, b, { speed, phase, color, mode, d }].
 
     async movers(fill, list) {
-      const keep = S.parts.splice(0);
-      fill(S);
-      const src = await pack(S.parts.splice(0), K.rest), geo = new THREE.InstancedBufferGeometry(), at = { iA: [], iB: [], iC: [], iD: [] };
-      for (const p of keep) S.parts.push(p);
+      const make = () => { const keep = S.parts.splice(0), own = (fill(S), S.parts.splice(0)); for (const p of keep) S.parts.push(p); return pack(own, K.rest); };
+      if (fill === person && !CROWDS.has(K.light)) CROWDS.set(K.light, make());
+      const src = await (fill === person ? CROWDS.get(K.light) : make()), geo = new THREE.InstancedBufferGeometry(), at = { iA: [], iB: [], iC: [], iD: [] };
       for (const k in src.attributes) geo.setAttribute(k, src.attributes[k]);
       for (const [p, q, { speed = 0, phase = K.rnd(), color = 0xffffff, mode = 0, d = [0, 0, 1, 0] }] of list) { C.set(color); at.iA.push(...p, phase); at.iB.push(...q, speed); at.iC.push(C.r, C.g, C.b, mode); at.iD.push(...d); }
       for (const k in at) geo.setAttribute(k, new THREE.InstancedBufferAttribute(new Float32Array(at[k]), 4));
@@ -376,7 +390,7 @@ export default async function build(K, a) {
       const y = -17.6 + l * 3.1; S.box(x, y, GM, 2.7, .28, GL + .4, { color: 0xd8dcda, gloss: .4 }).box(x - 1.36, y + .05, GM, .06, .12, GL, { color: 0x58e8ff, glow: .7 });
       for (const s of [-.65, .65]) S.box(x + s, y + 2.72, GM, .12, .1, GL - .4, { color: 0xffb0ee, glow: 1.5 });
       S.box(x, y + 2.85, GM, 2.2, .1, GL, { color: 0x8a9094 });
-      for (let z = G0 + .8; z < G1; z += r ? 1.3 : .95) { const c = crops[(floor(z / 8) + l * 2 + r) % 5], w = .6 + rnd() * .4, h = floor(z / 8) % 3 === 1 ? .85 + rnd() * .35 : .35 + rnd() * .35; S.add(new THREE.IcosahedronGeometry(1, l < 3 ? 0 : 1).scale(1.05 * w, h, .7 * w).rotateY(rnd() * 3), { color: c, glow: .5, win: rnd(), kind: 4, at: [x + (rnd() - .5) * .5, y + .3 + h * .6, z] }); if (!r && rnd() < .3) S.add(new THREE.IcosahedronGeometry(.17, 0), { color: rnd() < .5 ? 0xff3020 : 0xffb020, glow: .35, at: [x - .9, y + .7 + rnd() * .5, z + .4] }); }
+      for (let z = G0 + .8; z < G1; z += r ? 1.3 : .95) { const c = crops[(floor(z / 8) + l * 2 + r) % 5], w = .6 + rnd() * .4, h = floor(z / 8) % 3 === 1 ? .85 + rnd() * .35 : .35 + rnd() * .35; S.add(ico(1, l < 3 ? 0 : 1).scale(1.05 * w, h, .7 * w).rotateY(rnd() * 3), { color: c, glow: .5, win: rnd(), kind: 4, at: [x + (rnd() - .5) * .5, y + .3 + h * .6, z] }); if (!r && rnd() < .3) S.add(ico(.17, 0), { color: rnd() < .5 ? 0xff3020 : 0xffb020, glow: .35, at: [x - .9, y + .7 + rnd() * .5, z + .4] }); }
       await K.rest();
     }
   }
@@ -421,7 +435,7 @@ export default async function build(K, a) {
     S.add(g, { color: 0x58c8f0, glow: 1, kind: 11, at: [0, .2, 0] });
   }, [[[IX, 6.4, -44], [IX, 6.4, 76], { speed: 4.2, phase: .16, mode: 1, d: [0, 0, 1, 0] }]]);
   S.drum(IX - 1, DEEP, 78, 7, 7.6, 24, { seg: 28, color: 0x6c7a80, kind: 14, gloss: .7 }).add(new THREE.TorusGeometry(7.5, .45, 8, 36).rotateX(PI / 2), { color: HUE.hazard, kind: 7, at: [IX - 1, -8, 78] }).add(new THREE.CircleGeometry(7.2, 32).rotateX(-PI / 2), { color: 0x58d8ff, glow: 1.2, kind: 11, at: [IX - 1, -8.6, 78] });
-  for (let i = 0; i < 6; i++) { const b = i * 1.7, r = 2 + i % 3 * 1.6; S.add(new THREE.IcosahedronGeometry(1.1 + i % 2 * .5, 0), { color: 0x9aeaff, glow: .9, kind: 11, at: [IX - 1 + cos(b) * r, -8.4, 78 + sin(b) * r] }); }
+  for (let i = 0; i < 6; i++) { const b = i * 1.7, r = 2 + i % 3 * 1.6; S.add(ico(1.1 + i % 2 * .5, 0), { color: 0x9aeaff, glow: .9, kind: 11, at: [IX - 1 + cos(b) * r, -8.4, 78 + sin(b) * r] }); }
   for (let i = 0; i < 4; i++) R.plume(IX - 4 + i * 2.2, -8.6, 75 + (i % 2) * 5, 8, 13, COLD, 1, .5);
   R.air([IX - 1, -4, 78], [15, 0, 0], [0, 11, 0], 0x40c8ff, 3, .35);
 
@@ -447,7 +461,7 @@ export default async function build(K, a) {
 
   for (let i = 0; i < 9; i++) { const x = 12.6 + rnd() * 24, y = -9 + rnd() * 15, z = -56 + i * 15; drones.push([[x, y, z], [x + (rnd() - .5) * 7, y + (rnd() - .5) * 7, z + 12 + rnd() * 8], { speed: 1.6 + rnd() * 2, mode: 1, d: [rnd() * 6, .35, 1.1, 0], color: [0xffffff, 0xffc060, 0xffffff][i % 3] }]); }
   await R.movers(S => {
-    S.add(new THREE.IcosahedronGeometry(.42, 1).scale(1.2, .6, 1), { color: 0xc8ccc8, gloss: .7 }).box(0, -.12, .4, .34, .16, .1, { color: 0x7af0ff, glow: 3 }).box(0, .24, 0, .12, .1, .12, { color: 0xff4030, glow: 4 });
+    S.add(ico(.42, 1).scale(1.2, .6, 1), { color: 0xc8ccc8, gloss: .7 }).box(0, -.12, .4, .34, .16, .1, { color: 0x7af0ff, glow: 3 }).box(0, .24, 0, .12, .1, .12, { color: 0xff4030, glow: 4 });
     for (const [x, z] of [[-.75, -.6], [.75, -.6], [-.75, .6], [.75, .6]]) { S.bar(p3(0, .05, 0), p3(x, .12, z), .045, { color: DARK, seg: 4 }); S.add(new THREE.TorusGeometry(.34, .05, 4, 14).rotateX(PI / 2), { color: 0xe06a34, at: [x, .14, z] }); S.drum(x, .12, z, .3, .3, .02, { seg: 10, color: 0x8a9aa0, glow: .12 }); }
     S.bar(p3(-.2, -.2, .1), p3(-.35, -.75, .3), .035, { color: STEEL, seg: 4 }).bar(p3(.2, -.2, .1), p3(.35, -.7, .35), .035, { color: STEEL, seg: 4 });
   }, drones);

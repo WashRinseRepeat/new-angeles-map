@@ -6,6 +6,7 @@
 
 import * as THREE from 'three';
 import { stage, person } from './service.js';
+import { ico } from '../solid.js';
 
 const V = THREE.Vector3, { sin, cos, PI, hypot, atan2 } = Math, TAU = PI * 2;
 const LO = -2.25, HI = 4.7, HALF = 42, END = 62, ROOF = 15, BACK = 82, F = -4.4;
@@ -83,7 +84,7 @@ export default async function build(K, a) {
     for (let k = 0; k < 8; k++) { const f = k / 8, g = (k + 1) / 8, m = q => l.clone().lerp(r, q); S.bar(m(f).setY(y + (k % 2)), m(g).setY(y + (k + 1) % 2), .06, { color: STEEL, seg: 4 }); }
     for (const [off, lit] of [[-W, 1], [W, 0]]) for (const d of [-1, 1]) {
       const q = on(t + d * .8, off, y - 1.5); S.box(q.x, q.y, q.z, 1, 2.5, .3, { yaw: -YAW, color: 0x121416 });
-      for (const [k, c] of [[0, 0x40ff80], [1, AMBER], [2, 0xff3020]]) { const g = on(t + d * 1, off, y - 1.1 + k * .72), hot = (d > 0) === !!lit ? k === 0 : k === 2; S.add(new THREE.IcosahedronGeometry(.27, 1), { color: c, glow: hot ? 5 : .05, at: g }); if (hot) R.air([g.x, g.y, g.z], [1.5, 0, 0], [0, 1.5, 0], c, 3, .9); }
+      for (const [k, c] of [[0, 0x40ff80], [1, AMBER], [2, 0xff3020]]) { const g = on(t + d * 1, off, y - 1.1 + k * .72), hot = (d > 0) === !!lit ? k === 0 : k === 2; S.add(ico(.27, 1), { color: c, glow: hot ? 5 : .05, at: g }); if (hot) R.air([g.x, g.y, g.z], [1.5, 0, 0], [0, 1.5, 0], c, 3, .9); }
     } }
 
   // ---------- the signal box ----------
@@ -100,7 +101,7 @@ export default async function build(K, a) {
     for (const e of [-.75, .75]) { S.beam(p3(X + 1 + e, F, Z + 9.9), p3(X + .75 + e, F + 4.4, Z + 5.5), .1, .3, { color: DARK }).bar(p3(X + 1 + e, F + 1, Z + 9.9), p3(X + .75 + e, F + 5.4, Z + 5.5), .05, { color: RAIL }); }
     S.box(X - 4.1, y - .5, Z, .16, 1.3, 9.6, { color: 0x1c2226 });
     for (let i = 0; i < 14; i++) S.box(X + 1 - i * .02, F + i * .33, Z + 9.8 - i * .32, 1.4, .1, .4, { color: 0x9aa2a4, kind: 5 });
-    S.box(X, y + 4.4, Z, .12, 3, .12, { color: DARK }).add(new THREE.IcosahedronGeometry(.25, 1), { color: 0xff4030, glow: 5, at: [X, y + 7.5, Z] });
+    S.box(X, y + 4.4, Z, .12, 3, .12, { color: DARK }).add(ico(.25, 1), { color: 0xff4030, glow: 5, at: [X, y + 7.5, Z] });
     R.air([X, y + 2, Z], [9, 0, 0], [0, 6, 0], 0x90d8e8, 3, .22); }
   await K.rest();
 
@@ -114,7 +115,7 @@ export default async function build(K, a) {
     for (const z of [-2.9, -1, 1, 2.9]) for (const e of [-1, 1]) S.beam(p3(e * 1.2, .9, z), p3(e * 1.62, 2.9, z), .14, .2, { color: 0x3a3632 });
     for (const e of [-1, 1]) S.box(e * 1.6, 2.86, 0, .16, .16, 6.2, { color: 0x3a3632 }).box(e * 1.5, 2.1, 0, .06, .16, 1.7, { color: AMBER, glow: 2.6 });
     for (const z of [-2.2, 2.2]) for (const d of [-.55, .55]) for (const e of [-1, 1]) S.add(new THREE.CylinderGeometry(.38, .38, .16, 10).rotateZ(PI / 2), { color: 0x8a9094, gloss: 1, at: [e * .95, .42, z + d] });
-    if (load) for (const [x, z, r] of [[-.3, -1.9, 1.2], [.3, -.1, 1.35], [-.1, 1.9, 1.15], [.7, 1.1, .7], [-.8, .7, .7]]) S.add(new THREE.IcosahedronGeometry(r, 1).scale(1, .62, 1).toNonIndexed(), { color: load, gloss: 1.5, at: [x, 2.9, z] });
+    if (load) for (const [x, z, r] of [[-.3, -1.9, 1.2], [.3, -.1, 1.35], [-.1, 1.9, 1.15], [.7, 1.1, .7], [-.8, .7, .7]]) S.add(ico(r, 1).scale(1, .62, 1).toNonIndexed(), { color: load, gloss: 1.5, at: [x, 2.9, z] });
     else S.box(0, 2.6, 0, 2.7, .05, 5.7, { color: 0x14100c });
   };
   await R.movers(S => wagon(S, 0), [[[14.6, F - .1, 6], [14.6, F - .1, 6.1], { mode: 1, color: 0xb87434, d: [.04, 0, 1, 0] }], [[56, F - .1, 22], [56, F - .1, 22.1], { mode: 1, color: 0x7a8a8c, d: [YAW + .5, 0, 1, 0] }], [[62, F - .1, 26], [62, F - .1, 26.1], { mode: 1, color: 0xb87434, d: [YAW + .5, 0, 1, 0] }]]);
@@ -124,7 +125,7 @@ export default async function build(K, a) {
   // Cutting sparks at the wagon's end. In low gravity they fly far before they fall.
 
   const hot = [14.6, F + 1.5, 9.4];
-  S.add(new THREE.IcosahedronGeometry(.16, 1), { color: 0xc8e4ff, glow: 7, kind: 6, gloss: .37, at: hot });
+  S.add(ico(.16, 1), { color: 0xc8e4ff, glow: 7, kind: 6, gloss: .37, at: hot });
   R.air(hot, [2.6, 0, 0], [0, 2.6, 0], 0x90c0ff, 3, 1.1);
   for (let i = 0; i < 34; i++) { const b = rnd() * TAU, r = 1.6 + rnd() * 3.4; sparks.push([hot, [hot[0] + cos(b) * r, F + .1 + rnd() * 3.4 * (i % 3 ? 0 : 1), hot[2] + .6 + sin(b) * r * .8], { speed: 3 + rnd() * 3, mode: 3, d: [0, 0, .5 + rnd() * .7, 0], color: [0xffe0a0, 0xffa040, 0xffffff][i % 3] }]); }
   await R.movers(S => S.box(0, 0, 0, .06, .06, .12, { color: 0xffffff, glow: 5 }), sparks);
@@ -149,7 +150,7 @@ export default async function build(K, a) {
     S.letters('MELANGE ORE', { at: R.on(X - 6.3, F + 13, Z), yaw: PI / 2, size: 1.9, align: 'center', color: 0xffd8a0, mode: 'lit', glow: 1.7 });
     R.air([X - 8, F + 13, Z], [0, 0, 11], [0, 5, 0], AMBER, 3, .25); }
   for (let i = 0; i < 26; i++) { const z = -50 + rnd() * 96, x = z < 0 ? 12 + rnd() * (z < -30 ? 22 : 4) : 60 + rnd() * 10, s = .9 + rnd() * 1.5; if (z > -29 && z < 14) continue; S.box(x, F - .2, z, s * 1.4, s, s * 1.8, { yaw: rnd(), color: [OCHRE, 0x5a6a70, 0x7a4a2c, 0x8a8478][i % 4], kind: 2, gloss: .3 }); }
-  for (let i = 0; i < 40; i++) { const z = -58 + rnd() * 116; S.add(new THREE.IcosahedronGeometry(.4 + rnd() ** 3 * 2.4, 0), { color: ROCK, at: [z > 25 ? 40 + rnd() * 34 : 66 + rnd() * 9, F, z] }); }
+  for (let i = 0; i < 40; i++) { const z = -58 + rnd() * 116; S.add(ico(.4 + rnd() ** 3 * 2.4, 0), { color: ROCK, at: [z > 25 ? 40 + rnd() * 34 : 66 + rnd() * 9, F, z] }); }
   await K.rest();
 
   // ---------- the trains ----------
@@ -164,7 +165,7 @@ export default async function build(K, a) {
   await R.movers(S => {
     S.box(0, .5, 0, 2.6, .5, 7, { color: 0x24282a }).box(0, 1, -1, 2.7, 1.9, 4.8, { color: OCHRE, kind: 2, gloss: .5 }).box(0, 1, 2.4, 2.8, 2.7, 1.9, { color: 0xd8c8a4, kind: 2, gloss: .5 }).box(0, .5, 3.5, 2.9, .9, .3, { color: RAIL, kind: 7, glow: .3 });
     S.box(0, 2.4, 3.36, 2.4, .8, .06, { color: 0x9fe0f0, glow: .9 }).box(0, 2.9, -1, 1.2, .5, 3.4, { color: DARK, gloss: .4 });
-    for (const e of [-1, 1]) S.add(new THREE.IcosahedronGeometry(.24, 1), { color: 0xfff4d8, glow: 7, at: [e * .95, 1.7, 3.42] }).box(e * 1.37, 2.4, 2.4, .05, .7, 1.2, { color: 0xffe0a8, glow: 1.6 }).box(e * 1.38, 1.4, -1, .05, .16, 4.4, { color: AMBER, glow: 2.4 });
+    for (const e of [-1, 1]) S.add(ico(.24, 1), { color: 0xfff4d8, glow: 7, at: [e * .95, 1.7, 3.42] }).box(e * 1.37, 2.4, 2.4, .05, .7, 1.2, { color: 0xffe0a8, glow: 1.6 }).box(e * 1.38, 1.4, -1, .05, .16, 4.4, { color: AMBER, glow: 2.4 });
     S.drum(0, 3.7, 2.4, .2, .16, .3, { seg: 8, color: 0xff8020, glow: 5 });
   }, [[-W, false, .35], [-W, false, .85], [W, true, .1], [W, true, .6]].map(([off, back, phase]) => [...ends(off, back), { speed: SP, phase, mode: 3, d: [YAW + (back ? PI : 0), 0, 1, 0] }]));
 

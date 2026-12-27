@@ -4,6 +4,7 @@
 
 import { SITES } from '../layout.js';
 import { dress, embers, figure, glows, train } from './melange.js';
+import { oct } from '../solid.js';
 
 export const site = { ...SITES.bluesun, accent: 0x3a8cff };
 
@@ -452,7 +453,7 @@ export default async function build(K) {
   const vents = [];
   for (let i = 0; i < 6; i++) {
     const x = X - 232 + (i % 3) * 30, z = Z + 168 + Math.floor(i / 3) * 32, y = at(x, z), front = i < 3 ? 1 : -1;
-    for (let k = 0; k < 30; k++) { const a = rnd() * TAU, v = .1 + rnd() ** 1.5 * .95, n = new V(Math.sin(v) * Math.cos(a), Math.cos(v), Math.sin(v) * Math.sin(a)); near.add(new THREE.OctahedronGeometry(.5 + rnd() * 1.3, 0).scale(1, .22, 1).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new V(0, 1, 0), n)), { color: 0xdcecfa, glow: .16, gloss: .6, at: n.multiplyScalar(11).add(new V(x, y + 13, z)) }); }
+    for (let k = 0; k < 30; k++) { const a = rnd() * TAU, v = .1 + rnd() ** 1.5 * .95, n = new V(Math.sin(v) * Math.cos(a), Math.cos(v), Math.sin(v) * Math.sin(a)); near.add(oct(.5 + rnd() * 1.3, 0).scale(1, .22, 1).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new V(0, 1, 0), n)), { color: 0xdcecfa, glow: .16, gloss: .6, at: n.multiplyScalar(11).add(new V(x, y + 13, z)) }); }
     K.add(new THREE.SphereGeometry(11.12, 22, 5, 0, TAU, 0, .52), { color: 0xcfe2f2, glow: .1, gloss: .5, at: [x, y + 13, z] });
     for (const a of [.5, 2.1, 3.7, 5.3]) K.bar(new V(x + Math.cos(a) * 10.4, y - 1, z + Math.sin(a) * 10.4), new V(x + Math.cos(a) * 10.6, y + 12, z + Math.sin(a) * 10.6), .5, { color: STEEL, seg: 5 });
     K.bar(new V(x, y + 25.4, z), new V(x, y + 25.4, z + front * 16), .6, { color: PIPE, gloss: .4 }); near.add(new THREE.TorusGeometry(1.4, .22, 5, 14).rotateX(Math.PI / 2), { color: 0xc23a30, at: [x, y + 27.4, z] });

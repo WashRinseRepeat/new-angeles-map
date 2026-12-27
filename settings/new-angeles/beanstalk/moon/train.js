@@ -5,6 +5,7 @@
 
 import * as THREE from 'three';
 import { LINE } from './land/city.js';
+import { ico } from './solid.js';
 
 const { PI, abs, cos, sin, sqrt, sign } = Math;
 const SHELL = 0xc3c9cc, DARK = 0x1b2026, FRAME = 0x3a4249, TRIM = 0x8e979d, WARM = 0xffd9a8;
@@ -20,7 +21,7 @@ function strip(S, sec, z0, z1, look) {
 }
 
 function rider(S, x, z, way, coat, k) {
-  const ball = (r, y, dz, sy, o) => S.add(new THREE.IcosahedronGeometry(r, 1).scale(1, sy, 1), { ...o, at: [x, y, z + dz * way] }), skin = [0x8a5a3c, 0xc99a78, 0x5c3a28, 0xe0b592][k % 4];
+  const ball = (r, y, dz, sy, o) => S.add(ico(r, 1).scale(1, sy, 1), { ...o, at: [x, y, z + dz * way] }), skin = [0x8a5a3c, 0xc99a78, 0x5c3a28, 0xe0b592][k % 4];
   S.add(new THREE.CapsuleGeometry(.17, .34, 3, 8).scale(1.15, 1, .75), { color: coat, glow: .16, at: [x, -.4, z] });
   ball(.12, .1, .02, 1.15, { color: skin, glow: .2 });
   ball(.128, .15, -.03, 1, { color: [0x1a1512, 0x3c2a1c, 0x86806e][k % 3], glow: .05 });

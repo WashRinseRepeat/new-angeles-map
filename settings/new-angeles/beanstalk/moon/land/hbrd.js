@@ -5,6 +5,7 @@
 import { SITES } from '../layout.js';
 import { figure, hopper, rover, live, air } from './arena.js';
 import { SHAFT, cutAt, pass, vaultKit } from '../under/vault.js';
+import { ico, oct } from '../solid.js';
 
 export const site = { ...SITES.hbrd, accent: 0x9a5cff };
 
@@ -177,7 +178,7 @@ export default async function build(K) {
     K.pool(o(a, S1 + 16).x, o(a, S1 + 16).z, 26, .22, cool);
   }
   const pane = new THREE.MeshStandardMaterial({ color: 0x14101c, roughness: .1, transparent: true, depthWrite: false, side: THREE.DoubleSide });
-  K.lit(pane, { key: 'hbrd pane', pools: 0, emit: 'float fr = pow(1. - abs(dot(normalize(vWN), normalize(cameraPosition - vWP))), 3.); totalEmissiveRadiance = vec3(.5, .4, .9) * (.05 + .5 * fr); diffuseColor.a = .08 + .4 * fr;' });
+  K.lit(pane, { key: 'hbrd pane', pools: 0, emit: 'float fr = pow(max(1. - abs(dot(normalize(vWN), normalize(cameraPosition - vWP))), 0.), 3.); totalEmissiveRadiance = vec3(.5, .4, .9) * (.05 + .5 * fr); diffuseColor.a = .08 + .4 * fr;' });
   const wall = new THREE.Mesh(new THREE.CylinderGeometry(S1 + .5, S1 + .1, 13, 60, 1, true, A0, A1 - A0).translate(X, Y + 7.3, Z), pane);
   wall.renderOrder = 3; wall.userData.noShadow = true;
   K.group.add(wall);
@@ -299,7 +300,7 @@ export default async function build(K) {
     for (const [q, w] of [[a, b], [b, c]]) A.beam(q, w, .5, .5, i % 2 ? VIO : 0x7ab0ff, { k: .55 });
     if ((l + i) % 3 === 0) {
       K.beacon(b.clone().add(out), 0x9fc4ff, { size: .8, mode: 'flicker' });
-      F.put({ fx: 'rack', phase: ph, rate: 3 }, S => S.add(new THREE.OctahedronGeometry(.4), { color: 0x9fc4ff, glow: 3, at: b.clone().addScaledVector(out, 1.1) }));
+      F.put({ fx: 'rack', phase: ph, rate: 3 }, S => S.add(oct(.4), { color: 0x9fc4ff, glow: 3, at: b.clone().addScaledVector(out, 1.1) }));
       for (let k = 0; k < 4; k++) F.put({ move: 'loop', to: new V(Math.cos(k * 1.6 + i) * 2.4, -4.6, Math.sin(k * 1.6 + i) * 2.4), mrate: .7 + k * .11, mphase: k * .27 + l * .1 }, S => S.box(b.x, b.y, b.z, .16, .16, .16, { color: 0xffc070, glow: 6 }));
     }
   }
@@ -336,8 +337,8 @@ export default async function build(K) {
       const a = lerp(t0 + .025, t1 - .025, i / 14), j = i % 4, h = 3.2 - j * .9, p = o(a, 256 + j * 11, h);
       if (i % 5 === 2) { arc(K, 251 + j * 11 + 2.5, 251 + j * 11 + 8.5, h, .5, a - .034, a + .034, { color: PALE }); const q = o(a, 256.5 + j * 11, h + .55); K.drum(q.x, q.y - .4, q.z, 2.8, 2.8, .5, { seg: 18, color: 0x4a3a8a, gloss: .9, glow: .4 }); A.water(q.clone().setY(q.y + .15), 2.7, LILAC, { k: .7 }); }
       else if (i % 5 === 4) { K.box(p.x, p.y, p.z, 4, .6, 1.2, { ...sm, yaw: -a }); for (const e of [-1, 1]) figure(near, K, p.x + e * 1.4 * Math.cos(a), p.y, p.z - e * 1.4 * Math.sin(a), rnd() * 6, { s: 1.2, color: e > 0 ? 0xe4dff0 : 0x5a4a88, trim: LILAC }); }
-      else { K.drum(p.x, p.y, p.z, 1.8, 1.9, .9, { seg: 12, ...sm }); K.bar(p, p.clone().setY(p.y + 4.6), .22, { color: 0xb8b2c4 }); for (let k = 0; k < 6; k++) K.add(new THREE.IcosahedronGeometry(1.5 - k * .14, 1), { color: [0xb28ae8, 0xd8c8f0, 0x8a62d0][k % 3], glow: .2, at: [p.x + Math.cos(k * 2.4) * 1.1, p.y + 4.2 + k * .55, p.z + Math.sin(k * 2.4) * 1.1] }); }
-      if (i % 3 === 0) for (let k = 0; k < 4; k++) { const q = o(a + .02 + k * .006, 252.4 + j * 11, h); K.add(new THREE.IcosahedronGeometry(.8, 0), { color: 0x7a52c8, glow: .25, at: [q.x, q.y + .5, q.z] }); }
+      else { K.drum(p.x, p.y, p.z, 1.8, 1.9, .9, { seg: 12, ...sm }); K.bar(p, p.clone().setY(p.y + 4.6), .22, { color: 0xb8b2c4 }); for (let k = 0; k < 6; k++) K.add(ico(1.5 - k * .14, 1), { color: [0xb28ae8, 0xd8c8f0, 0x8a62d0][k % 3], glow: .2, at: [p.x + Math.cos(k * 2.4) * 1.1, p.y + 4.2 + k * .55, p.z + Math.sin(k * 2.4) * 1.1] }); }
+      if (i % 3 === 0) for (let k = 0; k < 4; k++) { const q = o(a + .02 + k * .006, 252.4 + j * 11, h); K.add(ico(.8, 0), { color: 0x7a52c8, glow: .25, at: [q.x, q.y + .5, q.z] }); }
     }
     for (let i = 0; i < 6; i++) { const a = lerp(t0 + .04, t1 - .1, i / 5), j = i % 4, p = o(a, 259 + j * 11, 3.25 - j * .9); F.put({ move: 'spin', to: new V(X, 0, Z), mrate: 0, mphase: 0 }, S => figure(S, K, p.x, p.y, p.z, -a + Math.PI / 2, { s: 1.25, color: 0xe4dff0 })); }
     const c = o((t0 + t1) / 2, 272); K.pool(c.x, c.z, 60, .22, soft);

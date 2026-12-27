@@ -4,6 +4,7 @@
 
 import { SITES } from '../layout.js';
 import { station, person, folk } from './tranquility.js';
+import { ico } from '../solid.js';
 
 export const site = { ...SITES.jinteki, accent: 0xff5a64 };
 
@@ -115,7 +116,7 @@ export function water(K, ponds, glow = [1, .66, .42]) {
         }
         g += .25 * vec2(sin(p.x * 1.3 + p.y * .7 + uTime * .8), cos(p.y * 1.5 - p.x * .6 + uTime * .7));
         vec3 N = normalize(vec3(-g.x * .3 * fine, 1., -g.y * .3 * fine)), E = normalize(cameraPosition - vP), R = reflect(-E, N);
-        float f = .05 + .95 * pow(1. - max(dot(N, E), 0.), 4.), edge = smoothstep(.75, 1., length(p) / vQ.z);
+        float f = .05 + .95 * pow(max(1. - max(dot(N, E), 0.), 0.), 4.), edge = smoothstep(.75, 1., length(p) / vQ.z);
         vec3 c = mix(vec3(.012, .06, .075), vec3(.05, .13, .12), edge);
         c += uGlow * f * (.04 + .14 * smoothstep(.0, .5, 1. - R.y)) + uGlow * fine * (.5 * pow(max(sin(R.x * 34. + p.x * .7 + sin(p.y * .9) * 2.) * sin(R.z * 31. + p.y * .6 + sin(p.x * 1.1) * 2.), 0.), 14.) + .05 * rim);
         gl_FragColor = vec4(c, 1.);
@@ -271,7 +272,7 @@ export default async function build(K) {
   for (const [px, pz, r, turn] of ponds) {
     disc(X + px, CZ + pz, r + 2.4, F + .2, { color: 0xb9b2a2, gloss: .1, turn }); disc(X + px, CZ + pz, r, F + .3, { color: 0x12363f, glow: .1, gloss: .4, turn });
     for (let i = 0; i < 16; i++) { const a = rnd() * TAU, q = r * (.45 + rnd() * .45), x = X + px + Math.cos(a) * q, z = CZ + pz + Math.sin(a) * q; K.drum(x, F + .55, z, 1.5, 1.6, .12, { seg: 9, color: 0x3f8a4c, glow: .05 }); if (i % 3 == 0) for (let k = 0; k < 6; k++) { const b = k / 6 * TAU; near.bar(new V(x, F + .7, z), new V(x + Math.cos(b) * 1, F + 1.7, z + Math.sin(b) * 1), .3, { r1: .05, color: ROSE, glow: .35, seg: 4 }); } }
-    for (let i = 0; i < 26; i++) { const a = i / 26 * TAU, x = X + px, z = CZ + pz, c = Math.cos(turn), s = Math.sin(turn), u = Math.cos(a) * (r + 2) * 1.3, v = Math.sin(a) * (r + 2); if (rnd() < .6) K.add(new THREE.IcosahedronGeometry(.8 + rnd() * 1.5, 0).scale(1.2, .7, 1), { color: 0x77736b, gloss: .1, at: [x + u * c + v * s, F + .5, z - u * s + v * c] }); }
+    for (let i = 0; i < 26; i++) { const a = i / 26 * TAU, x = X + px, z = CZ + pz, c = Math.cos(turn), s = Math.sin(turn), u = Math.cos(a) * (r + 2) * 1.3, v = Math.sin(a) * (r + 2); if (rnd() < .6) K.add(ico(.8 + rnd() * 1.5, 0).scale(1.2, .7, 1), { color: 0x77736b, gloss: .1, at: [x + u * c + v * s, F + .5, z - u * s + v * c] }); }
     beds.push(new V(X + px, F, CZ + pz)); ponds3.push({ x: X + px, y: F + .47, z: CZ + pz, r, turn });
   }
 
@@ -279,7 +280,7 @@ export default async function build(K) {
 
   const path = [[0, 128], [-6, 88], [4, 58], [-4, 14], [-16, -12], [-22, -70], [0, -100]].map(([x, z]) => new V(X + x, F + .16, CZ + z)), line = new THREE.CatmullRomCurve3(path).getPoints(44);
   for (let i = 0; i < 44; i++) K.beam(line[i], line[i + 1].clone().lerp(line[i], -.12), 7, .3, { color: 0xd8d0c0, gloss: 0, glow: .04 });
-  for (const [x, z, r] of [[78, -8, 21], [-88, -6, 19]]) { disc(X + x, CZ + z, r, F + .3, { color: 0xcfc8b8, gloss: 0 }, 1.1); for (let k = 1; k < 5; k++) near.add(new THREE.TorusGeometry(r * k / 5.4, .16, 4, 40).rotateX(Math.PI / 2), { color: 0x9e978a, at: [X + x, F + .34, CZ + z] }); for (let k = 0; k < 3; k++) K.add(new THREE.IcosahedronGeometry(2 + rnd() * 2.4, 1).scale(1, 1.5, .8), { color: 0x55534f, at: [X + x + (rnd() - .5) * 14, F + 1, CZ + z + (rnd() - .5) * 12] }); }
+  for (const [x, z, r] of [[78, -8, 21], [-88, -6, 19]]) { disc(X + x, CZ + z, r, F + .3, { color: 0xcfc8b8, gloss: 0 }, 1.1); for (let k = 1; k < 5; k++) near.add(new THREE.TorusGeometry(r * k / 5.4, .16, 4, 40).rotateX(Math.PI / 2), { color: 0x9e978a, at: [X + x, F + .34, CZ + z] }); for (let k = 0; k < 3; k++) K.add(ico(2 + rnd() * 2.4, 1).scale(1, 1.5, .8), { color: 0x55534f, at: [X + x + (rnd() - .5) * 14, F + 1, CZ + z + (rnd() - .5) * 12] }); }
   for (const [px, pz, len] of [[-46, 22, 78], [38, 40, 70]]) {
     const b = k => new V(X + px + (k - .5) * len, F + .4 + Math.sin(k * Math.PI) * 6.4, CZ + pz);
     await K.rest();
@@ -301,7 +302,7 @@ export default async function build(K) {
     if (i % 3 === 0) { near.bar(new V(x + s, F, z), new V(x + s, F + 3, z), .06, { color: 0x3a2a24 }); near.drum(x + s, F + 2.7, z, 1.9, .05, .8, { seg: 12, color: RED, glow: .35 }); }
     if (i % 4) person(K, near, x, F + .1, z + .6, turn, [0x3a4a6a, 0x8a3a42, 0xe0d8c8][i % 3], { sit: true }); if (i % 3) person(K, near, x - s * 1.5, F + .3, z - 1.6, turn + Math.PI, [0x26262c, 0xd0c4b0, 0x6b1f26][i % 3]);
   }
-  for (let i = 0; i < 330; i++) { const a = rnd() * TAU, r = Math.sqrt(rnd()) * (R - 9), x = Math.cos(a) * r, z = Math.sin(a) * r; if (inPond(x, z, 3) || line.some(p => Math.hypot(p.x - X - x, p.z - CZ - z) < 4.5) || Math.hypot(x - 78, z + 8) < 25 || Math.hypot(x + 88, z + 6) < 23 || Math.hypot(x, z + 96) < 30) continue; const c = [0xc2465e, 0x7a62c0, 0xf4e2a0, 0x3f7a42, 0x4e8c4a, 0xf08a5a][i % 6]; for (let k = 0; k < 2; k++) near.add(new THREE.IcosahedronGeometry(.6 + rnd() * .6, 0).scale(1, .7, 1), { color: c, gloss: 0, glow: .1, at: [X + x + rnd() * 2, F + .35, CZ + z + rnd() * 2] }); }
+  for (let i = 0; i < 330; i++) { const a = rnd() * TAU, r = Math.sqrt(rnd()) * (R - 9), x = Math.cos(a) * r, z = Math.sin(a) * r; if (inPond(x, z, 3) || line.some(p => Math.hypot(p.x - X - x, p.z - CZ - z) < 4.5) || Math.hypot(x - 78, z + 8) < 25 || Math.hypot(x + 88, z + 6) < 23 || Math.hypot(x, z + 96) < 30) continue; const c = [0xc2465e, 0x7a62c0, 0xf4e2a0, 0x3f7a42, 0x4e8c4a, 0xf08a5a][i % 6]; for (let k = 0; k < 2; k++) near.add(ico(.6 + rnd() * .6, 0).scale(1, .7, 1), { color: c, gloss: 0, glow: .1, at: [X + x + rnd() * 2, F + .35, CZ + z + rnd() * 2] }); }
   const GUEST = 40, STAFF = 26, crowd = folk(K, GUEST + STAFF, { dist: 1000 }), gait = Array.from({ length: GUEST }, () => [rnd(), (rnd() < .5 ? -1 : 1) * (.7 + rnd() * .5), (rnd() - .5) * 4.6]);
 
   // The client hall at the back of the garden: three stepped white decks under red eaves, open to the pond.

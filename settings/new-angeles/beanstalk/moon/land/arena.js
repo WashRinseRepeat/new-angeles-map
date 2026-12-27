@@ -4,6 +4,7 @@
 
 import { SITES } from '../layout.js';
 import { embers } from './melange.js';
+import { ico } from '../solid.js';
 
 export const site = { ...SITES.arena, accent: 0xffc23a };
 
@@ -64,7 +65,7 @@ export function trails(K, colors, steps = 14) {
   });
   const g = new THREE.BufferGeometry(), at = new THREE.BufferAttribute(pos, 3);
   g.setAttribute('position', at); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setIndex(idx);
-  const mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+  const mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }));
   mesh.frustumCulled = false; mesh.renderOrder = 4; mesh.userData.noShadow = true;
   K.group.add(mesh);
   const p = new V(), q = new V(), d = new V(), e = new V();
@@ -232,7 +233,7 @@ export function air(K) {
           void main() {
             float m = vA.x, t = uTime, a = 0., nv = abs(dot(normalize(vN), normalize(cameraPosition - vP))); vec3 c = vC;
             if (m < .5) a = pow(clamp(1. - vUv.y, 0., 1.), 1.6) * nv * nv * .6;
-            else if (m < 1.5) a = (.16 + 1.1 * pow(1. - nv, 1.6)) * mix(.55 + .45 * sin(vP.y * 5. - t * 5.), .8, smoothstep(.15, .5, fwidth(vP.y) * 1.2)) * (.85 + .15 * step(.08, h(vec2(floor(t * 13.), vA.y * 9.)))) * (1. + .8 * smoothstep(.95, 1., fract(vP.y * .045 - t * .22)));
+            else if (m < 1.5) a = (.16 + 1.1 * pow(max(1. - nv, 0.), 1.6)) * mix(.55 + .45 * sin(vP.y * 5. - t * 5.), .8, smoothstep(.15, .5, fwidth(vP.y) * 1.2)) * (.85 + .15 * step(.08, h(vec2(floor(t * 13.), vA.y * 9.)))) * (1. + .8 * smoothstep(.95, 1., fract(vP.y * .045 - t * .22)));
             else if (m < 2.5 || m > 5.5) { float r = max(1. - length(vUv), 0.); a = r * r * (vA.w > 0. ? 1. : 1. + .35 * sin(6.2832 * (t * vA.z + vA.y))); }
             else if (m < 3.5) { float r = length(vUv - .5) * 2., f = fract(r * max(vA.w, 1.) - t * vA.z - vA.y); a = exp(-7. * (1. - f)) * (1. - r) * 1.4; }
             else if (m < 4.5) { vec2 q = vP.xz; float w = sin(q.x * .9 + t * .8 + sin(q.y * .7)) + sin(q.y * 1.3 - t * .6 + q.x * .3); a = (.35 + .5 * smoothstep(.6, 1.9, w)) * (1. - pow(length(vUv - .5) * 2., 6.)); }
@@ -599,7 +600,7 @@ export default async function build(K) {
     for (const k of [-1, 1]) { S.beam(new V(k * .3, .5, 0), new V(k * 1.15, .9, .35), .22, .22, { color: 0xffffff, glow: .8 }); S.beam(new V(k * .2, -.3, 0), new V(k * .35, -.9, -1), .28, .28, { color: c, glow: .9 }); }
   }, Array.from({ length: N }, () => one), { moving: true });
   for (let i = 0; i < N; i++) squad.setColorAt(i, new THREE.Color(i < TEAM ? HB : JIN));
-  const orb = K.part(S => S.add(new THREE.IcosahedronGeometry(1, 2), { color: 0xfff2c0, glow: 4 }));
+  const orb = K.part(S => S.add(ico(1, 2), { color: 0xfff2c0, glow: 4 }));
   const tails = trails(K, [...Array.from({ length: N }, (_, i) => i < TEAM ? 0xa58cff : 0xff8a78), 0xfff0b8], 24), O = new V(X, Y - DEEP, Z);
 
   // A goal lets confetti fall under the crown for ten seconds and sends a ring of light down the glass. Goals fall 15 seconds into every 20.

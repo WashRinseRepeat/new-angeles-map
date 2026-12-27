@@ -7,6 +7,7 @@ import { RELIEF, SITES } from '../layout.js';
 import { person } from './tranquility.js';
 import { figure, hopper } from './arena.js';
 import { embers } from './melange.js';
+import { ico } from '../solid.js';
 
 export const site = { ...SITES.tycho, accent: 0x8fe0b0 };
 
@@ -101,7 +102,7 @@ export function panes(K) {
       const m = new THREE.MeshStandardMaterial({ color: 0x141c1a, roughness: .12, vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide });
       K.lit(m, {
         key: 'resort glass', pools: 0, emit: `
-          vec3 eg = normalize(cameraPosition - vWP); float fr = pow(1. - abs(dot(normalize(vWN), eg)), 3.);
+          vec3 eg = normalize(cameraPosition - vWP); float fr = pow(max(1. - abs(dot(normalize(vWN), eg)), 0.), 3.);
           vec3 rg = reflect(-eg, normalize(vWN) * sign(dot(normalize(vWN), eg)));
           totalEmissiveRadiance = vColor * (.05 + .55 * fr) * mix(.16, 1., uNight) * uGlass + vec3(.02, .03, .04) * (.2 + fr) + vec3(.6, .72, 1.) * smoothstep(.9985, .9995, dot(rg, normalize(uEarth))) * .6;
           diffuseColor.a = clamp(.06 + .55 * fr, 0., .7) * mix(.35, 1., smoothstep(40., 260., distance(cameraPosition, vWP)));`,
@@ -224,7 +225,7 @@ export function water(K, { tower = null } = {}) {
           N = normalize(N + vec3(d1.x, 0., d1.y) / max(ring, .5) * rip * .035 * near);
           vec2 q = w * .55; q += .7 * vec2(sin(q.y * 1.3 + uTime * .5), cos(q.x * 1.1 - uTime * .4)); q += .4 * vec2(sin(q.y * 2.7 - uTime * .6), cos(q.x * 2.3 + uTime * .5));
           float web = pow(1. - abs(sin(q.x) * cos(q.y * .9)), 5.);
-          float fr = .04 + .96 * pow(1. - max(dot(-E, N), 0.), 4.);
+          float fr = .04 + .96 * pow(max(1. - max(dot(-E, N), 0.), 0.), 4.);
           totalEmissiveRadiance += vColor * (mix(.62, .42 + .85 * web, near) + .5 * vLift.x) * (1. - .7 * fr) * mix(.6, 1., uNight);
           vec3 R = reflect(E, N); float flat_ = max(length(R.xz), .001); vec2 dir = R.xz / flat_, to = uTower.xz - w;
           float along = dot(to, dir), off = abs(to.x * dir.y - to.y * dir.x), h = vWP.y + R.y / flat_ * along - uTower.y;
@@ -266,7 +267,7 @@ export function haze(K) {
       for (const i of idx) { const s = k(Math.floor(i / (m + 1)) / n, i % (m + 1) / m); geos.position.push(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]); geos.normal.push(N.getX(i), N.getY(i), N.getZ(i)); geos.color.push(c.r * s, c.g * s, c.b * s); geos.aBeat.push(...beat, soft); }
     },
     mesh(parent = K.group, copies = 0) {
-      const g = new THREE.BufferGeometry(), m = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+      const g = new THREE.BufferGeometry(), m = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, forceSinglePass: true });
       for (const [k, a] of Object.entries(geos)) g.setAttribute(k, new THREE.Float32BufferAttribute(a, k === 'aBeat' ? 4 : 3));
       m.onBeforeCompile = s => {
         s.uniforms.uTime = K.light.uTime; s.uniforms.uNight = K.light.uNight;
@@ -454,7 +455,7 @@ const e0 = on(edge(u - s / n) + 1.4, u - s / n), e1 = on(edge(u + s / n) + 1.4, 
     for (let i = 0; i < 70; i++) { const a = rnd() * TAU, r = rnd() < .4 ? 16 + rnd() * 16 : 40 + rnd() * 13; (i % 3 ? A.bush : A.fern)(Math.cos(a) * r, 2, Math.sin(a) * r, 1.8 + rnd() * 1.6); }
     for (let i = 0; i < 60; i++) { const a = rnd() * TAU, r = 16 + rnd() * 34, l = (3 + rnd() * 9) * (1 - r / 64); A.stem(Math.cos(a) * r, -.4, Math.sin(a) * r, Math.cos(a) * (r - 2), -.4 - l * 1.4, Math.sin(a) * (r - 2), .22, 0x9fbf6a); }
     ring(14, a => { S.box(Math.cos(a) * 36, 0, Math.sin(a) * 36, .3, 3, .3, { color: 0x6a665c }); S.drum(Math.cos(a) * 36, 3, Math.sin(a) * 36, .5, .3, .5, { seg: 8, color: WARM, glow: 2.6, kind: 6 }); if (rnd() < .7) figure(S, K, Math.cos(a + .1) * 36, .3, Math.sin(a + .1) * 36, rnd() * TAU, { s: 1.2, color: [0xe8e2d4, 0xb04a5a, 0x3f6a9a][Math.floor(rnd() * 3)], glow: .2 }); });
-    S.add(new THREE.IcosahedronGeometry(2.4, 2), { color: 0xfff0c0, glow: 5, at: [0, 31, 0] });
+    S.add(ico(2.4, 2), { color: 0xfff0c0, glow: 5, at: [0, 31, 0] });
 
     // A promenade ring rides outside the bowl, with a rail and field plates on its underside.
 
@@ -494,7 +495,7 @@ const e0 = on(edge(u - s / n) + 1.4, u - s / n), e1 = on(edge(u + s / n) + 1.4, 
 
   // Water drops through the gap and the stem at the Moon's pace, and a lift car climbs beside it.
 
-  const DROPS = 54, fall = Math.sqrt(2 * (CROWN - FOOT) / 1.62), m4 = new THREE.Matrix4(), drops = K.copies(S => S.add(new THREE.IcosahedronGeometry(1, 1), { color: 0x9fe8ff, glow: 1.5, gloss: .9 }), Array.from({ length: DROPS }, () => new THREE.Matrix4()), { moving: true });
+  const DROPS = 54, fall = Math.sqrt(2 * (CROWN - FOOT) / 1.62), m4 = new THREE.Matrix4(), drops = K.copies(S => S.add(ico(1, 1), { color: 0x9fe8ff, glow: 1.5, gloss: .9 }), Array.from({ length: DROPS }, () => new THREE.Matrix4()), { moving: true });
   const beads = Array.from({ length: DROPS }, (_, i) => ({ u: (Math.floor(i / 3) + rnd() * .5) / (DROPS / 3), a: rnd() * TAU, r: rnd() * 2, s: .35 + rnd() * .75 }));
 
   // Mist rises where they land, with a faint bow in it. Petals drift down under the glass, and butterflies wander between the beds.

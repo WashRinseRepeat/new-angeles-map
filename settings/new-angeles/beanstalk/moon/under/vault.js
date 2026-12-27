@@ -60,7 +60,7 @@ const HEAD = 'uniform vec3 uVault;', LIGHT = `
     // The hall's polished floor mirrors the core and the blades.
 
     if (hall > .5 && n.y > .97) {
-      vec3 e = normalize(vWP - cameraPosition); vec2 h = normalize(e.xz); float off = abs(q.x * h.y - q.z * h.x), fr = pow(1. - abs(e.y), 3.) * step(dot(h, q.xz), 0.);
+      vec3 e = normalize(vWP - cameraPosition); vec2 h = normalize(e.xz); float off = abs(q.x * h.y - q.z * h.x), fr = pow(max(1. - abs(e.y), 0.), 3.) * step(dot(h, q.xz), 0.);
       totalEmissiveRadiance += fr * down * (vec3(.5, .34, .9) * exp(-off * off / 14.) * beat + vec3(.16, .07, .4) * (.25 + .75 * smoothstep(-.3, .7, sin(off * .9 + .25 * sin(q.x * .8 + q.z * 1.3)))) * smoothstep(48., 20., off));
     }
 

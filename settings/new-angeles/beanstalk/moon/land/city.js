@@ -10,6 +10,7 @@ import { HUE } from '../kit.js';
 import { hopper } from './arena.js';
 import { dress, embers, figure, glows } from './melange.js';
 import { person } from './tranquility.js';
+import { ico, oct } from '../solid.js';
 
 export const site = { x: 0, z: 0, accent: 0x9fdcff };
 
@@ -53,7 +54,7 @@ export function tubeGlass(K, speed, glint = 0) {
         hoop = mix(1. - smoothstep(w, w + px, d), w / 6., smoothstep(2., 7., px));
         float pa = max(fwidth(vT.y), 1e-5), e = abs(fract(vT.y * 6.) - .5) / 6.;
         hoop = max(hoop, (1. - smoothstep(.0035, .0035 + pa, e)) * (1. - smoothstep(.004, .02, pa)));
-        float f = pow(1. - abs(dot(normalize(vWN), normalize(cameraPosition - vWP))), 2.5);
+        float f = pow(max(1. - abs(dot(normalize(vWN), normalize(cameraPosition - vWP))), 0.), 2.5);
         diffuseColor.rgb = mix(vec3(.2, .3, .36), vec3(.5, .52, .53), hoop) * mix(.45, 1., step(.1, vT.z));
         diffuseColor.a = mix(.07 + .4 * f, .95, hoop);
       }`);
@@ -122,7 +123,7 @@ export default async function build(K) {
   const glass = { pos: [], nor: [], t: [], w: [], idx: [] }, pylons = [], SEG = 8;
   for (const p of lines) {
     const { l } = p;
-    const n0 = l.dead ? 1 : trainsOn(p), gap0 = (p.len + 16 * l.cars) / n0;
+    const n0 = l.dead ? 1 : trainsOn(p), gap0 = (p.len + 16 * (l.cars ?? 0)) / n0;
     let base = -1;
     for (let i = 0; i < p.n; i++) {
       const torn = l.dead && (sin(p.S[i] * .013 + p.len) + sin(p.S[i] * .031) > .55), [sx, sz] = sideOf(p, i), start = glass.pos.length / 3;
@@ -298,7 +299,7 @@ export default async function build(K) {
           const q = F.p(a, s * (L / 2 + 2)); K.box(q.x, y, q.z, w, 1.1, L, { color: 0x6d6f6c, kind: 2, yaw }).box(q.x, y + 1.1, q.z, w * .9, 1 + (i + 3) % 3 * .5, L - .6, { color: leaf, kind: 3, glow: .38, yaw });
           K.beam(F.p(a, s * 2.4, 6.4), F.p(a, s * (L + 1), 6.4), w * .2, .3, { color: 0xff58c4, glow: 1.7 * dim });
         }
-        detail(x, z, n => { for (let b = 3; b < L; b += 1.3) for (const s of [-1, 1]) { const q = F.p(a + span(-.42, .42) * w, s * b, 2.2 + (i + 3) % 3 * .5), k = span(.45, .95); n.add(new THREE.IcosahedronGeometry(k, 0).scale(1, 1.3, 1), { color: rnd() < .8 ? leaf : 0xc6e070, glow: .5, at: q }); if (rnd() < .2) n.add(new THREE.OctahedronGeometry(.3), { color: 0xff5a3a, glow: 1.6, at: [q.x + .7, q.y + .9, q.z + .5] }); } });
+        detail(x, z, n => { for (let b = 3; b < L; b += 1.3) for (const s of [-1, 1]) { const q = F.p(a + span(-.42, .42) * w, s * b, 2.2 + (i + 3) % 3 * .5), k = span(.45, .95); n.add(ico(k, 0).scale(1, 1.3, 1), { color: rnd() < .8 ? leaf : 0xc6e070, glow: .5, at: q }); if (rnd() < .2) n.add(oct(.3), { color: 0xff5a3a, glow: 1.6, at: [q.x + .7, q.y + .9, q.z + .5] }); } });
       }
       K.drum(x, y, z, r * .08, r * .06, r * .4, { seg: 12, color: 0x9fd8e0, glow: .4 }).drum(x, y + r * .4, z, r * .13, r * .1, r * .05, { seg: 12, color: HUE.foil });
       detail(x, z, n => { for (let k = 0; k < 5; k++) { const q = F.p(span(-1.4, 1.4), span(-.7, .7) * r, 0); person(K, n, q.x, y, q.z, rnd() * 6, pick([0xd8d0b8, 0x4f8f5a, 0xc87a4a]), { h: 1.15 }); } });
@@ -334,7 +335,7 @@ export default async function build(K) {
         K.drum(x, Y + h - .5, z, Q + 1.1, Q + 1.1, .9, { seg: 32, color: 0x6f7072, kind: 2 }).drum(x, Y + h - .9, z, Q + .5, Q + .5, .4, { seg: 32, open: true, color: i % 2 ? 0xffc890 : 0xff9a5a, glow: 1 * dim });
         for (let j = 0; j < m; j++) for (let e = 0; e < 2; e++) { if (rnd() < (poor ? .55 : .36)) continue; const a = (j + e * .5) / m * TAU, q = Q * .998 + .12; K.box(x + cos(a) * q, Y + h * (.16 + e * .4), z + sin(a) * q, 3, h * .24, .5, { color: pick(FLAT), glow: span(.2, .85) * dim, yaw: face(cos(a), sin(a)) }); }
         mid(x, z, S_ => { for (let j = 0; j < m; j += 2) { const a = j / m * TAU, q = Q - r * .05; if (i < n - 1 && j % 4) S_.box(x + cos(a) * q, Y + h + .4, z + sin(a) * q, 4, .9, 1.4, { color: 0x5c5a55, kind: 2, yaw: face(cos(a), sin(a)) }); S_.box(x + cos(a) * (Q + .3), Y, z + sin(a) * (Q + .3), .8, h, 1, { color: 0x77756e, kind: 2, yaw: face(cos(a), sin(a)) }); } });
-        detail(x, z, S_ => { for (let j = 0; j < m; j++) { const p = k => { const a = k / m * TAU; return new V(x + cos(a) * (Q + .9), Y + h + 1.5, z + sin(a) * (Q + .9)); }; S_.bar(p(j), p(j + 1), .08, { seg: 3, color: HUE.rib }); if (j % 2 === 0 && j % 4 && i < n - 1) for (let k = 0; k < 4; k++) { const a = (j + (k - 1.5) * .16) / m * TAU, c = Q - r * .05; S_.add(new THREE.IcosahedronGeometry(span(.6, 1), 0).scale(1, 1.4, 1), { color: pick([0x3f8a3a, 0x6fae48, 0x2f7050, 0xd86a8a]), glow: .4, at: [x + cos(a) * c, Y + h + 1.7, z + sin(a) * c] }); } if (j % 5 === 1 && i < n - 1) { const a = (j + .4) / m * TAU; person(K, S_, x + cos(a) * (Q - 2), Y + h + .4, z + sin(a) * (Q - 2), rnd() * 6, pick([0x5a7390, 0xa05a50, 0xc8963c]), { h: 1.1 }); } } });
+        detail(x, z, S_ => { for (let j = 0; j < m; j++) { const p = k => { const a = k / m * TAU; return new V(x + cos(a) * (Q + .9), Y + h + 1.5, z + sin(a) * (Q + .9)); }; S_.bar(p(j), p(j + 1), .08, { seg: 3, color: HUE.rib }); if (j % 2 === 0 && j % 4 && i < n - 1) for (let k = 0; k < 4; k++) { const a = (j + (k - 1.5) * .16) / m * TAU, c = Q - r * .05; S_.add(ico(span(.6, 1), 0).scale(1, 1.4, 1), { color: pick([0x3f8a3a, 0x6fae48, 0x2f7050, 0xd86a8a]), glow: .4, at: [x + cos(a) * c, Y + h + 1.7, z + sin(a) * c] }); } if (j % 5 === 1 && i < n - 1) { const a = (j + .4) / m * TAU; person(K, S_, x + cos(a) * (Q - 2), Y + h + .4, z + sin(a) * (Q - 2), rnd() * 6, pick([0x5a7390, 0xa05a50, 0xc8963c]), { h: 1.1 }); } } });
         y += h;
       }
       const d = K.dome(x, z, r * .42, { type: 'geo', y: y - .3, ring: 2 * dim, win: 1.6 * dim, color: wall, poor });
@@ -626,7 +627,7 @@ export default async function build(K) {
   const ends = () => trains.map(() => ({ cars: 1 })), noseM = many(ends(), tramNose), tailM = many(ends(), tramTail);
   { const c = new THREE.Color(), HUES = [0x2f8fff, 0xffa81e, 0xff4a5a, 0x3fd08a, 0xb06aff, 0xff7a2a, 0x30c8d8]; trains.forEach((q, i) => noseM.setColorAt(i, c.set(q.p.l.guard ? 0xff3030 : HUES[lines.indexOf(q.p) % 7]))); }
 
-  const trayM = many(trays, n => { n.box(0, 0, 0, 3.4, .6, 7, { color: HUE.iron }).add(new THREE.IcosahedronGeometry(1.9, 0).scale(1, .7, 1.7), { color: 0x4a443a, at: [0, 1, 0] }).box(0, .4, 3.4, 3, .4, .4, { color: 0xffb050, glow: 3 }); });
+  const trayM = many(trays, n => { n.box(0, 0, 0, 3.4, .6, 7, { color: HUE.iron }).add(ico(1.9, 0).scale(1, .7, 1.7), { color: 0x4a443a, at: [0, 1, 0] }).box(0, .4, 3.4, 3, .4, .4, { color: 0xffb050, glow: 3 }); });
   const roverM = many(rovers, n => {
     n.box(0, 1.2, 0, 3, 1.8, 7.4, { color: 0xc9c4b6, kind: 2, gloss: .3 }).box(0, 3, 1.6, 2.7, 1.4, 3, { color: 0x39424e, win: 0, gloss: .7 }).box(0, 3.4, 3.15, 2.2, .7, .1, { color: 0xffe2b0, glow: 1.6 });
     for (const s of [-1, 1]) { for (const e of [-2.6, 0, 2.6]) n.add(new THREE.CylinderGeometry(1, 1, .8, 6).rotateZ(PI / 2), { color: HUE.basalt, at: [s * 1.7, 1, e] }); n.box(s * 1, 1.8, 3.75, .6, .5, .12, { color: HUE.white, glow: 5 }).box(s * 1, 1.8, -3.75, .5, .4, .12, { color: HUE.red, glow: 3 }); }

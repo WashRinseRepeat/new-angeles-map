@@ -7,6 +7,7 @@ import { figure, hopper } from './arena.js';
 import { flood, observatories, scope } from './monswolff.js';
 import { garden, haze, strollers } from './tycho.js';
 import { motes, slides } from './jinteki.js';
+import { ico } from '../solid.js';
 
 export const site = { ...SITES.lovell, accent: 0xffcf7a };
 
@@ -207,7 +208,7 @@ export default async function build(K) {
 
   // The lamps in the pods go out in a wave along the terrace, stay out for a while and come back.
 
-  const dims = K.copies(S => { S.drum(0, 0, 0, 6.6, 6.6, .15, { seg: 24, color: 0xffffff, glow: .7 }); S.add(new THREE.TorusGeometry(7, .16, 5, 32).rotateX(PI / 2), { color: 0xffffff, glow: 2.4, at: [0, .3, 0] }); S.add(new THREE.IcosahedronGeometry(.5, 1), { color: 0xffffff, glow: 4, at: [2.6, 1.6, 2.4] }); }, spots, { dist: 2600 }), hue = new THREE.Color();
+  const dims = K.copies(S => { S.drum(0, 0, 0, 6.6, 6.6, .15, { seg: 24, color: 0xffffff, glow: .7 }); S.add(new THREE.TorusGeometry(7, .16, 5, 32).rotateX(PI / 2), { color: 0xffffff, glow: 2.4, at: [0, .3, 0] }); S.add(ico(.5, 1), { color: 0xffffff, glow: 4, at: [2.6, 1.6, 2.4] }); }, spots, { dist: 2600 }), hue = new THREE.Color();
   spots.forEach((_, i) => dims.setColorAt(i, hue.set(BLUE)));
 
   // ---------- the orrery ----------
@@ -252,7 +253,7 @@ export default async function build(K) {
         else if (vI < 4.5) { c = mix(vec3(.5, .16, .06), vec3(.95, .42, .2), f); c = mix(c, vec3(.95), smoothstep(.86, .9, lat)); }
         else if (vI < 5.5) { float b = lat * 9. + (f - .5) * 1.6; c = mix(vec3(.58, .32, .17), vec3(.97, .85, .68), smoothstep(-.35, .35, sin(b * 1.6))); vec2 d = vec2(atan(q.z, q.x) * 1.1, (lat + .32) * 2.4); c = mix(c, vec3(.8, .22, .1), 1. - smoothstep(.2, .32, length(d))); }
         else c = mix(vec3(.72, .55, .32), vec3(1., .88, .62), .5 + .5 * sin(lat * 15. + f));
-        float lit = max(dot(N, L), 0.), edge = pow(1. - max(dot(N, E), 0.), 3.);
+        float lit = max(dot(N, L), 0.), edge = pow(max(1. - max(dot(N, E), 0.), 0.), 3.);
         gl_FragColor = vec4(c * (.1 + .85 * smoothstep(0., 1., lit * 1.2)) + rim * edge * (.12 + .5 * lit), 1.);
       }`,
   }), n), m = new THREE.Matrix4();

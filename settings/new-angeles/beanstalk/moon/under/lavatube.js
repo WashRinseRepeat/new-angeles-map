@@ -6,6 +6,7 @@
 
 import * as THREE from 'three';
 import { workings } from './sealed.js';
+import { ico } from '../solid.js';
 
 const V = THREE.Vector3, { sin, cos, asin, max, min, abs, exp, atan2, sign, PI } = Math, TAU = PI * 2;
 export const OPEN = { len: 48, sides: 'both', lo: -6.4, hi: 6.4, walk: true };
@@ -98,7 +99,7 @@ export default async function build(K, a) {
 
   // Cables with bulbs swing from hook to hook along both walls.
 
-  const bulb = (p, r = .13, halo = 1.1) => { S.add(new THREE.IcosahedronGeometry(r, 1), { color: 0xffd9a0, glow: 5, at: p }); W.halo(p.toArray(), [.5, .3, .12], halo); };
+  const bulb = (p, r = .13, halo = 1.1) => { S.add(ico(r, 1), { color: 0xffd9a0, glow: 5, at: p }); W.halo(p.toArray(), [.5, .3, .12], halo); };
   for (const e of [-1, 1]) for (const t of [.42, PI - .42]) {
     const hook = i => { const s = e * (14 + i * 7.5), [x, y] = wall(s, t); return v(...cave(s, x - sign(cos(t)) * .7, y)); };
     for (let i = 0; i < 8; i++) {
@@ -164,7 +165,7 @@ export default async function build(K, a) {
     const top = cave(s, e * (edge - .3), 9.4), foot = cave(s, e * (edge - .3), FLOOR(s)), p = cave(s, e * (edge - .65), y0), yaw = atan2(-CL * e, -SL * e);
     S.bar(v(...top), v(...foot), .035, { color: 0xf0e2b8, seg: 4 }).box(top[0], top[1] - .1, top[2], .5, .3, .5, { color: 0x8d8f8e, gloss: .6 }); W.mesh(S);
     W.person(S, p[0], p[1], p[2], yaw, { suit, bend: -.25, arm: 1.5, glow: 2.4 });
-    S.bar(v(p[0], p[1] + .9, p[2]), v(top[0], p[1] + 1.7, top[2]), .03, { color: 0xe05a2a, seg: 4 }).add(new THREE.IcosahedronGeometry(.1, 1), { color: 0xffffff, glow: 7, at: [p[0], p[1] + 2.02, p[2]] });
+    S.bar(v(p[0], p[1] + .9, p[2]), v(top[0], p[1] + 1.7, top[2]), .03, { color: 0xe05a2a, seg: 4 }).add(ico(.1, 1), { color: 0xffffff, glow: 7, at: [p[0], p[1] + 2.02, p[2]] });
     moving.push([W.mesh(S, p), t => { const k = .5 - .5 * cos(t * .22 + ph), step = .16 * abs(sin(t * 1.5 + ph)); return [p[0] + .12 * sin(t * .9 + ph), y0 + (y1 - y0) * k + step, p[2]]; }]);
   }
 

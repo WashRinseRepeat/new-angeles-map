@@ -38,7 +38,7 @@ const FRAG = `
     vec3 c = ft.xyz, rel = cameraPosition - foot(cameraPosition).xyz, eye = normalize(cameraPosition - vWP);
     float R = vDome.w, H = vShape.x, F = R + .5 * vAxis.z;
     vec3 n = normalize(vN); n *= sign(dot(n, (vWP - c) / vec3(R * R, H * H, R * R)) + 1e-6);
-    float ndv = dot(n, eye), fres = pow(1. - abs(ndv), 3.);
+    float ndv = dot(n, eye), fres = pow(max(1. - abs(ndv), 0.), 3.);
     bool inside = rel.y > 0. && dot(rel.xz, rel.xz) / (R * R) + rel.y * rel.y / (H * H) < 1.;
 
     // The glass between a close camera and the inside dissolves. Grazing glass at the rim stays.

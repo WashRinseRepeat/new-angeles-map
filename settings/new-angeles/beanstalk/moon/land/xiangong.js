@@ -3,6 +3,7 @@
 // on the signs and the jade rabbit are INVENTED.
 
 import { SITES } from '../layout.js';
+import { ico, oct } from '../solid.js';
 
 export const site = { ...SITES.xiangong, accent: 0xd99a7a };
 
@@ -544,7 +545,7 @@ export function war(K, { mid = 1700, close = 800 } = {}) {
   function wash(x, z, r, color, { rings = 8, n = 28, fall = u => (1 - u) ** 2 } = {}) {
     const p = [], k = [], pt = (i, j) => P(x + Math.cos(i / n * TAU) * r * j / rings, .3, z + Math.sin(i / n * TAU) * r * j / rings), f = j => fall(j / rings);
     for (let j = 0; j < rings; j++) for (let i = 0; i < n; i++) { quad(p, pt(i, j), pt(i, j + 1), pt(i + 1, j + 1), pt(i + 1, j)); k.push(f(j), f(j + 1), f(j + 1), f(j), f(j + 1), f(j)); }
-    const m = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(p, 3)).setAttribute('color', new THREE.Float32BufferAttribute(k.flatMap(v => [v, v, v]), 3)), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 }));
+    const m = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(p, 3)).setAttribute('color', new THREE.Float32BufferAttribute(k.flatMap(v => [v, v, v]), 3)), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 }));
     const base = Array.isArray(color) ? new THREE.Color().setRGB(...color) : new THREE.Color(color); m.userData.noShadow = true; m.renderOrder = 2; K.group.add(m); m.visible = false;
     return v => { m.visible = v > .004; m.material.color.copy(base).multiplyScalar(v); };
   }
@@ -618,7 +619,7 @@ export default async function build(K) {
     f.drum(0, 0, 0, 74, 66, 7, { color: WALL, kind: 5, seg: 8 }); f.drum(0, 7, 0, 60, 54, 5, { color: 0x857c70, kind: 5, seg: 8 });
     for (let k = 0; k < 64; k++) { if (rnd() < .24) continue; const a = k / 64 * TAU, q = 63 * (Math.cos(Math.PI / 8) / Math.cos(((a + Math.PI / 8) % (Math.PI / 4)) - Math.PI / 8)); n.box(Math.sin(a) * q, 7, Math.cos(a) * q, .7, 2.6, .7, { color: 0xb3a994 }); }
     for (let k = 0; k < 10; k++) n.box(0, k * .7, 78 - k * 1.6, 18, .7, 2, { color: k % 2 ? 0x9d9484 : 0x8b8274 });
-    for (const s of [-1, 1]) { n.box(s * 11, 0, 74, 3, 5, 6, { color: 0x857c70, kind: 5 }); n.add(new THREE.IcosahedronGeometry(1.7, 1).translate(s * 11, 6.6, 75), { color: 0x7d857c }); n.add(new THREE.IcosahedronGeometry(1.2, 1).translate(s * 11, 8.4, 76.4), { color: 0x7d857c }); }
+    for (const s of [-1, 1]) { n.box(s * 11, 0, 74, 3, 5, 6, { color: 0x857c70, kind: 5 }); n.add(ico(1.7, 1).translate(s * 11, 6.6, 75), { color: 0x7d857c }); n.add(ico(1.2, 1).translate(s * 11, 8.4, 76.4), { color: 0x7d857c }); }
     n.box(0, 12, 45.6, 14, 15, 1, { color: DARK }); n.box(0, 27, 46, 18, 2, 2.4, { color: GOLD }); for (const s of [-1, 1]) n.box(s * 8, 12, 46, 1.6, 15, 2, { color: VERMILION });
     for (let i = 0; i < 10; i++) tier(f, i, 11 + i * TH, i === 9);
 
@@ -774,14 +775,14 @@ export default async function build(K) {
   // stump of the lost ear, which lies in the dust behind it.
 
   { const x = X - 92, z = Z + 398, f = local(x, at(x, z), z, { ry: -.45 }), n = f.to(near), J = [0x66736a, 0x5e6b63, 0x6e7a70], cut = { color: 0x39443e }, dust = { color: WAR.soil };
-    const rock = (a, b, c, p, q, r, rx = 0, rz = 0, i = 0, o = {}) => { const g = new THREE.IcosahedronGeometry(1, 2).scale(p, q, r), t = g.attributes.position; for (let k = 0; k < t.count; k++) { const m = 1 + .035 * Math.sin(t.getX(k) * 2.3 + t.getY(k) * 1.7 + a) * Math.cos(t.getZ(k) * 1.9 + b); t.setXYZ(k, t.getX(k) * m, t.getY(k) * m, t.getZ(k) * m); } g.computeVertexNormals(); f.add(g.rotateX(rx).rotateZ(rz).translate(a, b, c), { color: J[i % 3], gloss: .12, kind: 0, ...o }); };
+    const rock = (a, b, c, p, q, r, rx = 0, rz = 0, i = 0, o = {}) => { const g = ico(1, 2).scale(p, q, r), t = g.attributes.position; for (let k = 0; k < t.count; k++) { const m = 1 + .035 * Math.sin(t.getX(k) * 2.3 + t.getY(k) * 1.7 + a) * Math.cos(t.getZ(k) * 1.9 + b); t.setXYZ(k, t.getX(k) * m, t.getY(k) * m, t.getZ(k) * m); } g.computeVertexNormals(); f.add(g.rotateX(rx).rotateZ(rz).translate(a, b, c), { color: J[i % 3], gloss: .12, kind: 0, ...o }); };
     f.drum(0, -1, 0, 27, 24, 6, { color: WALL, kind: 5, seg: 8 }); n.drum(0, 4.6, 0, 25.4, 25.4, .9, { color: 0xb3a994, seg: 8 }); n.drum(0, .4, 0, 28, 27.6, 1.2, { color: 0x857c70, seg: 8 });
     for (let k = 0; k < 24; k++) { const a = (k + .5) / 24 * TAU, q = 25.8; n.box(Math.sin(a) * q, 1.9, Math.cos(a) * q, 3.4, 1.8, .7, { color: k % 2 ? 0x7d7668 : 0xa39a88, yaw: -a }); if (k % 2) n.ball(Math.sin(a) * 23, 6, Math.cos(a) * 23, .7, { color: k === 5 ? 0xffc27a : 0x3a3d3c, glow: k === 5 ? 1.2 : 0, seg: 6 }); }
     rock(0, 20, -2, 13, 17, 13.5); rock(0, 27, 6, 8, 9, 7, 0, 0, 2); rock(0, 41, 4, 8.6, 8.2, 9.6, .1, 0, 1); rock(0, 38.4, 12.4, 4.6, 3.8, 3.8, 0, 0, 2); for (const s of [-1, 1]) { rock(s * 5.4, 38, 9, 3.6, 3.8, 3.6, 0, 0, 1); rock(s * 10, 11, 4, 6, 8.4, 11, 0, 0, s + 2); rock(s * 6.8, 7, 14, 3.8, 2.6, 7, 0, 0, 1); }
     rock(4, 58, -1, 2.5, 13, 3.4, -.2, -.08, 1); f.add(new THREE.BoxGeometry(1.4, 17, 1).rotateX(-.2).rotateZ(-.08).translate(4.2, 58, 1.8), cut);
     rock(-4, 49.4, .4, 2.6, 3.4, 3.2, -.2, 0, 1); for (let k = 0; k < 6; k++) f.add(new THREE.ConeGeometry(span(.6, 1.2), span(1.6, 3.6), 4).translate(-4 + span(-1.6, 1.6), 52.6 + span(0, 1), .3 + span(-1.8, 1.8)), { color: 0x9aa89c });
     for (const s of [-1, 1]) { f.add(new THREE.SphereGeometry(1.5, 10, 7).scale(.8, 1.15, .6).translate(s * 5.4, 43, 11.4), { color: 0x101412, gloss: .7 }); f.add(new THREE.BoxGeometry(4.4, 1.1, 1.8).rotateZ(s * -.28).translate(s * 4.9, 45.2, 11.4), { color: J[0] }); for (const q of [-.1, .12]) f.bar([s * 3, 38.4, 15.4], [s * 8.6, 38 + q * 14, 14.6], .16, { color: 0x9aa89c, seg: 3 }); }
-    f.add(new THREE.OctahedronGeometry(1.2, 0).scale(1.2, .8, .7).translate(0, 40.4, 16), cut); f.box(0, 36.6, 16, .4, 2.6, .5, cut); for (const s of [-1, 1]) f.add(new THREE.BoxGeometry(2.6, .4, .5).rotateZ(s * .4).translate(s * 1.3, 36.6, 15.7), cut); f.box(0, 34.6, 15, 1.8, 1.8, .6, { color: 0x9aa89c });
+    f.add(oct(1.2, 0).scale(1.2, .8, .7).translate(0, 40.4, 16), cut); f.box(0, 36.6, 16, .4, 2.6, .5, cut); for (const s of [-1, 1]) f.add(new THREE.BoxGeometry(2.6, .4, .5).rotateZ(s * .4).translate(s * 1.3, 36.6, 15.7), cut); f.box(0, 34.6, 15, 1.8, 1.8, .6, { color: 0x9aa89c });
 
     // Cloud scrolls cut into the flanks, the crack, chips, and dust on every upward face.
 
@@ -794,7 +795,7 @@ export default async function build(K) {
 
     f.drum(9, 5, 22, 5, 7, 9, { color: 0x4f5b54, seg: 10 }); f.drum(9, 13.4, 22, 7.4, 7.4, 1.2, { color: 0x77857b, seg: 10 }); f.bar([10, 12, 22], [14.6, 42, 14], 1.3, { color: 0x6d5c40, seg: 8 }); f.bar([14.2, 39, 14.8], [15.1, 45, 13.2], 2.1, { color: 0x5b4c34, seg: 8, open: false });
     rock(10.4, 28, 13, 3, 3, 7, .3, 0, 0); rock(4.4, 24, 16, 2.8, 2.8, 7.4, .2, 0, 2); rock(12.8, 30, 17.6, 2.8, 2.4, 2.8, 0, 0, 1); rock(11.4, 23.6, 19, 2.8, 2.4, 2.8, 0, 0, 1);
-    const e = local(x - 34, at(x - 34, z - 20) + 1.8, z - 20, { ry: .8 }); e.add(new THREE.IcosahedronGeometry(1, 2).scale(3, 2.4, 10), { color: J[0] }); W.rubble(x - 24, z - 14, 18, 16, { s0: .4, s1: 1.8, colors: [J[0], J[2]] });
+    const e = local(x - 34, at(x - 34, z - 20) + 1.8, z - 20, { ry: .8 }); e.add(ico(1, 2).scale(3, 2.4, 10), { color: J[0] }); W.rubble(x - 24, z - 14, 18, 16, { s0: .4, s1: 1.8, colors: [J[0], J[2]] });
     K.pool(x + 6, z + 30, 60, .22, [.7, .95, .8]); }
 
   // ---------- the launch track ----------

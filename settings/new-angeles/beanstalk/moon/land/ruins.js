@@ -5,6 +5,7 @@ import { SITES } from '../layout.js';
 import { figure, train, embers, glows } from './melange.js';
 import { motes } from './jinteki.js';
 import { path, pose, effects } from './docklands.js';
+import { oct } from '../solid.js';
 
 export const site = { ...SITES.ruins, accent: 0x8fa9b8 };
 
@@ -202,7 +203,7 @@ export default async function build(K) {
     K.tie(on(.9), b.x + 74, b.z - 46, .3, .6);
     K.sag(on(.86), P(b.x - 96, 0, b.z - 30), .2, .3, 9, { px: .9 });
     for (const [dx, dz] of [[-50, 60], [40, 70]]) K.anchor(b.x + dx, b.z + dz, t, .5);
-K.add(new THREE.OctahedronGeometry(1.5, 1), { color: 0x7a1420, glow: .5, at: t.clone().addScaledVector(u, 2) });
+K.add(oct(1.5, 1), { color: 0x7a1420, glow: .5, at: t.clone().addScaledVector(u, 2) });
     lights.push({ p: t.clone().addScaledVector(u, 2), r: 15, rgb: [2.4, .16, .22], mode: 'dying', period: 9 }, { p: t.clone().addScaledVector(u, 2), r: 3.4, rgb: [7, .9, 1.1], mode: 'dying', period: 9 }, { p: P(t.x, 0, t.z), r: 32, rgb: [.4, .025, .04], mode: 'dying', period: 9, flat: 1 }); }
 
   // ---------- wrecks ----------
@@ -278,7 +279,7 @@ K.add(new THREE.OctahedronGeometry(1.5, 1), { color: 0x7a1420, glow: .5, at: t.c
     K.pool(x, z, 34, .4, [1, .8, .55]);
     for (let i = 0; i < 9; i++) { const u = span(-9, 9), w = span(-16, -8); b(u, 0, w, span(1, 2.6), span(.8, 2), span(1, 2.6), { color: [CRETE, BAND, 0x9a5a3a][i % 3], kind: 2 }); } }
   const way = (a0, a1, r, h) => Array.from({ length: 9 }, (_, i) => spot(lerp(a0, a1, i / 8), r, h));
-  const crew = train(K, S => { figure(S, { suit: 0x8a7f6c, trim: 0xa8622e, lamp: 4, tool: 7 }); S.add(new THREE.OctahedronGeometry(.9, 1), { color: 0xfff0d0, glow: 2.2, at: [.45, 1.2, 1.1] }); }, [
+  const crew = train(K, S => { figure(S, { suit: 0x8a7f6c, trim: 0xa8622e, lamp: 4, tool: 7 }); S.add(oct(.9, 1), { color: 0xfff0d0, glow: 2.2, at: [.45, 1.2, 1.1] }); }, [
     { pts: way(196, 246, 80, 12.6), n: 1, v: 1.1, hop: .3 }, { pts: way(260, 312, 76, 21.6), n: 1, v: .9, hop: .3, phase: 20 }, { pts: way(232, 290, 82, 3.6), n: 1, v: 1.2, hop: .3 }, { pts: [P(X + 4, .2, Z + R + 34), P(X + 2, 1, Z + 96), spot(80, 40, 1)], n: 2, v: 1.3, hop: .4 },
   ]);
 

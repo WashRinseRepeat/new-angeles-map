@@ -277,16 +277,21 @@ Use the kit (`kit.js`). It merges a landmark into one mesh plus a few layers. Th
 
 | Step | Mark | Builds | Where |
 |---|---|---|---|
-| 1 | `bs:moon-port` | Ground bake, ground shaders, Starport Kaguya, while the Castle waits for its rock | `moonPort()`, `moon()` |
+| 1 | `bs:moon-port` | The ground's two finest heights, ground shaders, Starport Kaguya, while the Castle waits for its rock | `moonPort()`, `moon()` |
 | 2 | `bs:moon-ready` | Globe and ferry. The trip opens. | `buildMoon()` |
-| 3 | `bs:moon-built` | The other places, land, lamp pools, shadow map, in short slices, also during a flight to the Moon | `body.finish()`, `town.fill()` |
+| 3 | `bs:moon-built` | The other places, the ground's shadows and shades (they start beside step 1), land, lamp pools, shadow map, in short slices, also during a flight to the Moon | `body.finish()`, `town.fill()` |
 | 4 | `bs:moon-done` | Explorer and atlas. A flight waits in the dark (`DARK`) until this. | `buildColony()` |
 
+- The colony has one sun and one sky, and the flight and the explorer both draw with them. The flight adds its own light through `share()` in `moon.js`. A second light in either scene compiles every lit material twice.
+- `warmer()` in `beanstalk.js` compiles a place's shaders when it is built and draws its meshes two places later. The browser links the shaders meanwhile.
+- The map draws nothing while the full-screen Beanstalk panel covers it (`OFFWORLD.covered`), and the build then takes 40 ms slices. On the Pixel this cut tab click to Moon-done to about 22-25 s, against 35 s (Chrome) and 46 s (Firefox) with the map drawing. A shut panel or a ride brings the map back at the full rate.
 - `build(K)` is async. Put `await K.rest()` between steps, so no stretch runs longer than about 20 ms on a desktop. It costs nothing while the slice has time left. A phone runs four to six times slower, so a 100 ms desktop step stalls it for half a second.
-- The ground bakes in 32-bit floats on nearest filtering and hands the land a half-float copy, because phone GPUs cannot filter 32-bit floats (LESSONS section 6). Its passes go to the GPU in pieces.
+- The ground bakes in 32-bit floats on nearest filtering and hands the land a half-float copy, because phone GPUs cannot filter 32-bit floats (LESSONS section 6). Its passes go to the GPU in pieces. `bake()` resolves once the heights are back, and `baked.done` once its textures are finished.
 - `network()`, `ridePaths()` and `routePath()` keep their results per height function and plan content, so every kit may call them.
 - `K.rest()` works only in `build()` itself, in an async function it awaits, or in an async fill for `K.part()`.
-- `solid.js` makes the kit's boxes, drums and bars. Its numbers match three.js exactly, so keep the order of its roundings.
+- `solid.js` makes the kit's boxes, drums, bars and balls (`ico`, `oct`, without uv). Its numbers match three.js exactly, so keep the order of its roundings.
+- Each extra shader program costs load time. Give an instanced mesh with the kit's material a color (`K.whiten`), set `forceSinglePass` on two-sided additive glows, and pass a hall's lamps to `stage()` (more than 8 cost a program of their own). Clamp the base of `pow`: a dot product or a varying can pass its range by rounding or with multisampling, and the NaN shows as a black box.
+- Set a color on every instance once you set one. three.js fills the rest with black.
 - Kaguya builds first. The far batches, cards and lights keep the order of `NAMES` through each place's slot.
 
 ## Rules for builders

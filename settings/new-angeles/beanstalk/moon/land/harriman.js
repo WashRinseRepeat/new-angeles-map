@@ -7,6 +7,7 @@ import { PLAN, SITES } from '../layout.js';
 import { network, ridesOf, routePath } from '../ride-path.js';
 import { deepOf } from '../kit.js';
 import { figure, rover, live, air } from './arena.js';
+import { ico, oct } from '../solid.js';
 
 export const site = { ...SITES.harriman, accent: 0xffb561 };
 
@@ -330,7 +331,7 @@ export default async function build(K) {
   // The struts of a geodesic dome, on the same net as the kit's dome with this yaw.
 
   const net = (x, z, y, r, H, detail, yaw, wd, o, cap = 0) => {
-    const g = new THREE.IcosahedronGeometry(1, detail).rotateY(yaw), p = g.attributes.position, seen = new Set(), nodes = new Map();
+    const g = ico(1, detail).rotateY(yaw), p = g.attributes.position, seen = new Set(), nodes = new Map();
     const pt = i => new V(x + p.getX(i) * r * 1.004, y + Math.max(p.getY(i), 0) * H * 1.006, z + p.getZ(i) * r * 1.004), key = v => `${v.x.toFixed(1)},${v.y.toFixed(1)},${v.z.toFixed(1)}`;
     for (let i = 0; i < p.count; i += 3) for (let k = 0; k < 3; k++) {
       const i0 = i + k, i1 = i + (k + 1) % 3;
@@ -459,7 +460,7 @@ export default async function build(K) {
       if (what < .62) {
         K.box(px, top, pz, deck * w, .75, 1.1, { color: 0x3f342c, yaw: m - Math.PI / 2 });
         await K.rest();
-        for (let k = 0, c = Math.ceil(deck * w / 1.1); k < c; k++) { const [x, z] = P2(a + w * (k + .5) / c, r - .75 + (rnd() - .5) * .5), h = .55 + rnd() * .7; K.add(new THREE.IcosahedronGeometry(1, 0).scale(.75, h, .7).rotateY(rnd() * 6), { color: [0x2f6a35, 0x4a8a3c, 0x6d9a3a, 0x2a5a48, 0xb04a72, 0xd8894a][Math.floor(rnd() * 6)], glow: .1, at: [x, top + .7 + h * .6, z] }); }
+        for (let k = 0, c = Math.ceil(deck * w / 1.1); k < c; k++) { const [x, z] = P2(a + w * (k + .5) / c, r - .75 + (rnd() - .5) * .5), h = .55 + rnd() * .7; K.add(ico(1, 0).scale(.75, h, .7).rotateY(rnd() * 6), { color: [0x2f6a35, 0x4a8a3c, 0x6d9a3a, 0x2a5a48, 0xb04a72, 0xd8894a][Math.floor(rnd() * 6)], glow: .1, at: [x, top + .7 + h * .6, z] }); }
       } else if (what < .8 && i < 4) {
         const [x, z] = P2(m, r - 2.6), h = 3.2 + rnd() * 1.6; K.bar(new V(x, top, z), new V(x + .3, top + h, z), .16, { color: 0x6a5238, seg: 5 }); for (let k = 0; k < 6; k++) { const b = k / 6 * TAU + a; K.add(new THREE.ConeGeometry(.42, 2.3, 3).rotateX(1.95).rotateY(b).translate(Math.sin(b) * 1, 0, Math.cos(b) * 1), { color: 0x4a8a44, glow: .1, at: [x + .3, top + h, z] }); }
       } else {
@@ -541,7 +542,7 @@ export default async function build(K) {
   // The core burns behind the open facets: a pulsing ball in turning rings, on a stem between magnets.
 
   const core = new V(RX, ry + 15, RZ);
-  F.put({ fx: 'breathe', rate: .3, amp: 1.1 }, S => { S.add(new THREE.IcosahedronGeometry(6, 3), { color: 0xff5a26, glow: 1.5, at: core }); S.drum(RX, ry + 3.4, RZ, 21, 21, .3, { seg: 20, color: 0xff3a1a, glow: .3 }); });
+  F.put({ fx: 'breathe', rate: .3, amp: 1.1 }, S => { S.add(ico(6, 3), { color: 0xff5a26, glow: 1.5, at: core }); S.drum(RX, ry + 3.4, RZ, 21, 21, .3, { seg: 20, color: 0xff3a1a, glow: .3 }); });
   F.put({ fx: 'run', rate: .3, amp: 2.4 }, S => S.drum(RX, ry + 4, RZ, 2.4, 1.6, 6, { seg: 10, color: 0xffa060, glow: 1.3 }));
   [[9, .05, 0], [11.4, -.035, .9], [13.6, .024, -.8]].forEach(([r, mrate, tilt], i) => F.put({ move: 'spin', to: core, mrate }, S => { S.add(new THREE.TorusGeometry(r, .5, 6, 36).rotateX(Math.PI / 2 + tilt), { color: 0x8a8f98, gloss: .7, at: core }); for (let k = 0; k < 4; k++) { const a = k / 4 * TAU, p = new V(Math.cos(a) * r, 0, Math.sin(a) * r).applyAxisAngle(new V(1, 0, 0), tilt).add(core); S.box(p.x, p.y - .8, p.z, 1.8, 1.6, 1.8, { color: i ? 0xffb060 : 0xff5030, glow: 1.6 }); } }));
   ring(8, a => { const p = new V(RX + Math.cos(a) * 17, ry + 3, RZ + Math.sin(a) * 17); K.beam(p, p.clone().add(new V(-Math.cos(a) * 5, 9, -Math.sin(a) * 5)), 1.6, 1.6, { color: 0x3a3c42, kind: 2 }); K.beam(p.clone().setY(p.y + 1), p.clone().add(new V(-Math.cos(a) * 4.4, 8, -Math.sin(a) * 4.4)), .4, 1.9, { color: 0xff4a22, glow: 1.2 }); });
@@ -632,7 +633,7 @@ export default async function build(K) {
       const L = Math.sqrt(15.5 ** 2 - (i * 4.1) ** 2) * 2, bx = x + i * 4.1, tall = 7.6 - Math.abs(i) * 1.1;
       for (let h = 0; h < tall; h += 1.9) {
         K.box(bx, y + .5 + h, z, 1.9, .25, L, { color: 0xd8dce0, gloss: .4 }).box(bx, y + 2.1 + h, z, .35, .12, L, { color: 0xff5ac0, glow: 2 });
-        for (let u = -L / 2 + .8; u < L / 2; u += 1.5) K.add(new THREE.IcosahedronGeometry(.75, 0).scale(1, .75 + rnd() * .5, 1), { color: [0x4fc84a, 0x8ad83a, 0x2f9a58, 0xd84a5a][Math.floor(rnd() * 3.3)], glow: .34, at: [bx, y + 1.1 + h, z + u] });
+        for (let u = -L / 2 + .8; u < L / 2; u += 1.5) K.add(ico(.75, 0).scale(1, .75 + rnd() * .5, 1), { color: [0x4fc84a, 0x8ad83a, 0x2f9a58, 0xd84a5a][Math.floor(rnd() * 3.3)], glow: .34, at: [bx, y + 1.1 + h, z + u] });
       }
       for (const e of [-1, 1]) K.bar(new V(bx, y, z + e * (L / 2 - .3)), new V(bx, y + tall + 1, z + e * (L / 2 - .3)), .14, { color: 0xb8bcc0 });
     }
@@ -670,9 +671,9 @@ export default async function build(K) {
   { const { x, z, y, q } = clear(172, 176, 15, 0xfff0c0, .18, { color: 0x4a7a40, glow: .05 });
     K.add(new THREE.RingGeometry(8.3, 9.9, 40).rotateX(-Math.PI / 2), { color: 0xe0c898, glow: .14, at: [x, y + .08, z] });
     K.bar(q(0, 0), q(0, 0, 4.4), .5, { r1: .3, color: 0x6a4a30 });
-    for (let i = 0; i < 12; i++) { const a = i * 2.4, r = .06 + (i % 4) * .06; K.add(new THREE.IcosahedronGeometry(1.7 - (i % 3) * .3, 1), { color: [0x3f9a48, 0x58b84a, 0x2f7f48][i % 3], glow: .14, at: q(a, r * 1.2, 4.6 + (i % 5) * .7) }); if (i % 2) K.add(new THREE.SphereGeometry(.24, 6, 5), { color: 0xff5a3a, glow: 1, at: q(a, r * 1.2 + .13, 4.2 + (i % 5) * .7) }); }
+    for (let i = 0; i < 12; i++) { const a = i * 2.4, r = .06 + (i % 4) * .06; K.add(ico(1.7 - (i % 3) * .3, 1), { color: [0x3f9a48, 0x58b84a, 0x2f7f48][i % 3], glow: .14, at: q(a, r * 1.2, 4.6 + (i % 5) * .7) }); if (i % 2) K.add(new THREE.SphereGeometry(.24, 6, 5), { color: 0xff5a3a, glow: 1, at: q(a, r * 1.2 + .13, 4.2 + (i % 5) * .7) }); }
     await K.rest();
-    for (let i = 0; i < 9; i++) { const p = q(i / 9 * TAU + .2, .82), yw = i / 9 * TAU + .2; K.box(p.x, p.y, p.z, 5, .7, 1.7, { color: 0xa8743e, yaw: -yw }); for (let k = -2; k <= 2; k++) K.add(new THREE.IcosahedronGeometry(.55, 0), { color: [0xff6a8a, 0xffd23a, 0x6ad04a, 0xb07aff][(i + k + 2) % 4], glow: .4, at: [p.x + Math.cos(yw) * k, p.y + 1, p.z - Math.sin(yw) * k] }); }
+    for (let i = 0; i < 9; i++) { const p = q(i / 9 * TAU + .2, .82), yw = i / 9 * TAU + .2; K.box(p.x, p.y, p.z, 5, .7, 1.7, { color: 0xa8743e, yaw: -yw }); for (let k = -2; k <= 2; k++) K.add(ico(.55, 0), { color: [0xff6a8a, 0xffd23a, 0x6ad04a, 0xb07aff][(i + k + 2) % 4], glow: .4, at: [p.x + Math.cos(yw) * k, p.y + 1, p.z - Math.sin(yw) * k] }); }
     for (let i = 0; i < 9; i++) F.put({ move: 'spin', to: new V(x, 0, z), mrate: .055, mamp: .5 }, S => { const p = q(i * .38, .61); figure(S, K, p.x, p.y, p.z, face(Math.cos(i * .38), -Math.sin(i * .38)), { s: .72, color: [0xffc23a, 0xe0503a, 0x3a9ae0, 0xf4f0e4][i % 4], trim: 0xffffff }); });
     { const a = q(1.2, .4, 3), b = q(1.75, .56, .3); K.beam(a, b, 1.2, .2, { color: 0xff4a3a, glow: .4 }); K.bar(a.clone().setY(y), a, .2, { color: 0xffd23a }); }
     for (const a of [2.6, 3.3]) { const p = q(a, .42); figure(crowd, K, p.x, p.y, p.z, a, { color: 0x5a7390, trim: 0xffffff }); }
@@ -914,7 +915,7 @@ export default async function build(K) {
     arc(S, 0, R, y - 2.4, y, 0, TAU, 72, { color: 0x7a6450, glow: .1, kind: 7, under: true });
     arc(S, R + .1, R + .6, y - 1.6, y - .8, 0, TAU, 72, { color: 0xffb561, glow: 1.8 });
     arc(S, R - .4, R, y, y + 1.3, 0, TAU, 72, { color: PALE });
-    ring(16, a => { const p = pol(a, 18.5, y); S.drum(p.x, p.y, p.z, .5, .4, 5, { seg: 5, color: 0x6a4a34 }); S.add(new THREE.IcosahedronGeometry(2.3, 1), { color: 0x5aa84a, glow: .25, at: [p.x, p.y + 6, p.z] }); });
+    ring(16, a => { const p = pol(a, 18.5, y); S.drum(p.x, p.y, p.z, .5, .4, 5, { seg: 5, color: 0x6a4a34 }); S.add(ico(2.3, 1), { color: 0x5aa84a, glow: .25, at: [p.x, p.y + 6, p.z] }); });
     arc(S, 11, 14, y, y + .8, 0, TAU, 40, { color: 0x4ac0e0, glow: .7 });
     for (let i = 0; i < 30; i++) {
       const a = i / 30 * TAU + .02, t = Math.abs(((a + Math.PI) % TAU) - Math.PI), h = t < .5 ? 3.4 : 5 + Math.floor(rnd() * 3) * 3.1;
@@ -929,7 +930,7 @@ export default async function build(K) {
     // Club Starburst: a faceted ball on the plaza's rim with rays of light on it, for visitors.
 
     const sb = pol(-.62, 66, y + 9), star = 0xff4aa8;
-    S.add(new THREE.IcosahedronGeometry(10, 2), { color: 0xd890b8, kind: 1, win: 1.2, at: sb });
+    S.add(ico(10, 2), { color: 0xd890b8, kind: 1, win: 1.2, at: sb });
     ring(12, (a, i) => { const f = dir(-.62), s = new V(-f.z, 0, f.x), e = r => sb.clone().addScaledVector(f, Math.sqrt(Math.max(0, 108 - r * r))).addScaledVector(s, Math.cos(a) * r).add(new V(0, Math.sin(a) * r, 0)); for (let k = 0; k < 4; k++) S.beam(e(2 + k * 1.9), e(3.9 + k * 1.9), .45, .45, { color: i % 2 ? star : 0xffd060, glow: 2.2, kind: 11, gloss: k / 4 }); });
     S.drum(sb.x, Y + y - 6, sb.z, 4, 6, 7, { seg: 12, color: CLAY }); S.drum(sb.x, Y + y, sb.z, 11.4, 11.4, .8, { seg: 24, color: star, glow: 1.3, kind: 6 });
 
@@ -938,7 +939,7 @@ export default async function build(K) {
     // A garden bubble opposite the club, and the rings that carry the maglev round the plaza.
 
     const gb = pol(.66, 66, y + 6);
-    S.add(new THREE.IcosahedronGeometry(8.5, 2), { color: 0x7ae08a, glow: .55, kind: 2, at: gb }); S.drum(gb.x, Y + y - 6, gb.z, 3, 6, 7, { seg: 12, color: CLAY });
+    S.add(ico(8.5, 2), { color: 0x7ae08a, glow: .55, kind: 2, at: gb }); S.drum(gb.x, Y + y - 6, gb.z, 3, 6, 7, { seg: 12, color: CLAY });
     for (const [r, h, c] of [[44.5, 5, 0xffc060], [47, 9, 0x7ae0a0]]) { S.add(new THREE.TorusGeometry(r, .7, 6, 72).rotateX(Math.PI / 2), { color: c, glow: .8, at: [X, Y + y + h, Z] }); ring(12, a => S.bar(pol(a, r, y), pol(a, r, y + h), .35, { color: PALE, seg: 5 })); }
 
     for (const [r, h, sp, c] of [[44.5, 6.3, .09, 0xffe2a0], [47, 10.3, -.07, 0xa8ffc8], [44.5, 6.3, .09, 0xffe2a0]]) for (let i = 0; i < 4; i++) { const a = i * .085 + h, p = pol(a, r, y + h); S.box(p.x, p.y, p.z, 1.7, 1.9, 3.4, { color: 0xd8dce4, kind: 10, win: sp, yaw: PHI + a }); S.box(p.x, p.y + .8, p.z, 1.85, .7, 3, { color: c, glow: 1.6, kind: 10, win: sp, yaw: PHI + a }); }
@@ -961,7 +962,7 @@ export default async function build(K) {
       // Roof gardens, hatches, balconies and lines of washing.
 
       const top = y - 4 - k * 1.2 + h;
-      for (let n = 0; n < 5; n++) { const b = a + .05 + n * .085, q = pol(b, r0 + 2 + (n % 3) * 1.6, top); if (n % 3 === 0) { S.box(q.x, q.y, q.z, 1.8, .9, 1.8, { color: 0x5c5048, yaw: b }); S.box(q.x, q.y + .9, q.z, .7, .3, .7, { color: 0xffc070, glow: 1.6 }); } else if (n % 3 === 1) { S.box(q.x, q.y, q.z, 2.6, .8, 1.4, { color: 0x7a5238, yaw: PHI + b }); S.add(new THREE.IcosahedronGeometry(1.1, 0).scale(1.2, .8, 1), { color: [0x5aa84a, 0x86b84a, 0xc87a9a][(n + i + k) % 3], glow: .2, at: [q.x, q.y + 1.2, q.z] }); } else { arc(S, r0 + 6.9, r0 + 8.3, top - 3.4, top - 3.1, b - .02, b + .03, 2, { color: PALE, under: true }); arc(S, r0 + 8.2, r0 + 8.35, top - 3.1, top - 2, b - .02, b + .03, 2, { color: [0xd86a4a, 0x4a9a9a, 0xe8c060][(i + k) % 3], glow: .15 }); } }
+      for (let n = 0; n < 5; n++) { const b = a + .05 + n * .085, q = pol(b, r0 + 2 + (n % 3) * 1.6, top); if (n % 3 === 0) { S.box(q.x, q.y, q.z, 1.8, .9, 1.8, { color: 0x5c5048, yaw: b }); S.box(q.x, q.y + .9, q.z, .7, .3, .7, { color: 0xffc070, glow: 1.6 }); } else if (n % 3 === 1) { S.box(q.x, q.y, q.z, 2.6, .8, 1.4, { color: 0x7a5238, yaw: PHI + b }); S.add(ico(1.1, 0).scale(1.2, .8, 1), { color: [0x5aa84a, 0x86b84a, 0xc87a9a][(n + i + k) % 3], glow: .2, at: [q.x, q.y + 1.2, q.z] }); } else { arc(S, r0 + 6.9, r0 + 8.3, top - 3.4, top - 3.1, b - .02, b + .03, 2, { color: PALE, under: true }); arc(S, r0 + 8.2, r0 + 8.35, top - 3.1, top - 2, b - .02, b + .03, 2, { color: [0xd86a4a, 0x4a9a9a, 0xe8c060][(i + k) % 3], glow: .15 }); } }
 
     }
 
@@ -1052,7 +1053,7 @@ export default async function build(K) {
     // Booths, a lounge pit and boulders at the front edge.
 
     for (let i = 0; i < 6; i++) { const x = -20 + i * 9; if (i === 5) continue; const p = q(x, 0, 88 - (i % 2) * 1.6); S.drum(p.x, p.y - .6, p.z, 3.4, 3.4, 1.4, { seg: 12, color: 0x7a2a5a, open: true }); S.drum(p.x, p.y - .2, p.z, 1.2, 1.2, 1.4, { seg: 10, color: 0xffb0e0, glow: 1.3 }); for (let k = 0; k < 3; k++) patron(x + Math.cos(k * 2.1) * 2.3, .1, 88 - (i % 2) * 1.6 + Math.sin(k * 2.1) * 2.3, i * 3 + k, 0); }
-    for (let i = 0; i < 14; i++) { const e = i % 2 ? 1 : -1, p = q(e * (40 + rnd() * 5), -1, 50 + i * 2.6); S.add(new THREE.IcosahedronGeometry(3 + rnd() * 4, 1).scale(1, .8, 1), { kind: 3, at: p }); }
+    for (let i = 0; i < 14; i++) { const e = i % 2 ? 1 : -1, p = q(e * (40 + rnd() * 5), -1, 50 + i * 2.6); S.add(ico(3 + rnd() * 4, 1).scale(1, .8, 1), { kind: 3, at: p }); }
     CLUB.push(...[-10, 0, 10, 18].map(x => q(x, 30, 58)), ...[-8, 2, 12, 17].map(x => q(x, .5, 70)), q(4, 21, 54), q(-28, 5, 69), q(30, 8, 60));
     arc(S, 0, 90, y - 5, y - 4.4, 0, TAU, 48, { color: 0x3c4048, glow: .05, kind: 7 });
 
@@ -1063,7 +1064,7 @@ export default async function build(K) {
       S.beam(pol(a, r0, y), pol(a, r - 4, y), 3.4, 3.4, { color: STEEL, kind: 1, win: .9 }); S.beam(pol(a, r0, y + 1.9), pol(a, r - 4, y + 1.9), .5, .4, { color: c, glow: 1.1 });
       for (let k = r0 + 4; k < r - 6; k += 6) S.beam(pol(a, k, y), pol(a, k + 1, y), 4.2, 4.2, { color: PALE });
       S.drum(o.x, o.y - 7, o.z, 5, 6, 16, { seg: 6, color: PALE, kind: 1, win: .8 }); S.drum(o.x, o.y + 9, o.z, 6.6, 3, 2, { seg: 6, color: STEEL }); S.drum(o.x, o.y - 26, o.z, .6, 5, 19, { seg: 6, color: STEEL });
-      const mast = under(o, y + 11, 8, 1); S.beam(o.clone().setY(o.y + 11), o.clone().setY(o.y + 11 + mast), .4, .4, { color: PALE }); S.add(new THREE.OctahedronGeometry(.8), { color: c, glow: 2.2, at: [o.x, o.y + 11.5 + mast, o.z] });
+      const mast = under(o, y + 11, 8, 1); S.beam(o.clone().setY(o.y + 11), o.clone().setY(o.y + 11 + mast), .4, .4, { color: PALE }); S.add(oct(.8), { color: c, glow: 2.2, at: [o.x, o.y + 11.5 + mast, o.z] });
       const e = (b, d, h) => new V(o.x + Math.cos(b) * d, o.y + h, o.z + Math.sin(b) * d);
       fill(e, o);
       S.add(new THREE.TorusGeometry(16.5, .9, 6, 48).rotateX(Math.PI / 2), { color: STEEL, at: [o.x, o.y - 2.6, o.z] }); S.add(new THREE.TorusGeometry(17.5, .22, 5, 48).rotateX(Math.PI / 2), { color: c, glow: 1.3, at: [o.x, o.y - 2.6, o.z] });

@@ -159,11 +159,11 @@ function cells(mesh, size) {
     lists.get(key).push(a, idx ? idx[i + 1] : i + 1, idx ? idx[i + 2] : i + 2);
   }
   for (const list of lists.values()) {
-    const c = new THREE.BufferGeometry(), box = new THREE.Box3(), v = new V();
+    const c = new THREE.BufferGeometry(), lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
     for (const k in g.attributes) c.setAttribute(k, g.attributes[k]);
     c.setIndex(new THREE.BufferAttribute(new Uint32Array(list), 1));
-    for (const i of list) box.expandByPoint(v.fromArray(P, i * 3));
-    c.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+    for (const i of list) for (let k = 0; k < 3; k++) { const x = P[i * 3 + k]; if (x < lo[k]) lo[k] = x; if (x > hi[k]) hi[k] = x; }
+    c.boundingSphere = new THREE.Box3(new V(...lo), new V(...hi)).getBoundingSphere(new THREE.Sphere());
     const m = new THREE.Mesh(c, mesh.material);
     Object.assign(m.userData, mesh.userData);
     m.renderOrder = mesh.renderOrder;
@@ -187,7 +187,11 @@ async function lay(K, ride, path, index, all) {
 
   // A point of the ride with r, the level unit vector to the right of travel.
 
-  const spot = s => { const p = path.sample(s), l = hypot(p.dir[0], p.dir[2]); p.s = s; p.r = [-p.dir[2] / l, p.dir[0] / l]; p.h = p.y - p.ground; return p; };
+  // Platforms, walls and the bore ask for the same points, so spot() keeps them.
+
+  const met = new Map();
+  const spot = s => { let p = met.get(s); if (!p) met.set(s, p = locate(s)); return { ...p }; };
+  const locate = s => { const p = path.sample(s), l = hypot(p.dir[0], p.dir[2]); p.s = s; p.r = [-p.dir[2] / l, p.dir[0] / l]; p.h = p.y - p.ground; return p; };
   const steps = (s0, length, step) => { const n = max(1, round(length / step)); return Array.from({ length: n + 1 }, (_, i) => spot(s0 + length * i / n)); };
 
   // The parts of a stretch that the gaps { s0, len } leave, as [start, length].
@@ -208,9 +212,9 @@ async function lay(K, ride, path, index, all) {
   const kept = path.spans.filter(t => !t.shallow);
   if (kept.length < path.spans.length) console.warn(`${name}: ${path.spans.length - kept.length} tunnel(s) too shallow for a portal`);
   const portals = path.portals.filter(p => kept.some(t => t.s0 === p.s || t.s1 === p.s)).map(({ s, down, out }) => {
-    const into = down ? 1 : -1, find = (h, from = -min(400, out / 2)) => { let k = from; while (k < COVER.reach && path.sample(s + into * k).y - path.sample(s + into * k).ground > h) k += 1; return k; };
+    const into = down ? 1 : -1, find = (h, from = -min(400, out / 2)) => { let k = from; while (k < COVER.reach && spot(s + into * k).h > h) k += 1; return k; };
     const open = find(4.4), hood = find(-3.6), shut = find(-COVER.depth), to = k => s + into * k;
-    return { s, x: path.sample(s).x, z: path.sample(s).z, into, open: to(open), hood: to(hood), deep: to(shut), door: to(hood + 9), long: shut - open, k: 0 };
+    return { s, x: spot(s).x, z: spot(s).z, into, open: to(open), hood: to(hood), deep: to(shut), door: to(hood + 9), long: shut - open, k: 0 };
   });
 
   // A platform needs a level place of its own, so a stop in a portal's trench or behind its doors gets none. Trains pass

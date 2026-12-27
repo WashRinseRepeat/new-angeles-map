@@ -6,6 +6,7 @@
 // its streets and their light from two painted canvases. The rest uses the kit.
 
 import { SITES } from '../layout.js';
+import { ico, oct } from '../solid.js';
 
 export const site = { ...SITES.lunacent, accent: 0x9fd4ff };
 
@@ -948,7 +949,7 @@ export default async function build(K) {
   const figure = (S, x, z, c, guide = 0) => {
     S.box(x - .1, 0, z, .15, .8, .2, { color: 0x2c2e34, glow: .06 }).box(x + .12, 0, z + .08, .15, .8, .2, { color: 0x2c2e34, glow: .06 });
     S.box(x, .78, z, .5, .68, .3, { color: c, glow: .1 }).box(x, .82, z - .2, .36, .5, .16, { color: 0x4a4640, glow: .05 });
-    S.add(new THREE.OctahedronGeometry(.2), { color: 0xc99a78, glow: .1, at: [x, 1.66, z] });
+    S.add(oct(.2), { color: 0xc99a78, glow: .1, at: [x, 1.66, z] });
     if (guide) S.box(x, 1.9, z, .06, .9, .06, { color: HUE.iron }).box(x, 2.7, z, .34, .34, .34, { color: 0xffe08a, glow: 4 });
   };
   const GROUPS = [
@@ -963,7 +964,7 @@ export default async function build(K) {
     for (const x of [.4, 1.5, 2.6]) S.drum(x, 1.1, 3.1, .3, .26, .35, { seg: 8, color: 0x9a9da2, gloss: .7 }).box(x, 2.1, 1.7, .3, .4, .3, { color: 0xff4a3a, glow: 1.6 });
     for (const x of [-.3, 3.3]) S.box(x, 0, 1.7, .1, 2.8, .1, { color: HUE.basalt }).box(x, 0, 4, .1, 2.8, .1, { color: HUE.basalt });
     S.box(-2.4, .4, 3, 2.4, .12, .6, { color: 0x8a6a44 }).box(-5, 0, 2.9, 1.6, .7, 1, { color: 0x6b6a66 });
-    S.add(new THREE.IcosahedronGeometry(.9, 0), { color: 0x4a7a38, kind: LEAF, at: [-5, 1.1, 2.9] });
+    S.add(ico(.9, 0), { color: 0x4a7a38, kind: LEAF, at: [-5, 1.1, 2.9] });
   }, Array.from({ length: STALLS }, () => new THREE.Matrix4()), { moving: true }), walks = K.copies(S => {
     GROUPS.forEach((list, k) => list.forEach(([x, z, , guide], i) => figure(S, x + k * 100, z, guide === 2 ? 0x2f4766 : COATS[(i + k * 3) % 7], guide === 1)));
     S.box(205, .4, 1.9, 2.4, .12, .6, { color: 0x8a6a44 }).box(205, .5, 2.2, 2.4, .6, .1, { color: 0x8a6a44 });
@@ -1078,7 +1079,7 @@ export default async function build(K) {
 
         vec2 to = normalize(D.xz + 1e-4), side = vec2(-to.y, to.x);
         float wob = soft(pq / 1.7 + uTime * .3) - .5, ac = dot(pq, side) + wob * 1.3, lo = dot(pq, to);
-        float graze = pow(1. - max(-D.y, 0.), 1.5), streak = smoothstep(.62, .95, soft(vec2(ac / 1.5, lo / 26.))) * (.55 + .7 * soft(vec2(ac * 2., lo * 1.6 - uTime * .5)));
+        float graze = pow(max(1. - max(-D.y, 0.), 0.), 1.5), streak = smoothstep(.62, .95, soft(vec2(ac / 1.5, lo / 26.))) * (.55 + .7 * soft(vec2(ac * 2., lo * 1.6 - uTime * .5)));
         vec2 lamp = vec2(-10., 92.) - pq; float beam = exp(-pow(dot(lamp, side) + wob * 1.6, 2.) / 1.4) * step(0., dot(lamp, to)) * exp(-length(lamp) / 34.);
         al = vec3(.01, .028, .026);
         add += vec3(.006, .02, .021) + street * streak * graze * .75 + vec3(1., .92, .78) * beam * (.6 + .8 * soft(vec2(ac, lo * 2.))) * 1.2 * dimmed;
@@ -1245,7 +1246,7 @@ export default async function build(K) {
           c *= on * (.55 + .45 * seam) * mix(.3, .34, uNight) * smoothstep(300., 1000., d);
         } else if (vS.z < 1.5) {
           float x = vS.x * 2. - 1., n = soft(vec2(x * 3. + vS.w * 9. + uTime * .1, vS.y * 3. - uTime * .3));
-          c = mix(vec3(.75, .8, .85), vec3(1., .82, .58), 1. - vS.y) * exp(-x * x * 4.) * smoothstep(0., .1, vS.y) * pow(1. - vS.y, 1.4) * (.15 + 1.1 * n * n) * .3 * smoothstep(.05, .7, 1. - graze);
+          c = mix(vec3(.75, .8, .85), vec3(1., .82, .58), 1. - vS.y) * exp(-x * x * 4.) * smoothstep(0., .1, vS.y) * pow(max(1. - vS.y, 0.), 1.4) * (.15 + 1.1 * n * n) * .3 * smoothstep(.05, .7, 1. - graze);
         } else if (vS.z < 2.5) {
 
           // The trains run at the pace update() gives their cars: a white head, a long wake, a red tail.

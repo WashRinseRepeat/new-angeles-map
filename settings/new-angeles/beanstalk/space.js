@@ -355,7 +355,7 @@ export function space(cityUrl = new URL('topdown-night.jpg', import.meta.url).hr
           vec3 lights = texture2D(uLights, cuv).rgb * 6.4 * mix(1., 10., smoothstep(40., 1500., uAlt));
           col = mix(col, raw * 1.3 * roof, low * dense * (1. - sea) * (1. - cloud) * edge) + lights * edge * (1. - low);
         }
-        float rim = pow(1. - max(dot(p, normalize(cameraPosition - vW)), 0.), 3.);
+        float rim = pow(max(1. - max(dot(p, normalize(cameraPosition - vW)), 0.), 0.), 3.);
         col += vec3(.2, .4, 1.) * rim * (.05 + .9 * lit);
         gl_FragColor = vec4(col, 1.);
       }`,

@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { HUE } from '../kit.js';
 import { workings } from './sealed.js';
+import { ico } from '../solid.js';
 
 const V = THREE.Vector3, { sin, cos, asin, sqrt, max, min, abs, floor, PI } = Math, TAU = PI * 2;
 
@@ -138,9 +139,9 @@ export default async function build(K, a) {
   S.beam(cp(0, 0, 0), cp(1, 0, 0), 2.6, .12, ore);
   for (const e of [-1, 1]) { S.beam(cp(0, e * 1.3, .7), cp(1, e * 1.3, .7), .1, 1.5, ore).beam(cp(0, e * 1.36, 1.45), cp(1, e * 1.36, 1.45), .26, .14, steel); for (let i = 0; i <= 12; i++) S.beam(cp(i / 12, e * 1.4, 0), cp(i / 12, e * 1.4, 1.4), .14, .12, steel); }
   for (let i = 0; i <= 12; i++) S.beam(cp(i / 12, -1.4, -.12), cp(i / 12, 1.4, -.12), .14, .16, steel);
-  for (let i = 0; i < 90; i++) { const t = rnd(), q = cp(t, (rnd() - .5) * 2.2, .15); S.add(new THREE.IcosahedronGeometry(.1 + rnd() * .24, 0), { color: [0x77736b, 0x8f7d66, 0x3c3c42][i % 3], kind: 22, at: q }); }
+  for (let i = 0; i < 90; i++) { const t = rnd(), q = cp(t, (rnd() - .5) * 2.2, .15); S.add(ico(.1 + rnd() * .24, 0), { color: [0x77736b, 0x8f7d66, 0x3c3c42][i % 3], kind: 22, at: q }); }
   for (const t of [.22, .55, .86]) for (const e of [-1, 1]) { const A = cp(t, e * 1.5, -.2), f = v(A.x + e * .5, FLOOR, A.z); S.beam(A, f, .26, .26, rust); if (e > 0) S.beam(cp(t, -1.5, -.4), v(f.x, FLOOR + .8, f.z), .1, .1, rust); }
-  for (let i = 0; i < 48; i++) { const t = rnd() * TAU, r = sqrt(rnd()) * 4.2, x = -4.2 + cos(t) * r, z = 11 + sin(t) * r, k = .08 + rnd() ** 2 * .3; if (z > 7) S.add(new THREE.IcosahedronGeometry(k, 0), { color: [0x8a857c, 0x9d8a70, 0x5c5c62][i % 3], kind: 22, at: [x, heap(x, z) + k * .1, z] }); }
+  for (let i = 0; i < 48; i++) { const t = rnd() * TAU, r = sqrt(rnd()) * 4.2, x = -4.2 + cos(t) * r, z = 11 + sin(t) * r, k = .08 + rnd() ** 2 * .3; if (z > 7) S.add(ico(k, 0), { color: [0x8a857c, 0x9d8a70, 0x5c5c62][i % 3], kind: 22, at: [x, heap(x, z) + k * .1, z] }); }
 
   // ---------- pipes and trays, sliced open ----------
 
@@ -182,7 +183,7 @@ export default async function build(K, a) {
     for (const y of [-1.2, 0, 1.2]) { const h = sqrt(m.r ** 2 - y * y); S.beam(v(m.x - h, m.y + y, bore(m.y + y) - .02), v(m.x + h, m.y + y, bore(m.y + y) - .02), .06, .14, rust); }
     for (const q of [2.5, 6, 9.5]) for (const e of [-1, 1]) { S.beam(v(m.x + e * 1.9 + (i ? .2 : -.2) * q * .3, m.y - 1.7, z0 + q), v(m.x + e * 1.6 + (i ? .2 : -.2) * q * .3, m.y + 1.6, z0 + q), .2, .2, rust); if (e > 0) S.beam(v(m.x - 1.8 + (i ? .06 : -.06) * q, m.y + 1.6, z0 + q), v(m.x + 1.8 + (i ? .06 : -.06) * q, m.y + 1.6, z0 + q), .2, .22, rust); }
     for (const e of [-.5, .5]) S.beam(v(m.x + e, m.y - 1.6, z0 + .3), v(m.x + e + (i ? 1.4 : -1.4), m.y - 1.6, z0 + 11), .08, .12, { ...rust, gloss: .8 });
-    S.add(new THREE.IcosahedronGeometry(.12, 1), { color: i ? 0x9affd8 : 0xffb561, glow: 2, at: [m.x, m.y + 1.3, z0 + 4.6] });
+    S.add(ico(.12, 1), { color: i ? 0x9affd8 : 0xffb561, glow: 2, at: [m.x, m.y + 1.3, z0 + 4.6] });
     W.halo([m.x, m.y + 1.3, z0 + 4.5], i ? [.05, .16, .12] : [.2, .11, .04], 1.6);
   }
 
@@ -191,7 +192,7 @@ export default async function build(K, a) {
   // Cage lamps on a sagging wire, and two flood lamps on a stand by the drill.
 
   for (const [x, y, z, w] of [[2, 7, 12, 1], [9, 5.8, 27, 1], [-13, 5.6, 25, 1], [6, 2.6, 40, 0]]) {
-    S.bar(v(x, y + .15, z), v(x, ROOF + 1, z), .025, { color: 0x1c1c1c }).add(new THREE.ConeGeometry(.42, .34, 14, 1, true), { ...steel, at: [x, y + .1, z] }).add(new THREE.IcosahedronGeometry(.17, 1), { color: w ? 0xffc27a : 0xbfe0ff, glow: 3, at: [x, y - .1, z] });
+    S.bar(v(x, y + .15, z), v(x, ROOF + 1, z), .025, { color: 0x1c1c1c }).add(new THREE.ConeGeometry(.42, .34, 14, 1, true), { ...steel, at: [x, y + .1, z] }).add(ico(.17, 1), { color: w ? 0xffc27a : 0xbfe0ff, glow: 3, at: [x, y - .1, z] });
     W.halo([x, y - .1, z], w ? [.4, .24, .1] : [.12, .2, .3], 2.4);
     W.cone([x, y - .1, z], [0, -1, 0], 9, 5, w ? [.075, .048, .022] : [.03, .045, .06]);
   }
@@ -232,7 +233,7 @@ export default async function build(K, a) {
   // Grains that trickle from the chute's cut lip.
 
   const G = K.deep(), lip = cp(1, 0, .1), grains = [];
-  G.add(new THREE.IcosahedronGeometry(.04, 0), { color: 0xa89878, kind: 24 });
+  G.add(ico(.04, 0), { color: 0xa89878, kind: 24 });
   const one = W.mesh(G, [0, 0, 0]), fall = new THREE.InstancedMesh(one.geometry, W.mat, 60), m4 = new THREE.Matrix4();
   one.removeFromParent();
   fall.frustumCulled = false;

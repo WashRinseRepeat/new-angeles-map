@@ -5,6 +5,7 @@
 
 import { SITES } from '../layout.js';
 import { war, WAR } from './xiangong.js';
+import { ico } from '../solid.js';
 
 export const site = { ...SITES.leonovsk, accent: 0xd06a50 };
 
@@ -231,7 +232,7 @@ export default async function build(K) {
     f.add(new THREE.SphereGeometry(1, 9, 5, 0, TAU, 0, Math.PI / 2).scale(3.1, 2.5, 6.2).translate(0, 6.7, 0), { color: ORE, kind: 3 });
     f.add(new THREE.SphereGeometry(1, 7, 4, 0, TAU, 0, Math.PI / 2).scale(1.9, 1.1, 4).translate(.4, 8.5, .6), { color: 0xb4d2ee, kind: 6, glow: .3 });
     for (const a of [-1, 1]) for (const b of [-4.6, 4.6]) f.wheel(a * 1.9, .9, b, 1, .7, { color: 0x222223 });
-    const n = f.to(near); for (const s of [-1, 1]) { n.box(s * 3.35, 6.5, 0, .5, .6, 13.4, { color: 0x4a3a32 }); for (let k = -2; k <= 2; k++) n.bar([s * 2.4, 2, k * 2.5], [s * 3.5, 6.6, k * 2.9], .18, { color: 0x4a3a32, seg: 4 }); n.box(0, 1.6, s * 7.4, 1, .8, 1.8, { color: 0x2a2a2c }); for (const a of [-1.3, 1.3]) n.bar([a, 1.9, s * 7], [a, 1.9, s * 8.2], .4, { color: 0x4c5052 }); } for (let k = 0; k < 5; k++) n.add(new THREE.IcosahedronGeometry(span(.6, 1.2), 0).translate(span(-1.6, 1.6), 8.5 + span(0, .6), span(-4, 4)), { color: k % 2 ? ORE : 0x57504c, kind: 3 });
+    const n = f.to(near); for (const s of [-1, 1]) { n.box(s * 3.35, 6.5, 0, .5, .6, 13.4, { color: 0x4a3a32 }); for (let k = -2; k <= 2; k++) n.bar([s * 2.4, 2, k * 2.5], [s * 3.5, 6.6, k * 2.9], .18, { color: 0x4a3a32, seg: 4 }); n.box(0, 1.6, s * 7.4, 1, .8, 1.8, { color: 0x2a2a2c }); for (const a of [-1.3, 1.3]) n.bar([a, 1.9, s * 7], [a, 1.9, s * 8.2], .4, { color: 0x4c5052 }); } for (let k = 0; k < 5; k++) n.add(ico(span(.6, 1.2), 0).translate(span(-1.6, 1.6), 8.5 + span(0, .6), span(-4, 4)), { color: k % 2 ? ORE : 0x57504c, kind: 3 });
     return f;
   };
   const headed = s => { const a = on(s - 3), b = on(s + 3); return [on(s, 1), Math.atan2(-(b.x - a.x), b.z - a.z)]; };

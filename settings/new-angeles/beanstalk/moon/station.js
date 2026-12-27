@@ -17,6 +17,7 @@
 import * as THREE from 'three';
 import { stage, person } from './under/service.js';
 import { R as TUBE } from './land/city.js';
+import { ico } from './solid.js';
 
 // LEN is the platforms' length. The station replaces the tube's glass, or the whole bore, over SPAN. OPEN says the same
 // for the bore as a hint's OPEN does; the guideway goes on through. WIDE is the half width of ground a surface stop
@@ -227,14 +228,14 @@ async function furnish(K, R, q, hue, { side: breadth, tall }, o) {
     for (let z = -31; z <= 31; z += 6.2) {
       const w = min(side(z), HALL), back = s * (w - 1.5), kind = Math.round((z + 31) / 6.2) % 5;
       if (!free(s, z)) continue;
-      if (w < EDGE + 4.6) { if (w >= EDGE + 3 && !o.inner[s]) S.drum(s * (w - .8), FLOOR, z, .4, .5, .8, { seg: 8, color: IVORY }).add(new THREE.IcosahedronGeometry(.75, 1), { color: LEAF, glow: .2, kind: 4, at: [s * (w - .8), FLOOR + 1.35, z] }); continue; }
+      if (w < EDGE + 4.6) { if (w >= EDGE + 3 && !o.inner[s]) S.drum(s * (w - .8), FLOOR, z, .4, .5, .8, { seg: 8, color: IVORY }).add(ico(.75, 1), { color: LEAF, glow: .2, kind: 4, at: [s * (w - .8), FLOOR + 1.35, z] }); continue; }
       if (kind === 0 || kind === 3) {
         S.box(back, FLOOR + .4, z, .75, .1, 3.4, { color: 0x9a5a34, gloss: .8 }).box(back + s * .4, FLOOR + .62, z, .09, .5, 3.4, { color: 0x9a5a34, gloss: .8 }).box(back, FLOOR + .3, z, .5, .05, 3.2, { color: WARM, glow: 1 });
         for (const d of [-1.3, 1.3]) S.box(back, FLOOR, z + d, .5, .4, .1, { color: DARK });
         for (const d of [-1, 0, 1]) if (rnd() < (o.lean ? .25 : .62)) someone(back, FLOOR, z + d, -s * .05, 0, { d: [rnd(), rnd(), 0, 2] });
       } else if (kind === 1) {
         S.box(back, FLOOR, z, 1.2, .7, 3, { color: IVORY, kind: 2, gloss: .4 }).box(back, FLOOR + .68, z, 1, .06, 2.8, { color: 0x3a2a20 });
-        for (const d of [-.9, .1, 1]) { const h = 1.5 + rnd() * 1.3; S.drum(back, FLOOR + .7, z + d, .05, .03, h, { seg: 5, color: 0x6a4a34 }).add(new THREE.IcosahedronGeometry(.5 + rnd() * .3, 1).scale(1, .7, 1), { color: LEAF, glow: .22, kind: 4, at: [back, FLOOR + .8 + h, z + d] }); }
+        for (const d of [-.9, .1, 1]) { const h = 1.5 + rnd() * 1.3; S.drum(back, FLOOR + .7, z + d, .05, .03, h, { seg: 5, color: 0x6a4a34 }).add(ico(.5 + rnd() * .3, 1).scale(1, .7, 1), { color: LEAF, glow: .22, kind: 4, at: [back, FLOOR + .8 + h, z + d] }); }
       } else if (kind === 2) {
         const c = pick([0xff5ac8, 0x50e0ff, 0xffa030, 0x9aff6a]);
         S.box(back, FLOOR, z, .35, 2.7, 2.2, { color: DARK, gloss: .9 }).box(back - s * .19, FLOOR + .5, z, .04, 1.9, 1.9, { color: c, glow: .9, kind: 9, gloss: rnd() }).box(back, FLOOR + 2.7, z, .42, .08, 2.3, { color: c, glow: 1.5 });
@@ -302,7 +303,7 @@ async function furnish(K, R, q, hue, { side: breadth, tall }, o) {
 
       // The planters beside a rider who changes trains hold low shrubs, so the train coming in stays in view.
 
-      for (const d of [-.8, .7]) { const g = abs(z) === 5 ? .2 + rnd() * .2 : 1.2 + rnd(); S.drum(x, FLOOR + .6, z + d, .05, .03, g, { seg: 5, color: 0x6a4a34 }).add(new THREE.IcosahedronGeometry(.55 + rnd() * .2, 1).scale(.9, .7, 1), { color: LEAF, glow: .22, kind: 4, at: [x, FLOOR + .6 + g, z + d] }); }
+      for (const d of [-.8, .7]) { const g = abs(z) === 5 ? .2 + rnd() * .2 : 1.2 + rnd(); S.drum(x, FLOOR + .6, z + d, .05, .03, g, { seg: 5, color: 0x6a4a34 }).add(ico(.55 + rnd() * .2, 1).scale(.9, .7, 1), { color: LEAF, glow: .22, kind: 4, at: [x, FLOOR + .6 + g, z + d] }); }
     }
     for (const z of [-22, -7, 7, 22]) { const { x } = m(z), z1 = steps && z === 22 * sg ? 9 * sg : z; S.drum(x, FLOOR, z1, .06, .05, 3.9, { seg: 6, color: STEEL, gloss: .9 }).add(new THREE.SphereGeometry(.3, 12, 8), { color: 0xffe2b4, glow: 2.1, at: [x, FLOOR + 4, z1] }); }
     if (steps) flight(R, m(bz - sg * 11.4), m(bz - sg * 1.2).setY(BRIDGE), 1.6, hue, people, K);
@@ -520,7 +521,7 @@ function cabins(R, list, hue, top = FLOOR - .16) {
   return R.movers(n => {
     n.drum(0, 0, 0, 1.75, 1.75, .16, { seg: 16, color: DARK }).drum(0, 2.6, 0, 1.75, 1.5, .25, { seg: 16, color: STEEL, gloss: .8 }).drum(0, 2.54, 0, 1.4, 1.4, .05, { seg: 14, color: 0xfff0d8, glow: 1.8 }).drum(0, .16, 0, 1.78, 1.78, .1, { seg: 16, open: true, color: hue, glow: 1.6 });
     for (let i = 0; i < 6; i++) { const a = (i + .5) / 6 * TAU; n.box(cos(a) * 1.7, .1, sin(a) * 1.7, .09, 2.5, .09, { color: STEEL, gloss: .9 }); }
-    for (const [x, z, c] of [[-.6, .3, 0xa83a34], [.5, -.5, 0x2e4a78], [.3, .8, 0xd8a040]]) n.drum(x, .16, z, .17, .15, .8, { seg: 6, color: 0x23262c }).drum(x, .94, z, .17, .24, .55, { seg: 7, color: c }).add(new THREE.IcosahedronGeometry(.13, 1), { color: 0x9a6a4c, at: [x, 1.66, z] });
+    for (const [x, z, c] of [[-.6, .3, 0xa83a34], [.5, -.5, 0x2e4a78], [.3, .8, 0xd8a040]]) n.drum(x, .16, z, .17, .15, .8, { seg: 6, color: 0x23262c }).drum(x, .94, z, .17, .24, .55, { seg: 7, color: c }).add(ico(.13, 1), { color: 0x9a6a4c, at: [x, 1.66, z] });
   }, list.map(([x, y, z], i) => [[x, y, z], [x, top, z], { mode: 1, speed: 1.9, phase: i * .5, d: [0, 0, 1, 0] }]));
 }
 

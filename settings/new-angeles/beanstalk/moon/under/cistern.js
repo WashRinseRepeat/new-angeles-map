@@ -8,6 +8,7 @@
 
 import * as THREE from 'three';
 import { stage, person } from './service.js';
+import { ico } from '../solid.js';
 
 const V = THREE.Vector3, { sin, cos, PI, floor } = Math, TAU = PI * 2, num = n => (+n).toFixed(4);
 const LO = -2.25, HI = 4.7, HALF = 46, END = 77, ROOF = 11, BACK = 100, STEP = 14, ROWS = [17, 31, 45, 59, 73, 87];
@@ -105,7 +106,7 @@ export default async function build(K, a) {
   // ---------- the drips ----------
 
   const drops = Array.from({ length: 12 }, (_, i) => { const T = 4 + rnd() * 2.6; return [14 + (i % 3) * 5.5 + rnd() * 3, -42 + i * 7.6, T, rnd()]; });
-  await R.movers(S => S.add(new THREE.IcosahedronGeometry(.075, 1).scale(1, 2.6, 1), { color: 0xd8fff8, glow: 1.8 }), drops.map(([x, z, T, phase]) => [[x, 9.6, z], [x, W, z], { speed: (9.6 - W) / T, phase, mode: 3 }]));
+  await R.movers(S => S.add(ico(.075, 1).scale(1, 2.6, 1), { color: 0xd8fff8, glow: 1.8 }), drops.map(([x, z, T, phase]) => [[x, 9.6, z], [x, W, z], { speed: (9.6 - W) / T, phase, mode: 3 }]));
 
   // ---------- the boat ----------
 
@@ -114,7 +115,7 @@ export default async function build(K, a) {
   const mate = (S, x, y, z, turn, coat, reach) => {
     const q = (r, h, f) => p3(x + cos(turn) * r + sin(turn) * f, y + h, z + cos(turn) * f - sin(turn) * r);
     for (const s of [-1, 1]) S.bar(q(s * .13, 0, 0), q(s * .12, .85, 0), .1, { color: 0x2a3438, seg: 6 }).bar(q(s * .24, 1.4, 0), q(s * .22, 1.4 - .5 * (1 - reach), .15 + .4 * reach), .07, { color: coat, seg: 5 });
-    S.bar(q(0, .8, 0), q(0, 1.5, 0), .2, { r1: .24, seg: 8, color: coat, open: false }).add(new THREE.IcosahedronGeometry(.15, 1), { color: 0xb07a58, at: q(0, 1.68, 0) }).add(new THREE.IcosahedronGeometry(.18, 1).scale(1, .7, 1), { color: 0xf0c030, at: q(0, 1.78, -.02) }).add(new THREE.IcosahedronGeometry(.06, 0), { color: 0xffffff, glow: 4, at: q(0, 1.8, .17) });
+    S.bar(q(0, .8, 0), q(0, 1.5, 0), .2, { r1: .24, seg: 8, color: coat, open: false }).add(ico(.15, 1), { color: 0xb07a58, at: q(0, 1.68, 0) }).add(ico(.18, 1).scale(1, .7, 1), { color: 0xf0c030, at: q(0, 1.78, -.02) }).add(ico(.06, 0), { color: 0xffffff, glow: 4, at: q(0, 1.8, .17) });
     return q;
   };
   const skiff = [22.5, -26, 30, 1.7];

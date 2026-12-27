@@ -6,6 +6,7 @@
 import { SITES } from '../layout.js';
 import { station, person, folk } from './tranquility.js';
 import { grove, petalfall, water, koi, leafy, motes } from './jinteki.js';
+import { ico } from '../solid.js';
 
 export const site = { ...SITES.tsuki, accent: 0xff6a5a };
 
@@ -130,7 +131,7 @@ export default async function build(K) {
     const k = rnd(), b = (o, d, h, w, H, D, c) => near.box(...q(o, d, h), w, H, D, { yaw, ...c });
     if (k < .2) { const c = pick([0x7fd8ff, 0xffffff, 0xff8a70]); b(0, 0, 0, 1.1, 2, .8, { color: 0x30343a, gloss: .5 }); b(0, .42, .7, .95, 1.1, .05, { color: c, glow: 1.3 }); for (let j = 0; j < 3; j++) b(0, .46, .85 + j * .32, .85, .2, .04, { color: [0xe04030, 0x3a9a5a, 0xe0b030][j], glow: .5 }); }
     else if (k < .4) { b(0, 0, .42, 2, .1, .5, { color: 0x8a6a4a }); for (const o of [-.8, .8]) b(o, 0, 0, .12, .42, .45, { color: 0x4a3a2e }); if (rnd() < .7) person(K, near, ...q(.4, 0, 0), turn + Math.PI, pick([0x33445a, 0x7a3038, 0x8a7a5a]), { sit: true }); }
-    else if (k < .7) for (let j = 0; j < 3; j++) { const [x, y, z] = q(-.8 + j * .8, 0, 0); near.drum(x, y, z, .24, .32, .5, { seg: 7, color: 0x8a5a44 }); near.add(new THREE.IcosahedronGeometry(.45, 0), { color: pick([0x5a8c40, 0xe87aa0, 0x7a6ad0, 0xf0d060]), glow: .15, at: [x, y + .8, z] }); }
+    else if (k < .7) for (let j = 0; j < 3; j++) { const [x, y, z] = q(-.8 + j * .8, 0, 0); near.drum(x, y, z, .24, .32, .5, { seg: 7, color: 0x8a5a44 }); near.add(ico(.45, 0), { color: pick([0x5a8c40, 0xe87aa0, 0x7a6ad0, 0xf0d060]), glow: .15, at: [x, y + .8, z] }); }
     else if (k < .85) for (const o of [-.55, .55]) { near.add(new THREE.TorusGeometry(.33, .04, 4, 12).rotateY(-yaw), { color: 0x1c1c20, at: q(o, 0, .36) }); if (o > 0) { b(0, 0, .55, 1, .06, .06, { color: RED }); b(-.3, 0, .6, .07, .4, .07, { color: RED }); b(.45, 0, .5, .07, .55, .4, { color: 0x55555a }); } }
     else for (let j = 0; j < 4; j++) b(-.7 + (j % 3) * .72, 0, j === 3 ? .6 : 0, .66, .6, .6, { color: pick([0x9a7a50, 0x7a5a3c, 0xb09468]) });
   }); }
@@ -151,8 +152,8 @@ export default async function build(K) {
 
   K.drum(X, Y - 21.8, Z - 14, 34, 34, .5, { seg: 48, color: 0xa39a88 }); 
   const pond = [{ x: X, y: Y - 21.1, z: Z - 14, r: 32, k: 1 }]; water(K, pond);
-  for (let i = 0; i < 60; i++) { const a = rnd() * TAU, r = 32 + rnd() * 3; K.add(new THREE.IcosahedronGeometry(1 + rnd() * 2, 0).scale(1.2, .8, 1), { color: STONE, at: [X + Math.cos(a) * r, Y - 21.4, Z - 14 + Math.sin(a) * r] }); }
-  for (let i = 0; i < 40; i++) { const a = rnd() * TAU, r = Math.sqrt(rnd()) * 15, s = 2.5 + rnd() * 5; K.add(new THREE.IcosahedronGeometry(s, 1).scale(1, .55 + rnd() * .3, 1), { color: pick([0x6d6a63, 0x5d5a55, 0x7a766c]), at: [X + Math.cos(a) * r, Y - 21.5, Z - 14 + Math.sin(a) * r] }); }
+  for (let i = 0; i < 60; i++) { const a = rnd() * TAU, r = 32 + rnd() * 3; K.add(ico(1 + rnd() * 2, 0).scale(1.2, .8, 1), { color: STONE, at: [X + Math.cos(a) * r, Y - 21.4, Z - 14 + Math.sin(a) * r] }); }
+  for (let i = 0; i < 40; i++) { const a = rnd() * TAU, r = Math.sqrt(rnd()) * 15, s = 2.5 + rnd() * 5; K.add(ico(s, 1).scale(1, .55 + rnd() * .3, 1), { color: pick([0x6d6a63, 0x5d5a55, 0x7a766c]), at: [X + Math.cos(a) * r, Y - 21.5, Z - 14 + Math.sin(a) * r] }); }
   const trees = grove(K, 1300), boughs = [];
   for (const [x, z, h] of [[-27, 20, 13], [24, 24, 12], [38, 2, 14], [-38, 0, 12], [-20, -48, 13], [22, -47, 12], [44, -20, 11], [-45, -22, 12]]) boughs.push(...trees.tree(X + x, Y - 22, Z + z, h + 2));
   await K.rest();
@@ -309,7 +310,7 @@ export default async function build(K) {
       float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + 1.), f.x), f.y); }
       void main() {
         vec3 d = normalize((vP - uC) / vec3(${R.toFixed(1)}, ${H.toFixed(1)}, ${R.toFixed(1)})), N = normalize((vP - uC) / vec3(${(R * R).toFixed(1)}, ${(H * H).toFixed(1)}, ${(R * R).toFixed(1)})), E = normalize(cameraPosition - vP);
-        float fres = pow(1. - abs(dot(N, E)), 2.5), a = atan(d.x, d.z), near = smoothstep(18., 120., distance(cameraPosition, vP));
+        float fres = pow(max(1. - abs(dot(N, E)), 0.), 2.5), a = atan(d.x, d.z), near = smoothstep(18., 120., distance(cameraPosition, vP));
         float streak = pow(n(vec2(a * 26., d.y * 5. - uTime * .02)), 4.) * (1. - d.y);
         vec3 c = vec3(1., .5, .24) * (fres * .13 + streak * .16) * mix(.8, 1., uNight);
         gl_FragColor = vec4(c * near, 1.);

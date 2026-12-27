@@ -2,8 +2,9 @@
 // flight (flight.js) and the explorer (explorer.js) both draw this group. Meters: x east, y up, z south, origin as in
 // layout.js.
 //
-// moon() builds what the flight needs before it sees the colony: the baked ground and Starport Kaguya. finish() builds
-// the rest, and the Moon must not show before it ends.
+// moon() builds what the flight needs before it sees the colony: the ground's heights and Starport Kaguya. The ground's
+// shadows and shades bake on beside it and the places. finish() builds the rest and waits for them, and the Moon must not
+// show before it ends.
 //
 // Two light modes, switchable live: 'sun' (the low sunrise) and 'earth' (lunar night under a nearly full Earth, lit by
 // the colony's own lamps). relight() bakes the ground's shadows again for the new key light.
@@ -12,7 +13,7 @@ import * as THREE from 'three';
 import { NIGHT_SUN, SUN, bake, cutaway, earthKey, land, lightUniforms, meshHeight, shadowMap } from './ground.js';
 import { colony } from './colony.js';
 
-const D = Math.PI / 180;
+const D = Math.PI / 180, _c = new THREE.Color();
 
 // Each mode's key light on the dust (land), on the buildings (directional and hemisphere lights) and its night share.
 // The starting values for 'earth' are INVENTED and tuned by eye.
@@ -72,15 +73,19 @@ export async function moon(renderer, { quality = 'high', only = null, light: mod
 
   // The key light, scaled for the flight's dawn: on the ground, and on the buildings and the ferry.
 
-  const dawn = { ground: 1, town: 1, held: false };
+  const dawn = { ground: 1, town: 1, held: false, shared: false };
   function keyLight() {
     const L = LOOK[mode], k = tunes[mode].key.value;
     light.uKeyCol.value.set(...L.land).multiplyScalar(k * dawn.ground);
     light.uFillCol.value.set(...L.fill).multiplyScalar(dawn.ground);
     light.uFillAmb.value.set(...L.amb).multiplyScalar(dawn.ground);
     light.uBounce.value.set(...L.bounce).multiplyScalar(dawn.ground);
+    town.sun.color.setHex(L.key[0]);
     town.sun.intensity = L.key[1] * k * dawn.town;
+    town.sky.color.setHex(L.sky[0]);
+    town.sky.groundColor.setHex(L.sky[1]);
     town.sky.intensity = L.sky[2] * dawn.town;
+    dawn.shared = false;
   }
 
   // Sets the uniforms and lights of the current mode from its look and tune.
@@ -94,32 +99,30 @@ export async function moon(renderer, { quality = 'high', only = null, light: mod
     light.uWin.value = T.win.value;
     light.uGlass.value = T.glass.value;
     ground.userData.pitBake(renderer, T.pits.value);
-    town.sun.color.setHex(L.key[0]);
     town.sun.position.copy(key).multiplyScalar(1e4);
-    town.sky.color.setHex(L.sky[0]);
-    town.sky.groundColor.setHex(L.sky[1]);
   }
   apply();
 
-  // Builds the other places, the ground's mesh, the lamp pools and the buildings' shadow map. each(object) may draw a
-  // finished place early, so its buffers reach the graphics card one by one.
+  // Builds the other places, the ground's mesh, the lamp pools and the buildings' shadow map. each(object, true) may draw
+  // a finished place early or a few places later, so its buffers reach the graphics card one by one. each() draws the rest.
 
   async function finish(rest = () => {}, each = () => {}) {
-    await town.fill(rest, b => b && each(b.group));
+    await town.fill(rest, b => b && each(b.group, true));
     await rest();
     const coarse = ground;
     group.remove(coarse);
     ground = await land(baked, light, { detail, holes: town.holes, cut, rest });
     group.add(ground);
-    await each(ground);
+    await each(ground, true);
     coarse.geometry.dispose();
     coarse.material.forEach(m => m.dispose());
     await rest();
     light.uPools.value = town.pools(renderer);
     apply();
-    await rest();
+    await each();
     town.whole();
     shadow.render(renderer, town.group);
+    await baked.done;
   }
 
   // Bakes the ground's shadows and the buildings' shadow map for the current key light.
@@ -127,6 +130,7 @@ export async function moon(renderer, { quality = 'high', only = null, light: mod
   async function rebake() {
     const old = baked, key = keyOf(mode);
     baked = await bake(renderer, { size, key, back: false });
+    await baked.done;
     baked.at = old.at;
     ground.userData.rebake(baked);
     light.uHC.value = baked.levels[2].height.texture;
@@ -173,6 +177,18 @@ export async function moon(renderer, { quality = 'high', only = null, light: mod
       keyLight();
     },
 
+    // Adds another sun and sky to the colony's for one frame. The flight's lights shine the same way as the colony's, so
+    // the sum looks the same as both, and every material keeps one shader for one sun and one sky. The next update()
+    // takes them out again.
+
+    share(sun, sky) {
+      if (dawn.shared) keyLight();
+      const add = (to, from, c) => to[c].multiplyScalar(to.intensity).add(_c.copy(from[c]).multiplyScalar(from.intensity));
+      add(town.sun, sun, 'color'); add(town.sky, sky, 'color'); add(town.sky, sky, 'groundColor');
+      town.sun.intensity = town.sky.intensity = 1;
+      dawn.shared = true;
+    },
+
     // Switches the light mode. Resolves once the ground and the shadows are baked again.
 
     relight(next) {
@@ -211,6 +227,7 @@ export async function moon(renderer, { quality = 'high', only = null, light: mod
     update(now, dt, cam) {
       if (!dawn.held) this.dawn(1, 1);
       dawn.held = false;
+      if (dawn.shared) keyLight();
       town.update(now, dt, cam);
       ground.visible = !town.inside;
     },

@@ -2,6 +2,7 @@
 
 import { SITES } from '../layout.js';
 import { figure } from './arena.js';
+import { oct } from '../solid.js';
 
 export const site = { ...SITES.gyre, accent: 0xf0705a };
 
@@ -260,7 +261,7 @@ export default function build(K) {
 
   // The courier lane follows the tube's axis, a string of small green lamps.
 
-  ring(144, a => near.add(new THREE.OctahedronGeometry(.42), { color: 0x54ff8a, glow: 3, at: tube(a, 0, 0) }));
+  ring(144, a => near.add(oct(.42), { color: 0x54ff8a, glow: 3, at: tube(a, 0, 0) }));
 
   // Nets hang under the ledges.
 

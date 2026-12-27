@@ -7,6 +7,7 @@ import { figure, hopper } from './arena.js';
 import { station } from './tranquility.js';
 import { embers, glows, heap } from './melange.js';
 import { haze, strollers } from './tycho.js';
+import { ico, oct } from '../solid.js';
 
 export const site = { ...SITES.monswolff, accent: 0x9fd4ff };
 
@@ -120,7 +121,7 @@ export function dish(K, S, x, z, r, { h = r * 1.05, yaw = 0, elev = .8, color = 
   const feed = o.clone().addScaledVector(d, F);
   for (let i = 0; i < 4; i++) S.bar(q(i / 4 * TAU + .78, .62), feed, r * .012, { color: STEEL, px: 1.1, seg: 5 });
   S.bar(feed.clone().addScaledVector(d, -r * .05), feed.clone().addScaledVector(d, r * .07), r * .055, { color, seg: 12, open: false, glow: .15 });
-  if (part === 'face') S.add(new THREE.IcosahedronGeometry(r * .035, 1), { color: lamp, glow: 5, at: feed.clone().addScaledVector(d, r * .1) });
+  if (part === 'face') S.add(ico(r * .035, 1), { color: lamp, glow: 5, at: feed.clone().addScaledVector(d, r * .1) });
   else K.beacon(feed.clone().addScaledVector(d, r * .1), lamp, { size: 1.2, mode: 'pulse', rate: .3 });
   }
 
@@ -175,10 +176,10 @@ export default async function build(K) {
     const on = (a, b, off = 0) => new V(Math.sin(a) * (r + off) * Math.cos(b), Math.sin(b) * (r + off), Math.cos(a) * (r + off) * Math.cos(b));
     for (const g of S.parts) { const l = g.attributes.aLook, v = g.attributes.position, c = g.attributes.color; if (l.getY(0) > .4) continue; for (let i = 0; i < l.count; i++) if (l.getY(i) < .3) { const f = Math.max(0, -v.getZ(i) / r); l.setY(i, l.getY(i) + .1 + .05 * f); c.setXYZ(i, c.getX(i), c.getY(i) * .9, c.getZ(i) * .84); } }
     for (let k = 0; k < 18; k++) { const a = Math.PI * .34 + k / 17 * Math.PI * 1.32; for (let j = 0; j < 7; j++) { const b = -.2 + j * .2; S.beam(on(a, b, .06), on(a, b + .2, .06), .14, .16, { color: 0x5d5f62 }); } }
-    for (const b of [.12, .42, .72]) for (let k = 0; k < 40; k++) { const a = Math.PI * .34 + k / 40 * Math.PI * 1.32, c = a + Math.PI * 1.32 / 40; S.beam(on(a, b, .06), on(c, b, .06), .14, .16, { color: 0x5d5f62 }); if (b < .2 && k % 2) S.add(new THREE.OctahedronGeometry(.28), { color: RED, glow: 3, at: on(a, b, .5) }); }
+    for (const b of [.12, .42, .72]) for (let k = 0; k < 40; k++) { const a = Math.PI * .34 + k / 40 * Math.PI * 1.32, c = a + Math.PI * 1.32 / 40; S.beam(on(a, b, .06), on(c, b, .06), .14, .16, { color: 0x5d5f62 }); if (b < .2 && k % 2) S.add(oct(.28), { color: RED, glow: 3, at: on(a, b, .5) }); }
     for (const s of [-.018, .018]) for (let j = 0; j < 12; j++) S.bar(on(Math.PI * .62 + s, -.2 + j * .12, .5), on(Math.PI * .62 + s, -.08 + j * .12, .5), .07, { color: STEEL, seg: 4 });
     for (let j = 0; j < 26; j++) S.bar(on(Math.PI * .62 - .018, -.2 + j * .055, .5), on(Math.PI * .62 + .018, -.2 + j * .055, .5), .05, { color: STEEL, seg: 3 });
-    for (let j = 1; j < 11; j += 2) { const b = -.2 + j * .12, p = [-.03, -.022, .022, .03].map((e, i) => on(Math.PI * .62 + e, b, i % 3 ? 1.6 : .4)); for (let i = 0; i < 3; i++) S.bar(p[i], p[i + 1], .06, { color: 0xc98a2c, seg: 3 }); S.add(new THREE.OctahedronGeometry(.2), { color: RED, glow: 3, at: on(Math.PI * .62 + .03, b, 1) }); }
+    for (let j = 1; j < 11; j += 2) { const b = -.2 + j * .12, p = [-.03, -.022, .022, .03].map((e, i) => on(Math.PI * .62 + e, b, i % 3 ? 1.6 : .4)); for (let i = 0; i < 3; i++) S.bar(p[i], p[i + 1], .06, { color: 0xc98a2c, seg: 3 }); S.add(oct(.2), { color: RED, glow: 3, at: on(Math.PI * .62 + .03, b, 1) }); }
     for (let k = 0; k < 9; k++) { const a = Math.PI * (.4 + .13 * k), b = .2 + (k * 5 % 4) * .17; S.beam(on(a, b, .05), on(a, b + .12, .05), 2.6, .3, { color: k % 3 ? 0x8a867c : 0x6f5a4a, glow: .12 }); }
   };
   const eyes = observatories(K, [{ ...big, r: 58, yaw: face(.55, .85) }, { ...mid, r: 31, yaw: face(.9, .3) }, { ...small, r: 20, yaw: face(.2, .9) }], { elev: .85, wash: .25, ribs: 3, ribColor: 0x7c7d80, kind: 0, period: 22, turn: 1.5, drift: .012, trim });
@@ -372,7 +373,7 @@ export default async function build(K) {
   const ends = [[-86, 72], [96, 56], [10, -66]], flash = ends.map(([dx, dz]) => ({ p0: P0(H0[0] + dx * .98, H0[1] + dz * .98), p1: P0(H0[0] + dx * .1, H0[1] + dz * .1) }));
   const PULSE = 5, pulseM = K.copies(S => { S.add(new THREE.SphereGeometry(1.7, 10, 6).scale(1, .8, 2.6), { color: 0xffc27a, glow: 3.4 }); }, Array.from({ length: flash.length * PULSE }, () => new THREE.Matrix4()), { moving: true });
   const specks = []; for (let i = 0; i < 46; i++) specks.push({ s: rnd(), a: rnd() * TAU, r: .5 + rnd() * 5, v: .012 + rnd() * .02 });
-  const speckM = K.copies(S => S.add(new THREE.OctahedronGeometry(.62), { color: 0xffb27a, glow: 3.2 }), specks.map(() => new THREE.Matrix4()), { moving: true });
+  const speckM = K.copies(S => S.add(oct(.62), { color: 0xffb27a, glow: 3.2 }), specks.map(() => new THREE.Matrix4()), { moving: true });
 
   // The rim lamps blink one after another, so a red point runs round the plateau. The paths' lamps run toward the domes.
 

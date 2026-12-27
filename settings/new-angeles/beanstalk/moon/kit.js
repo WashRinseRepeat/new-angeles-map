@@ -152,9 +152,10 @@ const LAMPS = `
 // near the ground, and a faint Earthlit rim at night. look adds the kit's vertex attributes. emit is GLSL that may add to
 // totalEmissiveRadiance, with vWP (world point), vWN (world normal) and uTime in reach. pools scales the lamp light, 0
 // leaves it out. deck is the share of the ground's lamp light that flat tops near the ground take; a material that sets
-// its own pools gets none unless it asks. slim adds the thin-wire vertex code (attribute aSlim, see slimOf).
+// its own pools gets none unless it asks. slim adds the thin-wire vertex code (attribute aSlim, see slimOf). With look it
+// is always there, so plain shapes and wires share one program. A mesh without aSlim reads 0 and keeps its shape.
 
-export function lit(mat, light, { look = false, emit = '', head = '', key = '', pools = 1, deck = pools === 1 ? 1 : 0, slim = false } = {}) {
+export function lit(mat, light, { look = false, emit = '', head = '', key = '', pools = 1, deck = pools === 1 ? 1 : 0, slim = look } = {}) {
   guard(light);
   const { deep = false } = light;
   mat.onBeforeCompile = s => {
@@ -191,7 +192,7 @@ export function lit(mat, light, { look = false, emit = '', head = '', key = '', 
 
           vec3 deck = min(diffuseColor.rgb, .3) * pool * 1.8 * smoothstep(.9, .99, n.y) * exp(-hg / 5.);
           totalEmissiveRadiance += max(diffuseColor.rgb * lamp * ${(+pools).toFixed(3)}, deck * ${(+deck).toFixed(3)});
-          float rim = pow(1. - abs(dot(n, eye)), 3.);
+          float rim = pow(max(1. - abs(dot(n, eye)), 0.), 3.);
           totalEmissiveRadiance += diffuseColor.rgb * vec3(.3, .4, .6) * rim * uNight * (.25 + .75 * max(dot(n, normalize(uEarth)), 0.)) * 1.1;
         }
         { ${emit} }`);
@@ -306,6 +307,10 @@ export function slim(mat, light) {
 }
 export const tallOf = light => r => { guard(light).uTall.value = r.getDrawingBufferSize(_sz).y; };
 
+// Gives every copy a white color of its own, so colored and plain copies share one program.
+
+export const whiten = m => { m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(m.count * 3).fill(1), 3); return m; };
+
 // ---------- the kit ----------
 
 const _q = new THREE.Quaternion(), _m = new THREE.Matrix4(), _a = new V(), _b = new V();
@@ -335,7 +340,7 @@ export function kit(ctx, { x: cx = 0, z: cz = 0, seed = 1, accent = 0xffffff } =
       add(g, o = {}) {
         const { color = HUE.iron, win = 0, glow = 0, gloss = .25, kind = 0, at: p, px = 0 } = o;
         if (g.index) g = solid.flat(g);
-        if (!g.attributes.normal) g.computeVertexNormals();
+        if (!g.attributes.normal) solid.facet(g);
         if (p) solid.shift(g, p.x ?? p[0], p.y ?? p[1], p.z ?? p[2]);
         solid.paint(g, color, win, glow, gloss, kind);
         for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'color', 'aLook'].includes(k)) g.deleteAttribute(k);
@@ -413,7 +418,7 @@ export function kit(ctx, { x: cx = 0, z: cz = 0, seed = 1, accent = 0xffffff } =
 
       // A load lamp in its cage. All of them share the wave that runs from east to west.
 
-      lampBulb(p, r = .5) { return S.add(new THREE.OctahedronGeometry(r, 1), { kind: 1, glow: 2.6, at: [p.x, p.y + r, p.z] }); },
+      lampBulb(p, r = .5) { return S.add(solid.oct(r, 1), { kind: 1, glow: 2.6, at: [p.x, p.y + r, p.z] }); },
 
       // A straight tie from a down to an anchor block at x, z. r .1, .3 or 1.
 
@@ -554,6 +559,7 @@ export function kit(ctx, { x: cx = 0, z: cz = 0, seed = 1, accent = 0xffffff } =
       if (deep) m.userData.noShadow = true;
       if (!moving && !dist && !deep) standing.push({ g: m.geometry, places: places.map(p => p.clone()) });
       places.forEach((p, i) => m.setMatrixAt(i, p));
+      whiten(m);
       m.computeBoundingSphere();
       if (moving) { m.userData.noShadow = true; m.frustumCulled = false; }
       if (dist) layers.push({ mesh: m, dist });
@@ -565,7 +571,7 @@ export function kit(ctx, { x: cx = 0, z: cz = 0, seed = 1, accent = 0xffffff } =
 
     lit: (mat, o) => lit(mat, ctx.light, o),
     deepLit: (mat, o) => lit(mat, deepOf(ctx.light), o),
-    slim: mat => slim(mat, ctx.light), slimOf, face,
+    slim: mat => slim(mat, ctx.light), slimOf, whiten, face,
 
     // Glass, signs and point lights: one mesh each for the whole landmark (see the header).
 

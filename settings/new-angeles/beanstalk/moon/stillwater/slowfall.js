@@ -456,7 +456,7 @@ export default function build(K) {
             // Two layers of fine streaks slide past each other, and the edges fade to nothing.
 
             float v = abs(vA.y), t = n2(vec2(e * .55, vA.y * 5. + vA.z * 9.)), s = n2(vec2(e * 1.3 + uTime * .45, vA.y * 13. + vA.z * 5.));
-            k *= mix(smoothstep(.15, .85, t * .6 + s * .5) * pow(1. - v, .8), (.8 + .4 * t) * (1. - v * v), vF);
+            k *= mix(smoothstep(.15, .85, t * .6 + s * .5) * pow(max(1. - v, 0.), .8), (.8 + .4 * t) * (1. - v * v), vF);
           }
           float sun = sunlit(vP);
           gl_FragColor = vec4(vec3(.78, .78, .76) * (.03 + sun * mix(.8, 1.9, vF)), clamp(k, 0., 1.) * mix(.35, .92, sun));

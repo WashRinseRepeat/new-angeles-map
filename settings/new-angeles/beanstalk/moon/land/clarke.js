@@ -9,6 +9,7 @@ import { band, garden, halt, haze, panes, strollers, water } from './tycho.js';
 import { trails, rover, live, air } from './arena.js';
 import { foliage, drops } from './sunwoods.js';
 import { grove } from './jinteki.js';
+import { ico, oct } from '../solid.js';
 
 export const site = { ...SITES.clarke, accent: 0xffd49a };
 
@@ -84,7 +85,7 @@ function homes(K) {
           vec3 far_ = lamp * (.24 + .3 * cell(id + floor(vAt.x / vWho.x) + 40.)) * mix(1.25, .75, vAt.y / Hh);
           I = mix(far_, I * mix(vec3(1.), lamp * 1.25, .6) * 1.1, sharp) * on;
           I = mix(I, vec3(.02), edge * sharp);
-          totalEmissiveRadiance += I * mix(.68, 1.05, uNight) + vec3(.1, .15, .24) * pow(1. - dn, 4.);`,
+          totalEmissiveRadiance += I * mix(.68, 1.05, uNight) + vec3(.1, .15, .24) * pow(max(1. - dn, 0.), 4.);`,
       });
       const was = m.onBeforeCompile;
       m.onBeforeCompile = s => { was(s); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aAt; attribute vec4 aWho; varying vec2 vAt; varying vec4 vWho;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = aAt; vWho = aWho;'); };
@@ -108,7 +109,7 @@ function mirror(K, { tower: [tx, ty, tz, tr, th], jets, r0, r1 }) {
           vec2 s = vec2(sin(w.x * .23 + uTime * .45 + sin(w.y * .16)), sin(w.y * .27 - uTime * .38 + sin(w.x * .19))) * .5 + fine * .5 * vec2(sin(w.x * 1.1 + w.y * .5 - uTime * .9), sin(w.y * 1.3 - w.x * .4 + uTime * .8));
           float ringed = 0.; for (int i = 0; i < ${n}; i++) { vec2 d = w - uJet[i]; float r = length(d), k = sin(r * 1.1 - uTime * 1.6) * exp(-r * .1); s += d / max(r, .5) * k * 1.2; ringed += max(k, 0.); }
           vec3 N = normalize(vec3(s.x * .035, 1., s.y * .035)), R = reflect(E, N);
-          float fr = .06 + .94 * pow(1. - max(dot(-E, N), 0.), 3.), R0 = length(w - uTower.xz), rim = exp(-(R0 - uRim.x) * .22) + exp(-(uRim.y - R0) * .22);
+          float fr = .06 + .94 * pow(max(1. - max(dot(-E, N), 0.), 0.), 3.), R0 = length(w - uTower.xz), rim = exp(-(R0 - uRim.x) * .22) + exp(-(uRim.y - R0) * .22);
           vec2 q = w * .4 + s; float web = pow(1. - abs(sin(q.x + sin(q.y * 1.3)) * cos(q.y * .9 + sin(q.x))), 6.);
           vec3 C = vec3(.006, .035, .05) + vec3(.02, .16, .2) * (rim * .8 + .1) * (.7 + .9 * web * fine) + vec3(.35, .24, .12) * rim * .35 + vec3(.12, .2, .24) * ringed * .35;
           float flat_ = max(length(R.xz), .001); vec2 dir = R.xz / flat_, to = uTower.xz - w; float along = dot(to, dir), off = abs(to.x * dir.y - to.y * dir.x), h = vWP.y + R.y / flat_ * along - uTower.y;
@@ -206,7 +207,7 @@ export default async function build(K) {
     for (let j = 0; j < 14; j++) { const t = j / 14 * TAU; K.bar(skin(a, t, -.1), skin(b, t, -.1), .22, { color: 0xcfc8ba, gloss: .6 }); }
     if (kind === 'lobby') {
       K.drum(X, y - .3, Z, r, r, .35, { seg: 40, color: 0xb9ad98, gloss: .7, glow: .12 }); sheet(1, 24, (i, j) => pt(5.5, j * TAU, lerp(a, b, i)), { color: 0xc89a62, glow: .4 });
-      for (let i = 0; i < 40; i++) { const t = i * 2.39996, q = 7 + (r - 9) * Math.sqrt(i / 40), l = 3 + 4 * (.5 + .5 * Math.sin(i * 1.3)); near.bar(new V(X + Math.cos(t) * q, top, Z + Math.sin(t) * q), new V(X + Math.cos(t) * q, top - l, Z + Math.sin(t) * q), .04, { color: 0xe0ad58, seg: 3 }); K.add(new THREE.OctahedronGeometry(.5, 0).scale(.8, 1.7, .8), { color: 0xffe6b8, glow: 2.6, at: [X + Math.cos(t) * q, top - l, Z + Math.sin(t) * q] }); }
+      for (let i = 0; i < 40; i++) { const t = i * 2.39996, q = 7 + (r - 9) * Math.sqrt(i / 40), l = 3 + 4 * (.5 + .5 * Math.sin(i * 1.3)); near.bar(new V(X + Math.cos(t) * q, top, Z + Math.sin(t) * q), new V(X + Math.cos(t) * q, top - l, Z + Math.sin(t) * q), .04, { color: 0xe0ad58, seg: 3 }); K.add(oct(.5, 0).scale(.8, 1.7, .8), { color: 0xffe6b8, glow: 2.6, at: [X + Math.cos(t) * q, top - l, Z + Math.sin(t) * q] }); }
       ring(3, t => { near.add(new THREE.CylinderGeometry(3, 3, 1.4, 14, 1, false, 0, 2.2).rotateY(-t), { color: 0x4a2f22, gloss: .5, at: [X + Math.cos(t) * 9, y + .7, Z + Math.sin(t) * 9] }); guest(t, 8.4); bamboo(X + Math.cos(t + 1) * (r - 2.6), y, Z + Math.sin(t + 1) * (r - 2.6), 9, 5); });
     } else if (kind === 'bar') {
       K.drum(X, y - .3, Z, r, r, .35, { seg: 40, color: 0x2a1a18, gloss: .8, glow: .1 }); K.drum(X, y, Z, 5.4, 5.4, top - y, { seg: 24, color: 0x1c1210 });
@@ -218,7 +219,7 @@ export default async function build(K) {
       tide.sheet(44, 4, (u, v) => new V(X + Math.cos(u * TAU) * lerp(5.6, r, v), top + .6, Z + Math.sin(u * TAU) * lerp(5.6, r, v)), { tint: 0x7ae8f4, k: 1.5 }); sheet(1, 24, (i, j) => pt(5.5, j * TAU, lerp(a, b, i)), { color: 0x2a7486, glow: .16 }); for (let v = 1; v < 6; v++) K.add(new THREE.CylinderGeometry(5.7, 5.7, .16, 30, 1, true), { color: 0x9af0ff, glow: 1.2, at: [X, lerp(y, top, v / 6), Z] });
       band(K, THREE, X, Z, r - 4.6, r - 4.2, 0, TAU, y + .2, y + .7, { color: 0xffffff, glow: .8 }, 40);
       ring(11, (t, i) => { const q = r - 2.2, x = X + Math.cos(t) * q, z = Z + Math.sin(t) * q; if (i % 4 === 0) { G.palm(x, y, z, 9); return; } near.box(x, y + .35, z, 1, .3, 2.6, { yaw: face(Math.cos(t), Math.sin(t)), color: [0xf0e8d8, 0xe8806a][i % 2], glow: .2 }); if (i % 2) guest(t + .12, q); });
-      for (let i = 0; i < 6; i++) { const t = i * 1.1 + .4, q = lerp(8, r - 7, (i * .618) % 1); F.put({ move: 'spin', to: new V(X, 0, Z), mrate: (i % 2 ? 1 : -1) * .008, mamp: .05 }, S => { S.add(new THREE.IcosahedronGeometry(.36, 1), { color: 0xb07a5a, glow: .2, at: [X + Math.cos(t) * q, y + .8, Z + Math.sin(t) * q] }); S.add(new THREE.CapsuleGeometry(.26, 1, 2, 6).rotateX(Math.PI / 2).rotateY(-t), { color: 0xc8906a, glow: .2, at: [X + Math.cos(t) * q, y + .55, Z + Math.sin(t) * q] }); }); }
+      for (let i = 0; i < 6; i++) { const t = i * 1.1 + .4, q = lerp(8, r - 7, (i * .618) % 1); F.put({ move: 'spin', to: new V(X, 0, Z), mrate: (i % 2 ? 1 : -1) * .008, mamp: .05 }, S => { S.add(ico(.36, 1), { color: 0xb07a5a, glow: .2, at: [X + Math.cos(t) * q, y + .8, Z + Math.sin(t) * q] }); S.add(new THREE.CapsuleGeometry(.26, 1, 2, 6).rotateX(Math.PI / 2).rotateY(-t), { color: 0xc8906a, glow: .2, at: [X + Math.cos(t) * q, y + .55, Z + Math.sin(t) * q] }); }); }
     }
     A.glow(new V(X, (y + top) / 2, Z), 34, tint, { k: .16, rate: .08 });
   }
@@ -375,7 +376,7 @@ export default async function build(K) {
 
   // Four guests' hoppers circle in from the plain, one behind the other, and climb away again past the crown.
 
-  const GUESTS = 4, guests = K.copies(S => { hopper(S, K, 0, 0, 0, 0, { s: 1.4, color: 0xd8d4ca, trim: WARM }); S.add(new THREE.IcosahedronGeometry(.9, 0), { color: 0xffe2b0, glow: 4, at: [0, 1, 9] }); }, Array.from({ length: GUESTS }, () => new THREE.Matrix4()), { moving: true }), gp = new V(), gq = new V(), turn = new THREE.Matrix4();
+  const GUESTS = 4, guests = K.copies(S => { hopper(S, K, 0, 0, 0, 0, { s: 1.4, color: 0xd8d4ca, trim: WARM }); S.add(ico(.9, 0), { color: 0xffe2b0, glow: 4, at: [0, 1, 9] }); }, Array.from({ length: GUESTS }, () => new THREE.Matrix4()), { moving: true }), gp = new V(), gq = new V(), turn = new THREE.Matrix4();
   const lane = (k, o) => { const a = k * TAU * 1.25 + .9, r = lerp(170, 640, (2 * k - 1) ** 2); return o.set(X + Math.cos(a) * r, Y + 60 + 330 * k * k + 120 * (1 - k) ** 2, Z + Math.sin(a) * r); };
   return {
     update(t, dt, cam, d) {

@@ -3,6 +3,7 @@
 // The shapes follow the art of Worlds of Android and Shadow of the Beanstalk loosely; exact forms are INVENTED.
 
 import * as THREE from 'three';
+import { ico } from './solid.js';
 
 const V = THREE.Vector3, TAU = Math.PI * 2, UP = new V(0, 1, 0);
 
@@ -26,7 +27,7 @@ export function more(S, { at, rnd, HUE, lights }) {
       const H = r * h, top = y + collar, look = { color, kind, gloss };
       let g;
       if (type === 'geo') {
-        const ico = new THREE.IcosahedronGeometry(1, r < 25 ? 2 : r < 70 ? 4 : 6), src = (ico.index ? ico.toNonIndexed() : ico).rotateY(yaw), p = src.attributes.position, out = [];
+        const src = ico(1, r < 25 ? 2 : r < 70 ? 4 : 6).rotateY(yaw), p = src.attributes.position, out = [];
         for (let i = 0; i < p.count; i += 3) {
           if (Math.max(p.getY(i), p.getY(i + 1), p.getY(i + 2)) < .01) continue;
           for (let k = i; k < i + 3; k++) out.push(p.getX(k) * r, Math.max(p.getY(k), 0) * H, p.getZ(k) * r);

@@ -6,6 +6,7 @@
 
 import { SUNLIT } from '../ground.js';
 import { SITES, TRACK } from '../layout.js';
+import { ico } from '../solid.js';
 
 export const site = { ...SITES.melange, accent: 0xc8871f };
 
@@ -97,7 +98,7 @@ export async function fleet(K, runs, parked = []) {
       void main() {
         float e = mod(vA.x, 997.), k = vK, v = abs(vA.y);
         if (vA.z > 0.) k *= smoothstep(1., .25, length(vQ));
-        else { float t = n2(vec2(e * .9, vA.y * 5.)), s = n2(vec2(e * 2.1 + uTime * .4, vA.y * 13.)); k *= mix(smoothstep(.15, .85, t * .6 + s * .5) * pow(1. - v, .8), (.8 + .4 * t) * (1. - v * v), vF); }
+        else { float t = n2(vec2(e * .9, vA.y * 5.)), s = n2(vec2(e * 2.1 + uTime * .4, vA.y * 13.)); k *= mix(smoothstep(.15, .85, t * .6 + s * .5) * pow(max(1. - v, 0.), .8), (.8 + .4 * t) * (1. - v * v), vF); }
         if (vA.z <= 0.) k *= .22 + 1.1 * smoothstep(.3, .7, n2(vec2(e * 1.1, 3.7)));
         float sun = sunlit(vP);
         vec3 day = vec3(.78, .76, .7) * (.04 + sun * mix(.7, .85, vF)), night = vec3(.24, .23, .24);
@@ -300,7 +301,7 @@ export function smoked(K, domes) {
       float nz(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(cell(i), cell(i + vec2(1., 0.)), f.x), mix(cell(i + vec2(0., 1.)), cell(i + 1.), f.x), f.y); }`,
     emit: `float r = floor(vD.z), v = vD.y; vec2 pan = vec2(vD.x * floor(r * .5), v * floor(4. + r * .09)), id = floor(pan), fp = fract(pan);
       vec3 E = normalize(cameraPosition - vWP); float ndv = abs(dot(normalize(vWN), E));
-      float inside = vD.w * (.25 + .75 * nz(vec2(pan.x * .22 + uTime * .05, v * 3.) + r)) * pow(1. - v, 1.6);
+      float inside = vD.w * (.25 + .75 * nz(vec2(pan.x * .22 + uTime * .05, v * 3.) + r)) * pow(max(1. - v, 0.), 1.6);
       float edge = max(step(.93, fp.x), step(.94, fp.y)), lit_ = step(.7, cell(id + r)) * (.3 + .5 * cell(id + 5.));
       totalEmissiveRadiance += vec3(1., .52, .2) * inside * (.08 + .15 * lit_ * (1. - edge)) * (1. - diffuseColor.a * .6) * mix(.9, 1.15, uNight);`,
   });
@@ -682,7 +683,7 @@ export default async function build(K) {
 
   await K.rest();
   const loop = (r, h, n = 60) => Array.from({ length: n + 1 }, (_, i) => at3(i / n * TAU, r, h));
-  const feed = train(K, S => { S.add(new THREE.IcosahedronGeometry(1.5, 0).scale(1.2, .7, 1), { color: 0x8d8272, kind: 3 }); S.add(new THREE.IcosahedronGeometry(1, 0), { color: 0x6d6456, at: [1.4, .1, 1.6] }); S.add(new THREE.IcosahedronGeometry(.8, 0), { color: 0xa09480, at: [-1.3, 0, -1.7] }); }, feeds);
+  const feed = train(K, S => { S.add(ico(1.5, 0).scale(1.2, .7, 1), { color: 0x8d8272, kind: 3 }); S.add(ico(1, 0), { color: 0x6d6456, at: [1.4, .1, 1.6] }); S.add(ico(.8, 0), { color: 0xa09480, at: [-1.3, 0, -1.7] }); }, feeds);
 
   // Two rigs crawl over the panes and leave a clean strip that grays over again behind them.
 
@@ -1005,7 +1006,7 @@ export default async function build(K) {
 
   // ---------- close detail ----------
 
-  const suit = (S, x, z, y = at(x, z)) => { const yaw = rnd() * TAU; S.box(x, y, z, .6, .9, .4, { color: 0xb9b0a0, yaw }).box(x, y + .9, z, .75, .75, .5, { color: YEL, yaw }).add(new THREE.IcosahedronGeometry(.3, 0), { color: HUE.amber, glow: 1.2, at: [x, y + 1.9, z] }); };
+  const suit = (S, x, z, y = at(x, z)) => { const yaw = rnd() * TAU; S.box(x, y, z, .6, .9, .4, { color: 0xb9b0a0, yaw }).box(x, y + .9, z, .75, .75, .5, { color: YEL, yaw }).add(ico(.3, 0), { color: HUE.amber, glow: 1.2, at: [x, y + 1.9, z] }); };
   for (let i = 0; i < 40; i++) { const [x, z] = polar((DOCKS[i % 9] + (rnd() - .5) * 9) * DEG, 268 + rnd() * 60); suit(N, x, z); }
   for (const b of DOCKS) for (let k = 0; k < 4; k++) { const [x, z] = polar((b + 6.5) * DEG, 262 + k * 9); N.box(x, at(x, z) - .2, z, 4, 2.4 + (k % 2) * 2, 4, { color: [YEL, FOIL, GRIME][k % 3], yaw: b, kind: 2 }); }
 

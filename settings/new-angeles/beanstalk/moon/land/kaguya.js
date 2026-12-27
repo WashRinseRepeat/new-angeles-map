@@ -9,6 +9,7 @@
 
 import { SITES } from '../layout.js';
 import { ferryShip } from '../ferry.js';
+import { ico, oct } from '../solid.js';
 
 export const site = { ...SITES.kaguya, accent: 0xf26a1b };
 
@@ -51,20 +52,22 @@ export default async function build(K) {
   // part as a lamp, where the look already holds other light.
 
   function flood(g, lamps, dy = 0, own = null) {
-    const p = g.attributes.position, n = g.attributes.normal, l = g.attributes.aLook;
-    for (let i = 0; i < p.count; i++) {
-      if (l.getW(i) === 1 || l.getW(i) === 6 || (own ? own[i] : l.getY(i)) > .3) continue;
-      let e = l.getY(i);
-      for (const [x, y, z, k, r] of lamps) {
-        const a = x - p.getX(i), b = y - p.getY(i) - dy, c = z - p.getZ(i), d = Math.hypot(a, b, c) || 1;
-        e += k * Math.max(0, .12 + .88 * (a * n.getX(i) + b * n.getY(i) + c * n.getZ(i)) / d) / (1 + (d / r) ** 2);
+    const P = g.attributes.position.array, N = g.attributes.normal.array, L = g.attributes.aLook.array, count = P.length / 3;
+    for (let i = 0, j = 0, l = 0; i < count; i++, j += 3, l += 4) {
+      const kind = L[l + 3];
+      if (kind === 1 || kind === 6 || (own ? own[i] : L[l + 1]) > .3) continue;
+      const px = P[j], py = P[j + 1], pz = P[j + 2], nx = N[j], ny = N[j + 1], nz = N[j + 2];
+      let e = L[l + 1];
+      for (let q = 0; q < lamps.length; q++) {
+        const [x, y, z, k, r] = lamps[q], a = x - px, b = y - py - dy, c = z - pz, d = Math.sqrt(a * a + b * b + c * c) || 1, f = d / r;
+        e += k * Math.max(0, .12 + .88 * (a * nx + b * ny + c * nz) / d) / (1 + f * f);
       }
-      l.setY(i, e * (l.getW(i) === 4 || l.getW(i) === 5 ? 2.6 : 1));
+      L[l + 1] = e * (kind === 4 || kind === 5 ? 2.6 : 1);
     }
 
     // The lamps count in earth light only, so sunlit walls keep their seams.
 
-    if (!own && lamps.length) { const k = l.getW(0), to = { 0: 6, 4: 8, 5: 9 }[k]; if (to && l.getY(0) <= 1.2) for (let i = 0; i < p.count; i++) l.setW(i, to); }
+    if (!own && lamps.length) { const to = { 0: 6, 4: 8, 5: 9 }[L[3]]; if (to && L[1] <= 1.2) for (let i = 3; i < L.length; i += 4) L[i] = to; }
     return g;
   }
 
@@ -80,7 +83,7 @@ export default async function build(K) {
     return done?.then ? done.then(turn) : turn();
   };
   const lathe = (S, pts, seg, o) => S.add(new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(...p)), seg), o);
-  const lamp = (S, x, y, z, r, color, glow) => S.add(new THREE.OctahedronGeometry(r, 0), { color, glow, at: [x, y, z] });
+  const lamp = (S, x, y, z, r, color, glow) => S.add(oct(r, 0), { color, glow, at: [x, y, z] });
 
   // People who walk between a and b, or turn on the spot (spin). walks are dressed for indoors, hikes wear suits.
 
@@ -99,8 +102,8 @@ export default async function build(K) {
       S.beam(v3(e * .27 * w, 1.36, 0), up ? v3(e * .5, 1.9, .1) : v3(e * .33 * w, .8, -e * stride * .8 + .06), .12 * w, .14 * w, b);
     }
     S.box(0, .8, 0, .42 * w, .62, .26 * w, b);
-    if (suit) S.add(new THREE.IcosahedronGeometry(.23, 0), { color: 0xd9d6cd, gloss: .5, at: [0, 1.62, 0] }).box(0, 1.52, .15, .27, .2, .12, { color: HUE.amber, glow: 1.3 }).box(0, .92, -.27, .42, .56, .24, { color: 0x8a8780 });
-    else S.add(new THREE.IcosahedronGeometry(.15, 0), { color: [0xc99a78, 0x8a5a3e, 0xe0b898][Math.floor(rnd() * 3)], glow: .2, at: [0, 1.6, 0] }).box(0, 1.62, -.04, .27, .16, .25, { color: 0x1c1614 });
+    if (suit) S.add(ico(.23, 0), { color: 0xd9d6cd, gloss: .5, at: [0, 1.62, 0] }).box(0, 1.52, .15, .27, .2, .12, { color: HUE.amber, glow: 1.3 }).box(0, .92, -.27, .42, .56, .24, { color: 0x8a8780 });
+    else S.add(ico(.15, 0), { color: [0xc99a78, 0x8a5a3e, 0xe0b898][Math.floor(rnd() * 3)], glow: .2, at: [0, 1.6, 0] }).box(0, 1.62, -.04, .27, .16, .25, { color: 0x1c1614 });
     const m = new THREE.Matrix4().makeRotationY(-yaw).scale(v3(k, k, k)).setPosition(x, y, z);
     for (let j = n; j < S.parts.length; j++) S.parts[j].applyMatrix4(m);
   }
@@ -364,7 +367,7 @@ export default async function build(K) {
       await K.rest();
       const a = i * 2.4, r = 9 + Math.sqrt(i / 26) * 31, h = 9 + rnd() * 9, x = X + Math.sin(a) * r, z = Z + Math.cos(a) * r;
       K.beam(v3(x, F + 2, z), v3(x, F + 2 + h, z), .7, .7, { color: 0x5a4030 });
-      for (let j = 0; j < 6; j++) K.add(new THREE.IcosahedronGeometry(1.8 + rnd() * 1.5, 0), { color: i % 3 ? 0xf0a0b8 : 0x5f9a4a, glow: .32, at: [x + (rnd() - .5) * 6, F + 1 + h + j * .9, z + (rnd() - .5) * 6] });
+      for (let j = 0; j < 6; j++) K.add(ico(1.8 + rnd() * 1.5, 0), { color: i % 3 ? 0xf0a0b8 : 0x5f9a4a, glow: .32, at: [x + (rnd() - .5) * 6, F + 1 + h + j * .9, z + (rnd() - .5) * 6] });
     }
     for (const b of [20, 110, 200, 290]) K.letters('DEPARTURES', { at: spoke(b, 58, 28), yaw: face(Math.sin(b * D), -Math.cos(b * D)), size: 7, color: 0xffc27a, mode: 'holo', glow: .8, around: 58, track: .16 });
     for (const h of [22.6, 33.4]) K.add(new THREE.TorusGeometry(57.4, .4, 4, 72).rotateX(Math.PI / 2), { color: ORANGE, glow: 1.8, at: [X, F + h, Z] });
@@ -415,7 +418,7 @@ export default async function build(K) {
     for (const e of [-1, 1]) {
       for (let j = 0; j < nv - 1; j += 2) S.beam(on(e * .995, j / nv, .972), on(e * .995, (j + 2) / nv, .972), 1, 1.7, { color: 0x24221f, gloss: .5 });
       const a = on(e * .5, 0, 1.06), b = on(e * .5, .3, 1.03);
-      S.bar(a, a.clone().lerp(b, .55), 1.3, { seg: 8, color: ORANGE, gloss: .4 }).bar(a.clone().lerp(b, .5), b, .7, { seg: 8, color: 0xc8c6c0, gloss: 1 }).add(new THREE.IcosahedronGeometry(1.7, 0), { color: HUE.iron, gloss: .6, at: a.toArray() }).add(new THREE.IcosahedronGeometry(1.3, 0), { color: HUE.iron, gloss: .6, at: b.toArray() });
+      S.bar(a, a.clone().lerp(b, .55), 1.3, { seg: 8, color: ORANGE, gloss: .4 }).bar(a.clone().lerp(b, .5), b, .7, { seg: 8, color: 0xc8c6c0, gloss: 1 }).add(ico(1.7, 0), { color: HUE.iron, gloss: .6, at: a.toArray() }).add(ico(1.3, 0), { color: HUE.iron, gloss: .6, at: b.toArray() });
     }
     for (let i = 0; i < 6; i++) S.beam(on(-.84 + i * .28, .42, 1.006), on(-.56 + i * .28, .42, 1.006), .5, 3, { color: HUE.hazard, kind: 7 });
 
@@ -482,7 +485,7 @@ export default async function build(K) {
     for (let i = 0; i < n; i++) {
       const a = rnd() * TAU, q = r * (.72 + rnd() * .2) * (i % 4 ? 1 : .4), h = 9 + rnd() * 14, px = x + Math.cos(a) * q, pz = z + Math.sin(a) * q;
       K.bar(v3(px, y + 1, pz), v3(px, y + h, pz), .4, { seg: 4, color: 0x5a4634 });
-      K.add(new THREE.IcosahedronGeometry(1, 0).scale(3.6, 5.4, 3.6), { color: [0x5d8a3c, 0x46742f, 0x7a9c48][i % 3], glow: .16, gloss: 0, at: [px, y + h, pz] });
+      K.add(ico(1, 0).scale(3.6, 5.4, 3.6), { color: [0x5d8a3c, 0x46742f, 0x7a9c48][i % 3], glow: .16, gloss: 0, at: [px, y + h, pz] });
       if (i % 3 === 0) lamp(K, px + 2, y + 4, pz, .7, WARM, 3);
     }
   }
@@ -528,7 +531,7 @@ export default async function build(K) {
       // The outrigger with its tie socket and the shoe that stands on a dock post.
 
       S.beam(v3(a * W, -2.2, b * 22.6), v3(a * 35.6, -3.4, b * 23), 2.2, 2, chalk).beam(v3(a * W, -6.4, b * 22.6), v3(a * 33, -4, b * 23), 1, 1, iron);
-      S.drum(a * 35, -5.2, b * 23, 2.2, 1.6, 1.4, { color: ORANGE, seg: 7 }).add(new THREE.OctahedronGeometry(.8, 0), { kind: 1, glow: 2.6, at: [a * 35, -1.2, b * 23] });
+      S.drum(a * 35, -5.2, b * 23, 2.2, 1.6, 1.4, { color: ORANGE, seg: 7 }).add(oct(.8, 0), { kind: 1, glow: 2.6, at: [a * 35, -1.2, b * 23] });
       S.drum(a * W, -.3, b * W, 1.5, 1.1, 1.6, { color: ORANGE, seg: 6 });
       lamp(S, a * 20, -7.8, b * 20, .7, 0xfff0d8, 3);
     }
@@ -616,7 +619,7 @@ export default async function build(K) {
 
         S.beam(v3(a * 85, 129.6, -14), v3(a * 85, 129.6, 14), 2.4, 2.8, { color: ORANGE }).box(a * 85, 130.9, 0, 5.4, 3.4, 6.4, { color: FOIL, kind: 2 }).box(a * 85, 131.8, 0, 5.8, 1.2, 6.8, { color: HUE.amber, glow: 1.3 }).box(a * 85, 134.4, 0, 6.2, .5, 7.2, { color: HUE.iron });
         S.bar(v3(a * 85, 134.6, 0), v3(a * 85, 144, 0), .35, { r1: .12, seg: 5 });
-        S.add(new THREE.OctahedronGeometry(1.6, 1), { color: i === LANDING ? 0x36ff7a : 0xff8a1e, glow: 2.4, at: [a * 85, 145, 0] });
+        S.add(oct(1.6, 1), { color: i === LANDING ? 0x36ff7a : 0xff8a1e, glow: 2.4, at: [a * 85, 145, 0] });
 
         // The hoist lines run down the mast to its winch.
 
@@ -872,7 +875,7 @@ export default async function build(K) {
         await K.rest();
         if (rnd() < (f ? .12 : .3)) { const s_ = p(a, r + 1.7, f * 4.25 + 1.2); mall.beam(s_, s_.clone().add(v3(0, 1.8, 0)), .16, 1.4, { color: hue, glow: 1.4 }); }
         if (rnd() < .28) { const w = p(a + rnd() * .04, r + 1.4 + rnd() * (f ? 1.4 : 3.6), f * 4.25 + (f ? .04 : .05)); figure(mall, w.x, w.y, w.z, [0xd94f8a, 0x4f9ad9, 0xd8d3c4, 0xe0a52c, 0x5a3f8a][i % 5], { suit: false, yaw: a + (rnd() < .5 ? 0 : 1.6) }); }
-        if (!f && i % 9 === 4) mall.drum(...p(a, r + 4.4, 0).toArray(), .9, 1, .8, { seg: 8, color: 0x3a3733 }).add(new THREE.IcosahedronGeometry(1.2, 0), { color: 0x5f8f42, glow: .3, at: p(a, r + 4.4, 1.7).toArray() });
+        if (!f && i % 9 === 4) mall.drum(...p(a, r + 4.4, 0).toArray(), .9, 1, .8, { seg: 8, color: 0x3a3733 }).add(ico(1.2, 0), { color: 0x5f8f42, glow: .3, at: p(a, r + 4.4, 1.7).toArray() });
       }
 
       // A pressure glass closes the promenade, with a rail and mullions.
@@ -881,7 +884,7 @@ export default async function build(K) {
       ring(56, a => { const b = a + TAU / 56; mall.beam(p(a, r + 6.6, 0), p(a, r + 6.6, 8.2), .22, .3, { color: 0x8a8780 }).beam(p(a, r + 6.2, 1.1), p(b, r + 6.2, 1.1), .12, .12, { color: 0xffe0ae, glow: 1 }); });
       shell(K, [[r - 9, 8.2], [r + 6, 8.2], [r + 7.4, 9.4], [r + 6, 10.9], [r - 16, 11]], 64, { color: CRETE, kind: 4, gloss: .3, glow: .1, at: [x, y, z] });
       K.add(new THREE.CylinderGeometry(r + 7.2, r + 7.2, .7, 64, 1, true), { color: k % 2 ? HUE.nbn : 0xff9ad0, glow: 1.3, at: [x, y + 9.4, z] });
-      if (k < 7 && k % 2 === 0) for (let i = 0; i < 9; i++) { const a = i * .7 + k, R = r - 2; K.bar(v3(x + Math.sin(a) * R, y + 11, z - Math.cos(a) * R), v3(x + Math.sin(a) * R, y + 14.4, z - Math.cos(a) * R), .3, { seg: 4, color: 0x5a4634 }).add(new THREE.IcosahedronGeometry(2.6, 0), { color: 0x5f8f42, glow: .2, at: [x + Math.sin(a) * R, y + 16, z - Math.cos(a) * R] }); }
+      if (k < 7 && k % 2 === 0) for (let i = 0; i < 9; i++) { const a = i * .7 + k, R = r - 2; K.bar(v3(x + Math.sin(a) * R, y + 11, z - Math.cos(a) * R), v3(x + Math.sin(a) * R, y + 14.4, z - Math.cos(a) * R), .3, { seg: 4, color: 0x5a4634 }).add(ico(2.6, 0), { color: 0x5f8f42, glow: .2, at: [x + Math.sin(a) * R, y + 16, z - Math.cos(a) * R] }); }
     }
 
     // The atrium: glass over an inner spiral of light.
@@ -903,7 +906,7 @@ export default async function build(K) {
       K.drum(ax, g.apex - 1, az, 9, 7, 2.4, { seg: 20, color: 0x3a3733 }).add(new THREE.CylinderGeometry(7.6, 7.6, .6, 20, 1, true), { color: 0x6fe6ff, glow: 2.2, at: [ax, g.apex + 1, az] });
     }
 
-    for (let i = 0; i < 4; i++) K.add(new THREE.OctahedronGeometry(1, 0).scale(1.2, 9, 1.2).rotateZ(i * Math.PI / 4), { color: 0xfff0c0, glow: 2.2, at: [ax, g.apex + 54, az] });
+    for (let i = 0; i < 4; i++) K.add(oct(1, 0).scale(1.2, 9, 1.2).rotateZ(i * Math.PI / 4), { color: 0xfff0c0, glow: 2.2, at: [ax, g.apex + 54, az] });
 
     // Shop names along the lowest promenades.
 
@@ -965,7 +968,7 @@ export default async function build(K) {
 
         for (const k of [-1, 1]) S.beam(v3(x + k * 9, h + .8, z), v3(x, h + 5.6, z), w + 1.4, .7, { color: TILE, gloss: .45 }), S.beam(v3(x + k * 11.2, h + 1, z), v3(x + k * 8.6, h + .9, z), w + 1.6, .6, { color: TILE, gloss: .45 });
         S.box(x, h + 5.2, z, 1.2, 1, w + 2, { color: 0x24252b });
-        for (const j of [-.34, 0, .34]) S.add(new THREE.OctahedronGeometry(1, 1).scale(.85, 1.15, .85), { color: j ? RED : CREAM, glow: 1.7, at: [x - e * 9.6, 4.2, z + j * w] });
+        for (const j of [-.34, 0, .34]) S.add(oct(1, 1).scale(.85, 1.15, .85), { color: j ? RED : CREAM, glow: 1.7, at: [x - e * 9.6, 4.2, z + j * w] });
       }
 
       for (let j = n0; j < S.parts.length; j++) flood(S.parts[j], LANTERNS);
@@ -985,7 +988,7 @@ export default async function build(K) {
         S.box(-w / 2 - .25, y + 1.4, tz, .5, 5, w * .6, { color: CREAM, glow: .7 }).box(w / 2 + .25, y + 1.4, tz, .5, 5, w * .6, { color: CREAM, glow: .7 });
         S.add(new THREE.CylinderGeometry(w * .3, w * .86, 5.4, 4, 1).rotateY(Math.PI / 4).scale(1, 1, .84), { color: TILE, gloss: .5, at: [0, y + 10.4, tz] });
         S.add(new THREE.CylinderGeometry(w * .875, w * .875, .5, 4, 1, true).rotateY(Math.PI / 4).scale(1, 1, .84), { color: RED, glow: 1.5, at: [0, y + 7.7, tz] });
-        for (const a of [-1, 1]) for (const b of [-1, 1]) S.add(new THREE.OctahedronGeometry(1.3, 0), { color: RED, glow: 2.2, at: [a * w * .6, y + 6, tz + b * w * .5] });
+        for (const a of [-1, 1]) for (const b of [-1, 1]) S.add(oct(1.3, 0), { color: RED, glow: 2.2, at: [a * w * .6, y + 6, tz + b * w * .5] });
       }
       S.bar(v3(0, 38, tz), v3(0, 52, tz), .5, { r1: .1, color: 0xd9a441, glow: .5 });
 
@@ -994,7 +997,7 @@ export default async function build(K) {
       const gz = HL / 2 + 8;
       for (const e of [-1, 1]) S.bar(v3(e * 11, 0, gz), v3(e * 10.4, 17, gz), 1.1, { color: 0xb5301f, glow: .25, seg: 10 });
       S.box(0, 16.6, gz, 32, 1.7, 2.4, { color: 0xb5301f, glow: .25 }).box(0, 18.5, gz, 36, 1.2, 3.4, { color: TILE });
-      for (let i = 0; i < 9; i++) S.add(new THREE.OctahedronGeometry(1.3, 1).scale(.8, 1.2, .8), { color: i % 2 ? RED : CREAM, glow: 2, at: [-13 + i * 3.25, 14.4, gz + .6] });
+      for (let i = 0; i < 9; i++) S.add(oct(1.3, 1).scale(.8, 1.2, .8), { color: i % 2 ? RED : CREAM, glow: 2, at: [-13 + i * 3.25, 14.4, gz + .6] });
 
       // The vault's ribs.
 
@@ -1017,7 +1020,7 @@ export default async function build(K) {
         for (const k of [-1.35, 0, 1.35]) S.box(x - e * .25, 2.7, z + 3.6 + k, .1, 1.9, 1.2, { color: hue, glow: .35 }).box(x - e * .34, 3.4, z + 3.6 + k, .1, .6, .6, { color: 0xf0e6d0, glow: .5 });
         S.box(e * 7.6, 1, z - 3.4, .9, .5, 4.2, { color: 0x7a2a20 });
         S.box(e * 7, .9, z + 7.4, .25, 3.6, .25, { color: WOOD }).box(e * 6.6, 2.6, z + 7.4, .9, 2.4, .5, { color: i % 2 ? 0xffd49a : 0xff8a6a, glow: 1.1 });
-        for (let j = 0; j < 3; j++) i % 2 ? S.drum(e * 7.9, .9 + (j === 2 ? 1 : 0), z - 6.2 + (j === 2 ? .5 : j), .5, .5, 1, { seg: 8, color: 0xc9b48c }) : S.add(new THREE.IcosahedronGeometry(.8 - j * .15, 0).scale(1, .5, 1), { color: 0x3f6a34, glow: .12, at: [e * 7.9 + j * .3, 1.9 + j * .7, z - 6 + j * .2] });
+        for (let j = 0; j < 3; j++) i % 2 ? S.drum(e * 7.9, .9 + (j === 2 ? 1 : 0), z - 6.2 + (j === 2 ? .5 : j), .5, .5, 1, { seg: 8, color: 0xc9b48c }) : S.add(ico(.8 - j * .15, 0).scale(1, .5, 1), { color: 0x3f6a34, glow: .12, at: [e * 7.9 + j * .3, 1.9 + j * .7, z - 6 + j * .2] });
         for (let j = 0; j < 9; j++) S.beam(v3(e * 15.5 + (e * -1) * (1 + j), 0, 0).setY(13.05 - j * .53 + (i % 4 === 1 ? 3.6 : 0)).add(v3(0, 1.4 - .1, z - 7.6)), v3(e * 15.5 + (e * -1) * (1 + j), 13.05 - j * .53 + (i % 4 === 1 ? 3.6 : 0) + 1.3, z + 7.6), .16, .2, { color: 0x3a3f4c });
       }
 
@@ -1045,7 +1048,7 @@ export default async function build(K) {
         for (let b = 0; b < 6; b++) {
           const a = b * 1.05 + i, tip = v3(top.x + Math.cos(a) * (1.8 + rnd()), 7.2 + rnd() * 1.6, z + Math.sin(a) * (2.2 + rnd()));
           S.bar(top, tip, .16, { r1: .05, seg: 4, color: 0x3a2a24 });
-          for (let c_ = 0; c_ < 14; c_++) S.add(new THREE.OctahedronGeometry(.24 + rnd() * .26, 0).rotateX(rnd() * 3).rotateY(rnd() * 3), { color: [0xffb7cf, 0xff9dbd, 0xffd6e2][c_ % 3], glow: .5, at: [tip.x + (rnd() - .5) * 2.4, tip.y + (rnd() - .4) * 1.5, tip.z + (rnd() - .5) * 2.4] });
+          for (let c_ = 0; c_ < 14; c_++) S.add(oct(.24 + rnd() * .26, 0).rotateX(rnd() * 3).rotateY(rnd() * 3), { color: [0xffb7cf, 0xff9dbd, 0xffd6e2][c_ % 3], glow: .5, at: [tip.x + (rnd() - .5) * 2.4, tip.y + (rnd() - .4) * 1.5, tip.z + (rnd() - .5) * 2.4] });
         }
         for (let j = 0; j < 26; j++) S.box(x + (rnd() - .5) * 6, 1.16, z + (rnd() - .5) * 7, .2, .03, .26, { yaw: rnd() * 3, color: 0xffb7cf, glow: .5 });
       }
@@ -1058,9 +1061,9 @@ export default async function build(K) {
         for (let i = 0; i < 9; i++) {
           const z = -HL / 2 + 12 + i * 20.4, x = e * (29 + (i % 3) * 2);
           S.add(new THREE.CylinderGeometry(4.6, 5, .5, 14).scale(1, 1, 1.5), { color: 0x3f5a2c, glow: .14, at: [x, 1.2, z] });
-          for (let j = 0; j < 3; j++) S.add(new THREE.IcosahedronGeometry(1.1 - j * .25, 0).scale(1, .8, 1.2), { color: 0x6d6a64, at: [x - 2 + j * 1.9, 1.7, z + 3 - j * 2.2] });
+          for (let j = 0; j < 3; j++) S.add(ico(1.1 - j * .25, 0).scale(1, .8, 1.2), { color: 0x6d6a64, at: [x - 2 + j * 1.9, 1.7, z + 3 - j * 2.2] });
           if (i % 3 === 1) S.add(new THREE.CylinderGeometry(3.4, 3.4, .1, 18).scale(1, 1, 1.7), { color: 0x1f4f5e, gloss: 1, glow: .3, at: [x, 1.52, z] }).beam(v3(x - 4.6, 1.7, z), v3(x, 2.7, z), 2, .25, { color: 0xb5301f, glow: .3 }).beam(v3(x, 2.7, z), v3(x + 4.6, 1.7, z), 2, .25, { color: 0xb5301f, glow: .3 });
-          else { S.bar(v3(x, 1.2, z), v3(x + .8, 4.4, z), .22, { seg: 5, color: 0x3a2a24 }); for (let j = 0; j < 8; j++) S.add(new THREE.OctahedronGeometry(.8 + rnd() * .5, 0).scale(1.4, .6, 1.4), { color: i % 3 ? 0xc8482c : 0x46742f, glow: .22, at: [x + .8 + (rnd() - .5) * 3.6, 4.4 + rnd() * 1.6, z + (rnd() - .5) * 3.6] }); }
+          else { S.bar(v3(x, 1.2, z), v3(x + .8, 4.4, z), .22, { seg: 5, color: 0x3a2a24 }); for (let j = 0; j < 8; j++) S.add(oct(.8 + rnd() * .5, 0).scale(1.4, .6, 1.4), { color: i % 3 ? 0xc8482c : 0x46742f, glow: .22, at: [x + .8 + (rnd() - .5) * 3.6, 4.4 + rnd() * 1.6, z + (rnd() - .5) * 3.6] }); }
           S.box(x - e * 4.6, 1, z + 8, .8, 1.5, .8, { color: 0x77736b }).box(x - e * 4.6, 2.5, z + 8, .9, .8, .9, { color: 0xffd49a, glow: 1.7 }).add(new THREE.ConeGeometry(1.1, .7, 4), { color: 0x77736b, at: [x - e * 4.6, 3.7, z + 8] });
         }
       }
@@ -1101,7 +1104,7 @@ export default async function build(K) {
       lathe(S, [[13.8, 9.4], [12, 12.4], [6, 15.2], [.01, 16]], 32, { color: 0xc9cdd2, gloss: .8, kind: 2 });
       lathe(S, [[26.6, .4], [21, 3.2]].map(([r, h]) => [r, h + .75]), 48, { color: WARM, glow: .9 });
       ring(24, a => S.beam(v3(Math.sin(a) * 26.8, 1.3, Math.cos(a) * 26.8), v3(Math.sin(a) * 20.8, 4.2, Math.cos(a) * 20.8), .5, .5, { color: 0xc9cdd2, gloss: .8 }));
-      S.bar(v3(0, 15.6, 0), v3(0, 24, 0), .3, { r1: .15, seg: 5 }).add(new THREE.IcosahedronGeometry(1.3, 1), { color: 0x7dff9a, glow: 2.4, at: [0, 24.6, 0] });
+      S.bar(v3(0, 15.6, 0), v3(0, 24, 0), .3, { r1: .15, seg: 5 }).add(ico(1.3, 1), { color: 0x7dff9a, glow: 2.4, at: [0, 24.6, 0] });
       lathe(S, [[3.6, -5.8], [6.4, -14.6]], 20, { color: 0x9affd0, glow: .7 });
     });
     for (let j = n; j < K.parts.length; j++) K.parts[j].applyMatrix4(tilt);
@@ -1115,7 +1118,7 @@ export default async function build(K) {
     K.box(sx + 4, FY + 20, sz, 46, 9.4, 1.6, { color: 0x14322e, gloss: .5 }).box(sx + 2, FY + 11.4, sz, 27, 7, 1.6, { color: 0x3b1420, gloss: .5 });
     for (let i = 0; i < 32; i++) { const k = i / 32 * 111, q = k < 46 ? [k - 23, 29.8] : k < 55.5 ? [23.4, 29.8 - (k - 46)] : k < 101.5 ? [23 - (k - 55.5), 19.6] : [-23.4, 19.6 + k - 101.5]; K.beacon(v3(sx + 4 + q[0], FY + q[1], sz + 1), i % 2 ? HUE.nbn : 0xff5a7a, { size: .6, mode: 'chase', phase: i / 8, rate: .9 }); }
     for (const [t, y, size, hue, yaw] of [['FLYING SAUCER', 24.7, 4, 0x7dffb0, 0], ['DINER', 14.9, 4.4, 0xff6a8a, 0], ['FLYING SAUCER', 24.7, 4, 0x7dffb0, Math.PI], ['DINER', 14.9, 4.4, 0xff6a8a, Math.PI]]) K.letters(t, { at: v3(sx + (size > 4.1 ? 2 : 4), FY + y, sz + (yaw ? -.85 : .85)), yaw, size, color: hue, mode: 'lit', glow: 2.6 });
-    K.add(new THREE.IcosahedronGeometry(2.6, 1).scale(1, 1.25, .9), { color: 0x6cf08a, glow: .8, at: [sx + 7.5, FY + 38, sz] }).drum(sx + 7.5, FY + 30, sz, .6, 1.6, 5.6, { seg: 8, color: 0x6cf08a, glow: .6 });
+    K.add(ico(2.6, 1).scale(1, 1.25, .9), { color: 0x6cf08a, glow: .8, at: [sx + 7.5, FY + 38, sz] }).drum(sx + 7.5, FY + 30, sz, .6, 1.6, 5.6, { seg: 8, color: 0x6cf08a, glow: .6 });
     for (const e of [-1, 1]) K.add(new THREE.SphereGeometry(.8, 8, 6).scale(1, 1.5, .6), { color: 0x0a0c0c, gloss: 1, at: [sx + 7.5 + e * 1.05, FY + 38.3, sz + 2.1] });
 
     // Hoppers drawn up like cars, and the crowd.
@@ -1124,14 +1127,14 @@ export default async function build(K) {
     for (let i = 0; i < 16; i++) { const a = rnd() * TAU, r = 10 + rnd() * 34; figure(near, FX + Math.sin(a) * r, FY + .5, FZ + Math.cos(a) * r); }
     const dine = local([FX, FZ], 420);
     for (let i = 0; i < 24; i++) { const a = i / 24 * TAU + .13, p = v3(Math.sin(a) * 23.6, 3.1, Math.cos(a) * 23.6).applyMatrix4(tilt); if (i % 3) figure(dine, p.x, p.y - .6, p.z, [0xd94f6a, 0x4f9ad9, 0xd8d3c4][i % 3], { suit: false, yaw: Math.PI - a, k: 1.15 }); }
-    ring(12, (a, i) => { const x = FX + Math.sin(a) * 57, z = FZ + Math.cos(a) * 57; dine.box(x, FY, z, .4, 5, .4, { color: 0xc9cdd2 }).add(new THREE.IcosahedronGeometry(.9, 0), { color: [0xff5a7a, 0x7dffb0, 0xffd23a][i % 3], glow: 2.2, at: [x, FY + 5.6, z] }); if (i % 3 === 0) { const u = x * .85 + FX * .15, w = z * .85 + FZ * .15; dine.drum(u, FY + .5, w, 1.6, 1.6, .3, { seg: 12, color: 0xd94f6a, glow: .3 }).drum(u, FY + .5, w, .2, .2, 2.6, { seg: 5 }).drum(u, FY + 3, w, 2.4, .2, .9, { seg: 10, color: 0x7dffb0, glow: .5 }); for (const e of [-1, 1]) figure(dine, u + e * 2.3, FY + .5, w, undefined, { yaw: e * 1.57, stride: 0 }); } });
+    ring(12, (a, i) => { const x = FX + Math.sin(a) * 57, z = FZ + Math.cos(a) * 57; dine.box(x, FY, z, .4, 5, .4, { color: 0xc9cdd2 }).add(ico(.9, 0), { color: [0xff5a7a, 0x7dffb0, 0xffd23a][i % 3], glow: 2.2, at: [x, FY + 5.6, z] }); if (i % 3 === 0) { const u = x * .85 + FX * .15, w = z * .85 + FZ * .15; dine.drum(u, FY + .5, w, 1.6, 1.6, .3, { seg: 12, color: 0xd94f6a, glow: .3 }).drum(u, FY + .5, w, .2, .2, 2.6, { seg: 5 }).drum(u, FY + 3, w, 2.4, .2, .9, { seg: 10, color: 0x7dffb0, glow: .5 }); for (const e of [-1, 1]) figure(dine, u + e * 2.3, FY + .5, w, undefined, { yaw: e * 1.57, stride: 0 }); } });
     K.pool(FX, FZ, 96, .6, [.7, 1, .8]); K.pool(sx, sz + 14, 46, .35, [1, .6, .5]);
     pipe([G(110, 768), G(116, 866)], 4, { rib: 20, windows: 1.4 });
   }
 
   // The rim of colored lamps that runs round the saucer.
 
-  const wheel = K.part(S => ring(24, (a, i) => S.add(new THREE.OctahedronGeometry(1.15, 0), { color: [0xff5a7a, 0x7dffb0, HUE.nbn, 0x6ab8ff][i % 4], glow: 2.6, at: [Math.sin(a) * 33.2, .4, Math.cos(a) * 33.2] })));
+  const wheel = K.part(S => ring(24, (a, i) => S.add(oct(1.15, 0), { color: [0xff5a7a, 0x7dffb0, HUE.nbn, 0x6ab8ff][i % 4], glow: 2.6, at: [Math.sin(a) * 33.2, .4, Math.cos(a) * 33.2] })));
   wheel.matrixAutoUpdate = false;
 
   // ---------- public pads and the freight raft ----------
@@ -1283,7 +1286,7 @@ export default async function build(K) {
 
       put(S => {
         for (const [q, h, z] of [[96, 5, 0], [84, 10, -4], [70, 15, -10]]) S.drum(0, -14, z, q + 2, q, h + 14 - 1, { seg: 40, ...C, win: 1.1 }).add(new THREE.CylinderGeometry(q + .5, q + .5, .7, 40, 1, true), { ...L, glow: 1.5, at: [0, h - 1.6, z] });
-        ring(22, (a, i) => { const q = i % 2 ? 90 : 77, h = i % 2 ? 4 : 9; S.bar(v3(Math.sin(a) * q, h, Math.cos(a) * q - (i % 2 ? 0 : 4)), v3(Math.sin(a) * q, h + 6, Math.cos(a) * q - (i % 2 ? 0 : 4)), .3, { seg: 4, color: 0x5a4634 }).add(new THREE.IcosahedronGeometry(3.4, 0), { color: 0x5f8f42, glow: .18, at: [Math.sin(a) * q, h + 7.5, Math.cos(a) * q - (i % 2 ? 0 : 4)] }); });
+        ring(22, (a, i) => { const q = i % 2 ? 90 : 77, h = i % 2 ? 4 : 9; S.bar(v3(Math.sin(a) * q, h, Math.cos(a) * q - (i % 2 ? 0 : 4)), v3(Math.sin(a) * q, h + 6, Math.cos(a) * q - (i % 2 ? 0 : 4)), .3, { seg: 4, color: 0x5a4634 }).add(ico(3.4, 0), { color: 0x5f8f42, glow: .18, at: [Math.sin(a) * q, h + 7.5, Math.cos(a) * q - (i % 2 ? 0 : 4)] }); });
         // Each sail leans on a straight mast and bellies out. White ribs run up its face, rooms glow behind the slits.
 
         for (const [u, zz, H, W, turn, flip] of [[-26, -40, 128, 72, .5, -1], [0, -14, 182, 80, 0, 1], [40, -44, 150, 70, -.5, 1]]) {
@@ -1339,7 +1342,7 @@ export default async function build(K) {
         // Inside the ball: a lit dance floor, a chandelier of lamps and the band on its stand.
 
         S.drum(24, 95.4, 0, 24, 24, .5, { seg: 32, color: 0x8a5a34, glow: .45, gloss: .7 }).add(new THREE.RingGeometry(17, 18, 32).rotateX(-Math.PI / 2), { color: PINK, glow: 1.2, at: [24, 96, 0] });
-        for (let j = 0; j < 4; j++) ring(6 + j * 5, a => S.add(new THREE.OctahedronGeometry(.8, 0).scale(.6, 1.4, .6), { color: 0xffe6b0, glow: 2.4, at: [24 + Math.sin(a) * (1.4 + j * 2.4), 110 + j * 1.8, Math.cos(a) * (1.4 + j * 2.4)] }));
+        for (let j = 0; j < 4; j++) ring(6 + j * 5, a => S.add(oct(.8, 0).scale(.6, 1.4, .6), { color: 0xffe6b0, glow: 2.4, at: [24 + Math.sin(a) * (1.4 + j * 2.4), 110 + j * 1.8, Math.cos(a) * (1.4 + j * 2.4)] }));
         S.bar(v3(24, 116, 0), v3(24, 122, 0), .3, { seg: 5, color: 0xd9a441, glow: .5 }).box(24, 95.9, 17, 12, 1.6, 6, { color: 0x7a1f38, glow: .5 });
         for (let j = 0; j < 5; j++) figure(S, 19.6 + j * 2.2, 97.5, 17, 0xf0ead8, { suit: false, k: 1.4, yaw: Math.PI, stride: 0 });
         ring(12, a => { for (let j = 0; j < 8; j++) { const p = t => v3(24 + Math.sin(a) * 25.6 * Math.sin(t), 98 + 25.6 * Math.cos(t), Math.cos(a) * 25.6 * Math.sin(t)); S.beam(p(j / 8 * Math.PI), p((j + 1) / 8 * Math.PI), .6, .6, { color: CRETE, gloss: .4 }); } });
@@ -1557,7 +1560,7 @@ export default async function build(K) {
     for (const k of ['position', 'color']) g.setAttribute(k, o.attributes[k]);
     return g;
   }
-  const fleet = (list, geo) => { const m = new THREE.InstancedMesh(geo, K.mat, list.length); m.frustumCulled = false; list.forEach((b, i) => m.setMatrixAt(i, shipAt(b, b.state[0] === 'd' ? LOW : HIGH, _m))); K.group.add(m); return m; };
+  const fleet = (list, geo) => { const m = K.whiten(new THREE.InstancedMesh(geo, K.mat, list.length)); m.frustumCulled = false; list.forEach((b, i) => m.setMatrixAt(i, shipAt(b, b.state[0] === 'd' ? LOW : HIGH, _m))); K.group.add(m); return m; };
   fleet(berths.filter(b => b.state === 'ds'), numbered(31));
   await K.rest();
 
@@ -1744,7 +1747,7 @@ export default async function build(K) {
         }
         void main() {
           vec3 eye = normalize(cameraPosition - vP), n = normalize(vN), c = vec3(0.);
-          float fres = pow(1. - abs(dot(n, eye)), 3.), d = distance(cameraPosition, vP);
+          float fres = pow(max(1. - abs(dot(n, eye)), 0.), 3.), d = distance(cameraPosition, vP);
           if (vF.x < .5) c = mix(vec3(.5, .6, .7), vec3(1., .42, .26), uNight * .7 * vF.w) * (.015 + .3 * fres);
           else if (vF.x < 1.5) {
             float edge = smoothstep(.08, 0., min(vF.y, 1. - vF.y));
@@ -1752,7 +1755,7 @@ export default async function build(K) {
             c = vec3(1., .9, .74) * ((.035 + .03 * uNight + .55 * fres + .34 * edge) * (1.2 - .6 * vF.z) + .16 * sheen) * mix(.55, 1., uNight);
           } else if (vF.x > 8.5) {
             float line = .55 + .45 * sin(vP.y * 5.5 - uTime * 7.), band = smoothstep(.06, 0., abs(fract(vP.y / 58. - uTime * .13) - .5));
-            c = mix(vec3(.15, .85, 1.), vec3(1., .3, .75), smoothstep(-6., 30., vF.z - 8.)) * (.1 + 1.1 * pow(1. - abs(dot(n, eye)), 1.6)) * mix(line, .6, smoothstep(300., 900., d)) * (.85 + .15 * sin(uTime * 17.) * sin(uTime * 5.3)) + vec3(.5, .9, 1.) * band * .3;
+            c = mix(vec3(.15, .85, 1.), vec3(1., .3, .75), smoothstep(-6., 30., vF.z - 8.)) * (.1 + 1.1 * pow(max(1. - abs(dot(n, eye)), 0.), 1.6)) * mix(line, .6, smoothstep(300., 900., d)) * (.85 + .15 * sin(uTime * 17.) * sin(uTime * 5.3)) + vec3(.5, .9, 1.) * band * .3;
           } else if (vF.x > 7.5) {
             vec2 g = vec2(vF.y / .62, vF.z / 2.2); float word = step(.18, hash(vec2(floor(g.x / 7.), vF.w)) ) * step(.8, mod(g.x, 7.)), f = fract(g.x);
             float ink = word * step(.2, g.y) * step(g.y, .8) * step(.16, f) * step(f, .8) * step(.3, hash(vec2(floor(g.x * 3.), floor(g.y * 5.) + vF.w * 11.)));
@@ -1889,11 +1892,11 @@ export default async function build(K) {
             // 4 drive plume, 5 its halo, 6 the light and dust on the pad, 7 a lamp that fails, 8 the radar's sweep, 9 petal
             // lamps, 10 lift cars, 11 a window strip that fails.
 
-            if (vF.x < 4.5) { float core = 1. - vF.z * vF.z; col = mix(vec3(.25, .5, 1.), vec3(.95, .97, 1.), core * (1. - vF.y)) * core * core * pow(1. - vF.y, 1.5) * vK * 2.6 * (.9 + .1 * sin(uTime * 41. + vF.y * 30.)); }
+            if (vF.x < 4.5) { float core = 1. - vF.z * vF.z; col = mix(vec3(.25, .5, 1.), vec3(.95, .97, 1.), core * (1. - vF.y)) * core * core * pow(max(1. - vF.y, 0.), 1.5) * vK * 2.6 * (.9 + .1 * sin(uTime * 41. + vF.y * 30.)); }
             else if (vF.x < 5.5) col = vec3(.45, .66, 1.) * vK * (.5 * exp(-r * r * 22.) + .16 * pow(max(0., 1. - r), 3.));
             else if (vF.x < 6.5) { float a = atan(vF.z, vF.y), run = .5 + .5 * sin(a * 19. + 2. * sin(r * 8. - uTime * 6.)); col = vK * (vec3(.6, .76, 1.) * .8 * exp(-r * r * 9.) + vec3(.9, .86, .78) * .5 * run * smoothstep(.12, .4, r) * pow(max(0., 1. - r), 1.4) * (.6 + .4 * sin(r * 26. - uTime * 15.))); }
             else if (vF.x < 7.5) col = vec3(1., .68, .36) * .8 * exp(-r * r * 5.) * max(0., 1. - r) * step(.3, coin(floor(uTime * 9.) + vF.w)) * step(.2, coin(floor(uTime * .6) + vF.w));
-            else if (vF.x < 8.5) col = vF.w < .5 ? vec3(.5, .8, 1.) * .5 * pow(1. - vF.z * vF.z, 2.) * pow(1. - vF.y, 1.3) * smoothstep(0., .03, vF.y) : vec3(.35, .75, 1.) * .1 * vF.z * vF.z * (1. - vF.y);
+            else if (vF.x < 8.5) col = vF.w < .5 ? vec3(.5, .8, 1.) * .5 * pow(max(1. - vF.z * vF.z, 0.), 2.) * pow(max(1. - vF.y, 0.), 1.3) * smoothstep(0., .03, vF.y) : vec3(.35, .75, 1.) * .1 * vF.z * vF.z * (1. - vF.y);
             else if (vF.x < 9.5) { float x = fract(vF.y * 15.) - .5; col = vec3(1., .72, .36) * exp(-x * x * 26.) * (.3 + 1.9 * pow(max(0., cos(6.2832 * (vF.y * 1.2 - uTime * .45))), 8.)); }
             else if (vF.x < 10.5) col = vec3(.8, .92, 1.) * (.5 + .7 * step(.2, vF.z) * step(vF.z, .8));
             else col = vec3(1., .6, .26) * 1.1 * step(.4, coin(floor(uTime * (3. + 6. * coin(vF.w))) + vF.w)) * step(.35, coin(vF.w * 3.));

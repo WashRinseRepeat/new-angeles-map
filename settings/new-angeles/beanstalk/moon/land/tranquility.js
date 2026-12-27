@@ -5,6 +5,7 @@
 
 import { SITES } from '../layout.js';
 import { SUN, earthKey } from '../ground.js';
+import { box, ico } from '../solid.js';
 
 export const site = { ...SITES.tranquility, accent: 0xffd9a0 };
 
@@ -34,7 +35,7 @@ export function station(K, x, z, dx, dz, { color = K.HUE.crete, glow = K.HUE.amb
 // One standing person on S, facing yaw as three.js turns it (0 is south). sit folds the legs for a bench or a curb.
 
 export function person({ THREE }, S, x, y, z, yaw, color, { sit = false, h = 1, head = 0xc09a7c } = {}) {
-  const c = Math.cos(yaw), s = Math.sin(yaw), up = sit ? .5 : .82, b = (u, v, w, W, H, D, col, o) => S.add(new THREE.BoxGeometry(W * h, H * h, D * h).rotateY(yaw), { gloss: .1, color: col, ...o, at: [x + (u * c + w * s) * h, y + (v + H / 2) * h, z + (w * c - u * s) * h] });
+  const c = Math.cos(yaw), s = Math.sin(yaw), turn = new THREE.Matrix4().makeRotationY(yaw), up = sit ? .5 : .82, b = (u, v, w, W, H, D, col, o) => S.put(box(W * h, H * h, D * h, 0, turn, x + (u * c + w * s) * h, y + (v + H / 2) * h, z + (w * c - u * s) * h), { gloss: .1, color: col, ...o });
   for (const k of [-1, 1]) { if (sit) b(k * .13, .38, .22, .17, .18, .5, 0x2c2c32); else b(k * .12, 0, k * .1, .17, .84, .2, 0x2c2c32); b(k * .3, up + .08, k * .05, .13, .56, .16, color); }
   b(0, up, 0, .44, .62, .26, color); b(0, up + .68, 0, .22, .27, .24, head);
 }
@@ -47,7 +48,7 @@ export function folk(K, n, { dist = 1100, suit = false, own = 0, tones = [0x5a73
     const b = (x, y, z, w, h, d, color, o = {}) => S.box(x, y, z, w, h, d, { color, gloss: suit ? .3 : .1, ...o });
     for (const k of [-1, 1]) { b(k * .12, 0, k * .17, .17, .84, .22, suit ? 0xd0d0d0 : 0x5a5a62); b(k * .3, .86, -k * .1, .13, .58, .18, 0xe0e0e0); }
     b(0, .82, 0, .46, .64, .28, 0xffffff);
-    if (suit) { b(0, .95, -.26, .38, .55, .26, 0x8a8a8a); S.add(new THREE.IcosahedronGeometry(.25, 1), { color: 0xffffff, gloss: .6, at: [0, 1.68, 0] }); b(0, 1.6, .16, .28, .18, .12, 0xffc46a, { glow: .9 }); b(.2, 1.86, .1, .09, .09, .1, 0xffffff, { glow: 5 }); }
+    if (suit) { b(0, .95, -.26, .38, .55, .26, 0x8a8a8a); S.add(ico(.25, 1), { color: 0xffffff, gloss: .6, at: [0, 1.68, 0] }); b(0, 1.6, .16, .28, .18, .12, 0xffc46a, { glow: .9 }); b(.2, 1.86, .1, .09, .09, .1, 0xffffff, { glow: 5 }); }
     else { b(0, 1.5, 0, .22, .27, .24, 0xffd9bc); b(0, 1.7, -.03, .25, .12, .27, 0x4a3a34); }
   }, Array.from({ length: n }, () => m4), { moving: true, dist }), a = mesh.instanceMatrix.array, c = new THREE.Color();
   for (let i = 0; i < n; i++) { const [p, q] = i < n - own ? [rnd(), rnd()] : [i * .618 % 1, i * .377 % 1]; mesh.setColorAt(i, c.set(tones[p * tones.length | 0]).multiplyScalar(.75 + q * .5)); }
@@ -147,7 +148,7 @@ export default async function build(K) {
   K.glass(GX, GZ, 6.6, { h: .62, ribs: 8, rings: 1, collar: .5, y: F + 1.1, win: 0, tint: 0xfff0d8, glow: .5, ribGlow: .5, ribColor: 0x8d8778 });
   {
     const y = F + 1.4, fx = -Math.cos(GA), fz = -Math.sin(GA), g = (f, o, h = 0) => new V(GX - fx * f + fz * o, y + h, GZ - fz * f - fx * o), yaw = K.face(-fx, -fz);
-    for (let i = 0; i < 46; i++) { const p = g((rnd() - .5) * 4.4, (rnd() - .5) * 1.9), r = .22 + rnd() * .22, e = 1 - Math.hypot((p.x - GX) / 3, (p.z - GZ) / 3); near.add(new THREE.IcosahedronGeometry(r, 0), { color: rnd() < .5 ? 0xb0aa9e : 0x8a857b, glow: .14, gloss: 0, at: [p.x, p.y + Math.max(0, e) * .5, p.z] }); }
+    for (let i = 0; i < 46; i++) { const p = g((rnd() - .5) * 4.4, (rnd() - .5) * 1.9), r = .22 + rnd() * .22, e = 1 - Math.hypot((p.x - GX) / 3, (p.z - GZ) / 3); near.add(ico(r, 0), { color: rnd() < .5 ? 0xb0aa9e : 0x8a857b, glow: .14, gloss: 0, at: [p.x, p.y + Math.max(0, e) * .5, p.z] }); }
     const head = g(-2.9, 0); near.box(head.x, head.y - .2, head.z, .9, 1.7, .12, { yaw, color: HUE.foil, gloss: .8 });
     near.add(new THREE.SphereGeometry(.42, 16, 12), { color: HUE.chalk, gloss: .5, at: [head.x, head.y + 1.8, head.z] });
     const vis = g(-2.62, 0, 1.8); near.add(new THREE.SphereGeometry(.32, 14, 10), { color: 0xc8963a, gloss: 1, glow: .25, at: [vis.x, vis.y, vis.z] });
@@ -576,7 +577,7 @@ function gallery(K, m) {
       float h(float x) { return fract(sin(x * 91.7) * 43758.5); }
       void main() {
         if (vK < .5) {
-          float f = pow(1. - abs(dot(normalize(vN), normalize(cameraPosition - vP))), 3.);
+          float f = pow(max(1. - abs(dot(normalize(vN), normalize(cameraPosition - vP))), 0.), 3.);
           gl_FragColor = vec4(mix(vec3(.05, .07, .13), vec3(.24, .3, .5), f) * mix(.5, 1.1, uNight), .1 + .45 * f);
         } else if (vK > 8.5) {
           float c = texture2D(uMap, vec2(.8 + clamp(vU.x, .01, .99) * .2, vU.y)).g, line = .6 + .4 * sin(vP.y * 60. - uTime * 6.), f = .75 + .25 * step(.06, h(floor(uTime * 9.) + floor(vP.x)));
@@ -690,7 +691,7 @@ function spacecraft(K, X, Z) {
     n.beam(lr.clone().add(new V(-.2, .12, 0)), lr.clone().add(new V(.16, .42, 0)), .6, .07, alu);
     for (let i = 0; i < 25; i++) n.box(lr.x - .15 + (i / 5 | 0) * .075, lr.y + .22 + (i / 5 | 0) * .06, lr.z - .22 + i % 5 * .11, .06, .05, .07, { color: 0x4c5560, gloss: 1 });
     for (const [x, z, w, h, d] of [[-4.6, 2.4, .62, .3, .5], [-5.4, 2.9, .62, .3, .5], [-3.7, 3.1, .4, .25, .3], [-6.3, 1.7, .32, .14, .2], [1.8, -3.4, .5, .12, .4]]) { const p = g(x, z, -.05); dots.push([p.x, p.y + h / 2, p.z, (w + d) / 4]); n.box(p.x, p.y, p.z, w, h, d, { ...alu, yaw: rnd() * 3 }); }
-    for (let i = 0; i < 70; i++) { const a = rnd() * TAU, r = 7 + rnd() * 42, p = g(Math.cos(a) * r, Math.sin(a) * r), q = .08 + rnd() ** 3 * .5; dots.push([p.x, p.y + q * .1, p.z, q * .5]); n.add(new THREE.IcosahedronGeometry(q, 0).scale(1, .6, 1), { color: 0x77736b, gloss: 0, at: [p.x, p.y + q * .1, p.z] }); }
+    for (let i = 0; i < 70; i++) { const a = rnd() * TAU, r = 7 + rnd() * 42, p = g(Math.cos(a) * r, Math.sin(a) * r), q = .08 + rnd() ** 3 * .5; dots.push([p.x, p.y + q * .1, p.z, q * .5]); n.add(ico(q, 0).scale(1, .6, 1), { color: 0x77736b, gloss: 0, at: [p.x, p.y + q * .1, p.z] }); }
   });
 
   // The trodden soil is one painted layer, 96 x 48 m. It reaches farther west, where the long shadows fall. Each print
