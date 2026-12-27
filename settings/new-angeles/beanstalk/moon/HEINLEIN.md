@@ -196,7 +196,7 @@ Underground parts use `K.deep()`, `{ deep: true }` or `K.deepLit()` (see the hea
 
 ## Tube-lev rides
 
-A visitor rides in the front of a tube-lev, on any ride in `plan.json` (all INVENTED; tube-lev itself is canon). Each ride is a row of the group "Tube-lev rides" in the Moon's atlas. The camera stays in the cab. A loop laps. A line runs to its last stop, waits and comes back.
+A visitor rides in the front of a tube-lev, on any ride in `plan.json` (all INVENTED; tube-lev itself is canon). Each ride is a row of the Tube-lev tab, which takes the place of New Angeles' Maglev tab at the Moon. The camera stays in the cab. A loop laps. A line runs to its last stop, waits and comes back.
 
 The cab shows place labels as New Angeles does, and hides them in a tunnel. The Labels button shares New Angeles' stored choice (`rideLabels`). A tapped label opens its card, docked to the ride's panel, and the view holds the place in the part of the screen they leave free until a drag or an arrow key.
 
@@ -282,7 +282,9 @@ Use the kit (`kit.js`). It merges a landmark into one mesh plus a few layers. Th
 | 3 | `bs:moon-built` | The other places, land, lamp pools, shadow map, in short slices, also during a flight to the Moon | `body.finish()`, `town.fill()` |
 | 4 | `bs:moon-done` | Explorer and atlas. A flight waits in the dark (`DARK`) until this. | `buildColony()` |
 
-- `build(K)` is async. Put `await K.rest()` between steps, so no stretch runs longer than about 20 ms on a desktop. It costs nothing while the slice has time left.
+- `build(K)` is async. Put `await K.rest()` between steps, so no stretch runs longer than about 20 ms on a desktop. It costs nothing while the slice has time left. A phone runs four to six times slower, so a 100 ms desktop step stalls it for half a second.
+- The ground bakes in 32-bit floats on nearest filtering and hands the land a half-float copy, because phone GPUs cannot filter 32-bit floats (LESSONS section 6). Its passes go to the GPU in pieces.
+- `network()`, `ridePaths()` and `routePath()` keep their results per height function and plan content, so every kit may call them.
 - `K.rest()` works only in `build()` itself, in an async function it awaits, or in an async fill for `K.part()`.
 - `solid.js` makes the kit's boxes, drums and bars. Its numbers match three.js exactly, so keep the order of its roundings.
 - Kaguya builds first. The far batches, cards and lights keep the order of `NAMES` through each place's slot.

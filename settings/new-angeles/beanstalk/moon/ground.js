@@ -209,16 +209,61 @@ const LOCAL = `
 
 const QUAD = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }';
 
+// Many phone GPUs cannot filter 32-bit float textures and read them as 0. The bake keeps its heights in 32-bit floats
+// and filters them itself (lin). The land and the buildings read a 16-bit copy, which every GPU filters.
+
+const LIN = `
+  vec2 lin(highp sampler2D t, vec2 uv) {
+    ivec2 n = textureSize(t, 0), m = n - 1, a = ivec2(floor(uv * vec2(n) - .5));
+    vec2 w = fract(uv * vec2(n) - .5);
+    vec2 p = texelFetch(t, clamp(a, ivec2(0), m), 0).rg, q = texelFetch(t, clamp(a + ivec2(1, 0), ivec2(0), m), 0).rg;
+    vec2 r = texelFetch(t, clamp(a + ivec2(0, 1), ivec2(0), m), 0).rg, s = texelFetch(t, clamp(a + 1, ivec2(0), m), 0).rg;
+    return mix(mix(p, q, w.x), mix(r, s, w.x), w.y);
+  }`;
+
 // Bakes the levels. wait() returns a promise for the next idle moment, and the bake rests between levels. Returns
 // the textures, and at(x, z), the ground's height, read back from the two finest levels.
+//
+// One full pass at 2048² keeps a phone's graphics card busy for up to 200 ms, so the map's frames would wait. The bake
+// sends one piece a frame, a band of rows for the heavy passes, so each frame carries a few milliseconds of it.
 
 export async function bake(renderer, { size = 2048, key = SUN, back: readBack = true, wait = async () => {} } = {}) {
   const scene = new THREE.Scene(), cam = new THREE.OrthographicCamera(), quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2));
   quad.frustumCulled = false;
   scene.add(quad);
-  const run = (mat, target) => { const was = renderer.getRenderTarget(); quad.material = mat; renderer.setRenderTarget(target); renderer.render(scene, cam); renderer.setRenderTarget(was); };
-  const heights = n => new THREE.WebGLRenderTarget(n, n, { type: THREE.FloatType, format: THREE.RGFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false });
-  
+  const gl = renderer.getContext(), draw = (mat, target) => { const was = renderer.getRenderTarget(); quad.material = mat; renderer.setRenderTarget(target); renderer.render(scene, cam); renderer.setRenderTarget(was); };
+
+  // frame() resolves after the map's next frame, or after 100 ms in a hidden tab. settle() waits for the card to finish
+  // all it was sent. Firefox answers a fence through its graphics process, so it is asked once a frame.
+
+  const frame = () => new Promise(done => {
+    const late = setTimeout(done, 100);
+    requestAnimationFrame(() => { clearTimeout(late); const c = new MessageChannel(); c.port1.onmessage = () => done(); c.port2.postMessage(0); });
+  });
+  const settle = async () => {
+    const f = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    gl.flush();
+    do await frame(); while (gl.getSyncParameter(f, gl.SYNC_STATUS) !== gl.SIGNALED);
+    gl.deleteSync(f);
+  };
+  const run = async (mat, target, bands = 1) => {
+    const n = target.height, rows = Math.ceil(n / bands);
+    for (let y = 0; y < n; y += rows) {
+      target.scissor.set(0, y, target.width, Math.min(rows, n - y));
+      target.scissorTest = bands > 1;
+      draw(mat, target);
+      await frame();
+    }
+    target.scissorTest = false;
+  };
+  const heights = n => new THREE.WebGLRenderTarget(n, n, { type: THREE.FloatType, format: THREE.RGFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false });
+  const shown = n => new THREE.WebGLRenderTarget(n, n, { type: THREE.HalfFloatType, format: THREE.RGFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false });
+  const mC = new THREE.ShaderMaterial({
+    uniforms: { uT: { value: null } },
+    vertexShader: QUAD,
+    fragmentShader: 'uniform highp sampler2D uT; void main() { gl_FragColor = vec4(texelFetch(uT, ivec2(gl_FragCoord.xy), 0).rg, 0., 1.); }',
+  });
+
   const mH = new THREE.ShaderMaterial({
     uniforms: { uHalf: { value: 1 }, uN: { value: size }, uCraters: { value: CRATERS.map(([x, z, r, d]) => new THREE.Vector4(x, z, r, d)) }, uFlat: { value: CRATERS.map(c => c[4]) } },
     vertexShader: QUAD,
@@ -232,13 +277,13 @@ export async function bake(renderer, { size = 2048, key = SUN, back: readBack = 
   const mS = new THREE.ShaderMaterial({
     uniforms: { uT: { value: null }, uUp: { value: null }, uHalf: { value: 1 }, uRatio: { value: 0 }, uStep: { value: 0 }, uSun: { value: key } },
     vertexShader: QUAD,
-    fragmentShader: `varying vec2 vUv; uniform sampler2D uT, uUp; uniform float uHalf, uRatio, uStep; uniform vec3 uSun; ${LOCAL}
+    fragmentShader: `varying vec2 vUv; uniform highp sampler2D uT, uUp; uniform float uHalf, uRatio, uStep; uniform vec3 uSun; ${LOCAL} ${LIN}
       void main() {
         vec3 l = local(uSun, (vUv * 2. - 1.) * uHalf);
         float flat_ = max(length(l.xz), 1e-3), tan_ = l.y / flat_;
         vec2 a = texture2D(uT, vUv).rg, q = vUv + l.xz / flat_ * uStep / (2. * uHalf);
         bool inside = all(greaterThan(q, vec2(0.))) && all(lessThan(q, vec2(1.)));
-        float far = inside ? texture2D(uT, q).g : uRatio > 0. ? texture2D(uUp, (q - .5) * uRatio + .5).g : -1e6;
+        float far = inside ? lin(uT, q).g : uRatio > 0. ? lin(uUp, (q - .5) * uRatio + .5).g : -1e6;
         gl_FragColor = vec4(a.r, max(a.g, far - uStep * tan_ - uStep * uStep / ${(2 * RM).toFixed(1)}), 0., 1.);
       }`,
   });
@@ -251,8 +296,8 @@ export async function bake(renderer, { size = 2048, key = SUN, back: readBack = 
   const mN = new THREE.ShaderMaterial({
     uniforms: { uT: { value: null }, uHalf: { value: 1 }, uN: { value: size }, uSun: { value: key }, uSteep: { value: key.y > .2 ? 1.7 : 1 }, uWrap: { value: key.y > .2 ? .4 : 0 } },
     vertexShader: QUAD,
-    fragmentShader: `varying vec2 vUv; uniform sampler2D uT; uniform float uHalf, uN, uSteep, uWrap; uniform vec3 uSun; ${LOCAL}
-      float H(vec2 o) { return texture2D(uT, vUv + o / uN).r; }
+    fragmentShader: `varying vec2 vUv; uniform highp sampler2D uT; uniform float uHalf, uN, uSteep, uWrap; uniform vec3 uSun; ${LOCAL} ${LIN}
+      float H(vec2 o) { return lin(uT, vUv + o / uN).r; }
       void main() {
         float t = 2. * uHalf / uN, h = H(vec2(0.));
         vec2 g = vec2(H(vec2(1, 0)) - H(vec2(-1, 0)), H(vec2(0, 1)) - H(vec2(0, -1))) / (2. * t);
@@ -262,7 +307,7 @@ export async function bake(renderer, { size = 2048, key = SUN, back: readBack = 
         float lit = 0.;
         for (int i = 0; i < 9; i++) {
           float a = float(i) * .7854;
-          vec2 hs = texture2D(uT, vUv + (i < 8 ? 1.2 * vec2(cos(a), sin(a)) : vec2(0.)) / uN).rg;
+          vec2 hs = lin(uT, vUv + (i < 8 ? 1.2 * vec2(cos(a), sin(a)) : vec2(0.)) / uN);
           lit += (1. - smoothstep(.02, .02 + .24 * t, hs.g - hs.r)) / 9.;
         }
         vec3 sun = local(uSun, (vUv * 2. - 1.) * uHalf);
@@ -272,19 +317,42 @@ export async function bake(renderer, { size = 2048, key = SUN, back: readBack = 
       }`,
   });
 
-  const levels = [];
+  // The two finest levels come back to the page, so buildings can stand on the ground. The pixels go to a buffer on the
+  // card and come back once the card is done, so the page never waits on the frames queued before them.
+
+  const read = async (t, half, n) => {
+    const was = renderer.getRenderTarget(), buf = gl.createBuffer();
+    renderer.setRenderTarget(t);
+    const rg = gl.getParameter(gl.IMPLEMENTATION_COLOR_READ_FORMAT) === gl.RG && gl.getParameter(gl.IMPLEMENTATION_COLOR_READ_TYPE) === gl.FLOAT, wide = rg ? 2 : 4;
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buf);
+    gl.bufferData(gl.PIXEL_PACK_BUFFER, n * n * wide * 4, gl.STREAM_READ);
+    gl.readPixels(0, 0, n, n, rg ? gl.RG : gl.RGBA, gl.FLOAT, 0);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+    renderer.setRenderTarget(was);
+    await settle();
+    const px = new Float32Array(n * n * wide), h = new Float32Array(n * n);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buf);
+    gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, px);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+    gl.deleteBuffer(buf);
+    await wait();
+    for (let k = 0; k < h.length; k++) h[k] = px[k * wide];
+    return { half, n, h };
+  };
+  const levels = [], back = [];
+  let up = null;
   for (const [i, half] of LEVELS.entries()) {
     await wait();
     const n = i === LEVELS.length - 1 ? Math.round(size * FINE) : size;
     let a = heights(n), b = heights(n);
     mH.uniforms.uN.value = mN.uniforms.uN.value = n;
     mH.uniforms.uHalf.value = half;
-    run(mH, a);
-    const S = mS.uniforms, up = levels[i - 1];
-    S.uHalf.value = half; S.uUp.value = up?.height.texture ?? null; S.uRatio.value = up ? half / up.half : 0;
+    await run(mH, a, 16);
+    const S = mS.uniforms;
+    S.uHalf.value = half; S.uUp.value = up?.texture ?? null; S.uRatio.value = up ? half / LEVELS[i - 1] : 0;
     for (let step = 2 * half / n, k = 0; step < half * 1.2 && k < 14; step *= 2, k++) {
       S.uT.value = a.texture; S.uStep.value = step;
-      run(mS, b);
+      await run(mS, b);
       [a, b] = [b, a];
     }
     b.dispose();
@@ -292,20 +360,16 @@ export async function bake(renderer, { size = 2048, key = SUN, back: readBack = 
     const shade = new THREE.WebGLRenderTarget(n, n, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
     shade.texture.anisotropy = 8;
     mN.uniforms.uT.value = a.texture; mN.uniforms.uHalf.value = half;
-    run(mN, shade);
-    levels.push({ half, n, height: a, shade });
+    await run(mN, shade, 4);
+    const height = shown(n);
+    mC.uniforms.uT.value = a.texture;
+    await run(mC, height, 2);
+    if (readBack && i >= 2) back.unshift(await read(a, half, n));
+    up?.dispose();
+    up = a;
+    levels.push({ half, n, height, shade });
   }
-
-  // The two finest levels come back to the page, so buildings can stand on the ground.
-
-  await wait();
-  const back = (readBack ? levels.slice(2) : []).map(({ half, n, height }) => {
-    const px = new Float32Array(n * n * 4);
-    renderer.readRenderTargetPixels(height, 0, 0, n, n, px);
-    const wide = px[2] === 0 && px[3] === 1 ? 4 : 2, h = new Float32Array(n * n);
-    for (let k = 0; k < h.length; k++) h[k] = px[k * wide];
-    return { half, n, h };
-  }).reverse();
+  up.dispose();
   function at(x, z) {
     const l = back.find(b => Math.abs(x) < b.half * .98 && Math.abs(z) < b.half * .98);
     if (!l) return 0;
@@ -313,7 +377,7 @@ export async function bake(renderer, { size = 2048, key = SUN, back: readBack = 
     const H = (a, b) => l.h[Math.min(n - 1, Math.max(0, b)) * n + Math.min(n - 1, Math.max(0, a))];
     return (H(i, j) * (1 - f) + H(i + 1, j) * f) * (1 - g) + (H(i, j + 1) * (1 - f) + H(i + 1, j + 1) * f) * g - (x * x + z * z) / (2 * RM);
   }
-  for (const m of [mH, mS, mN]) m.dispose();
+  for (const m of [mH, mS, mN, mC]) m.dispose();
   quad.geometry.dispose();
   const dispose = () => { for (const l of levels) { l.height.dispose(); l.shade.dispose(); } };
   return { levels, at, size, dispose };

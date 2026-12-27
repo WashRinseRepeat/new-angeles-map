@@ -118,6 +118,11 @@ The budget is a phone at 30 fps or more. A desktop is held back by pixels, draw 
 - **Decode large images off the main thread.** A 4096 × 2048 JPEG from an `<img>` re-decodes on every WebGL upload (80–110 ms). `createImageBitmap(blob)` decodes in the background, and the upload then takes about 9 ms. A bitmap keeps its rows top first, so flip v in the shader rather than trusting `imageOrientation`. [space.js earthTex]
 - **A scene that has not drawn for a few seconds goes cold.** On this Mac, under memory pressure, the first city frame after half a minute in space waited 100–250 ms on the GPU. On the ride down, a sweep draws a slice of the city per frame into the map's own scene target, so each part draws every two seconds and stays warm (beanstalk.js wake). A 64 × 64 target warmed less, since it touches only coarse texture levels. A new shader's first draw to the screen also builds its pipeline, so draw it once early, fully clear.
 - **Time GPU work by reading back from the target that was drawn.** A one-pixel read from the canvas does not wait for draws into other targets, so per-pass timings read near 0.
+- **Profile on the phone itself.** Chrome on Android serves its debugger over adb (`adb forward tcp:9333 localabstract:chrome_devtools_remote`), and Playwright's `connectOverCDP` records a CPU profile of the real page. On Nic's Pixel it named the Heinlein build's long frames, which a throttled desktop did not. [phone feedback, 2026-12-27]
+- **Blur a canvas once, never per shape.** The Wolff Slide drew 800 rock shadows each through `filter = 'blur()'`. Chrome on the phone spent 3.4 s on it, in frames of up to 1.9 s. The shadows now draw unblurred on a canvas of their own, which blurs once onto the light. [phone feedback, 2026-12-27]
+- **Every `readPixels` waits for all queued GPU work, the map's own frames included.** Many small reads cost more than one large one. Read into a `PIXEL_PACK_BUFFER`, wait on a fence, then `getBufferSubData` (moon/ground.js bake). [phone feedback, 2026-12-27]
+- **Send heavy GPU passes in pieces.** One 2048² pass of the Moon's height shader keeps the phone's GPU busy for up to 200 ms, and the map's frames wait behind it. The bake draws bands of rows under a scissor and waits on a fence after each piece; fast cards get more pieces per wait. [phone feedback, 2026-12-27]
+- **Phones may lack `KHR_parallel_shader_compile` in Chrome too.** Nic's Pixel 10 Pro has it in neither browser, so each new program links at its first draw, 100–400 ms there. Fewer programs is the only lever. [phone feedback, 2026-12-27]
 
 ### Rejected, with reasons [7f89645]
 - **Bloom at quarter resolution:** thin neon lines shimmer in motion.
@@ -226,6 +231,8 @@ Landmark details break the rule most often. Check each of these when you build o
 - **Density is what makes a town read as medieval:** houses wall to wall, narrow streets, deep back plots, back houses across small courts. Spacing them apart looks like a suburb. [bf169cb, 02c05d9]
 
 ## 6. Terrain
+
+- **Never sample a 32-bit float texture with linear filtering.** Many phone GPUs lack `OES_texture_float_linear` (Nic's Pixel 10 Pro, in Firefox and Chrome), and the texture then reads as 0, so Heinlein's ground came out flat. Keep float textures on nearest filtering and filter by hand (`lin()` in moon/ground.js), or hand the shaders a half-float copy, which every WebGL2 GPU filters. [phone feedback, 2026-12-27]
 
 **When a place gets relief, every system needs its own way of meeting the ground.** Plan for all of these at once. [b1bc623, 0690b20, 59e2f79, 0dd0c68]
 

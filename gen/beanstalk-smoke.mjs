@@ -151,7 +151,14 @@ try {
       await riding(false);
       const c = await now();
       say(c.ctl && !c.panel && !c.focus && c.y > 100, 'leaving the ride returns to the explorer', JSON.stringify({ y: Math.round(c.y), ctl: c.ctl, panel: c.panel }));
-      await page.evaluate(() => { document.querySelector('.bsAtlas[data-stop=moon] [data-ride]').click(); });
+      const tab = await page.evaluate(() => {
+        const b = document.querySelector('#nav [data-tab=ride]');
+        b.click();
+        const r = { label: b.textContent, shown: getComputedStyle(b).display !== 'none', tab: document.getElementById('nav').dataset.tab, rides: document.getElementById('bsRides').offsetHeight > 0, rows: document.querySelectorAll('#bsRides [data-ride]').length, map: !!document.querySelector('#trainmap:not([hidden])') };
+        document.querySelector('#bsRides [data-ride]').click();
+        return r;
+      });
+      say(tab.label === 'Tube-lev' && tab.shown && tab.tab === 'ride' && tab.rides && tab.rows && !tab.map, 'the Tube-lev tab lists the rides', JSON.stringify(tab));
       await riding(true);
       await page.waitForFunction(() => !window.__bs.debug().S.ex.moon.ride.state.blend, null, { timeout: 30000, polling: 250 });
       await page.evaluate(() => { const { state, clock } = window.__bs.debug().S.ex.moon.ride; state.t = clock.time(2500); });
@@ -179,7 +186,7 @@ try {
       const wrong = await page.evaluate(() => {
         const ex = window.__bs.debug().S.ex.moon, { ride } = ex, out = [], text = id => document.getElementById(id).textContent;
         for (const { id, name, path } of ride.rides) {
-          if (!document.querySelector(`.bsAtlas[data-stop=moon] [data-ride="${id}"]`)) out.push(`${id} has no row`);
+          if (!document.querySelector(`#bsRides [data-ride="${id}"]`)) out.push(`${id} has no row`);
           for (const o of path.stops) {
             ex.depart({ ride: id, stop: o.name, paused: true, cut: true });
             if (text('mLine') !== name || text('mNext') !== (/station$/i.test(o.name) ? o.name : `${o.name} station`) || Math.abs(ride.state.s - o.s) > 3) out.push(`${id}, ${o.name}: "${text('mLine')}", "${text('mNext')}", ${ride.state.s.toFixed(0)} m`);

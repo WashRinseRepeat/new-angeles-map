@@ -17,7 +17,7 @@ const R = 90, RIM = 29, DEPTH = 33, FOOT = 212, REACH = 540, ICE = 0xbfe6ff, LAS
 
 export default async function build(K) {
   const { THREE, V, HUE, at, rnd, lerp, TAU, light, face } = K, [X, Z] = K.center, step = THREE.MathUtils.smoothstep, Y = at(X, Z);
-  const span = (a, b) => lerp(a, b, rnd()), wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+  const span = (a, b) => lerp(a, b, rnd()), wrap = a => a - TAU * Math.round(a / TAU);
 
   // ---------- the shape ----------
 
@@ -138,7 +138,7 @@ export default async function build(K) {
       for (const d of DIRS) { const off = Math.abs(wrap(a - d.a - d.bend * f)) / (d.w * (1.15 + .5 * clump)), end = 1 - step(f, d.l * .45, d.l); if (off < 3 && end > 0) k += Math.exp(-off * off) * end * (.55 + .7 * clump) * (.8 + .4 * fine) * 1.6; }
       tex[(j * T + i) * 4] = Math.min(1, k * step(r, 62, 88)) * 255;
     }
-    if (j % 40 === 0) await K.rest();
+    if (j % 8 === 0) await K.rest();
   }
   const sf = Math.hypot(SUN.x, SUN.z), ux = -SUN.x / sf, uz = -SUN.z / sf, reach = sf / SUN.y;
   for (const [x, z, s] of casts) for (let l = 0; l < s * reach * 1.1; l += cell * .7) {

@@ -411,8 +411,9 @@ ridePick.onclick = e => {
 const SCH = SETTING.transport?.maglev?.schematic;
 
 // A pack with an offworld module gets its own tab. Each time the tab opens, the module's open() gets the tab's
-// body and four hooks: stop ends the map's tours and cards before a trip, show opens the tab, hide shuts the menu,
-// and search(rows, hint) gives the search box a stop's own rows, or the city's back with null. See offworld.js.
+// body and these hooks: stop ends the map's tours and cards before a trip, show opens the tab, hide shuts the menu,
+// tab(name) opens or shuts another tab, and search(rows, hint) gives the search box a stop's own rows, or the city's
+// back with null. See offworld.js.
 // With a gate the tab shows only when the URL sets that parameter to anything but 0. link names the parameter
 // that opens the tab on load, such as ?beanstalk=castle, and the module reads its value too. link defaults to gate.
 // menu names a small module whose menu fills the body when the map starts, so the first tap shows it while the large
@@ -423,7 +424,7 @@ const GATE = OFF?.gate && Q.get(OFF.gate), LINK = OFF && Q.get(OFF.link ?? OFF.g
 if (OFF && (!OFF.gate || (GATE && GATE !== '0'))) {
   const b = Object.assign(document.createElement('button'), { textContent: OFF.tab });
   const body = Object.assign(document.createElement('div'), { className: 'body', id: 'offworld' });
-  const hooks = { stop: () => { stopAudioTour(); endTour(); endOnboard(); hideCard(); }, show: () => tab('offworld', true), hide: () => tab(''), search: searchIn, guide: at => { guideAt(at); welcomeAt(at); } };
+  const hooks = { stop: () => { stopAudioTour(); endTour(); endOnboard(); hideCard(); }, show: () => tab('offworld', true), hide: () => tab(''), tab: name => tab(name), search: searchIn, guide: at => { guideAt(at); welcomeAt(at); } };
   b.dataset.tab = 'offworld';
   rail.querySelector('.tabs').append(b);
   rail.append(body);

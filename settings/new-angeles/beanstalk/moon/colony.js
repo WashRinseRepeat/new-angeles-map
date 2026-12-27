@@ -87,10 +87,11 @@ export async function colony({ at, light, quality = 'high', only = null, cut = n
     get inside() { return inside; },
     group, places, holes, built, sun, sky, approach, port: new THREE.Vector3(port[0], at(...port), port[1]),
 
-    // Builds the other places, then what all of them share. each(name) runs after every place.
+    // Builds the other places, then what all of them share. each(name) runs after every place. bs:m-* marks time each
+    // place, as the Castle's bs:d-* marks do.
 
     async fill(rest = () => {}, each = () => {}) {
-      for (const name of names) { if (name !== 'kaguya') await place(name, rest); await each(built.find(b => b.name === name)); }
+      for (const name of names) { if (name !== 'kaguya') await place(name, rest); await each(built.find(b => b.name === name)); performance.mark('bs:m-' + name); }
       for (const m of [...await far.meshes(rest), points.mesh()]) if (m) over.add(m);
       places.push(...cards.flat());
     },

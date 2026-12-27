@@ -88,7 +88,7 @@ const HELP = `
   <p class="touch"><b>Touch:</b> drag to move, pinch to zoom, turn two fingers to turn, slide them up or down to tilt.</p>
   <p>Click or tap a label to fly to the place and open its card. Closing the card flies back.</p>
   <p><b>Atlas</b> lists Heinlein's places by district. Opening a district flies to it.</p>
-  <p><b>Tube-lev rides</b>, at the end of the Atlas, lists the rides in the front of a tube-lev: a magnetic train that runs in a glass tube. Open a ride, pick a station, then pick a train by its next stop. Drag to look around. Where two rides meet, a button on the panel changes to the other one. Tap a place name to open its card. The panel also has pause, speed, turn back and labels, and <b>×</b> or Escape brings you back to your view.</p>
+  <p><b>Tube-lev</b> lists the rides in the front of a tube-lev: a magnetic train that runs in a glass tube. Open a ride, pick a station, then pick a train by its next stop. Drag to look around. Where two rides meet, a button on the panel changes to the other one. Tap a place name to open its card. The panel also has pause, speed, turn back and labels, and <b>×</b> or Escape brings you back to your view.</p>
   <p><b>Beanstalk</b> holds the flight home. <b>Settings</b> switches the light between sunrise and earthlight.</p></div>`;
 const helpEnd = $('obReplay') ?? $('back');
 if (helpEnd) helpEnd.insertAdjacentHTML('beforebegin', HELP);
@@ -97,6 +97,11 @@ else $('helpPanel')?.insertAdjacentHTML('beforeend', HELP);
 // The stops' Atlas, a body of its own in the map's menu beside the city's Atlas, which it stands in for at a stop.
 
 const ATLAS = '<div class="bsAtlas" data-stop="midway"></div><div class="bsAtlas" data-stop="castle"></div><div class="bsAtlas" data-stop="moon"></div>';
+
+// At the Moon the map's Maglev tab reads Tube-lev and opens the tube-lev rides (#bsRides), a body of their own, in
+// place of New Angeles' train map.
+
+const rideTab = document.querySelector('#nav [data-tab=ride]'), MAGLEV = rideTab?.textContent;
 
 // ---------- legs ----------
 
@@ -786,10 +791,10 @@ function atlas(stop, body, ex) {
   if (!el) return;
   const sorted = [...body.places].sort((a, b) => a.pri - b.pri);
   const leaf = p => `<button class="leaf" data-p="${body.places.indexOf(p)}"><i style="background:#bfefff"></i>${esc(p.name)}</button>`;
+  if (stop === 'moon') rides($('bsRides'), ex);
   el.onclick = e => {
-    const b = e.target.closest('.leaf, [data-ride]');
+    const b = e.target.closest('.leaf');
     if (!b) return;
-    if (b.dataset.ride) return void ex.depart({ ride: b.dataset.ride, stop: b.dataset.stop, way: +b.dataset.way || 0 });
     ex.select(body.places[+b.dataset.p]);
     if (phone()) ctx?.hide();
   };
@@ -803,7 +808,7 @@ function atlas(stop, body, ex) {
   if (other) { groups.delete('\0other'); groups.set('\0other', other); }
   const list = [...groups.values()].filter(g => g.places.length);
   el.innerHTML = list.map((g, i) => `<details class="d" data-g="${i}"><summary><span>${esc(g.name)}</span><b>${g.places.length}</b></summary>
-      <div class="hd">Places</div>${g.places.map(leaf).join('')}</details>`).join('') + rideGroup(ex.ride?.rides ?? []);
+      <div class="hd">Places</div>${g.places.map(leaf).join('')}</details>`).join('');
 
   // A district without a view frames its places from where the camera looks now.
 
@@ -819,6 +824,20 @@ function atlas(stop, body, ex) {
     if (!e.target.open) return;
     for (const o of el.querySelectorAll('details.d[open]')) if (!o.contains(e.target)) o.open = false;
     if (e.target.dataset.g) fly(list[+e.target.dataset.g]);
+  }, true);
+}
+
+// The Moon's Tube-lev tab: a ride opens to its stations, and a station to its trains (rideGroup in menu.js).
+
+function rides(el, ex) {
+  el.innerHTML = rideGroup(ex.ride?.rides ?? []);
+  el.onclick = e => {
+    const b = e.target.closest('[data-ride]');
+    if (b) ex.depart({ ride: b.dataset.ride, stop: b.dataset.stop, way: +b.dataset.way || 0 });
+  };
+  el.addEventListener('toggle', e => {
+    if (!e.target.open) return;
+    for (const o of el.querySelectorAll('details.d[open]')) if (!o.contains(e.target)) o.open = false;
     if (e.target.matches('.stn')) e.target.scrollIntoView({ block: 'nearest' });
   }, true);
 }
@@ -862,6 +881,12 @@ export function open(body, hooks) {
   if ($('bsAtlas')) return;
   if (!$('bsGo')) body.innerHTML = menu;
   body.after(Object.assign(document.createElement('div'), { className: 'body', id: 'bsAtlas', innerHTML: ATLAS }));
+  $('bsAtlas').after(Object.assign(document.createElement('div'), { className: 'body', id: 'bsRides' }));
+  rideTab?.parentElement.addEventListener('click', e => {
+    if (!document.body.classList.contains('moon') || !e.target.closest('[data-tab=ride]')) return;
+    e.stopPropagation();
+    ctx.tab('ride');
+  }, true);
   $('bsGo').onclick = () => S && !trip && start('midway');
   $('bsGoCastle').onclick = () => S && !trip && start('castle');
   $('bsGoMoon').onclick = () => S && !trip && start('moon');
@@ -1158,7 +1183,7 @@ const ORBIT = { turns: true, drag: 'Drag to turn.', mouse: 'Scroll to zoom, righ
 const GUIDE = {
   midway: { ...ORBIT, title: 'Welcome to Midway Station', text: 'The station halfway up the Beanstalk, in geostationary orbit. Pick a place or look around.', rides: 'Beanstalk has the rides up to the Castle and down to New Angeles.' },
   castle: { ...ORBIT, title: 'Welcome to the Castle', text: 'The asteroid at the top of the Beanstalk. Pick a place or look around.', rides: 'Beanstalk has the flight to the Moon and the rides down to Midway Station and New Angeles.' },
-  moon: { title: 'Welcome to Heinlein', text: 'The Moon\'s city, on the Sea of Tranquility. Pick a place or look around.', drag: 'Drag to move.', mouse: 'Scroll to zoom, right-click-drag to turn.', touch: 'Pinch to zoom, twist to turn.', rides: 'Beanstalk has the flight to the Castle and the trip home to New Angeles.' },
+  moon: { title: 'Welcome to Heinlein', text: 'The Moon\'s city, on the Sea of Tranquility. Pick a place or look around.', drag: 'Drag to move.', mouse: 'Scroll to zoom, right-click-drag to turn.', touch: 'Pinch to zoom, twist to turn.', ride: 'Tube-lev takes you on a train ride over the colony and under it.', rides: 'Beanstalk has the flight to the Castle and the trip home to New Angeles.' },
 };
 
 // A hidden caption turns transparent, so a stale one never fades out over the next trip's first frames.
@@ -1170,6 +1195,7 @@ const mode = m => {
   document.body.classList.toggle('midway', m === 'midway');
   document.body.classList.toggle('castle', m === 'castle');
   document.body.classList.toggle('moon', m === 'moon');
+  if (rideTab) rideTab.textContent = m === 'moon' ? 'Tube-lev' : MAGLEV;
   ctx?.search?.(ROWS[m] ?? null, HINTS[m]);
   ctx?.guide?.(GUIDE[m] ? { ...GUIDE[m], look: S.ex[m].look } : null);
 };

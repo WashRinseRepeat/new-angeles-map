@@ -10,7 +10,7 @@ export const RIDE = { midway: 50, castle: 104, moon: 182 };
 const go = (id, cls = '') => `<button id="${id}"${cls && ` class="${cls}"`} disabled aria-busy="true">Loading…</button>`;
 export const esc = t => String(t ?? '').replace(/[&<>"]/g, c => `&${{ '&': 'amp', '<': 'lt', '>': 'gt', '"': 'quot' }[c]};`);
 
-// The rides at the end of the Moon's atlas, one row each in the plan's order. A ride with stops opens to them, as New
+// The rides in the Moon's Tube-lev tab, one row each in the plan's order. A ride with stops opens to them, as New
 // Angeles' lines do. Where trains leave both ways, a stop opens to them, each by its next stop, as on New Angeles' train
 // board. data-way is 1 along the ride and -1 against it. A ride without stops starts from its row. Tube-lev is the
 // Moon's maglev. The rides are INVENTED.
@@ -54,5 +54,5 @@ export const menu = `
 <div class="bsMoon">
   <div class="hd">Heinlein · the Moon</div>
   <div class="row"><button id="bsMHome">Home</button><button id="bsMCastle">Fly to the Castle</button><button id="bsMEarth">Home to Earth</button></div>
-  <small><span class="desk">Drag to move over the ground. Right-drag turns and tilts.</span><span class="touch">Drag to move. Turn two fingers to turn, slide them to tilt.</span> Atlas lists the colony's places and the tube-lev rides.</small>
+  <small><span class="desk">Drag to move over the ground. Right-drag turns and tilts.</span><span class="touch">Drag to move. Turn two fingers to turn, slide them to tilt.</span> Atlas lists the colony's places, and Tube-lev its rides.</small>
 </div>`;

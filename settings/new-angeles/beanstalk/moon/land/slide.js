@@ -90,20 +90,22 @@ export default async function build(K) {
     K.bar(new V(HERO.x - 2, top, HERO.z), new V(HERO.x - 2, top + 4, HERO.z), .1, { color: HUE.iron, seg: 5 }).beacon(new V(HERO.x - 2, top + 4.2, HERO.z), HUE.amber, { size: 1.1, mode: 'steady' }); }
 
   // ---------- lamp light on the ground ----------
-  // Each lamp's shadows are wedges behind the rocks, as long as the lamp's height gives.
+  // Each lamp's shadows are wedges behind the rocks, as long as the lamp's height gives. They draw on a canvas of their
+  // own (sh) and blur once, because a blur on each of the 800 wedges stalls a phone for seconds.
 
   const TW = 768, TH = Math.round(TW * DEEP / WIDE), x0 = X - WIDE / 2, z0 = Z - 398, px = TW / WIDE, data = new Uint8Array(TW * TH * 4), cv = Object.assign(document.createElement('canvas'), { width: TW, height: TH }), c2 = cv.getContext('2d', { willReadFrequently: true });
+  const sh = Object.assign(document.createElement('canvas'), { width: TW, height: TH }), s2 = sh.getContext('2d', { willReadFrequently: true });
   for (const [i, l] of lamps.entries()) {
     const lx = (l.p.x - x0) * px, lz = (l.p.z - z0) * px, ly = l.p.y, R = REACH[i], g = c2.createRadialGradient(lx, lz, 0, lx, lz, R * px);
     for (let k = 0; k <= 16; k++) { const d = k / 16 * R, q = 1 - d / R, v = Math.min(1, q * q / (1 + d * d / (R * R * SOFT[i])) * (.3 + .7 * l.h / Math.hypot(l.h, d * .55))); g.addColorStop(k / 16, `rgba(255,255,255,${v})`); }
     c2.globalCompositeOperation = 'source-over'; c2.fillStyle = '#000'; c2.fillRect(0, 0, TW, TH); c2.fillStyle = g; c2.fillRect(0, 0, TW, TH);
-    c2.fillStyle = 'rgba(0,0,0,.93)'; c2.filter = 'blur(.7px)';
+    s2.clearRect(0, 0, TW, TH); s2.fillStyle = 'rgba(0,0,0,.93)';
     for (const b of [HERO, ...big, ...mid, ...small]) {
       const dx = b.x - l.p.x, dz = b.z - l.p.z, d = Math.hypot(dx, dz); if (d > R || d < b.r + 1) continue;
       const top = b.y + b.r * .75, len = ly > top + .5 ? Math.min(d * (top - at(b.x, b.z)) / (ly - top), R) : R, ux = dx / d, uz = dz / d, w = b.r * .82, e = w * (d + len) / d * .8, q = (a, s) => [(b.x + ux * a - uz * s - x0) * px, (b.z + uz * a + ux * s - z0) * px];
-      c2.beginPath(); c2.moveTo(...q(0, w)); c2.lineTo(...q(len * .8, e)); c2.lineTo(...q(len + w * .6, e * .35)); c2.lineTo(...q(len + w * .6, -e * .35)); c2.lineTo(...q(len * .8, -e)); c2.lineTo(...q(0, -w)); c2.fill();
+      s2.beginPath(); s2.moveTo(...q(0, w)); s2.lineTo(...q(len * .8, e)); s2.lineTo(...q(len + w * .6, e * .35)); s2.lineTo(...q(len + w * .6, -e * .35)); s2.lineTo(...q(len * .8, -e)); s2.lineTo(...q(0, -w)); s2.fill();
     }
-    c2.filter = 'none';
+    c2.filter = 'blur(.7px)'; c2.drawImage(sh, 0, 0); c2.filter = 'none';
     const src = c2.getImageData(0, 0, TW, TH).data; for (let k = 0; k < TW * TH; k++) data[k * 4 + i] = src[k * 4];
     await K.rest();
   }

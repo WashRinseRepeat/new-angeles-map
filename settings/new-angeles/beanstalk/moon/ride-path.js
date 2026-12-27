@@ -8,6 +8,23 @@ import { DWELL, END_DWELL } from './ride-time.js';
 const { abs, exp, floor, hypot, max, min, round } = Math;
 const mix = (a, b, k) => a + (b - a) * k, sat = v => min(1, max(0, v)), ease = k => k * k * (3 - 2 * k);
 
+// The network and the rides take seconds on a phone, and every kit on a route asks for them. keep() holds the last
+// results per height function, keyed by the content that made them, so an edited plan gets new paths.
+
+const KEPT = new WeakMap(), IDS = new WeakMap();
+let nextId = 0;
+const idOf = o => { if (!IDS.has(o)) IDS.set(o, ++nextId); return IDS.get(o); };
+const listKey = list => list.map(idOf).join(',');
+function keep(at, key, make) {
+  let m = KEPT.get(at);
+  if (!m) KEPT.set(at, (m = new Map()));
+  if (!m.has(key)) {
+    m.set(key, make());
+    if (m.size > 24) m.delete(m.keys().next().value);
+  }
+  return m.get(key);
+}
+
 // ---------- curves ----------
 
 // A centripetal Catmull-Rom curve through [x, z] points, as three.js draws it. Returns f(t), t from 0 to 1.
@@ -75,14 +92,30 @@ export function path(at, pts, step, rise, { reach = 0, ends = null } = {}) {
 const CLEAR = { line: 14, belt: 15, corridor: 18.7, track: 13 }, RAMP = 150;
 const hill = (d, { flat = 0, ramp = RAMP } = {}) => exp(-((max(0, d - flat) / ramp) ** 2));
 
-// Where path p crosses path q in plan: s along p, the point, and the height of each there.
+// Where path p crosses path q in plan: s along p, the point, and the height of each there. q's segments sit in cells
+// of GRID meters, and a segment of p tests only those in the cells its box covers.
+
+const GRID = 160, cell = (a, b) => (a + 32768) * 65536 + b + 32768;
+const span = (u, v) => [floor(min(u, v) / GRID), floor(max(u, v) / GRID)];
+function cellsOf(q) {
+  const m = new Map();
+  for (let j = 0; j + 1 < q.n; j++) {
+    const [x0, x1] = span(q.X[j], q.X[j + 1]), [z0, z1] = span(q.Z[j], q.Z[j + 1]);
+    for (let a = x0; a <= x1; a++) for (let b = z0; b <= z1; b++) { const k = cell(a, b); if (!m.has(k)) m.set(k, []); m.get(k).push(j); }
+  }
+  return m;
+}
 
 export function crossings(p, q) {
   const out = [], box = o => [o.X, o.Z].map(a => a.reduce((b, v) => [min(b[0], v), max(b[1], v)], [1e9, -1e9])), [a, b] = [p.box ??= box(p), q.box ??= box(q)];
   if ([0, 1].some(k => a[k][0] > b[k][1] || b[k][0] > a[k][1])) return out;
+  const grid = (q.grid ??= cellsOf(q)), seen = new Int32Array(q.n).fill(-1), near = [];
   for (let i = 0; i + 1 < p.n; i++) {
-    const x = p.X[i], z = p.Z[i], dx = p.X[i + 1] - x, dz = p.Z[i + 1] - z;
-    for (let j = 0; j + 1 < q.n; j++) {
+    const x = p.X[i], z = p.Z[i], dx = p.X[i + 1] - x, dz = p.Z[i + 1] - z, [x0, x1] = span(x, x + dx), [z0, z1] = span(z, z + dz);
+    near.length = 0;
+    for (let c = x0; c <= x1; c++) for (let d = z0; d <= z1; d++) for (const j of grid.get(cell(c, d)) ?? []) if (seen[j] !== i) { seen[j] = i; near.push(j); }
+    near.sort((u, v) => u - v);
+    for (const j of near) {
       const ex = q.X[j + 1] - q.X[j], ez = q.Z[j + 1] - q.Z[j], fx = q.X[j] - x, fz = q.Z[j] - z, den = dx * ez - dz * ex;
       if (!den) continue;
       const u = (fx * ez - fz * ex) / den, v = (fx * dz - fz * dx) / den;
@@ -117,6 +150,10 @@ export const inCut = (l, u) => { for (const [a, b] of l.cut ?? []) { const e = 1
 // everything that a tube has to cross.
 
 export function network(plan, at) {
+  const { rides, ride, ...rest } = plan;
+  return keep(at, 'net ' + JSON.stringify(rest), () => makeNetwork(plan, at));
+}
+function makeNetwork(plan, at) {
   const S = plan.sites, ends = stationEnds(S), T = plan.track, over = (a, b) => hypot(a.x - b.x, a.z - b.z);
   const roads = plan.roads.map(r => Object.assign(path(at, r.pts, 21, () => 0), { r }));
   const belts = plan.belts.map(b => Object.assign(path(at, b, 30, () => 9, { reach: 200 }), { kind: 'belt' }));
@@ -152,6 +189,9 @@ export const ridesOf = plan => plan.rides ?? (plan.ride ? [{ id: 'loop', name: '
 // The path of every ride, in the plan's order, with its id and name. Each ride also rises over the rides before it in the list.
 
 export function ridePaths(plan, at, lines = network(plan, at).all) {
+  return keep(at, `rides ${listKey(lines)} ${JSON.stringify(ridesOf(plan))}`, () => makeRides(plan, at, lines));
+}
+function makeRides(plan, at, lines) {
   const paths = [];
   for (const ride of ridesOf(plan)) paths.push(Object.assign(routePath(ride, at, [...lines, ...paths.map(p => p.track)]), { id: ride.id, name: ride.name }));
   return paths;
@@ -211,10 +251,11 @@ export function shallows({ track: { X, Y, Z, S, n }, sample }, deep = 16) {
   return out;
 }
 
-// Whether path p comes within d meters of a point in plan.
+// Whether path p comes within d meters of a point in plan. Only the segments in the cells round the point can.
 
 export function passes(p, x, z, d) {
-  for (let i = 0; i + 1 < p.n; i++) {
+  const grid = (p.grid ??= cellsOf(p)), [x0, x1] = span(x - d, x + d), [z0, z1] = span(z - d, z + d);
+  for (let c = x0; c <= x1; c++) for (let e = z0; e <= z1; e++) for (const i of grid.get(cell(c, e)) ?? []) {
     const a = p.X[i], b = p.Z[i], dx = p.X[i + 1] - a, dz = p.Z[i + 1] - b, u = sat(((x - a) * dx + (z - b) * dz) / (dx * dx + dz * dz));
     if (hypot(a + dx * u - x, b + dz * u - z) < d) return true;
   }
@@ -258,7 +299,11 @@ export const COVER = { depth: 7.6, reach: 700 };
 
 const LEVEL = 55;
 
-export function routePath({ pts, closed = true, stops = [], sights = [], hints = [] }, at, lines) {
+export function routePath(ride, at, lines) {
+  const { pts, closed = true, stops = [], sights = [], hints = [] } = ride;
+  return keep(at, `route ${listKey(lines)} ${JSON.stringify({ pts, closed, stops, sights, hints })}`, () => makeRoute(ride, at, lines));
+}
+function makeRoute({ pts, closed = true, stops = [], sights = [], hints = [] }, at, lines) {
   const knots = [], ring = curve(pts, STEP, closed, knots), n = ring.length - 1, X = ring.map(p => p[0]), Z = ring.map(p => p[1]);
   let len = 0;
   for (let i = 0; i < n; i++) len += hypot(X[i + 1] - X[i], Z[i + 1] - Z[i]);
