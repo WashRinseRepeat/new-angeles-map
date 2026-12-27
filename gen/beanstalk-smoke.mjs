@@ -1,5 +1,5 @@
 // Fast smoke test for the Beanstalk part of the map. About 2-4 min, most of it building the Moon. Run it after every Beanstalk change.
-// Checks the tab, its list on the first tap, the ride times in it, the Moon deep link, one atlas card each at Midway, the Castle and the Moon,
+// Checks the tab, its stops on the first tap, "You are here" and a working ride button at each stop, the ride times in it, the Moon deep link, one atlas card each at Midway, the Castle and the Moon,
 // the Moon's light switch both ways, the tube-lev ride, a trip to the Moon started from New Angeles while the colony still builds, page,
 // shader or GL errors, and any console error at the Moon.
 // Usage: node spikes/map/gen/beanstalk-smoke.mjs
@@ -35,6 +35,39 @@ async function open(query, every = false) {
 
 const hold = page => page.evaluate(async () => { window.__bs = await import('./settings/new-angeles/beanstalk/beanstalk.js'); });
 
+// The selector at a stop: "You are here" stands on that stop alone, every other stop has a button that names where it goes
+// and no time, and each ride that is ready starts and cancels back to the stop.
+
+async function selector(page, at) {
+  try {
+    await page.waitForFunction(() => performance.getEntriesByName('bs:moon-ready').length, null, { timeout: 180000, polling: 500 });
+    const r = await page.evaluate(async at => {
+      const { debug } = window.__bs ?? await import('./settings/new-angeles/beanstalk/beanstalk.js'), { RIDE } = await import('./settings/new-angeles/beanstalk/menu.js');
+      const NAME = { root: 'the Root', midway: 'Midway Station', castle: 'the Castle', moon: 'the Moon' }, bad = [], went = [], pause = ms => new Promise(ok => setTimeout(ok, ms));
+      const until = async f => { for (let i = 0; i < 400 && !f(); i++) await pause(50); return f(); }, there = () => (at === 'root' ? !debug().trip : debug().trip?.phase === at && !debug().trip.sw);
+      const marks = [...document.querySelectorAll('#offworld .opt')].filter(o => o.querySelector('small').textContent === 'You are here').map(o => o.dataset.k).join();
+      if (marks !== at) bad.push(`You are here at "${marks}"`);
+      if (document.querySelector('#offworld .cam').hidden !== (at === 'root')) bad.push('Home view');
+      for (const k of Object.keys(NAME)) {
+        const b = document.getElementById(`bsGo-${k}`);
+        if (k === at) { if (!b.hidden) bad.push(`${k} has a button`); continue; }
+        const to = RIDE[at][k] ? k : 'castle', says = b.textContent;
+        if (b.hidden || b.dataset.to !== to || !says.includes(NAME[to]) || /\d/.test(says)) bad.push(`${k}: "${says}"`);
+        document.querySelector(`#offworld input[value=${k}]`).click();
+        b.click();
+        if (!await until(() => debug().trip?.route && !debug().trip.sw && debug().trip.phase !== at)) { bad.push(`${k}: no ride`); continue; }
+        if (debug().trip.route.final !== to) bad.push(`${k}: rides to ${debug().trip.route.final}`);
+        document.getElementById('bsStop').click();
+        if (!await until(there)) { bad.push(`${k}: no way back`); break; }
+        if (!document.querySelector(`#offworld input[value=${k}]`).checked) bad.push(`${k}: not chosen after the cancel`);
+        went.push(says);
+      }
+      return { bad, went };
+    }, at);
+    say(!r.bad.length && r.went.length === 3, `the selector at ${at}`, r.bad.join('; ') || r.went.join(', '));
+  } catch (e) { say(false, `the selector at ${at}`, e.message.split('\n')[0]); }
+}
+
 try {
   {
     const page = await open('');
@@ -43,25 +76,28 @@ try {
       say(true, 'offworld tab present');
     } catch { say(false, 'offworld tab present', 'tab [data-tab=offworld] missing'); }
 
-    // The list shows in the same frame as the tap, before the ride's module arrives, and its texts stay the same
-    // while the rides build. Only the buttons change.
+    // The stops show in the same frame as the tap, before the ride's module arrives. A stop can be chosen at once, and
+    // the tab keeps its height while the rides build.
 
     try {
       await page.route('**/beanstalk/beanstalk.js', async r => { await new Promise(ok => setTimeout(ok, 1500)); await r.fallback(); });
-      await page.waitForFunction(() => window.spike && document.getElementById('bsGo'), null, { timeout: 20000 });
+      await page.waitForFunction(() => window.spike && document.getElementById('bsGo-midway'), null, { timeout: 20000 });
       const r = await page.evaluate(async () => {
-        const list = () => [...document.querySelectorAll('#offworld li > div')].map(e => e.textContent).join(' | '), go = document.getElementById('bsGoCastle');
+        const tab = document.getElementById('offworld'), go = document.getElementById('bsGo-castle'), plan = go.closest('.plan'), see = () => getComputedStyle(plan).visibility;
         document.querySelector('[data-tab=offworld]').click();
-        const high = document.getElementById('offworld').scrollHeight, first = list(), texts = new Set([first]), said = go.textContent, t0 = Date.now();
-        while (go.disabled && Date.now() - t0 < 25000) { texts.add(list()); await new Promise(ok => setTimeout(ok, 50)); }
-        texts.add(list());
+        const high = tab.scrollHeight, highs = new Set([high]), said = go.textContent, hid = see(), t0 = Date.now();
+        document.querySelector('#offworld input[value=castle]').click();
+        const shown = see();
+        while (go.dataset.st !== 'ready' && Date.now() - t0 < 25000) { highs.add(tab.scrollHeight); await new Promise(ok => setTimeout(ok, 50)); }
+        highs.add(tab.scrollHeight);
         const m = await import('./settings/new-angeles/beanstalk/beanstalk.js'), { RIDE } = await import('./settings/new-angeles/beanstalk/menu.js');
-        return { high, texts: [...texts], said, end: go.textContent, busy: go.getAttribute('aria-busy'), real: m.debug().rideTimes(), shown: RIDE };
+        return { high, highs: [...highs], said, picks: hid === 'hidden' && shown === 'visible', end: go.textContent, busy: go.getAttribute('aria-busy'), off: go.getAttribute('aria-disabled'), real: m.debug().rideTimes(), shown: RIDE.root };
       });
-      say(r.high > 120 && r.said === 'Loading…', 'the first tap shows the list', `${r.high} px, "${r.said}"`);
-      say(r.texts.length === 1 && r.end === 'Ride up' && r.busy === 'false', 'the list stays the same while the rides build', r.texts.length > 1 ? r.texts.join(' THEN ') : r.end);
+      say(r.high > 120 && r.said === 'Loading the ride to the Castle' && r.picks, 'the first tap shows the stops', `${r.high} px, "${r.said}"`);
+      say(r.highs.length === 1 && r.end === 'Ride up to the Castle' && r.busy === 'false' && r.off === 'false', 'the tab stays the same height while the rides build', `${r.highs.join(', ')} px, "${r.end}"`);
       say(Object.keys(r.real).every(k => r.real[k] === r.shown[k]) && r.real.midway && r.real.castle, 'the ride times match the built rides', `menu.js ${JSON.stringify(r.shown)}, built ${JSON.stringify(r.real)}`);
-    } catch (e) { say(false, 'the first tap shows the list', e.message.split('\n')[0]); }
+      await selector(page, 'root');
+    } catch (e) { say(false, 'the first tap shows the stops', e.message.split('\n')[0]); }
     await page.close();
   }
 
@@ -86,6 +122,7 @@ try {
       const bad = [!c.type && 'no .type line', c.p < 2 && `${c.p} .sum paragraphs (need 2)`].filter(Boolean);
       say(!bad.length, `${stop} atlas card "${c.h2}"`, bad.join(', '));
     } catch (e) { say(false, `${stop} atlas card`, e.message.split('\n')[0]); }
+    await selector(page, stop);
     await page.close();
   }
 
@@ -94,7 +131,7 @@ try {
 
   {
     const page = await open('?beanstalk=moon&moonlight=sun', true);
-    const there = () => hold(page).then(() => page.waitForFunction(() => window.__bs.debug().trip?.phase === 'moon' || document.getElementById('bsGoMoon')?.textContent === 'Unavailable', null, { timeout: 180000, polling: 1000 })).then(() => page.evaluate(() => {
+    const there = () => hold(page).then(() => page.waitForFunction(() => window.__bs.debug().trip?.phase === 'moon' || document.getElementById('bsGo-moon')?.dataset.st === 'failed', null, { timeout: 180000, polling: 1000 })).then(() => page.evaluate(() => {
       if (!document.body.classList.contains('moon')) throw new Error('the Moon is unavailable');
     }));
     try {
@@ -110,8 +147,9 @@ try {
       });
       const bad = [!card.districts && 'the atlas has no districts', !card.open && 'did not open', !/^Heinlein( · |$)/.test(card.kicker) && `kicker "${card.kicker}"`, !card.p && 'no text', !card.shut && 'did not close'].filter(Boolean);
       say(!bad.length, `moon atlas card "${card.h2}"`, bad.join(', '));
-      const time = await page.evaluate(async () => [(await import('./settings/new-angeles/beanstalk/beanstalk.js')).debug().rideTimes().moon, (await import('./settings/new-angeles/beanstalk/menu.js')).RIDE.moon]);
+      const time = await page.evaluate(async () => [(await import('./settings/new-angeles/beanstalk/beanstalk.js')).debug().rideTimes().moon, (await import('./settings/new-angeles/beanstalk/menu.js')).RIDE.root.moon]);
       say(time[0] === time[1], 'the ride time to the Moon matches the built ride', `menu.js ${time[1]}, built ${time[0]}`);
+      await selector(page, 'moon');
       for (const mode of ['earth', 'sun']) {
         const how = await page.evaluate(async v => {
           const { S } = (await import('./settings/new-angeles/beanstalk/beanstalk.js')).debug(), sel = document.getElementById('bsLight'), real = S.moon.relight;
@@ -278,7 +316,7 @@ try {
       await page.waitForFunction(() => document.querySelector('[data-tab=offworld]'), null, { timeout: 90000 });
       await page.evaluate(() => document.querySelector('[data-tab=offworld]').click());
       await page.waitForFunction(() => performance.getEntriesByName('bs:moon-ready').length, null, { timeout: 180000, polling: 100 });
-      const early = await page.evaluate(() => { document.getElementById('bsGoMoon').click(); return !performance.getEntriesByName('bs:moon-done').length; });
+      const early = await page.evaluate(() => { document.getElementById('bsGo-moon').click(); return !performance.getEntriesByName('bs:moon-done').length; });
       await leg('upper', 120000);
       await page.evaluate(() => { const t = window.__bs.debug().trip; t.t = t.leg.TOP - 2; });
       await leg('moon');

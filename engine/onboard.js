@@ -35,7 +35,7 @@ const STEPS = [
   { at: ['.qwrap', '[data-tab=atlas]'], text: () => 'Search or browse for landmarks.' },
   { at: ['[data-tab=sessions]'], text: () => toursText() },
   { at: ['[data-tab=ride]'], text: () => stop?.ride ?? 'Maglev takes you on a relaxing train ride along any line.' },
-  { at: ['[data-tab=offworld]'], text: () => stop?.rides ?? 'Beanstalk rides the tether up to Midway Station and the Castle, and flies on to the Moon.' },
+  { at: ['[data-tab=offworld]'], text: () => stop?.rides ?? 'Beanstalk rides the cable up to Midway Station and the Castle, and flies on to the Moon.' },
   { at: ['#gfx', '#help'], text: () => `The sliders set the graphics for your machine. ${QI} explains the controls and replays this tour.` },
 ];
 

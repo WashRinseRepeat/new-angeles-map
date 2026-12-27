@@ -1,4 +1,4 @@
-/* The Beanstalk tab: the stops and each stop's controls in the map's menu, the ride's readouts and captions, and
+/* The Beanstalk tab: the stops and their rides in the map's menu, the ride's readouts and captions, and
    the stops' Atlas, help, labels and card. Colors come from ui.css. While riding, the map's own panels hide. At a
    stop (body class midway or castle) the menu shows Atlas and this tab, and help and settings stay. */
 
@@ -43,38 +43,82 @@ body.midway #helpPanel .bsHelp[data-stop=midway], body.castle #helpPanel .bsHelp
 
 body:is(.midway, .castle, .moon) :is(#nav, #bsCard, #helpPanel, #musicPanel, #gfxPanel) { touch-action: pan-y; }
 
-/* ---------- the tab: stops, and each stop's controls ---------- */
+/* ---------- the tab: the cable with its stops, and the chosen stop's panel ---------- */
 
-#offworld ol { list-style: none; margin: 0; padding: 0 2px; position: relative; }
-#offworld ol::before { content: ''; position: absolute; left: 9px; top: 12px; bottom: 18px; width: 2px; background: linear-gradient(var(--accent), rgba(127, 243, 255, .25)); box-shadow: 0 0 8px var(--accent); }
-#offworld li { position: relative; display: grid; grid-template-columns: 16px 1fr auto; gap: 10px; align-items: center; padding: 8px 0; }
-#offworld .dot { width: 16px; height: 16px; box-sizing: border-box; border-radius: 50%; background: var(--bg); border: 2px solid var(--accent); z-index: 1; }
-#offworld li.here .dot { background: var(--accent); box-shadow: 0 0 10px var(--accent); }
-#offworld li b { display: block; color: var(--bright); font-size: 13px; }
-#offworld li small { color: var(--muted); font-size: 12px; }
-#offworld .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 2px 6px; }
-#offworld .go { background: var(--accent); color: #031016; border: 0; font-weight: 700; padding: 6px 12px; box-shadow: 0 0 14px rgba(127, 243, 255, .5); }
-#offworld .go:disabled { opacity: .5; box-shadow: none; }
+#nav[data-tab=offworld] { max-height: calc(100dvh - 46px); }
+#nav #offworld :is(p, h3) { margin: 0; }
+#offworld .intro { padding: 0 4px 6px; font-size: 13px; line-height: 1.4; color: var(--text-2); }
+#offworld .bsWait, #welcome .bsWait { margin: 2px 2px 6px; font-size: 12px; color: var(--accent); }
+#nav #offworld .bsWait { margin: 0 4px 6px; }
 
-/* A button whose ride still builds breathes. Opacity runs beside the build, so it never stalls. */
+#offworld .strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+#offworld .opt { position: relative; display: grid; justify-items: center; align-content: start; gap: 4px; padding: 8px 0 7px; border: 1px solid transparent; border-radius: 10px; font-size: 13px; line-height: 1.3; cursor: pointer; touch-action: manipulation; }
+#offworld .opt input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; z-index: 3; }
+#offworld .opt:has(:checked) { background: var(--hover); border-color: var(--line-on); }
+#offworld .opt:has(:focus-visible) { outline: 2px solid #fff; outline-offset: 1px; z-index: 4; }
+#offworld .glyph { width: 34px; height: 30px; fill: none; stroke: var(--faint); stroke-width: 1.7; stroke-linejoin: round; stroke-linecap: round; }
+#offworld .opt.here .glyph { stroke: var(--accent); }
+#offworld .opt:has(:checked) .glyph { stroke: #fff; }
+#offworld .dot { position: relative; z-index: 2; box-sizing: border-box; width: 16px; height: 16px; margin: 5px 0; border-radius: 50%; border: 3px solid var(--button-text); background: var(--bg); }
+#offworld .opt:has(:checked) .dot { border-color: #fff; box-shadow: 0 0 12px var(--accent); }
+#offworld .opt.here .dot { border-color: var(--accent); background: var(--accent); box-shadow: 0 0 0 4px var(--bg), 0 0 0 6px var(--accent), 0 0 18px var(--accent); }
+#offworld .opt b { font-weight: 600; color: var(--bright); }
+#offworld .opt small { font-size: 12px; color: var(--muted-2); white-space: nowrap; }
+#offworld .opt.here small { color: var(--accent); font-weight: 600; }
+@media (hover: hover) { #offworld .opt:hover { background: var(--hover); } }
 
-#offworld button[aria-busy=true] { animation: bsBusy 1.4s ease-in-out infinite alternate; }
-@keyframes bsBusy { from { opacity: .4; } to { opacity: .85; } }
-#offworld .beyond { margin: 6px 0 2px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--line); padding-top: 8px; }
-:is(#offworld, #welcome) .bsWait { margin: 2px 2px 6px; font-size: 12px; color: var(--accent); }
-#offworld .beyond.credit { margin-top: 0; border-top: 0; padding-top: 0; font-size: 11px; }
-#offworld :is(.bsMid, .bsCastle, .bsMoon) { display: none; }
-body.midway #offworld .bsMid, body.castle #offworld .bsCastle, body.moon #offworld .bsMoon { display: block; }
-:is(body.midway, body.castle, body.moon) #offworld .bsStops { display: none; }
-#offworld :is(.bsMid, .bsCastle, .bsMoon) .row { display: flex; gap: 6px; margin: 2px 0 6px; }
-#offworld :is(.bsMid, .bsCastle, .bsMoon) .row button { flex: 1; }
-#offworld :is(.bsMid, .bsCastle, .bsMoon) small { display: block; color: var(--muted); font-size: 12px; line-height: 1.4; margin: 0 2px 4px; }
-#offworld :is(.bsMid, .bsCastle, .bsMoon) .hd { padding-left: 4px; margin: 0 0 6px; }
+/* The cable from each stop to the next, dashed where the ferry flies. The way from here to the chosen stop lights up. */
+
+#offworld .opt:not(:last-child)::after { content: ''; position: absolute; z-index: 1; left: calc(50% + 7px); width: calc(100% - 12px); top: 53px; height: 4px; --seg: rgba(127, 243, 255, .32); background: var(--seg); }
+#offworld .opt[data-k=castle]::after { background: repeating-linear-gradient(90deg, var(--seg) 0 5px, transparent 5px 10px); }
+#offworld .opt:is(.here, .here ~ .opt):not(:has(:checked), :has(:checked) ~ .opt)::after,
+#offworld .opt:is(:has(:checked), :has(:checked) ~ .opt):not(.here, .here ~ .opt)::after { --seg: var(--accent); filter: drop-shadow(0 0 4px var(--accent)); }
+
+/* The four panels share one place, so the tab keeps its height when another stop is chosen. */
+
+#offworld .plans { display: grid; margin-top: 8px; padding: 10px 4px 0; border-top: 1px solid var(--line); }
+#offworld .plan { grid-area: 1 / 1; visibility: hidden; display: grid; gap: 10px; align-content: space-between; }
+#offworld .bsPlan:has([value=root]:checked) [data-k=root], #offworld .bsPlan:has([value=midway]:checked) [data-k=midway],
+#offworld .bsPlan:has([value=castle]:checked) [data-k=castle], #offworld .bsPlan:has([value=moon]:checked) [data-k=moon] { visibility: visible; }
+#offworld .plan h3 { font-size: 17px; line-height: 1.3; color: var(--bright); }
+#offworld .plan h3 small { margin-left: 4px; font-size: 12px; font-weight: 400; color: var(--muted-2); }
+#nav #offworld .plan p { margin-top: 3px; font-size: 13px; line-height: 1.4; color: var(--text-2); }
+#nav #offworld .plan p.way { font-size: 12px; color: var(--muted-2); }
+#nav #offworld .plan:has([data-st=failed]) p.way { color: var(--warm); }
+#offworld .cta { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 46px; padding: 6px 12px; border: 0; border-radius: 8px; background: var(--accent); color: #031016; font-size: 14px; font-weight: 700; }
+#offworld .cta[hidden], #offworld .cam[hidden], #offworld .cam p[hidden] { display: none; }
+#offworld .cta svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+#offworld .cta:is([aria-disabled=true], [data-st=failed]) { background: var(--button); color: var(--text-3); box-shadow: inset 0 0 0 1px var(--line-2); font-weight: 500; }
+#offworld .cta[aria-disabled=true] { cursor: default; }
+#offworld .cta[data-st=failed] { background: var(--button-on); color: var(--accent); box-shadow: inset 0 0 0 1px var(--line-on); }
+#offworld button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+@media (hover: hover) { #offworld .cta:not([aria-disabled=true]):hover { filter: brightness(1.12); } }
+#offworld .spin { flex: none; width: 12px; height: 12px; border-radius: 50%; border: 2px solid rgba(127, 243, 255, .25); border-top-color: var(--accent); animation: bsSpin 1s linear infinite; }
+@keyframes bsSpin { to { transform: rotate(1turn); } }
+
+/* The camera at a stop: its hint and the way back to the first view. */
+
+#offworld .cam { display: flex; align-items: center; gap: 12px; margin-top: 10px; padding: 8px 4px 0; border-top: 1px solid var(--line); }
+#offworld .cam p { flex: 1; font-size: 12px; line-height: 1.4; color: var(--muted-2); }
+#offworld .cam button { flex: none; min-height: 40px; padding: 0 12px; border-color: var(--line-on); border-radius: 8px; color: var(--text-2); font-size: 13px; }
+#nav #offworld .credit { padding: 8px 4px 2px; font-size: 11px; color: var(--muted); }
 
 /* Mouse and touch hints, split as in the help panel. */
 
 @media (pointer: coarse) { #offworld .desk { display: none; } }
 @media (pointer: fine) { #offworld .touch { display: none; } }
+
+/* A phone on its side: the tab drops the pictures, and at a stop the intro too, so the ride button shows without a scroll. */
+
+@media (max-height: 500px) {
+  #offworld .glyph, #offworld .bsPlan:not([data-at=root]) .intro { display: none; }
+  #offworld .opt { gap: 2px; padding: 6px 0 5px; }
+  #offworld .dot { margin: 3px 0 5px; }
+  #offworld .opt:not(:last-child)::after { top: 15px; }
+  #offworld .intro { padding-bottom: 2px; }
+  #offworld .plans { margin-top: 4px; padding-top: 6px; }
+  #offworld .plan { gap: 4px; }
+}
 
 /* ---------- the climb ---------- */
 

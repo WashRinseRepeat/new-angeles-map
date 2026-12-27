@@ -34,7 +34,7 @@ import { midway } from './station.js';
 import { AIM, BEATS, DEPART, DOCKED, END, ENTER, GLIDE, HANDOVER, HC, HS, IN, RIDE_BLOOM, climb } from './climb.js';
 import { explore, homeView, tripBloom, tripOutput } from './midway.js';
 import { TAIL, board } from './board.js';
-import { esc, menu, rideGroup } from './menu.js';
+import { choose, draw, esc, menu, rideGroup } from './menu.js';
 
 const smooth = THREE.MathUtils.smoothstep, smoother = THREE.MathUtils.smootherstep, clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp;
 const $ = id => document.getElementById(id);
@@ -72,16 +72,16 @@ document.body.insertAdjacentHTML('beforeend', `
 
 // Help for each stop. At a stop it takes the place of the map's help, above the tour's replay button and the way back.
 
-const MOVE = `<p class="desk"><b>Mouse:</b> drag to turn, right-drag or Shift-drag to move along the tether, scroll to zoom. The arrow keys turn and move too.</p>
-  <p class="touch"><b>Touch:</b> drag to turn, pinch to zoom, slide two fingers up or down to move along the tether.</p>
+const MOVE = `<p class="desk"><b>Mouse:</b> drag to turn, right-drag or Shift-drag to move along the cable, scroll to zoom. The arrow keys turn and move too.</p>
+  <p class="touch"><b>Touch:</b> drag to turn, pinch to zoom, slide two fingers up or down to move along the cable.</p>
   <p>Click or tap a label to fly to the place and open its card. Closing the card flies back. Landmarks worth seeing inside open as you come close.</p>`;
 const HELP = `
 <div class="bsHelp" data-stop="midway"><h2>Midway Station</h2>${MOVE}
   <p><b>Atlas</b> lists the station's places by district. Opening a district flies to it.</p>
-  <p><b>Beanstalk</b> holds the rides up to the Castle and down to New Angeles, and the home view.</p></div>
+  <p><b>Beanstalk</b> holds the rides up to the Castle and down to the Root in New Angeles. <b>Home view</b> there moves the camera back to where it started.</p></div>
 <div class="bsHelp" data-stop="castle"><h2>The Castle</h2>${MOVE}
   <p><b>Atlas</b> lists the Castle's places by district. Opening a district flies to it.</p>
-  <p><b>Beanstalk</b> holds the flight to the Moon, the rides down and the home view.</p></div>
+  <p><b>Beanstalk</b> holds the flight to the Moon and the rides down to Midway Station and the Root in New Angeles. <b>Home view</b> there moves the camera back to where it started.</p></div>
 <div class="bsHelp" data-stop="moon"><h2>Heinlein</h2>
   <p class="desk"><b>Mouse:</b> drag to move over the ground, right-drag to turn and tilt, scroll to zoom.<br>
     <b>Trackpad:</b> two fingers to move, pinch to zoom, <kbd>⌥</kbd> and two fingers to turn and tilt.</p>
@@ -89,7 +89,7 @@ const HELP = `
   <p>Click or tap a label to fly to the place and open its card. Closing the card flies back.</p>
   <p><b>Atlas</b> lists Heinlein's places by district. Opening a district flies to it.</p>
   <p><b>Tube-lev</b> lists the rides in the front of a tube-lev: a magnetic train that runs in a glass tube. Open a ride, pick a station, then pick a train by its next stop. Drag to look around. Where two rides meet, a button on the panel changes to the other one. Tap a place name to open its card. The panel also has pause, speed, turn back and labels, and <b>×</b> or Escape brings you back to your view.</p>
-  <p><b>Beanstalk</b> holds the flight home. <b>Settings</b> switches the light between sunrise and earthlight.</p></div>`;
+  <p><b>Beanstalk</b> holds the flights to the Castle and to the Root in New Angeles. <b>Home view</b> there moves the camera back to where it started. <b>Settings</b> switches the light between sunrise and earthlight.</p></div>`;
 const helpEnd = $('obReplay') ?? $('back');
 if (helpEnd) helpEnd.insertAdjacentHTML('beforebegin', HELP);
 else $('helpPanel')?.insertAdjacentHTML('beforeend', HELP);
@@ -842,22 +842,53 @@ function rides(el, ex) {
   }, true);
 }
 
-// Buttons wake as their scenes come ready.
+// The Beanstalk tab follows the visitor's stop, and its buttons wake as their scenes come ready. Every stop below the
+// visitor is built, since the ride up went through it or the build made it first.
 
+const UP = ['root', 'midway', 'castle', 'moon'], here = () => (UP.includes(trip?.phase) ? trip.phase : 'root');
+function rideState(to) {
+  if (UP.indexOf(to) < UP.indexOf(here())) return 'ready';
+  const on = { midway: S?.midwayReady, castle: S?.ex.castle && !castleFailed, moon: S?.legs.moon }[to];
+  return on ? 'ready' : { midway: midwayFailed, castle: castleFailed, moon: castleFailed || moonFailed }[to] ? 'failed' : 'loading';
+}
 function ready() {
-  if (!$('bsGo')) return;
-  const wake = (id, on, failed) => {
-    Object.assign($(id), { disabled: !on, textContent: on ? 'Ride up' : failed ? 'Unavailable' : 'Loading…' });
-    $(id).setAttribute('aria-busy', !on && !failed);
-  };
-  wake('bsGo', !!S?.midwayReady, midwayFailed);
-  for (const id of ['bsGoCastle', 'bsUp']) wake(id, !!S?.ex.castle && !castleFailed, castleFailed);
-  for (const id of ['bsGoMoon', 'bsToMoon']) wake(id, !!S?.legs.moon, castleFailed || moonFailed);
-  if (S?.legs.moon) $('bsToMoon').textContent = 'Fly to the Moon';
+  const el = document.querySelector('#offworld .bsPlan');
+  if (el) draw(el, here(), rideState);
+  if (DEV && rideState(DEV) === 'failed') document.querySelector('.bsWait')?.remove();
+}
+
+// The stop a visitor set out for. Where the way there changes at the Castle, the tab offers it again on arrival.
+
+let goal = null, left = false;
+function arrived() {
+  left ||= here() !== 'root';
+  const el = document.querySelector('#offworld .bsPlan');
+  if (!el) return;
+  ready();
+  choose(el, here(), goal);
+  goal = null;
+}
+
+// One button for every ride. A ride that did not load gets a fresh start of the page at the stop the visitor is at. A
+// link whose own stop did not load is kept, so the page tries that stop again. left is true once a visitor was at a stop.
+
+function ride(b) {
+  const { to, st } = b.dataset, at = here();
+  if (st === 'failed') {
+    const u = new URL(location.href);
+    if (left || !DEV) {
+      for (const k of ['trip', 'ride', 'stop', 'at', 'pause']) u.searchParams.delete(k);
+      u.searchParams.set('beanstalk', at);
+    }
+    return location.assign(u);
+  }
+  if (st !== 'ready' || trip?.sw || (trip && at === 'root')) return;
+  goal = b.closest('.plan').dataset.k;
+  if (at === 'root') start(to); else depart(to);
 }
 
 // The seconds of each ride up from the Root, once both legs are built. The Castle's ride is the lower leg to the dock,
-// the change of pods and the upper leg. A trip to the Moon leaves the upper leg at its TOP. The menu shows these times from the start (RIDE in menu.js).
+// the passage through Midway and the upper leg. A trip to the Moon leaves the upper leg at its TOP. The menu shows these times from the start (RIDE in menu.js).
 
 function rideTimes() {
   const up = S.legs.upper, run = layered(up) ? handover(up) : { t: 0, T: RUN }, hall = S.board ? S.board.U.J - S.board.tJ : 0;
@@ -867,8 +898,9 @@ function rideTimes() {
 
 // nav.js calls open each time the tab opens, with the tab's body and the menu's hooks: stop ends the map's own
 // tours and cards, show opens the tab and hide shuts the menu. ?beanstalk=castle or ?beanstalk=midway (or &stop=)
-// opens that stop as soon as it is built. Until then a line in the tab says so and the city stays in view. While the
-// welcome card is up, the line stands there, and the tab opens when the card shuts.
+// opens that stop as soon as it is built. Until then the stop is chosen, a line in the tab says so and the city stays in
+// view. While the welcome card is up, the line stands there. The tab opens when the card shuts, unless the view is at the
+// stop by then. A stop that did not load stays chosen, so its message shows.
 
 const DEV = (q => ['castle', 'midway', 'moon'].find(s => q.get('beanstalk') === s || q.get('stop') === s))(new URLSearchParams(location.search));
 
@@ -879,7 +911,7 @@ const RIDE_LINK = (q => (q.get('ride') ? { ride: q.get('ride'), stop: q.get('sto
 export function open(body, hooks) {
   ctx = hooks;
   if ($('bsAtlas')) return;
-  if (!$('bsGo')) body.innerHTML = menu;
+  if (!body.querySelector('.bsPlan')) body.innerHTML = menu;
   body.after(Object.assign(document.createElement('div'), { className: 'body', id: 'bsAtlas', innerHTML: ATLAS }));
   $('bsAtlas').after(Object.assign(document.createElement('div'), { className: 'body', id: 'bsRides' }));
   rideTab?.parentElement.addEventListener('click', e => {
@@ -887,32 +919,29 @@ export function open(body, hooks) {
     e.stopPropagation();
     ctx.tab('ride');
   }, true);
-  $('bsGo').onclick = () => S && !trip && start('midway');
-  $('bsGoCastle').onclick = () => S && !trip && start('castle');
-  $('bsGoMoon').onclick = () => S && !trip && start('moon');
-  $('bsToMoon').onclick = () => depart('moon');
-  $('bsMHome').onclick = () => { S.ex.moon.home(); if (phone()) ctx?.hide(); };
-  $('bsMCastle').onclick = () => depart('castle');
-  $('bsMEarth').onclick = () => depart('root');
-  $('bsHome').onclick = () => { S.ex.midway.home(); if (phone()) ctx?.hide(); };
-  $('bsCHome').onclick = () => { S.ex.castle.home(); if (phone()) ctx?.hide(); };
-  $('bsUp').onclick = () => depart('castle');
-  $('bsDown').onclick = () => depart('root');
-  $('bsCDown').onclick = () => depart('midway');
-  $('bsCEarth').onclick = () => depart('root');
+  body.addEventListener('click', e => { const b = e.target.closest('.cta'); if (b) ride(b); });
+  body.addEventListener('keydown', e => {
+    if (e.key !== 'Enter' || !e.target.matches('.opt input')) return;
+    e.preventDefault();
+    const b = $(`bsGo-${e.target.value}`);
+    if (!b.hidden) ride(b);
+  });
+  $('bsHome').onclick = () => { S.ex[trip.phase].home(); if (phone()) ctx?.hide(); };
+  ready();
   lightSwitch();
   const wait = DEV && !building && Object.assign(document.createElement('p'), { className: 'bsWait', role: 'status', textContent: `Preparing ${{ castle: 'the Castle', midway: 'Midway Station', moon: 'the Moon' }[DEV]}… The view goes there when it is ready.` });
-  const hello = $('welcome'), stops = body.querySelector('.bsStops');
+  const hello = $('welcome'), stops = body.querySelector('.bsPlan');
+  if (wait) choose(stops, 'root', DEV);
   if (wait && hello && !hello.hidden) {
     hello.querySelector('.row').before(wait);
     new MutationObserver((_, seen) => {
       if (!hello.hidden) return;
       seen.disconnect();
-      if (!wait.isConnected) return;
-      stops?.prepend(wait);
+      if (wait.isConnected) stops.prepend(wait);
+      else if (rideState(DEV) !== 'failed') return;
       ctx.show();
     }).observe(hello, { attributeFilter: ['hidden'] });
-  } else if (wait) stops?.prepend(wait);
+  } else if (wait) stops.prepend(wait);
   building ??= build().then(async () => {
     ready();
     if (!DEV) return;
@@ -1179,11 +1208,11 @@ const ROUTES = {
 
 // What the guided tour says at each stop (guideAt in engine/onboard.js), and the welcome card's title and text there.
 
-const ORBIT = { turns: true, drag: 'Drag to turn.', mouse: 'Scroll to zoom, right-click-drag to slide along the tether.', touch: 'Pinch to zoom, slide two fingers to move along the tether.' };
+const ORBIT = { turns: true, drag: 'Drag to turn.', mouse: 'Scroll to zoom, right-click-drag to slide along the cable.', touch: 'Pinch to zoom, slide two fingers to move along the cable.' };
 const GUIDE = {
-  midway: { ...ORBIT, title: 'Welcome to Midway Station', text: 'The station halfway up the Beanstalk, in geostationary orbit. Pick a place or look around.', rides: 'Beanstalk has the rides up to the Castle and down to New Angeles.' },
-  castle: { ...ORBIT, title: 'Welcome to the Castle', text: 'The asteroid at the top of the Beanstalk. Pick a place or look around.', rides: 'Beanstalk has the flight to the Moon and the rides down to Midway Station and New Angeles.' },
-  moon: { title: 'Welcome to Heinlein', text: 'The Moon\'s city, on the Sea of Tranquility. Pick a place or look around.', drag: 'Drag to move.', mouse: 'Scroll to zoom, right-click-drag to turn.', touch: 'Pinch to zoom, twist to turn.', ride: 'Tube-lev takes you on a train ride over the colony and under it.', rides: 'Beanstalk has the flight to the Castle and the trip home to New Angeles.' },
+  midway: { ...ORBIT, title: 'Welcome to Midway Station', text: 'The station halfway up the Beanstalk. It circles Earth once a day, so it stays above New Angeles. Pick a place or look around.', rides: 'Beanstalk has the rides up to the Castle and down to the Root in New Angeles.' },
+  castle: { ...ORBIT, title: 'Welcome to the Castle', text: 'The asteroid at the top of the Beanstalk. Pick a place or look around.', rides: 'Beanstalk has the flight to the Moon and the rides down to Midway Station and the Root in New Angeles.' },
+  moon: { title: 'Welcome to Heinlein', text: 'The Moon\'s city, on the Sea of Tranquility. Pick a place or look around.', drag: 'Drag to move.', mouse: 'Scroll to zoom, right-click-drag to turn.', touch: 'Pinch to zoom, twist to turn.', ride: 'Tube-lev takes you on a train ride over the colony and under it.', rides: 'Beanstalk has the flights to the Castle and to the Root in New Angeles.' },
 };
 
 // A hidden caption turns transparent, so a stale one never fades out over the next trip's first frames.
@@ -1197,6 +1226,7 @@ const mode = m => {
   document.body.classList.toggle('moon', m === 'moon');
   if (rideTab) rideTab.textContent = m === 'moon' ? 'Tube-lev' : MAGLEV;
   ctx?.search?.(ROWS[m] ?? null, HINTS[m]);
+  if (m !== 'ride') arrived();
   ctx?.guide?.(GUIDE[m] ? { ...GUIDE[m], look: S.ex[m].look } : null);
 };
 const riding = () => trip && (['city', 'space', 'transfer'].includes(trip.phase) || !!S?.ex[trip.phase]?.ride?.on);
@@ -1791,7 +1821,7 @@ function after() {
 // frame, with the camera and settings it started with. Outside review mode nothing here runs.
 
 const RV = { route: null, t: 0, base: null, dt: 0, paused: false, dry: false, busy: false, len: 0, ticks: [] };
-const PLACE = { root: 'Earth', midway: 'Midway', castle: 'the Castle', moon: 'the Moon' }, STEP = 1 / 30;
+const PLACE = { root: 'the Root', midway: 'Midway', castle: 'the Castle', moon: 'the Moon' }, STEP = 1 / 30;
 const atStop = () => !trip.route && !trip.sw && !!S.ex[trip.phase];
 const segment = () => trip.board ? 'Root hall' : trip.phase === 'transfer' ? 'Midway passage' : trip.phase === 'city' ? 'Over the city'
   : trip.phase === 'space' ? ({ lower: 'Lower climb', upper: 'Upper climb', moon: 'Flight' })[trip.leg.name] : STOPS[trip.phase] ?? '';
