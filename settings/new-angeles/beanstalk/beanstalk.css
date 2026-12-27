@@ -131,6 +131,7 @@ body.bs-cover #nav #offworld.body { position: fixed; inset: 0; margin: 0; displa
 #nav #offworld #bsHome { grid-area: home; min-height: 46px; margin-top: 8px; padding: 0 16px; border-color: #33465c; border-radius: 14px; color: var(--text-2); font-size: 14px; }
 #nav #offworld .cta:is([aria-disabled=true], [data-st=failed]) { background: var(--button); color: var(--text-3); box-shadow: inset 0 0 0 1px var(--line-2); font-weight: 500; }
 #nav #offworld .cta[aria-disabled=true] { cursor: default; }
+#nav #offworld .cta span small { display: block; font-size: .8em; font-weight: 500; opacity: .75; }
 #nav #offworld .cta[data-st=failed] { background: var(--button-on); color: var(--accent); box-shadow: inset 0 0 0 1px var(--line-on); }
 #nav #offworld button[hidden] { display: none; }
 #nav #offworld button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }

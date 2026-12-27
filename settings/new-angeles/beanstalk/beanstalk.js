@@ -857,7 +857,7 @@ function ready() {
   if (DEV && rideState(DEV) === 'failed') document.querySelector('.bsWait')?.remove();
 }
 
-// The stop a visitor set out for. Where the way there changes at the Castle, the tab offers it again on arrival.
+// The stop a visitor set out for. After a cancelled ride the tab keeps it chosen; on arrival it moves to the next stop.
 
 let goal = null, left = false;
 function arrived() {
@@ -1198,15 +1198,16 @@ const ROUTES = {
   'castle>midway': [['upper', -1]], 'castle>root': [['upper', -1], ['lower', -1]],
   'root>moon': [['lower', 1], ['upper', 1], ['moon', 1]], 'castle>moon': [['moon', 1]],
   'moon>castle': [['moon', -1]], 'moon>root': [['moon', -1], ['upper', -1], ['lower', -1]],
+  'midway>moon': [['lower', -1], ['upper', 1], ['moon', 1]], 'moon>midway': [['moon', -1], ['upper', -1]],
 };
 
 // What the guided tour says at each stop (guideAt in engine/onboard.js), and the welcome card's title and text there.
 
 const ORBIT = { turns: true, drag: 'Drag to turn.', mouse: 'Scroll to zoom, right-click-drag to slide along the cable.', touch: 'Pinch to zoom, slide two fingers to move along the cable.' };
 const GUIDE = {
-  midway: { ...ORBIT, title: 'Welcome to Midway Station', text: 'The station halfway up the Beanstalk. It circles Earth once a day, so it stays above New Angeles. Pick a place or look around.', rides: 'Beanstalk has the rides up to the Castle and down to the Root in New Angeles.' },
+  midway: { ...ORBIT, title: 'Welcome to Midway Station', text: 'The station halfway up the Beanstalk. It circles Earth once a day, so it stays above New Angeles. Pick a place or look around.', rides: 'Beanstalk has the rides up to the Castle and the Moon, and down to the Root in New Angeles.' },
   castle: { ...ORBIT, title: 'Welcome to the Castle', text: 'The asteroid at the top of the Beanstalk. Pick a place or look around.', rides: 'Beanstalk has the flight to the Moon and the rides down to Midway Station and the Root in New Angeles.' },
-  moon: { title: 'Welcome to Heinlein', text: 'The Moon\'s city, on the Sea of Tranquility. Pick a place or look around.', drag: 'Drag to move.', mouse: 'Scroll to zoom, right-click-drag to turn.', touch: 'Pinch to zoom, twist to turn.', ride: 'Tube-lev takes you on a train ride over the colony and under it.', rides: 'Beanstalk has the flights to the Castle and to the Root in New Angeles.' },
+  moon: { title: 'Welcome to Heinlein', text: 'The Moon\'s city, on the Sea of Tranquility. Pick a place or look around.', drag: 'Drag to move.', mouse: 'Scroll to zoom, right-click-drag to turn.', touch: 'Pinch to zoom, twist to turn.', ride: 'Tube-lev takes you on a train ride over the colony and under it.', rides: 'Beanstalk has the trips to the Castle, Midway Station and the Root in New Angeles.' },
 };
 
 // A hidden caption turns transparent, so a stale one never fades out over the next trip's first frames.

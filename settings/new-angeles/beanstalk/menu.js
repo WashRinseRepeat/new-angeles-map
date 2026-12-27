@@ -6,13 +6,12 @@
 // The build blocks the main thread in slices of 20 to 40 ms. So the window is a scroll-snap strip that the browser
 // scrolls by itself, and every other motion here is a CSS transform or opacity.
 //
-// RIDE holds the seconds of each ride, by where it starts and ends. A pair without an entry has no ride of its own and
-// changes at the Castle. The real times from the Root come from the built hall and legs (rideTimes in beanstalk.js), and
-// gen/beanstalk-smoke.mjs fails when the two differ.
+// RIDE holds the seconds of each ride, by where it starts and ends. The real times from the Root come from the built
+// hall and legs (rideTimes in beanstalk.js), and gen/beanstalk-smoke.mjs fails when the two differ.
 
 export const RIDE = {
-  root: { midway: 50, castle: 104, moon: 182 }, midway: { root: 54, castle: 65 },
-  castle: { root: 104, midway: 46, moon: 90 }, moon: { root: 210, castle: 103 },
+  root: { midway: 50, castle: 104, moon: 182 }, midway: { root: 54, castle: 65, moon: 143 },
+  castle: { root: 104, midway: 46, moon: 90 }, moon: { root: 210, castle: 103, midway: 143 },
 };
 
 export const esc = t => String(t ?? '').replace(/[&<>"]/g, c => `&${{ '&': 'amp', '<': 'lt', '>': 'gt', '"': 'quot' }[c]};`);
@@ -51,9 +50,13 @@ const WAY = {
   'root>moon': 'Ride up past Midway Station to the Castle, then fly on by ferry.',
   'castle>root': 'Ride down past Midway Station to New Angeles.',
   'moon>root': 'Fly by ferry to the Castle, then ride down past Midway Station to New Angeles.',
-  'midway>moon': 'No ride goes straight there. Ride up to the Castle first, then take the ferry to the Moon.',
-  'moon>midway': 'No ride goes straight there. Fly to the Castle first, then ride down to Midway Station.',
+  'midway>moon': 'Ride up to the Castle, then fly on by ferry to the Moon.',
+  'moon>midway': 'Fly by ferry to the Castle, then ride down to Midway Station.',
 };
+
+// Trips between Midway and the Moon change from pod to ferry at the Castle, and their buttons say so on a second line.
+
+const VIA = new Set(['midway>moon', 'moon>midway']);
 const NEXT = { root: 'midway', midway: 'castle', castle: 'moon', moon: 'castle' };
 const GLYPH = {
   root: '<path d="M-22 14C-9 13-4 6-4-4V-12H4V-4C4 6 9 13 22 14M-13 14C-6 10-2 4-2-12M13 14C6 10 2 4 2-12M-24 14H24"/>',
@@ -65,19 +68,18 @@ const ix = k => ORDER.indexOf(k);
 const secs = s => (s < 60 ? `${s} seconds` : `${Math.floor(s / 60)} min${s % 60 ? ` ${s % 60} s` : ''}`);
 const arrow = up => `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="${up ? 'M8 14V2M3 7l5-5 5 5' : 'M8 2v12M3 9l5 5 5-5'}"/></svg>`;
 
-// What stop k shows to a visitor at stop at. state gives 'ready', 'loading' or 'failed' for the ride to a stop. to is
-// where the button goes: the stop itself, or the Castle where the way there changes.
+// What stop k shows to a visitor at stop at. state gives 'ready', 'loading' or 'failed' for the ride to a stop.
 
 function view(k, at, state) {
   if (k === at) return { under: 'You are here', way: 'You are here. Choose another stop to go there.' };
-  const direct = !!RIDE[at][k], to = direct ? k : 'castle', st = state(to), { the } = STOPS[to], up = ix(to) > ix(at);
+  const to = k, st = state(to), { the } = STOPS[to], up = ix(to) > ix(at);
   const verb = at === 'moon' || to === 'moon' && at === 'castle' ? 'Fly' : up ? 'Ride up' : 'Ride down';
   return {
     to, st,
-    under: { loading: 'Loading', failed: 'Unavailable' }[st] ?? (direct ? STOPS[k].under : 'via Castle'),
+    under: { loading: 'Loading', failed: 'Unavailable' }[st] ?? STOPS[k].under,
     way: st === 'failed' ? `${STOPS[to].name} did not load, so you cannot ride there now. Check your connection, then reload the page.`
-      : [WAY[`${at}>${k}`], direct && `The ride takes ${secs(RIDE[at][k])}.`].filter(Boolean).join(' '),
-    cta: st === 'failed' ? 'Reload the page' : st === 'loading' ? `<i class="spin"></i>Loading the ride to ${the}` : `${arrow(up)}${verb} to ${the}${direct ? '' : ' first'}`,
+      : [WAY[`${at}>${k}`], `The ride takes ${secs(RIDE[at][k])}.`].filter(Boolean).join(' '),
+    cta: st === 'failed' ? 'Reload the page' : st === 'loading' ? `<i class="spin"></i>Loading the ride to ${the}` : `${arrow(up)}${VIA.has(`${at}>${k}`) ? `<span>${verb} to ${the}<small> via the Castle</small></span>` : `${verb} to ${the}`}`,
   };
 }
 
