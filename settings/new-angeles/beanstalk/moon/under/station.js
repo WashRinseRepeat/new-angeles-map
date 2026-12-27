@@ -53,8 +53,7 @@ export default async function build(K, a) {
       { at: [13.6, .6, 20], c: [2.2, .7, .25], r: 4 }, { at: [-15, 1, -22], c: [1.5, .3, 1.3], r: 5 }, { at: [0, 9, 42], c: [.5, 1.25, 1.5], r: 8 }, { at: [0, 20, 80], c: [2, 1.6, 1.05], r: 15 }, { at: [0, -4, 0], c: [.15, .5, .62], r: 2.4, every: 6 },
     ],
   });
-  const { S } = R, { rnd } = K, p3 = (x, y, z) => new V(x, y, z), people = [], COATS = [0x2e4a78, 0xa83a34, 0xd8a040, 0x4a7a5a, 0x8a5aa8, 0xc8c4bc, 0x30343c, 0xe07038, 0x2a8a92, 0xd06a90];
-  const someone = (x, y, z, dx, dz, o = {}) => people.push([[x, y, z], [x + dx, y, z + dz], { speed: 0, color: COATS[floor(rnd() * COATS.length)], d: [rnd(), rnd() ** 1.4, rnd() < .3 ? 1 : 0, 0], ...o }]);
+  const { S } = R, { rnd } = K, p3 = (x, y, z) => new V(x, y, z), COATS = [0x2e4a78, 0xa83a34, 0xd8a040, 0x4a7a5a, 0x8a5aa8, 0xc8c4bc, 0x30343c, 0xe07038, 0x2a8a92, 0xd06a90];
 
   // ---------- the hall ----------
 
@@ -89,7 +88,6 @@ export default async function build(K, a) {
     S.drum(x, FLOOR + 5.5, z, .5, .95, .5, { seg: 16, color: BRASS, gloss: 1 }).drum(x, FLOOR + 6.02, z, .9, .9, .06, { seg: 16, color: 0xffe6b8, glow: 1.6 });
     S.add(new THREE.RingGeometry(.9, 1.65, 20).rotateX(-PI / 2), { color: 0x9a5a34, gloss: .7, at: [x, FLOOR + .47, z] }).drum(x, FLOOR + .38, z, 1.65, 1.65, .09, { seg: 20, open: true, color: 0x7a4426 }).drum(x, FLOOR, z, 1.1, 1.3, .38, { seg: 12, open: true, color: DARK });
     R.air([x, FLOOR + 6, z], [2.6, 0, 0], [0, 1.6, 0], WARM, 3, .3);
-    for (let k = 0, n = floor(rnd() * 3.4); k < n; k++) { const b = rnd() * TAU, c = cos(b), d = sin(b); someone(x + c * 1.3, FLOOR + .02, z + d * 1.3, c * .05, d * .05, { d: [rnd(), rnd(), 0, 2] }); }
   }
   await K.rest();
 
@@ -121,8 +119,8 @@ export default async function build(K, a) {
       const c = [PINK, CYAN, 0xffa030, LIME, 0x8a6aff][floor(rnd() * 5)], h = 3;
       S.box(x, FLOOR + 1.5, z, .3, h + .3, 4.9, { color: DARK, gloss: .8 });
       S.box(x - s * .1, FLOOR + 1.36, z, .3, .1, 5, { color: c, glow: 1.4 });
-      if (i % 3 === 0) { S.box(x - s * .9, FLOOR, z + 4, 1.2, 2.3, 1.7, { color: [0xa83a4a, 0x2a6a8a, 0xd8a030][i % 3 + floor(rnd() * 2)], kind: 2, gloss: .8 }).box(x - s * 1.52, FLOOR + .9, z + 3.85, .08, 1.2, 1.1, { color: c, glow: 1, kind: 9, gloss: rnd() }).box(x - s * 1.54, FLOOR + .35, z + 4, .06, .25, 1, { color: 0x0a0c0e }); someone(x - s * 2.5, FLOOR + .02, z + 4, s * .05, 0, { d: [rnd(), rnd(), 1, 0] }); }
-      else { S.box(x - s * 1, FLOOR + .42, z, .7, .1, 3.6, { color: 0x9a5a34, gloss: .7 }); for (const d of [-1.4, 1.4]) S.box(x - s * 1, FLOOR, z + d, .5, .42, .12, { color: DARK, gloss: .8 }); if (rnd() < .75) someone(x - s * 1, FLOOR, z + rnd() * 2 - 1, -s * .05, 0, { d: [rnd(), rnd(), 0, 2] }); if (rnd() < .4) S.box(x - s * 1.6, FLOOR, z + 1.7, .35, .6, .5, { color: COATS[i % 10], gloss: .4 }); }
+      if (i % 3 === 0) { S.box(x - s * .9, FLOOR, z + 4, 1.2, 2.3, 1.7, { color: [0xa83a4a, 0x2a6a8a, 0xd8a030][i % 3 + floor(rnd() * 2)], kind: 2, gloss: .8 }).box(x - s * 1.52, FLOOR + .9, z + 3.85, .08, 1.2, 1.1, { color: c, glow: 1, kind: 9, gloss: rnd() }).box(x - s * 1.54, FLOOR + .35, z + 4, .06, .25, 1, { color: 0x0a0c0e }); }
+      else { S.box(x - s * 1, FLOOR + .42, z, .7, .1, 3.6, { color: 0x9a5a34, gloss: .7 }); for (const d of [-1.4, 1.4]) S.box(x - s * 1, FLOOR, z + d, .5, .42, .12, { color: DARK, gloss: .8 }); if (rnd() < .4) S.box(x - s * 1.6, FLOOR, z + 1.7, .35, .6, .5, { color: COATS[i % 10], gloss: .4 }); }
     }
   }
 
@@ -130,8 +128,8 @@ export default async function build(K, a) {
 
   { const x = 14.6, z = 20, y = FLOOR; S.box(x + .4, y, z, 3.6, 3.4, 8.4, { color: 0x5a2a20, kind: 2 }).box(x - 1.45, y, z, .1, 1.05, 8, { color: 0xc8502a, kind: 12, gloss: 1 }).box(x - 1.6, y + 1.05, z, .9, .1, 8.4, { color: 0xb87a44, gloss: .8 }).box(x - 1.43, y + 1.35, z, .08, 1.5, 7.6, { color: 0xffb060, glow: .75, kind: 1, win: .9 }).box(x - 1.9, y + 3.2, z, 2.4, .18, 8.8, { color: 0xb8321e, kind: 7 }).box(x - 2, y + 3.4, z, .3, 1.1, 7.6, { color: 0x2a1210 });
     S.letters('Lucky crater', { at: R.on(x - 2.12, y + 3.96, z), yaw: PI / 2, size: .6, color: 0xff8a3a, mode: 'lit', glow: 2, lift: .1 });
-    for (let i = 0; i < 6; i++) { const q = z - 3.4 + i * 1.36; S.drum(x - 2.6, y + .6, q, .22, .22, .08, { seg: 10, color: 0xd84a2a }).drum(x - 2.6, y, q, .05, .05, .6, { seg: 6, color: STEEL }); if (i % 3 !== 1) someone(x - 2.55, y + .24, q, .05, 0, { d: [rnd(), rnd(), 0, 2] }); S.add(ico(.26, 1).scale(1, 1.25, 1), { color: 0xff6a30, glow: 1.6, at: [x - 2.8, y + 2.75, q + .5] }); if (i % 2) R.plume(x - 1.6, y + 1.1, q, 1, 1.9, 0xffd8b0, 1, .4); }
-    someone(x - .9, y + .25, z + 1, -.05, 0, { color: 0xf0f0ea, d: [.2, .4, 1, 0] }); }
+    for (let i = 0; i < 6; i++) { const q = z - 3.4 + i * 1.36; S.drum(x - 2.6, y + .6, q, .22, .22, .08, { seg: 10, color: 0xd84a2a }).drum(x - 2.6, y, q, .05, .05, .6, { seg: 6, color: STEEL }); S.add(ico(.26, 1).scale(1, 1.25, 1), { color: 0xff6a30, glow: 1.6, at: [x - 2.8, y + 2.75, q + .5] }); if (i % 2) R.plume(x - 1.6, y + 1.1, q, 1, 1.9, 0xffd8b0, 1, .4); }
+  }
   await K.rest();
 
   // ---------- the mezzanine and its stairs ----------
@@ -143,8 +141,6 @@ export default async function build(K, a) {
   S.letters('Lower Columbiad', { at: R.on(0, MEZZ - .38, MZ - .27), yaw: PI, size: .86, color: 0xffffff, mode: 'lit', glow: 1.7, lift: .1 });
   for (const s of [-1, 1]) { S.letters(s > 0 ? '出口 Exit' : 'Dome lifts', { at: R.on(s * 8.1, MEZZ - .38, MZ - .27), yaw: PI, size: .42, color: s > 0 ? 0x70ffa0 : 0xffd070, mode: 'lit', glow: 1.6, lift: .1 }); for (const q of [MZ + 1, MZ + D - 1]) S.drum(s * 5.4, -7, q, .5, .42, MEZZ + 6.2, { seg: 12, color: IVORY, gloss: .7 }); }
   for (const q of [MZ, MZ + D]) { S.box(0, MEZZ + 1.1, q, 2 * WALL - 13, .07, .1, { color: BRASS, gloss: 1 }); for (let x = -10; x <= 10; x += 2) S.box(x, MEZZ, q, .06, 1.1, .06, { color: STEEL, gloss: .9 }); R.air([0, MEZZ + .6, q], [10.4, 0, 0], [0, .5, 0], 0xa8e8ff, 2, .06); }
-  for (let i = 0; i < 9; i++) someone(-9 + i * 2.2 + rnd(), MEZZ + .04, MZ + .5 + rnd() * .3, 0, -.05);
-  for (let i = 0; i < 7; i++) { const z = MZ + 3 + i * 1.5; someone(-15 + rnd() * 5, MEZZ + .04, z, 22 + rnd() * 6, 0, { speed: 1 + rnd() * .6 }); }
 
   // Moving stairs, two to a platform, with lit sides. The steps are movers.
 
@@ -154,7 +150,6 @@ export default async function build(K, a) {
     S.beam(lo.clone().add(p3(0, -.7, 0)), hi.clone().add(p3(0, -.7, 0)), 1.5, .7, { color: STEEL, kind: 2, gloss: .8 });
     for (const e of [-.78, .78]) { S.beam(lo.clone().add(p3(e, .35, -.4)), hi.clone().add(p3(e, .35, .4)), .08, .9, { color: 0x4a5a60, gloss: 1 }).beam(lo.clone().add(p3(e, .86, -.8)), hi.clone().add(p3(e, .86, .8)), .14, .1, { color: 0x101215, gloss: .7 }).beam(lo.clone().add(p3(e * .94, .1, -.4)), hi.clone().add(p3(e * .94, .1, .4)), .04, .07, { color: i ? 0x60ffa8 : CYAN, glow: 1.8 }); }
     for (let k = 0; k < 26; k++) steps.push([[xx, FLOOR - .32, Z0 - .4], [xx, MEZZ - .32, MZ + .2], { speed: .9 * dir, phase: k / 26, mode: 3 }]);
-    for (let k = 0; k < 6; k++) { const v = (k + rnd() * .5) / 6; people.push([dir > 0 ? [xx, FLOOR, Z0] : [xx, MEZZ, MZ], dir > 0 ? [xx, MEZZ, MZ] : [xx, FLOOR, Z0], { speed: 0, phase: v, color: COATS[floor(rnd() * 10)], d: [rnd(), rnd(), 0, 4] }]); }
   }
   await R.movers(S => S.box(0, 0, 0, 1.4, .36, .62, { color: 0x565e64, gloss: .8 }).box(0, .34, -.29, 1.4, .04, .05, { color: 0xf0c040, glow: .6 }), steps);
 
@@ -177,13 +172,6 @@ export default async function build(K, a) {
     R.air([0, 14, lz + 10], [14, 0, 0], [0, 9, 0], 0xffd8a0, 3, .4); }
   await K.rest();
 
-  // ---------- people on the platforms ----------
-
-  for (const s of [-1, 1]) {
-    for (let k = -10; k < 10; k += 2) { const z = k * 6 + 3, n = floor(rnd() * 4); for (let i = 0; i < n; i++) someone(s * (EDGE + 1.5 + rnd() * 1.3), FLOOR + .02, z + (rnd() - .5) * 3, -s * .05, (rnd() - .5) * .03); }
-    for (let i = 0; i < 15; i++) { const z = -58 + rnd() * 80, x = s * (6.8 + rnd() * 1.7), L = 14 + rnd() * 24; someone(x, FLOOR + .02, z, (rnd() - .5) * 1.5, z + L > 60 ? -L : L, { speed: .9 + rnd() * .8, d: [rnd(), rnd(), 0, rnd() < .12 ? 1 : 0] }); }
-    for (let i = 0; i < 6; i++) { const z = -52 + i * 13 + rnd() * 5, x = s * (12 + rnd() * 1.5); someone(x, FLOOR + .02, z, .05, .02); someone(x + .9, FLOOR + .02, z + .3, -.05, -.02); }
-  }
 
   // ---------- threedees ----------
 
@@ -241,6 +229,5 @@ export default async function build(K, a) {
 
   for (const s of [-1, 1]) for (const z of [-44, -18, 8]) { const x = s * 7.2; S.box(x, 3.1, z, 3.8, .85, .22, { color: 0x0e2a36, gloss: .8 }).box(x, 3.02, z, 3.8, .07, .26, { color: s > 0 ? CYAN : 0xffa040, glow: 1.6 }); for (const d of [-1.6, 1.6]) S.bar(p3(x + d, 3.9, z), p3(x + d, vault(x + d), z), .03, { color: STEEL, seg: 4 }); S.letters(s > 0 ? 'Harriman 1 min' : 'Kaguya 4 min', { at: R.on(x, 3.55, z - .1), yaw: PI, size: .36, color: s > 0 ? 0x9af0ff : 0xffd080, mode: 'lit', glow: 1.6, lift: .06 }); }
   await R.movers(S => { S.drum(0, .05, 0, .42, .36, .5, { seg: 12, color: 0xe8e8e0, gloss: .8 }).drum(0, .55, 0, .3, .2, .16, { seg: 12, color: DARK }).box(0, .6, .28, .34, .1, .06, { color: CYAN, glow: 3 }).drum(0, 0, 0, .55, .5, .06, { seg: 14, color: 0xf0b030 }); }, [1, -1, 1].map((s, i) => [[s * 9, FLOOR + .02, -46 + i * 20], [s * 8.4, FLOOR + .02, -28 + i * 20], { speed: .7, mode: 1 }]));
-  await R.movers(person, people);
   return R.done();
 }

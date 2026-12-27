@@ -38,12 +38,12 @@ document.body.insertAdjacentHTML('beforeend', `
 <div id="fbToast" hidden></div>`);
 
 const $ = id => document.getElementById(id);
-const KIND = { ride: 'Maglev ride', tour: 'Audio tour', trip: 'Beanstalk' };
+const KIND = { ride: 'Maglev ride', tour: 'Audio tour', trip: 'Beanstalk', tubelev: 'Tube-lev ride' };
 const esc = t => String(t ?? '').replace(/[&<>"]/g, c => `&${{ '&': 'amp', '<': 'lt', '>': 'gt', '"': 'quot' }[c]};`);
 const fmt = s => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`;
 const pad = n => String(n).padStart(2, '0');
 const hhmm = h => `${pad(Math.floor(h) % 24)}:${pad(Math.floor(h % 1 * 60))}`;
-let entries = [], showDone = false, atts = [], apiOk = true, marks = null;
+let entries = [], showDone = false, atts = [], apiOk = true, marks = null, marksLen = 0;
 
 // The dev server answers at /api/; the live site at /beanstalkarchive/api/, next to the map's folder.
 
@@ -237,15 +237,20 @@ function setView(v) {
   controls.update();
 }
 const tripTab = () => document.querySelector('#nav [data-tab=offworld]');
+// A ride link with beanstalk=moon is a tube-lev ride. Its path exists once the Moon has built, which can take minutes,
+// and it runs at the Moon's stop, so the Beanstalk trip that brought the visitor there keeps going.
+
+const kindOf = q => q.has('ride') ? (q.get('beanstalk') === 'moon' ? 'tubelev' : 'ride') : q.has('listen') ? 'tour' : q.has('trip') ? 'trip' : null;
 async function startPath(q) {
-  const kind = q.has('ride') ? 'ride' : q.has('listen') ? 'tour' : q.has('trip') ? 'trip' : null;
+  const kind = kindOf(q);
   if (!kind) return;
   if (kind === 'trip' && !PATHS.trip) {
     tripTab()?.click();
     for (let i = 0; i < 300 && !PATHS.trip; i++) await new Promise(done => setTimeout(done, 100));
   }
+  for (let i = 0; i < 3000 && kind === 'tubelev' && !PATHS.tubelev; i++) await new Promise(done => setTimeout(done, 100));
   if (!PATHS[kind]) throw new Error(`${KIND[kind]} is not available on this page`);
-  for (const p of Object.values(PATHS)) if (p !== PATHS[kind] && p.live()) p.stop();
+  for (const p of Object.values(PATHS)) if (p !== PATHS[kind] && p.live() && !(kind === 'tubelev' && p === PATHS.trip)) p.stop();
   await PATHS[kind].start(q);
 }
 async function goTo(ent) {
@@ -255,17 +260,18 @@ async function goTo(ent) {
   if (!c.path) return setView(c.view);
   const p = activePath();
   if (p?.kind === c.path.kind && p.name() === c.path.name) return p.seek(c.path.at);
+  if (c.path.kind === 'tubelev' && !document.body.classList.contains('moon')) return location.assign(replayUrl(c));
   p?.pause(true);
   toast(`Starting ${esc(c.path.name)}…`);
   await startPath(new URLSearchParams(c.path.link));
 }
 
 // A replay link (?review=1&ride=…&at=…, &trip=…, or ?listen=…&at=…, which audiotour.js opens itself) starts its
-// path once the map runs.
+// path once the map runs. Only review links replay, because a public ride link boards its ride itself.
 
 const Q = new URLSearchParams(location.search);
 if (!$('welcome')?.hidden) $('wSkip')?.click();
-if (Q.has('ride') || Q.has('trip')) setTimeout(() => startPath(Q).catch(err => toast(`Replay failed: ${esc(err.message)}`, 8000)), 500);
+if (Q.get('review') === '1' && (Q.has('ride') || Q.has('trip'))) setTimeout(() => startPath(Q).catch(err => toast(`Replay failed: ${esc(err.message)}`, 8000)), 500);
 
 // ---------- scrubber ----------
 
@@ -332,6 +338,7 @@ function build(p) {
     track.insertAdjacentHTML('beforeend', `<div class="mark ${e.status}" style="left:${c.at / len * 100}%" data-t="${c.at}" title="${esc(e.text)}"></div>`);
   }
   marks = p;
+  marksLen = p.len();
 }
 function draw(p) {
   const len = p.len() || 1, k = Math.min(100, p.at() / len * 100);
@@ -354,7 +361,7 @@ function loop(now) {
     if (p) { $('scKind').textContent = KIND[p.kind]; marks = null; }
   }
   if (p) {
-    if (marks !== p || $('scName').textContent !== p.name()) { $('scName').textContent = p.name(); build(p); }
+    if (marks !== p || marksLen !== p.len() || $('scName').textContent !== p.name()) { $('scName').textContent = p.name(); build(p); }
     draw(p);
   }
   if (now - liveAt > 250) {

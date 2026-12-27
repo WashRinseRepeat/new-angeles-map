@@ -663,7 +663,6 @@ export default async function build(K) {
     lamp(rect(...c(643, 0), 1.2, 44, a), LIFT + 4.2, LIFT + 4.4, 0xeaf3ff, 1.4);
     for (let o = -20; o <= 20; o += 8) { trim(rect(...c(641, o), .5, .5, a), LIFT - .6, LIFT + 4.4, 0x3a3c40); trim(rect(...c(644, o), 1, 1.2, a), -1, LIFT - 1.8, 0x7d7a73); }
     block(rect(...c(638, 24), 6, 8, a), -1, LIFT + 5.6, { style: VILLA, storey: 4, lit: .95, color: 0x5a5d62 });
-    detail(() => { for (let k = 0; k < 24; k++) person(...(([x, z]) => [x, LIFT - .6, z])(c(642.5 + rnd() * 4.5, (rnd() - .5) * 48))); });
   }
 
   // ---------- the rim: gates, stations and small domes ----------

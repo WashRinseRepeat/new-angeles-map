@@ -870,19 +870,20 @@ const $ = id => document.getElementById(id);
 const svg = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const PAUSE = '<path class="solid" d="M7 5h3.6v14H7zM13.4 5H17v14h-3.6z"/>', PLAY = '<path class="solid" d="M8 4.8v14.4L19.5 12z"/>';
 $('ride').innerHTML = `
-  <p id="rHint" hidden>Drag to look around</p>
+  <p id="rHint" class="hint" hidden>Drag to look around</p>
   <div class="hd">
-    <div><div class="kicker" id="rLine"></div><h2 id="rNext"></h2><div id="rWhere"></div></div>
-    <button id="rExit" aria-label="Leave the train" title="Leave the train">${svg('<path d="M7 7l10 10M17 7L7 17"/>')}</button>
+    <div><div class="kicker" id="rLine"></div><h2 id="rNext"></h2><div id="rWhere" class="where"></div></div>
+    <button id="rExit" class="exit" aria-label="Leave the train" title="Leave the train">${svg('<path d="M7 7l10 10M17 7L7 17"/>')}</button>
   </div>
   <div class="track" id="rTrack" aria-hidden="true"><i class="done"></i><i class="train"></i></div>
-  <div id="rChange" hidden></div>
+  <div id="rChange" class="change" hidden></div>
   <div class="bar">
     <button id="rPause"></button>
     <button id="rSpeed"></button>
     <button id="rFlip">${svg('<path d="M7 20V9a5 5 0 0 1 10 0v7M13 12.5l4 4 4-4"/>')}<span>Turn back</span></button>
-    <button id="rLabels">${svg('<path d="M4 6.5h9.5L20 12l-6.5 5.5H4z"/><path d="M8 12h.01"/><path class="off" d="M4 3l16 18"/>')}<span>Labels</span></button>
+    <button id="rLabels" class="labels">${svg('<path d="M4 6.5h9.5L20 12l-6.5 5.5H4z"/><path d="M8 12h.01"/><path class="off" d="M4 3l16 18"/>')}<span>Labels</span></button>
   </div>`;
+$('ride').classList.add('rp');
 const lineColor = R => MAGLEV.schematic?.lines[R.name]?.color ?? 'var(--accent)';
 let hudAt = 0, runAt = 0;
 function hud() {

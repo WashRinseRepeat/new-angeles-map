@@ -24,8 +24,7 @@ const BEND = `
   vec3 bend(vec3 p) { float z = p.z; p.x += z * (uBX.x + z * (uBX.y + z * (uBX.z + z * uBX.w))); p.y += uSlope * z * (uBY.x + z * (uBY.y + z * (uBY.z + z * uBY.w))); return p; }`;
 
 // Movers take one instance each: iA start and phase, iB end and speed in m/s, iC color and mode, iD options.
-//   mode 0  a person. iD: trousers, skin, arm up (1) or folded, and 1 with a helmet, 2 seated, 3 in long low-gravity leaps,
-//           4 riding a moving stair from start to end.
+//   mode 0  a person. iD: trousers, skin, arm up (1) or folded, and 1 with a helmet or 3 in long low-gravity leaps.
 //   mode 1  glides from start to end and back. iD: yaw, bob, scale.
 //   mode 2  spins round its own x axis, iB.w radians a second. iB.x yaw, iD.z scale.
 //   mode 3  runs from start to end and begins again. iD: yaw, unused, scale.
@@ -46,14 +45,12 @@ const VERT = `
         float limb = floor(aLook.x + .5), slot = floor(aLook.z + .5), f = fract(uTime * sp / (2. * L) + ph), go = step(.001, sp), k = 0., turn = 0.;
         if (go > .5) { k = f < .46 ? f / .46 : f < .5 ? 1. : f < .96 ? 1. - (f - .5) / .46 : 0.; turn = f < .46 ? 0. : f < .5 ? (f - .46) / .04 : f < .96 ? 1. : 1. + (f - .96) / .04; }
         float moving = go * step(.002, k) * step(k, .998), step_ = k * L * 2.3 + ph * 20., swing = sin(step_) * .62 * moving, idle = uTime * (.5 + ph * .4) + ph * 40.;
-        bool sit = iD.w > 1.5 && iD.w < 2.5, ride = iD.w > 3.5, leap = iD.w > 2.5 && !ride, hat = iD.w > .5 && !sit && !ride;
-        if (ride) k = fract(uTime * .9 / L + ph);
+        bool leap = iD.w > 2.5, hat = iD.w > .5;
         if (limb > 6.5 && limb < 7.5 && !hat || limb > 7.5 && hat) p = vec3(0., 1.6, 0.);
         if (leap) swing = moving * .7;
-        if (sit) { if (limb == 1. || limb == 2.) turnX(p, n, .88, -1.5); if (limb == 5. || limb == 6.) { p.z += .42; p.y += .43; } p.y -= .43; }
-        else if (limb == 1. || limb == 5.) turnX(p, n, .88, swing); else if (limb == 2. || limb == 6.) turnX(p, n, .88, -swing);
-        if (limb == 3.) turnX(p, n, 1.4, -swing * .8 - (sit ? .9 : .05 * sin(idle)));
-        if (limb == 4.) turnX(p, n, 1.4, iD.z > .5 ? -1.5 - .15 * sin(idle * 2.) : swing * .8 - (sit ? .8 : .07 * sin(idle + 1.)));
+        if (limb == 1. || limb == 5.) turnX(p, n, .88, swing); else if (limb == 2. || limb == 6.) turnX(p, n, .88, -swing);
+        if (limb == 3.) turnX(p, n, 1.4, -swing * .8 - .05 * sin(idle));
+        if (limb == 4.) turnX(p, n, 1.4, iD.z > .5 ? -1.5 - .15 * sin(idle * 2.) : swing * .8 - .07 * sin(idle + 1.));
         p.x += .02 * sin(idle) * p.y * (1. - moving); p.z += .06 * moving * p.y;
         turnY(p, n, atan(way.x, way.z) + 3.14159 * turn + (1. - moving) * .25 * sin(idle * .37));
         p += mix(iA.xyz, iB.xyz, k); p.y += moving * (leap ? 4. * k * (1. - k) * 6. : .1 * abs(cos(step_)));
@@ -284,182 +281,234 @@ export function stage(K, a, { side = a.side, slope = 1, lights, amb, haze, thick
 
 // ---------- the hall ----------
 
-const LO = -2.1, HI = 4.7, HALF = 52, NEAR = -82, END = 100, DEEP = -32, ROOF = 17, BACK = 78;
+const LO = -2.1, HI = 5.8, HALF = 90, NEAR = -122, END = 128, DEEP = -32, ROOF = 24, BACK = 96, JAMB = 7.5;
+const MID = (NEAR + END) / 2, LONG = END - NEAR, CX = (BACK + 6) / 2, CW = BACK - 4;
 export const OPEN = { len: 2 * HALF, sides: 'right', lo: LO, hi: HI, glass: false, frame: false };
 
-const STEEL = 0x7f8a90, DARK = 0x2c3236, PALE = 0xc9c6bb, RAIL = 0xe0a020, WARM = 0xffc27a, TEAL = 0x35d8e8, PINK = 0xff8ae8, COLD = 0x9fe8ff;
+const STEEL = 0x7f8a90, DARK = 0x2c3236, PALE = 0xc9c6bb, RAIL = 0xe0a020, WARM = 0xffc27a, TEAL = 0x35d8e8, COLD = 0x9fe8ff;
 
 export default async function build(K, a) {
   const R = stage(K, a, {
     slope: 0, amb: [[.05, .06, .075], [.028, .034, .05]], haze: [.006, .01, .015], thick: .0052,
     lights: [
-      { at: [21, -3, 29], c: [1.5, .4, 1.3], r: 9 }, { at: [12, 1, -38], c: [1.7, .95, .42], r: 12 }, { at: [37, -8, 0], c: [.22, .85, 1], r: 9, every: 30 }, { at: [30, 14, 6], c: [.95, 1, 1.05], r: 9, every: 24 },
-      { at: [48, -2, 90], c: [2.6, 1.3, .5], r: 17 }, { at: [33, -2, 78], c: [.4, 1.5, 1.9], r: 10 }, { at: [11, 5, 0], c: [1.25, .9, .55], r: 4.5, every: 13 }, { at: [34, -28, 10], c: [1.1, .6, .22], r: 11, every: 42 },
+      { at: [26, -5, 0], c: [1.5, .4, 1.3], r: 10 }, { at: [14, 3, -64], c: [1.7, .95, .42], r: 13 }, { at: [48, -6, 0], c: [.22, .85, 1], r: 10, every: 35 }, { at: [30, 20, 12], c: [.95, 1, 1.05], r: 10, every: 24 },
+      { at: [52, 0, END - 10], c: [2.6, 1.3, .5], r: 19 }, { at: [40, 0, 104], c: [.4, 1.5, 1.9], r: 11 }, { at: [11, 1.5, 0], c: [1.25, .9, .55], r: 6, every: 12 }, { at: [34, -28, 10], c: [1.1, .6, .22], r: 11, every: 42 },
     ],
   });
-  const { S } = R, { rnd, HUE } = K, p3 = (x, y, z) => new V(x, y, z), many = [], people = [], fans = [], drones = [], belt = [];
-  const rail = (from, to, o = {}) => {
-    const d = to.clone().sub(from), L = d.length(), n = max(1, Math.round(L / 2.2)), look = { color: RAIL, gloss: .4, seg: 5, ...o };
+  const { S } = R, { rnd, HUE } = K, p3 = (x, y, z) => new V(x, y, z), people = [], fans = [], drones = [], belt = [];
+  const rail = (from, to, o = {}, gap = 2.2, last = true) => {
+    const d = to.clone().sub(from), L = d.length(), n = max(1, Math.round(L / gap)), look = { color: RAIL, gloss: .4, seg: 5, ...o };
     for (const h of [.55, 1.05]) S.bar(from.clone().add(p3(0, h, 0)), to.clone().add(p3(0, h, 0)), .035, look);
-    for (let i = 0; i <= n; i++) { const q = from.clone().addScaledVector(d, i / n); S.bar(q, q.clone().add(p3(0, 1.05, 0)), .03, { ...look, seg: 4 }); }
+    for (let i = 0; i < (last ? n + 1 : n); i++) { const q = from.clone().addScaledVector(d, i / n); S.bar(q, q.clone().add(p3(0, 1.05, 0)), .03, { ...look, seg: 4 }); }
   };
+
+  // A box laid along the track in pieces under 13 m, so done() need not cut it to follow the bend.
+
+  const long = (x, y, z, w, h, d, o) => S.add(new THREE.BoxGeometry(w, h, d, 1, 1, Math.ceil(d / 13)), { ...o, at: [x, y + h / 2, z] });
+
   const worker = (p, q, o = {}) => people.push([p, q, { speed: o.speed ?? 0, color: o.color ?? [0xe8622a, 0x2f6fa8, 0xd8a820, 0xcfd6d8][floor(rnd() * 4)], d: [rnd(), rnd(), o.arm ?? 0, o.act ?? 1] }]);
 
-  // The shell: floor, roof with beams, end walls, and the back wall with six stacked galleries.
+  // The shell: floor, roof with beams, end walls, and the back wall with seven stacked galleries.
 
-  S.box(42, DEEP - 1, 9, 74, 1, 186, { color: 0x565a5c, kind: 8, gloss: .5 }).box(42, ROOF, 9, 74, 1, 186, { color: 0x3c4246, kind: 8 });
-  for (let z = NEAR + 6; z < END; z += 12) { S.box(42, ROOF - 1.5, z, 74, 1.5, .8, { color: 0x4c5458, kind: 2 }); if (floor((z - NEAR) / 12) % 2) for (const x of [16, 30, 52]) { S.box(x, ROOF - 2, z, 5, .35, .9, { color: 0xeaf4ff, glow: 2.4 }); R.plume(x, 2, z, 9, ROOF - 4, 0xbcd8ff, 0, .05); } }
-  S.box(42, DEEP, NEAR, 74, ROOF - DEEP, 1, { color: 0x5a6064, kind: 8 });
+  long(CX, DEEP - 1, MID, CW, 1, LONG + 4, { color: 0x565a5c, kind: 8, gloss: .5 }); long(CX, ROOF, MID, CW, 1, LONG + 4, { color: 0x3c4246, kind: 8 });
+  for (let z = NEAR + 6; z < END; z += 12) { S.box(CX, ROOF - 1.5, z, CW, 1.5, .8, { color: 0x4c5458, kind: 2 }); if (floor((z - NEAR) / 12) % 2) for (const x of [18, 34, 80]) { S.box(x, ROOF - 2, z, 5, .35, .9, { color: 0xeaf4ff, glow: 2.4 }); R.plume(x, 2, z, 9, ROOF - 4, 0xbcd8ff, 0, .05); } }
+  S.box((JAMB + BACK + 1) / 2, DEEP - .5, NEAR, BACK + 1 - JAMB, ROOF - DEEP + 1, 1, { color: 0x5a6064, kind: 8 });
+
+  // The near wall's bulkhead faces riders who come the other way. Its name is INVENTED.
+
+  const DX = 52, DZ = NEAR + .5;
+  S.box(DX, -21, DZ + .4, 30, 27, .8, { color: 0x4a5256, kind: 2, gloss: .4 });
+  for (const s of [-1, 1]) S.box(DX + s * 6.6, -20, DZ + 1.1, 13, 24, .5, { color: 0x737b7e, kind: 2, gloss: .5 });
+  for (const y of [-19.6, 2.4]) S.box(DX, y, DZ + 1.45, 26.4, 1.2, .1, { color: HUE.hazard, kind: 7 });
+  S.box(DX, 6.6, DZ + .9, 22, .35, .3, { color: WARM, glow: 1.6 });
+  S.letters('Bulkhead C', { at: p3(DX, 8.4, DZ + .7), yaw: 0, size: 2, color: 0xffe2b0, mode: 'lit', glow: 1.4 });
+  for (const s of [-1, 1]) S.beacon(R.on(DX + s * 16, 7, DZ + .6), 0xffa020, { size: .5, mode: 'pulse', rate: .7, phase: s > 0 ? .5 : 0 });
   await K.rest();
-  for (let l = 0; l < 6; l++) {
-    const y = DEEP + l * 8.1, tint = [0x5f6468, 0x64605a, 0x566266][l % 3];
-    S.box(BACK + 2, y, 9, 2, 8.1, 186, { color: tint, kind: l % 2 ? 2 : 1, win: .7 }).box(BACK - .7, y + 7.2, 9, 5, .7, 186, { color: 0x79807f, kind: 2 }).box(BACK - 3.2, y + 7.05, 9, .25, .16, 186, { color: l % 2 ? TEAL : WARM, glow: 1.6 });
-    for (const h of [8.5, 8.95]) S.box(BACK - 3.1, y + h, 9, .07, .07, 186, { color: RAIL });
-    for (let z = NEAR + 8; z < END; z += 15.5) { const w = rnd(); S.box(BACK - .2, y, z, 3, 7.2, 1.3, { color: 0x4a5256, kind: 2 }); if (w < .4) S.box(BACK - 1.6, y + 2, z + 6, 1.4, 3.4, 5, { color: [0x8a4a2a, 0x3c6472, 0x6a6a34][floor(w * 7.4)], kind: 2, gloss: .4 }); else if (w < .7) S.box(BACK - 1, y + 3.6, z + 5, .3, 2, 5, { color: [TEAL, WARM, 0x78f0a0][floor(w * 30) % 3], glow: 1, kind: 9, gloss: w }); worker([BACK - 1.8, y, z], [BACK - 1.8, y, z + 9], { speed: 1.1 }); }
+  for (let l = 0; l < 7; l++) {
+    const y = DEEP + l * 8, tint = [0x5f6468, 0x64605a, 0x566266][l % 3];
+    long(BACK + 2, y, MID, 2, 8, LONG + 4, { color: tint, kind: l % 2 ? 2 : 1, win: .7 });
+    if (l < 6) {
+      long(BACK - .7, y + 7.1, MID, 5, .7, LONG + 4, { color: 0x79807f, kind: 2 }); long(BACK - 3.2, y + 6.95, MID, .25, .16, LONG + 4, { color: l % 2 ? TEAL : WARM, glow: 1.6 });
+      for (const h of [8.4, 8.85]) long(BACK - 3.1, y + h, MID, .07, .07, LONG + 4, { color: RAIL });
+    }
+    for (let z = NEAR + 8, k = 0; z < END - 2; z += 15.5, k++) {
+      const w = rnd();
+      S.box(BACK - .2, y, z, 3, 7.2, 1.3, { color: 0x4a5256, kind: 2 });
+      if (w < .4) S.box(BACK - 1.6, y + 2, z + 6, 1.4, 3.4, 5, { color: [0x8a4a2a, 0x3c6472, 0x6a6a34][floor(w * 7.4)], kind: 2, gloss: .4 }); else if (w < .7) S.box(BACK - 1, y + 3.6, z + 5, .3, 2, 5, { color: [TEAL, WARM, 0x78f0a0][floor(w * 30) % 3], glow: 1, kind: 9, gloss: w });
+      if (k % 2 === l % 2) worker([BACK - 1.8, y, z], [BACK - 1.8, y, z + 9], { speed: 1.1 });
+    }
     await K.rest();
   }
 
-  // The far wall carries the hall's main fan, 26 m across, in front of a lit duct.
+  // The far wall carries the hall's main fan, 32 m across, in front of a lit duct.
 
-  const FX = 50, FY = -3, wall = { color: 0x5d6569, kind: 2, gloss: .3 };
-  { const sh = new THREE.Shape([[5, DEEP], [BACK + 2, DEEP], [BACK + 2, ROOF], [5, ROOF]].map(q => new THREE.Vector2(...q))); sh.holes.push(new THREE.Path().absarc(FX, FY, 13.6, 0, TAU, true)); S.add(new THREE.ExtrudeGeometry(sh, { depth: 1.4, bevelEnabled: false, curveSegments: 28 }), { ...wall, at: [0, 0, END - 1] }); }
-  const lathe = (pts, o) => S.add(new THREE.LatheGeometry(pts.map(q => new THREE.Vector2(...q)), 44).rotateX(-PI / 2), o);
+  const FX = 52, FY = -1, FR = 16, f = FR / 13.6, wall = { color: 0x5d6569, kind: 2, gloss: .3 };
+  { const sh = new THREE.Shape([[JAMB, DEEP - .5], [BACK + 2, DEEP - .5], [BACK + 2, ROOF + .5], [JAMB, ROOF + .5]].map(q => new THREE.Vector2(...q))); sh.holes.push(new THREE.Path().absarc(FX, FY, FR, 0, TAU, true)); S.add(new THREE.ExtrudeGeometry(sh, { depth: 1.4, bevelEnabled: false, curveSegments: 28 }), { ...wall, at: [0, 0, END - 1] }); }
+  const lathe = (pts, o) => S.add(new THREE.LatheGeometry(pts.map(([r, h]) => new THREE.Vector2(r * f, h * f)), 44).rotateX(-PI / 2), o);
   lathe([[13.4, 0], [15.6, 0], [15.6, 1.6], [14.6, 2.6], [13.4, 2.6]], { color: STEEL, kind: 2, gloss: .7, at: [FX, FY, END - .8] });
   lathe([[14.9, 2.4], [15.2, 2.9], [14.5, 2.9]], { color: 0xffa040, glow: 1.6, at: [FX, FY, END - .8] });
   lathe([[13.5, 0], [12.4, -12], [7, -24]], { color: 0x8a6a48, kind: 2, at: [FX, FY, END] });
-  S.drum(FX, FY - 7, END + 23, 1, 1, .1, { color: 0 }).add(new THREE.CircleGeometry(12, 32).rotateY(PI), { color: 0xffa050, glow: 1.15, at: [FX, FY, END + 20] });
-  for (let i = 0; i < 3; i++) { const b = i / 3 * PI + .3; S.beam(p3(FX + cos(b) * 13.6, FY + sin(b) * 13.6, END - 2.4), p3(FX - cos(b) * 13.6, FY - sin(b) * 13.6, END - 2.4), .5, .7, { color: DARK, gloss: .5 }); }
-  for (const r of [4, 7, 10]) S.add(new THREE.TorusGeometry(r, .12, 5, 44), { color: DARK, at: [FX, FY, END - 2.6] });
-  R.air([FX, FY, END - 7], [22, 0, 0], [0, 22, 0], 0xffa050, 3, .3);
-  S.letters('Lunacent service', { at: p3(27, 9.8, END - 1.1), yaw: PI, size: 2, color: 0xffe2b0, mode: 'lit', glow: 1.5 });
-  S.letters('Air and water 3', { at: p3(27, 6.6, END - 1.1), yaw: PI, size: 1.4, color: 0x6fe8ff, mode: 'lit', glow: 1.4 });
-  for (let i = 0; i < 9; i++) S.box(14 + i * 2.6, -9 - (i % 3) * 2.2, END - 1.6, 1.8, 7 + (i % 3) * 2.2, 1.4, { color: [0x9a5a30, 0x3a6a7a, 0x7a7d78][i % 3], kind: 2, gloss: .5 });
-  for (let i = 0; i < 4; i++) S.box(15 + i * 5.2, 0, END - 1.7, 3.6, 2.6, .4, { color: [TEAL, 0x7af0a0, WARM, 0xff7a5a][i], glow: 1.3, kind: 9, gloss: i * .21 });
+  S.drum(FX, FY - 7 * f, END + 23 * f, f, f, .1, { color: 0 }).add(new THREE.CircleGeometry(12 * f, 32).rotateY(PI), { color: 0xffa050, glow: 1.15, at: [FX, FY, END + 20 * f] });
+  for (let i = 0; i < 3; i++) { const b = i / 3 * PI + .3; S.beam(p3(FX + cos(b) * FR, FY + sin(b) * FR, END - 2.4), p3(FX - cos(b) * FR, FY - sin(b) * FR, END - 2.4), .5 * f, .7 * f, { color: DARK, gloss: .5 }); }
+  for (const r of [4, 7, 10]) S.add(new THREE.TorusGeometry(r * f, .12 * f, 5, 44), { color: DARK, at: [FX, FY, END - 2.6] });
+  R.air([FX, FY, END - 7], [22 * f, 0, 0], [0, 22 * f, 0], 0xffa050, 3, .3);
+  S.letters('Lunacent service', { at: p3(24, 13.6, END - 1.1), yaw: PI, size: 2.2, color: 0xffe2b0, mode: 'lit', glow: 1.5 });
+  S.letters('Air and water 3', { at: p3(24, 10.2, END - 1.1), yaw: PI, size: 1.5, color: 0x6fe8ff, mode: 'lit', glow: 1.4 });
+  for (let i = 0; i < 9; i++) S.box(12 + i * 2.6, -8 - (i % 3) * 2.2, END - 1.6, 1.8, 7 + (i % 3) * 2.2, 1.4, { color: [0x9a5a30, 0x3a6a7a, 0x7a7d78][i % 3], kind: 2, gloss: .5 });
+  for (let i = 0; i < 4; i++) S.box(13 + i * 5.2, 1, END - 1.7, 3.6, 2.6, .4, { color: [TEAL, 0x7af0a0, WARM, 0xff7a5a][i], glow: 1.3, kind: 9, gloss: i * .21 });
   await K.rest();
 
-  // Six water tanks, 40 m tall, glazed between their hoops, with ring walks and ladders.
+  // Seven water tanks, 50 m tall, glazed between their hoops, with ring walks and ladders. Their axes stand over
+  // 50 m back from the window, so they pass slowly at speed.
 
-  const TX = 47, TR = 7.6;
-  for (let i = 0; i < 6; i++) {
-    const z = -66 + i * 30, top = 1 + [3, -5, 5, 0, -9, 3][i], c = [0x18b8d8, 0x20c8c0, 0x2890e8][i % 3];
-    S.drum(TX, DEEP, z, TR + 1.2, TR + .6, 5, { seg: 28, color: STEEL, kind: 2, gloss: .7 }).drum(TX, DEEP + 5, z, TR, TR, 34, { seg: 32, open: true, color: c, glow: 1.05, win: top, kind: 3 });
-    S.drum(TX, 7, z, TR + .3, TR + .3, 2.4, { seg: 28, color: STEEL, kind: 2, gloss: .7 }).drum(TX, 9.4, z, TR + .3, 3, 3, { seg: 28, color: 0x9aa4a8, kind: 14, gloss: .7 }).drum(TX, 12.4, z, 1.3, 1.3, 5, { seg: 12, color: 0x9a5a30, gloss: .6 });
-    for (let h = DEEP + 9; h < 6; h += 4.6) S.drum(TX, h, z, TR + .18, TR + .18, .4, { seg: 28, open: true, color: 0x59646a, gloss: .7 });
-    for (let k = 0; k < 8; k++) { const b = k / 8 * TAU + .2; S.box(TX + cos(b) * (TR + .25), DEEP + 5, z + sin(b) * (TR + .25), .35, 34, .35, { color: 0x59646a, yaw: b, gloss: .6 }); }
-    for (const h of [-19, -7.5, 3.6]) {
+  const TX = 60, TR = 8.5, RING = [-16, -4.5, 7.6];
+  for (let i = 0; i < 7; i++) {
+    const z = -105 + i * 35, top = 6 + [3, -5, 5, 0, -9, 3, -2][i], c = [0x18b8d8, 0x20c8c0, 0x2890e8][i % 3];
+    S.drum(TX, DEEP, z, TR + 1.2, TR + .6, 5, { seg: 28, color: STEEL, kind: 2, gloss: .7 }).drum(TX, DEEP + 5, z, TR, TR, 40, { seg: 32, open: true, color: c, glow: 1.05, win: top, kind: 3 });
+    S.drum(TX, 13, z, TR + .3, TR + .3, 2.4, { seg: 28, color: STEEL, kind: 2, gloss: .7 }).drum(TX, 15.4, z, TR + .3, 3, 3, { seg: 28, color: 0x9aa4a8, kind: 14, gloss: .7 }).drum(TX, 18.4, z, 1.3, 1.3, 4, { seg: 12, color: 0x9a5a30, gloss: .6 });
+    for (let h = DEEP + 9; h < 12; h += 4.6) S.drum(TX, h, z, TR + .18, TR + .18, .4, { seg: 28, open: true, color: 0x59646a, gloss: .7 });
+    for (let k = 0; k < 8; k++) { const b = k / 8 * TAU + .2; S.box(TX + cos(b) * (TR + .25), DEEP + 5, z + sin(b) * (TR + .25), .35, 40, .35, { color: 0x59646a, yaw: b, gloss: .6 }); }
+    for (const h of RING) {
       const r = TR + 2.3; S.add(new THREE.RingGeometry(TR + .3, r, 28).rotateX(-PI / 2), { color: 0x8a9296, kind: 5, at: [TX, h, z] }).drum(TX, h - .35, z, r, r, .3, { seg: 28, open: true, color: RAIL, gloss: .4 });
       for (const q of [.55, 1.05]) S.add(new THREE.TorusGeometry(r - .1, .035, 4, 28).rotateX(PI / 2), { color: RAIL, at: [TX, h + q, z] });
       for (let k = 0; k < 14; k++) { const b = k / 14 * TAU; S.bar(p3(TX + cos(b) * (r - .1), h, z + sin(b) * (r - .1)), p3(TX + cos(b) * (r - .1), h + 1.05, z + sin(b) * (r - .1)), .03, { color: RAIL, seg: 4 }); }
       const b = PI + (rnd() - .5) * 1.6, w = r - 1; worker([TX + cos(b) * w, h, z + sin(b) * w], [TX + cos(b + .5) * w, h, z + sin(b + .5) * w], { speed: rnd() < .6 ? .8 : 0 });
     }
-    for (const s of [-.25, .25]) S.bar(p3(TX - TR - .5, DEEP, z + 3 + s), p3(TX - TR - .5, 8, z + 3 + s), .05, { color: RAIL, seg: 4 });
-    for (let h = DEEP; h < 8; h += .6) S.bar(p3(TX - TR - .5, h, z + 2.75), p3(TX - TR - .5, h, z + 3.25), .03, { color: RAIL, seg: 3 });
-    S.letters(`W${i + 1}`, { at: p3(TX - TR - .55, 8.2, z), yaw: PI / 2, size: 1.7, color: 0xffffff, mode: 'lit', glow: 1 });
-    S.bar(p3(TX - 1, 14.5, z), p3(13, 14.5, z), .42, { color: 0x2f7fb0, gloss: .7, seg: 10 });
-    if (i % 2) R.plume(TX - 6, 8, z + 4, 4, 9, 0xbfdce8, 1, .35);
+    for (const s of [-.25, .25]) S.bar(p3(TX - TR - .5, DEEP, z + 3 + s), p3(TX - TR - .5, 14, z + 3 + s), .05, { color: RAIL, seg: 4 });
+    for (let h = DEEP; h < 14; h += .6) S.bar(p3(TX - TR - .5, h, z + 2.75), p3(TX - TR - .5, h, z + 3.25), .03, { color: RAIL, seg: 3 });
+    S.letters(`W${i + 1}`, { at: p3(TX - TR - .55, 14.2, z), yaw: PI / 2, size: 2, color: 0xffffff, mode: 'lit', glow: 1 });
+
+    // The tank's outflow crosses under the roof to the pipes over the window. W1 and W2 step aside for a pipe
+    // hanger and a scrubber exhaust column.
+
+    const py = 21, pz = z + [-2.5, -4.5, 0, 0, 0, 0, 0][i], down = 12.9 + R.dy(pz);
+    S.bar(p3(TX - 1, py, pz), p3(13, py, pz), .42, { color: 0x2f7fb0, gloss: .7, seg: 10 });
+    if (abs(py - down) > .6) S.bar(p3(13, py, pz), p3(13, down, pz), .42, { color: 0x2f7fb0, gloss: .7, seg: 10 });
+    if (i % 2) R.plume(TX - 6, 14, z + 4, 4, 9, 0xbfdce8, 1, .35);
     await K.rest();
   }
 
   // Air scrubbers: twelve fans in a saw-tooth bank, turned to face the rider who comes in, with lit filters behind.
 
-  const TURN = .62, ca = cos(TURN), sa = sin(TURN);
-  for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) {
-    const z = -64 + i * 12.4, y = -13.5 + j * 9.6, x = 18 + (j % 2) * .8, q = (f, s, h) => p3(x - f * ca - s * sa, y + h, z - f * sa + s * ca), r = 4;
-    const cyl = (f0, f1, r0, r1, o) => S.bar(q(f0, 0, 0), q(f1, 0, 0), r0, { r1, seg: 28, open: true, ...o });
-    cyl(-6, 0, r + .5, r + .5, { color: [0x8d9a9c, 0xa08a6a, 0x7d8d94][(i + j) % 3], kind: 2, gloss: .6 }); cyl(0, .9, r + .5, r + 1, { color: STEEL, gloss: .8 }); cyl(.9, 1.1, r + 1, r + .2, { color: j === 1 ? RAIL : 0x9aa6aa, gloss: .8 }); cyl(-3.4, .9, r + .1, r + .1, { color: 0x5a4a38, kind: 2 });
-    S.bar(q(-3.6, 0, 0), q(-3.4, 0, 0), r, { seg: 24, color: 0xff8a30, glow: .3, open: false, kind: 0 });
-    for (const s of [-2.4, -.8, .8, 2.4]) S.beam(q(-3.2, s, -3.2), q(-3.2, s, 3.2), .3, .3, { color: 0x2a2018 });
-    for (const rr of [1.4, 2.7]) for (let k = 0; k < 20; k++) { const b = k / 20 * TAU, d = (k + 1) / 20 * TAU; S.bar(q(.8, cos(b) * rr, sin(b) * rr), q(.8, cos(d) * rr, sin(d) * rr), .05, { color: DARK, seg: 4 }); }
-    for (let k = 0; k < 4; k++) { const b = k / 4 * PI; S.bar(q(.75, cos(b) * r, sin(b) * r), q(.75, -cos(b) * r, -sin(b) * r), .07, { color: DARK, seg: 4 }); }
-    S.bar(q(-6, 0, 0), q(-9, 0, 0), r + .2, { r1: 2.2, seg: 20, color: STEEL, kind: 2, gloss: .6 }); S.bar(q(-8.6, 0, 0), p3(29, y + 2, z + 1), 1.9, { seg: 14, color: 0x6c7a80, kind: 2, gloss: .6 });
-    S.box(x + 2, y - 5.4, z, 9, .7, 12.4, { color: 0x4f585c, kind: 2 }).box(x - 4.4, y - 5.2, z, .1, .3, 12, { color: HUE.hazard, kind: 7 });
-    const o = q(-1.6, 0, 0); fans.push([[o.x, o.y, o.z], [-TURN, 0, 0], { speed: (3.2 + rnd() * 2.6) * (j % 2 ? -1 : 1), mode: 2, color: (i * 3 + j) % 7 === 3 ? 0xd86a3a : 0xc8d2d4 }]);
-    const l = q(1, r + .4, r - .6); S.beacon(R.on(l.x, l.y, l.z), rnd() < .2 ? 0xff5030 : 0x40ff90, { size: .3, mode: 'pulse', rate: .5, phase: rnd() });
-    if (j === 2) S.letters(`S${i + 1}`, { at: p3(x - 4.6, y - 5.05, z), yaw: PI / 2, size: 1, color: WARM, mode: 'lit', glow: 1.2 });
+  const TURN = .62, ca = cos(TURN), sa = sin(TURN), SX = 22, SZ = -86;
+  for (let i = 0; i < 4; i++) {
+    for (let j = 0; j < 3; j++) {
+      const z = SZ + i * 14, y = -9.5 + j * 9.6, x = SX + (j % 2) * .8, q = (f, s, h) => p3(x - f * ca - s * sa, y + h, z - f * sa + s * ca), r = 4;
+      const cyl = (f0, f1, r0, r1, o) => S.bar(q(f0, 0, 0), q(f1, 0, 0), r0, { r1, seg: 28, open: true, ...o });
+      cyl(-6, 0, r + .5, r + .5, { color: [0x8d9a9c, 0xa08a6a, 0x7d8d94][(i + j) % 3], kind: 2, gloss: .6 }); cyl(0, .9, r + .5, r + 1, { color: STEEL, gloss: .8 }); cyl(.9, 1.1, r + 1, r + .2, { color: j === 1 ? RAIL : 0x9aa6aa, gloss: .8 }); cyl(-3.4, .9, r + .1, r + .1, { color: 0x5a4a38, kind: 2 });
+      S.bar(q(-3.6, 0, 0), q(-3.4, 0, 0), r, { seg: 24, color: 0xff8a30, glow: .3, open: false, kind: 0 });
+      for (const s of [-2.4, -.8, .8, 2.4]) S.beam(q(-3.2, s, -3.2), q(-3.2, s, 3.2), .3, .3, { color: 0x2a2018 });
+      for (const rr of [1.4, 2.7]) for (let k = 0; k < 20; k++) { const b = k / 20 * TAU, d = (k + 1) / 20 * TAU; S.bar(q(.8, cos(b) * rr, sin(b) * rr), q(.8, cos(d) * rr, sin(d) * rr), .05, { color: DARK, seg: 4 }); }
+      for (let k = 0; k < 4; k++) { const b = k / 4 * PI; S.bar(q(.75, cos(b) * r, sin(b) * r), q(.75, -cos(b) * r, -sin(b) * r), .07, { color: DARK, seg: 4 }); }
+      S.bar(q(-6, 0, 0), q(-9, 0, 0), r + .2, { r1: 2.2, seg: 20, color: STEEL, kind: 2, gloss: .6 }); S.bar(q(-8.6, 0, 0), p3(SX + 11, y + 2, z + 1), 1.9, { seg: 14, color: 0x6c7a80, kind: 2, gloss: .6 });
+      S.box(x + 2, y - 5.4, z, 9, .7, 12.4, { color: 0x4f585c, kind: 2 }).box(x - 4.4, y - 5.2, z, .1, .3, 12, { color: HUE.hazard, kind: 7 });
+      const o = q(-1.6, 0, 0); fans.push([[o.x, o.y, o.z], [-TURN, 0, 0], { speed: (3.2 + rnd() * 2.6) * (j % 2 ? -1 : 1), mode: 2, color: (i * 3 + j) % 7 === 3 ? 0xd86a3a : 0xc8d2d4 }]);
+      const l = q(1, r + .4, r - .6); S.beacon(R.on(l.x, l.y, l.z), rnd() < .2 ? 0xff5030 : 0x40ff90, { size: .3, mode: 'pulse', rate: .5, phase: rnd() });
+      if (j === 2) S.letters(`S${i + 1}`, { at: p3(x - 4.6, y - 5.05, z), yaw: PI / 2, size: 1, color: WARM, mode: 'lit', glow: 1.2 });
+    }
+    S.bar(p3(SX + 11, DEEP, SZ + 1 + i * 14), p3(SX + 11, ROOF, SZ + 1 + i * 14), 2.3, { seg: 16, color: 0x78858a, kind: 2, gloss: .6 });
+    await K.rest();
   }
-  for (let i = 0; i < 4; i++) S.bar(p3(29, DEEP, -63 + i * 12.4), p3(29, ROOF, -63 + i * 12.4), 2.3, { seg: 16, color: 0x78858a, kind: 2, gloss: .6 });
-  await K.rest();
 
   // Grow racks: three rows that step up from the window, plants under rose-white bars.
 
   const crops = [0x4ad84a, 0x7ae040, 0x2fb860, 0x9ad848, 0xc04a78];
-  const G0 = 13, G1 = 45, GM = (G0 + G1) / 2, GL = G1 - G0;
-  for (const [r, x, tiers] of [[0, 16.5, 6], [1, 21.5, 7], [2, 26.5, 8]]) {
-    for (let z = G0; z <= G1; z += 8) for (const s of [-1.3, 1.3]) S.box(x + s, -18, z, .18, tiers * 3.1 + .6, .18, { color: 0xb8c0c4, gloss: .5 });
+  const G0 = -24, G1 = 24, GM = (G0 + G1) / 2, GL = G1 - G0;
+  for (const [r, x, tiers] of [[0, 19, 7], [1, 24, 8], [2, 29, 9]]) {
+    for (let z = G0; z <= G1; z += 8) for (const s of [-1.3, 1.3]) S.box(x + s, -24.2, z, .18, tiers * 3.1 + .6, .18, { color: 0xb8c0c4, gloss: .5 });
     for (let l = 0; l < tiers; l++) {
-      const y = -17.6 + l * 3.1; S.box(x, y, GM, 2.7, .28, GL + .4, { color: 0xd8dcda, gloss: .4 }).box(x - 1.36, y + .05, GM, .06, .12, GL, { color: 0x58e8ff, glow: .7 });
-      for (const s of [-.65, .65]) S.box(x + s, y + 2.72, GM, .12, .1, GL - .4, { color: 0xffb0ee, glow: 1.5 });
-      S.box(x, y + 2.85, GM, 2.2, .1, GL, { color: 0x8a9094 });
-      for (let z = G0 + .8; z < G1; z += r ? 1.3 : .95) { const c = crops[(floor(z / 8) + l * 2 + r) % 5], w = .6 + rnd() * .4, h = floor(z / 8) % 3 === 1 ? .85 + rnd() * .35 : .35 + rnd() * .35; S.add(ico(1, l < 3 ? 0 : 1).scale(1.05 * w, h, .7 * w).rotateY(rnd() * 3), { color: c, glow: .5, win: rnd(), kind: 4, at: [x + (rnd() - .5) * .5, y + .3 + h * .6, z] }); if (!r && rnd() < .3) S.add(ico(.17, 0), { color: rnd() < .5 ? 0xff3020 : 0xffb020, glow: .35, at: [x - .9, y + .7 + rnd() * .5, z + .4] }); }
+      const y = -23.8 + l * 3.1; long(x, y, GM, 2.7, .28, GL + .4, { color: 0xd8dcda, gloss: .4 }); long(x - 1.36, y + .05, GM, .06, .12, GL, { color: 0x58e8ff, glow: .7 });
+      for (const s of [-.65, .65]) long(x + s, y + 2.72, GM, .12, .1, GL - .4, { color: 0xffb0ee, glow: 1.5 });
+      long(x, y + 2.85, GM, 2.2, .1, GL, { color: 0x8a9094 });
+
+      // Only the top tiers show from the window, so only they get the rounder plants.
+
+      for (let z = G0 + .8; z < G1; z += r ? 1.3 : .95) { const c = crops[(floor(z / 8) + l * 2 + r) % 5], w = .6 + rnd() * .4, h = floor(z / 8) % 3 === 1 ? .85 + rnd() * .35 : .35 + rnd() * .35; S.add(ico(1, l < tiers - 3 ? 0 : 1).scale(1.05 * w, h, .7 * w).rotateY(rnd() * 3), { color: c, glow: .5, win: rnd(), kind: 4, at: [x + (rnd() - .5) * .5, y + .3 + h * .6, z] }); if (!r && rnd() < .3) S.add(ico(.17, 0), { color: rnd() < .5 ? 0xff3020 : 0xffb020, glow: .35, at: [x - .9, y + .7 + rnd() * .5, z + .4] }); }
       await K.rest();
     }
   }
-  for (const x of [19, 24]) { S.box(x, x > 20 ? -2 : -5.3, GM, 2, .12, GL + 2, { color: 0x8a9296, kind: 5 }); for (let i = 0; i < 2; i++) worker([x, x > 20 ? -1.9 : -5.2, G0 + 1 + i * 15], [x, x > 20 ? -1.9 : -5.2, G0 + 15 + i * 15], { speed: .8, act: 0, color: 0xe8f0ea }); R.air([x, -4, GM], [0, 0, 20], [0, 12, 0], 0xff70d8, 3, .1); }
-  R.plume(13.6, -6, 24, 4, 6, 0xffb0f0, 1, .2);
-  S.letters('Grow 12', { at: p3(22, 8.3, G0 - 1.15), yaw: PI, size: 1.6, color: 0xffa8f0, mode: 'lit', glow: 1.5 }); S.box(22, 7, G0 - 1, 9.4, 2.6, .3, { color: 0x2a2030 }).bar(p3(18, 9.4, G0 - 1), p3(18, ROOF, G0 - 1), .06, { color: DARK }).bar(p3(26, 9.4, G0 - 1), p3(26, ROOF, G0 - 1), .06, { color: DARK });
+  for (const x of [21.5, 26.5]) { const y = x > 24 ? -8.2 : -11.5; long(x, y, GM, 2, .12, GL + 2, { color: 0x8a9296, kind: 5 }); for (let i = 0; i < 2; i++) worker([x, y + .1, G0 + 2 + i * 22], [x, y + .1, G0 + 22 + i * 22], { speed: .8, act: 0, color: 0xe8f0ea }); R.air([x, -10, GM], [0, 0, GL / 2 + 4], [0, 12, 0], 0xff70d8, 3, .1); }
+  R.plume(16.4, -12, 0, 4, 6, 0xffb0f0, 1, .2);
+  S.letters('Grow 12', { at: p3(24, 5.2, G0 - 1.15), yaw: PI, size: 1.6, color: 0xffa8f0, mode: 'lit', glow: 1.5 }); S.box(24, 3.9, G0 - 1, 9.4, 2.6, .3, { color: 0x2a2030 }).bar(p3(20, 6.5, G0 - 1), p3(20, ROOF, G0 - 1), .06, { color: DARK }).bar(p3(28, 6.5, G0 - 1), p3(28, ROOF, G0 - 1), .06, { color: DARK });
 
-  // Pipes along the window's upper edge and under the walk: water, oxygen with frost, coolant.
+  // Pipes along the window's upper edge and under the walk: water, oxygen with frost, coolant. They rise and fall with
+  // the tube, so they stay above the opening along its whole length.
 
-  const pipe = (x, y, r, o, step = 8) => { S.bar(p3(x, y, NEAR), p3(x, y, END), r, { seg: 12, open: true, gloss: .8, ...o }); for (let z = NEAR + rnd() * step; z < END; z += step) { S.bar(p3(x, y, z), p3(x, y, z + .3), r * 1.28, { seg: 12, open: false, color: STEEL, gloss: .8 }); if (rnd() < .22) { S.bar(p3(x, y, z + 2), p3(x - r - .6, y, z + 2), .1, { color: STEEL }); S.add(new THREE.TorusGeometry(.5, .07, 5, 14).rotateY(PI / 2), { color: 0xd8342a, gloss: .6, at: [x - r - .6, y, z + 2] }); } } };
-  pipe(12, 9.6, .7, { color: 0x2f8fd0 }); pipe(13.8, 10.4, .5, { color: 0x38b070 }); pipe(15.2, 9.4, .8, { color: 0xdfe6e8, kind: 14 }); pipe(12.7, 11.8, .4, { color: 0xe0a828 }); pipe(13, -6.8, .9, { color: 0xb05a2a, kind: 2 }, 11); pipe(14.6, -7.4, .55, { color: 0x2f8fd0 });
-  for (let z = NEAR + 4; z < END; z += 13) { S.box(13.6, 8.1, z, 4.6, .25, .4, { color: DARK }).box(13.6, 8.1, z, .25, 9, .3, { color: DARK }); if (abs(z) < 60) R.plume(15.2, 4.6, z + 5, 4.6, 5.4, 0xa8cfe8, 4, .13); }
+  const pipe = (x, y, r, o, step = 8) => {
+    for (let z = NEAR; z < END; z += 12.5) S.bar(p3(x, y + R.dy(z), z), p3(x, y + R.dy(z + 12.5), z + 12.5), r, { seg: 12, open: true, gloss: .8, ...o });
+    for (let z = NEAR + rnd() * step; z < END; z += step) { const h = y + R.dy(z); S.bar(p3(x, h, z), p3(x, h, z + .3), r * 1.28, { seg: 12, open: false, color: STEEL, gloss: .8 }); if (rnd() < .22) { S.bar(p3(x, h, z + 2), p3(x - r - .6, h, z + 2), .1, { color: STEEL }); S.add(new THREE.TorusGeometry(.5, .07, 5, 14).rotateY(PI / 2), { color: 0xd8342a, gloss: .6, at: [x - r - .6, h, z + 2] }); } }
+  };
+  pipe(12, 10.7, .7, { color: 0x2f8fd0 }); pipe(13.8, 11.5, .5, { color: 0x38b070 }); pipe(15.2, 10.5, .8, { color: 0xdfe6e8, kind: 14 }); pipe(12.7, 12.9, .4, { color: 0xe0a828 }); pipe(13, -6.8, .9, { color: 0xb05a2a, kind: 2 }, 11); pipe(14.6, -7.4, .55, { color: 0x2f8fd0 });
+  for (let z = NEAR + 4; z < END; z += 13) { const d = R.dy(z); S.box(13.6, 9.2 + d, z, 4.6, .25, .4, { color: DARK }).box(13.6, 9.2 + d, z, .25, ROOF + .3 - 9.2 - d, .3, { color: DARK }); if (abs(z) < 100) R.plume(15.2, 5.7 + d, z + 5, 4.6, 5.4, 0xa8cfe8, 4, .13); }
   await K.rest();
 
-  // A walk outside the glass, which keeps to the tube's slope, with a crew at work.
+  // A walk outside the glass, which keeps to the tube's slope, with a crew at work. Its rail posts stand 6 m apart,
+  // so they do not flicker past the window at speed.
 
   const W = -2.75, wy = z => W + R.dy(z), step = 6;
-  for (let z = -72; z < 84; z += step) {
+  for (let z = NEAR + 2, k = 0; z < END - 2; z += step, k++) {
     const p = (x, d = 0) => p3(x, wy(z) + d, z), q = (x, d = 0) => p3(x, wy(z + step) + d, z + step);
-    S.beam(p(10.3), q(10.3), 2, .1, { color: 0x9aa2a4, kind: 5 }); for (const x of [9.3, 11.3]) S.beam(p(x, -.1), q(x, -.1), .12, .34, { color: x > 10 ? HUE.hazard : STEEL, kind: x > 10 ? 7 : 2 }); rail(p(11.25), q(11.25));
+    S.beam(p(10.3), q(10.3), 2, .1, { color: 0x9aa2a4, kind: 5 }); for (const x of [9.3, 11.3]) S.beam(p(x, -.1), q(x, -.1), .12, .34, { color: x > 10 ? HUE.hazard : STEEL, kind: x > 10 ? 7 : 2 }); rail(p(11.25), q(11.25), {}, step, false);
     S.box(10.3, wy(z) - 1.4, z, 2.6, 1.2, .2, { color: DARK }); S.bar(p(11.2, -.5), p3(14.4, wy(z) - 4.6, z), .12, { color: DARK });
-    if (floor((z + 72) / step) % 2 === 0) { S.bar(p(11.3, 1), p(11.3, 3.3), .05, { color: DARK }).box(11, wy(z) + 3.3, z, .7, .12, .4, { color: 0xffe0a8, glow: 3.2 }); R.air([11, wy(z) + 2.2, z], [1.6, 0, 0], [0, 1.2, 0], WARM, 0, .16); }
+    if (k % 2 === 0) { S.bar(p(11.3, 1), p(11.3, 3.3), .05, { color: DARK }).box(11, wy(z) + 3.3, z, .7, .12, .4, { color: 0xffe0a8, glow: 3.2 }); R.air([11, wy(z) + 2.2, z], [1.6, 0, 0], [0, 1.2, 0], WARM, 0, .16); }
+    if (k % 12 === 11) await K.rest();
   }
-  for (const [z, l, speed, arm] of [[-46, 14, 1.2, 0], [-22, 0, 0, 1], [-19.6, 0, 0, 0], [2, 18, 1.3, 0], [26, 0, 0, 1], [33, 12, 1.1, 0], [58, 0, 0, 0]]) worker([10.4, wy(z) + .05, z], [10.4 + (l ? 0 : z < -20 ? .02 : -.05), wy(z + l) + .05, z + (l || (z === -19.6 ? -.05 : .05))], { speed, arm });
-  for (const [z, c] of [[-20.8, 0xe06a34], [27.6, 0x3a7a9a]]) { S.box(10.9, wy(z), z, .7, .9, 1.3, { color: c, kind: 2, gloss: .5 }).box(10.9, wy(z) + .95, z, .1, .6, .9, { color: 0x7af0ff, glow: 1.6, kind: 9, gloss: .4 }); }
-  for (const z of [-4, 71]) { const y = wy(z); S.box(24.5, y - .1, z, 27, .14, 2, { color: 0x9aa2a4, kind: 5 }).box(24.5, y - .6, z, 27, .5, .16, { color: STEEL, kind: 2 }); rail(p3(11.4, y, z - 1), p3(37, y, z - 1)); rail(p3(11.4, y, z + 1), p3(37, y, z + 1)); worker([13, y + .05, z], [35, y + .05, z], { speed: 1.4 }); }
+  for (const [z, l, speed, arm] of [[-69, 21, 1.2, 0], [-33, 0, 0, 1], [-30.6, 0, 0, 0], [3, 27, 1.3, 0], [39, 0, 0, 1], [50, 18, 1.1, 0], [87, 0, 0, 0]]) worker([10.4, wy(z) + .05, z], [10.4 + (l ? 0 : z < -30 ? .02 : -.05), wy(z + l) + .05, z + (l || (z === -30.6 ? -.05 : .05))], { speed, arm });
+  for (const [z, c] of [[-31.8, 0xe06a34], [41.4, 0x3a7a9a]]) { S.box(10.9, wy(z), z, .7, .9, 1.3, { color: c, kind: 2, gloss: .5 }).box(10.9, wy(z) + .95, z, .1, .6, .9, { color: 0x7af0ff, glow: 1.6, kind: 9, gloss: .4 }); }
+  for (const z of [-33, 72]) { const y = wy(z), x1 = TX - TR - .3, cx = (11.4 + x1) / 2; S.box(cx, y - .1, z, x1 - 11.4, .14, 2, { color: 0x9aa2a4, kind: 5 }).box(cx, y - .6, z, x1 - 11.4, .5, .16, { color: STEEL, kind: 2 }); rail(p3(11.4, y, z - 1), p3(x1, y, z - 1)); rail(p3(11.4, y, z + 1), p3(x1, y, z + 1)); worker([13, y + .05, z], [x1 - 2, y + .05, z], { speed: 1.4 }); }
 
   // Low gravity: one of the crew crosses from walk to tank in a single leap.
 
-  worker([11.6, wy(-4) + .1, -5.6], [36, 3.7, 6], { speed: 5, act: 3, color: 0xff5a20 });
+  worker([11.6, wy(30) + .1, 30], [50.7, RING[2] + .1, 32.1], { speed: 5, act: 3, color: 0xff5a20 });
+  await K.rest();
 
-  // The crane: a block of polar ice rides from the scrubbers to the melt basin.
+  // The crane: a block of polar ice rides from the scrubbers to the melt basin. Pillars carry its far rail.
 
-  const IX = 34;
-  for (const x of [IX - 5, IX + 4]) S.box(x, 12.6, 9, .6, .9, 180, { color: RAIL, gloss: .4, kind: 2 });
+  const IX = 41, IY = 12, BZ = 104, BY = -4;
+  for (const x of [IX - 5, IX + 4]) long(x, IY + 6.2, MID, .6, .9, LONG - 3, { color: RAIL, gloss: .4, kind: 2 });
+  for (let z = NEAR + 12; z < END; z += 24) if (abs(z - BZ) > 10) S.box(IX + 4.9, DEEP, z, 1.2, ROOF - DEEP + .5, 1.2, { color: 0x5a6468, kind: 2, gloss: .4 });
   await R.movers(S => {
-    S.box(-.5, 5.4, 0, 10, 1, 2.2, { color: RAIL, kind: 7 }).box(-.5, 6.4, 0, 3, 1.3, 2.6, { color: 0x5c666a, kind: 2 }).box(-4, 3.4, 1.8, 2, 2, 2, { color: PALE, kind: 1, win: 1.4 }).box(-.5, 5.1, 1.2, 9.6, .16, .16, { color: 0xffb040, glow: 2.4 });
+    S.box(-.5, 5.4, 0, 9, 1, 2.2, { color: RAIL, kind: 7 }).box(-.5, 6.4, 0, 3, 1.3, 2.6, { color: 0x5c666a, kind: 2 }).box(-4, 3.4, 1.8, 2, 2, 2, { color: PALE, kind: 1, win: 1.4 }).box(-.5, 5.1, 1.2, 8.6, .16, .16, { color: 0xffb040, glow: 2.4 });
     for (const [x, z] of [[-1.2, -1], [1.2, -1], [-1.2, 1], [1.2, 1]]) S.bar(p3(x * .4, 5.4, z * .4), p3(x * 1.7, 2.9, z * 1.7), .07, { color: DARK });
     for (const s of [-1, 1]) for (const z of [-1.2, 1.2]) { S.beam(p3(s * 2.1, 3, z), p3(s * 3, .6, z), .35, .3, { color: DARK, gloss: .7 }); S.beam(p3(s * 3, .6, z), p3(s * 2.2, -1.6, z), .3, .3, { color: DARK, gloss: .7 }); }
     S.box(0, 2.7, 0, 4.6, .5, 3.6, { color: DARK, gloss: .6 });
-    const g = new THREE.IcosahedronGeometry(1, 2), v = g.attributes.position; for (let i = 0; i < v.count; i++) { const q = [v.getX(i), v.getY(i), v.getZ(i)].map(n => Math.sign(n) * min(abs(n) * 1.5, .86 + .12 * sin(n * 9 + i % 3 * 0))); v.setXYZ(i, q[0] * 2.7, q[1] * 2.5, q[2] * 3.2); } g.deleteAttribute('normal'); g.computeVertexNormals();
+    const g = new THREE.IcosahedronGeometry(1, 2), v = g.attributes.position; for (let i = 0; i < v.count; i++) { const q = [v.getX(i), v.getY(i), v.getZ(i)].map(n => Math.sign(n) * min(abs(n) * 1.5, .86 + .12 * sin(n * 9))); v.setXYZ(i, q[0] * 2.7, q[1] * 2.5, q[2] * 3.2); } g.deleteAttribute('normal'); g.computeVertexNormals();
     S.add(g, { color: 0x58c8f0, glow: 1, kind: 11, at: [0, .2, 0] });
-  }, [[[IX, 6.4, -44], [IX, 6.4, 76], { speed: 4.2, phase: .16, mode: 1, d: [0, 0, 1, 0] }]]);
-  S.drum(IX - 1, DEEP, 78, 7, 7.6, 24, { seg: 28, color: 0x6c7a80, kind: 14, gloss: .7 }).add(new THREE.TorusGeometry(7.5, .45, 8, 36).rotateX(PI / 2), { color: HUE.hazard, kind: 7, at: [IX - 1, -8, 78] }).add(new THREE.CircleGeometry(7.2, 32).rotateX(-PI / 2), { color: 0x58d8ff, glow: 1.2, kind: 11, at: [IX - 1, -8.6, 78] });
-  for (let i = 0; i < 6; i++) { const b = i * 1.7, r = 2 + i % 3 * 1.6; S.add(ico(1.1 + i % 2 * .5, 0), { color: 0x9aeaff, glow: .9, kind: 11, at: [IX - 1 + cos(b) * r, -8.4, 78 + sin(b) * r] }); }
-  for (let i = 0; i < 4; i++) R.plume(IX - 4 + i * 2.2, -8.6, 75 + (i % 2) * 5, 8, 13, COLD, 1, .5);
-  R.air([IX - 1, -4, 78], [15, 0, 0], [0, 11, 0], 0x40c8ff, 3, .35);
+  }, [[[IX, IY, -82], [IX, IY, 100], { speed: 4.2, phase: .16, mode: 1, d: [0, 0, 1, 0] }]]);
+  S.drum(IX - 1, DEEP, BZ, 7, 7.6, BY - DEEP, { seg: 28, color: 0x6c7a80, kind: 14, gloss: .7 }).add(new THREE.TorusGeometry(7.5, .45, 8, 36).rotateX(PI / 2), { color: HUE.hazard, kind: 7, at: [IX - 1, BY, BZ] }).add(new THREE.CircleGeometry(7.2, 32).rotateX(-PI / 2), { color: 0x58d8ff, glow: 1.2, kind: 11, at: [IX - 1, BY - .6, BZ] });
+  for (let i = 0; i < 6; i++) { const b = i * 1.7, r = 2 + i % 3 * 1.6; S.add(ico(1.1 + i % 2 * .5, 0), { color: 0x9aeaff, glow: .9, kind: 11, at: [IX - 1 + cos(b) * r, BY - .4, BZ + sin(b) * r] }); }
+  for (let i = 0; i < 4; i++) R.plume(IX - 4 + i * 2.2, BY - .6, BZ - 3 + (i % 2) * 5, 8, 13, COLD, 1, .5);
+  R.air([IX - 1, BY + 4, BZ], [15, 0, 0], [0, 11, 0], 0x40c8ff, 3, .35);
 
   // Below: ducts, pumps and stores on the floor, lit by sodium lamps.
 
-  for (let i = 0; i < 34; i++) { const x = 12 + rnd() * 24, z = NEAR + 6 + rnd() * 170; if (x > 24 && z > 66) continue; const s = 1.5 + rnd() * 3; if (i % 3) S.box(x, DEEP, z, s * 1.4, s, s * 2, { color: [0x8a5a34, 0x3f5a70, 0x7a3428, 0x54605a][i % 4], kind: 2, gloss: .4 }); else S.drum(x, DEEP, z, s, s, 4 + rnd() * 5, { seg: 16, color: 0x9aa4a6, kind: 14, gloss: .6 }); }
-  for (let z = -74; z < 96; z += 21) { S.box(34, DEEP + 5, z, 1.4, .3, .8, { color: 0xffb050, glow: 3 }).bar(p3(34, DEEP, z), p3(34, DEEP + 5, z), .12, { color: DARK }); }
-  for (const x of [38]) for (let z = NEAR + 12; z < END; z += 24) S.box(x, DEEP, z, 1.2, ROOF - DEEP, 1.2, { color: 0x5a6468, kind: 2, gloss: .4 });
-  for (let i = 0; i < 26; i++) { const x = 36 + i % 2; belt.push([[x, DEEP + 1.6, NEAR + 2], [x, DEEP + 1.6, 66], { speed: 3, phase: i / 26, mode: 3, color: [0xd8b080, 0x7a98a8, 0xb86a50][i % 3], d: [rnd() * .3, 0, .8 + rnd() * .5, 0] }]); }
-  S.box(36.5, DEEP + 1.1, -8, 3.4, .4, 150, { color: 0x24282a, kind: 5 });
+  for (let i = 0; i < 34; i++) { const x = 14 + rnd() * 26, z = NEAR + 6 + rnd() * 240; if (x > 28 && z > 94) continue; const s = 1.5 + rnd() * 3; if (i % 3) S.box(x, DEEP, z, s * 1.4, s, s * 2, { color: [0x8a5a34, 0x3f5a70, 0x7a3428, 0x54605a][i % 4], kind: 2, gloss: .4 }); else S.drum(x, DEEP, z, s, s, 4 + rnd() * 5, { seg: 16, color: 0x9aa4a6, kind: 14, gloss: .6 }); }
+  for (let z = NEAR + 8; z < END - 4; z += 21) { S.box(34, DEEP + 5, z, 1.4, .3, .8, { color: 0xffb050, glow: 3 }).bar(p3(34, DEEP, z), p3(34, DEEP + 5, z), .12, { color: DARK }); }
+  for (let i = 0; i < 26; i++) { const x = 36 + i % 2; belt.push([[x, DEEP + 1.6, NEAR + 2], [x, DEEP + 1.6, 96], { speed: 3, phase: i / 26, mode: 3, color: [0xd8b080, 0x7a98a8, 0xb86a50][i % 3], d: [rnd() * .3, 0, .8 + rnd() * .5, 0] }]); }
+  long(36.5, DEEP + 1.1, (NEAR + 98) / 2, 3.4, .4, 96 - NEAR, { color: 0x24282a, kind: 5 });
+  await K.rest();
 
-  // The window: a deep steel frame along the bore with slim posts, a lit reveal and hazard marks.
+  // The window: a deep steel frame along the bore with slim posts, a lit reveal and hazard marks. The lintel reaches
+  // in to where the bore is cut.
 
-  for (let z = -HALF; z < HALF; z += 6.5) {
-    const y0 = R.dy(z), y1 = R.dy(z + 6.5), b = z1 => R.on(0, 0, z1).x, l = (x, y, w, h, o) => S.beam(p3(x, y0 + y, z), p3(x, y1 + y, z + 6.5), w, h, o);
-    l(6.6, LO - .25, 1.6, .5, { color: STEEL, kind: 2, gloss: .6 }); l(6.2, HI + .3, 2.8, .6, { color: 0x5c666a, kind: 2, gloss: .4 }); l(7.3, LO + .1, .22, .22, { color: 0x1c5a68, glow: .55 }); l(6.9, HI - .06, .3, .1, { color: 0xffc890, glow: .75 });
+  const SEG = 2 * HALF / 28;
+  for (let i = 0; i < 28; i++) {
+    const z = -HALF + i * SEG, y0 = R.dy(z), y1 = R.dy(z + SEG), l = (x, y, w, h, o) => S.beam(p3(x, y0 + y, z), p3(x, y1 + y, z + SEG), w, h, o);
+    l(6.6, LO - .25, 1.6, .5, { color: STEEL, kind: 2, gloss: .6 }); l(5, HI + .25, 5.4, .6, { color: 0x5c666a, kind: 2, gloss: .4 }); l(7.3, LO + .1, .22, .22, { color: 0x1c5a68, glow: .55 }); l(6.9, HI - .12, .3, .1, { color: 0xffc890, glow: .75 });
     S.beam(p3(7.2, y0 + LO, z), p3(6.7, y0 + HI, z), .16, .3, { color: DARK, gloss: .7 });
-    R.air([7, (y0 + y1) / 2 + (LO + HI) / 2, z + 3.25], [0, (y1 - y0) / 2, 3.2], [0, (HI - LO) / 2, 0], 0x9fd0e8, 2, .02);
+    R.air([7, (y0 + y1) / 2 + (LO + HI) / 2, z + SEG / 2], [0, (y1 - y0) / 2, SEG / 2 - .05], [0, (HI - LO) / 2, 0], 0x9fd0e8, 2, .02);
   }
-  for (const z of [-HALF, HALF]) { const y = R.dy(z); S.box(6.6, y + LO, z, 1.8, HI - LO, .8, { color: 0x5c666a, kind: 2, gloss: .5 }).box(6.05, y + LO, z, .1, HI - LO, .5, { color: HUE.hazard, kind: 7 }); }
+
+  // Each end closes the bore's cut from just outside the tube's wall out to the frame, with hazard marks toward the
+  // window.
+
+  const jamb = new THREE.Shape([new THREE.Vector2(JAMB, LO - .5), new THREE.Vector2(JAMB, HI + .6)]), t0 = Math.asin((HI + .6) / 6.5), t1 = Math.asin((LO - .5) / 6.5);
+  for (let k = 0; k <= 10; k++) { const t = t0 + (t1 - t0) * k / 10; jamb.lineTo(6.5 * cos(t), 6.5 * sin(t)); }
+  for (const z of [-HALF, HALF]) { const y = R.dy(z); S.add(new THREE.ExtrudeGeometry(jamb, { depth: .8, bevelEnabled: false }), { color: 0x5c666a, kind: 2, gloss: .5, at: [0, y, z - .4] }).box(6.85, y + LO, z - Math.sign(z) * .5, 1.1, HI - LO, .1, { color: HUE.hazard, kind: 7 }); }
 
   // Drones with a work lamp, and the fans' blades.
 
-  for (let i = 0; i < 9; i++) { const x = 12.6 + rnd() * 24, y = -9 + rnd() * 15, z = -56 + i * 15; drones.push([[x, y, z], [x + (rnd() - .5) * 7, y + (rnd() - .5) * 7, z + 12 + rnd() * 8], { speed: 1.6 + rnd() * 2, mode: 1, d: [rnd() * 6, .35, 1.1, 0], color: [0xffffff, 0xffc060, 0xffffff][i % 3] }]); }
+  for (let i = 0; i < 9; i++) { const x = 14 + rnd() * 24, y = -4 + rnd() * 14, z = -84 + i * 21; drones.push([[x, y, z], [x + (rnd() - .5) * 7, y + (rnd() - .5) * 7, z + 12 + rnd() * 8], { speed: 1.6 + rnd() * 2, mode: 1, d: [rnd() * 6, .35, 1.1, 0], color: [0xffffff, 0xffc060, 0xffffff][i % 3] }]); }
   await R.movers(S => {
     S.add(ico(.42, 1).scale(1.2, .6, 1), { color: 0xc8ccc8, gloss: .7 }).box(0, -.12, .4, .34, .16, .1, { color: 0x7af0ff, glow: 3 }).box(0, .24, 0, .12, .1, .12, { color: 0xff4030, glow: 4 });
     for (const [x, z] of [[-.75, -.6], [.75, -.6], [-.75, .6], [.75, .6]]) { S.bar(p3(0, .05, 0), p3(x, .12, z), .045, { color: DARK, seg: 4 }); S.add(new THREE.TorusGeometry(.34, .05, 4, 14).rotateX(PI / 2), { color: 0xe06a34, at: [x, .14, z] }); S.drum(x, .12, z, .3, .3, .02, { seg: 10, color: 0x8a9aa0, glow: .12 }); }
@@ -468,7 +517,7 @@ export default async function build(K, a) {
   await R.movers(S => {
     for (let k = 0; k < 7; k++) { const g = new THREE.BoxGeometry(.1, 3, 1.35, 1, 4, 1), v = g.attributes.position; for (let i = 0; i < v.count; i++) { const h = v.getY(i) / 3 + .5, tw = 1.05 - .6 * h, z = v.getZ(i) * (.7 + .5 * h), x = v.getX(i); v.setXYZ(i, x * cos(tw) + z * sin(tw), h * 3.05 + .75, z * cos(tw) - x * sin(tw)); } g.computeVertexNormals(); S.add(g.rotateX(k / 7 * TAU), { color: 0xffffff, gloss: .9 }); }
     S.bar(p3(-.8, 0, 0), p3(.5, 0, 0), .95, { seg: 16, color: 0xd8b060, gloss: .9, open: false });
-  }, [...fans, [[FX, FY, END + 2], [PI / 2, 0, 0], { speed: .85, mode: 2, color: 0x6a5a48, d: [0, 0, 3.4, 0] }]]);
+  }, [...fans, [[FX, FY, END + 2], [PI / 2, 0, 0], { speed: .85, mode: 2, color: 0x6a5a48, d: [0, 0, 3.4 * f, 0] }]]);
   await R.movers(S => S.box(0, 0, 0, 1, .9, 1.4, { color: 0xffffff, kind: 2 }).box(0, .9, 0, .9, .1, 1.3, { color: 0x555555 }), belt);
   await R.movers(person, people);
   return R.done();

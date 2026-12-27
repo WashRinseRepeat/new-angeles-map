@@ -11,6 +11,7 @@ import { hopper } from './arena.js';
 import { dress, embers, figure, glows } from './melange.js';
 import { person } from './tranquility.js';
 import { ico, oct } from '../solid.js';
+import { CAR, LINE, car, head, tail } from '../train.js';
 
 export const site = { x: 0, z: 0, accent: 0x9fdcff };
 
@@ -24,9 +25,10 @@ const J = PLAN.junctions;
 
 const BED = [TRACK.to[0] - TRACK.from[0], TRACK.to[1] - TRACK.from[1]].map((d, i, a) => d / hypot(...a));
 
-// ---------- the tube and its cars, shared with land/loop.js ----------
+// ---------- the tube, shared with land/loop.js ----------
 
-export const LINE = 0x9fdcff, R = 4.8;
+export const R = 4.8;
+export { LINE };
 
 // The clear tube's material. The geometry has aT, the meters along the line, the turn round the tube and 1 on a live
 // line, and aW, the gap between trains (negative when
@@ -69,20 +71,6 @@ export function pylon(n) {
   n.box(0, .98, 0, 8.4, .02, 2, { color: HUE.iron, kind: 0, gloss: .4 });
 }
 
-// A car, and the nose and the tail lamp of a train.
-
-export function tramCar(n) {
-  n.box(0, -1.5, 0, 2.7, 1.1, 15, { color: 0x878e94, gloss: .6, kind: 2 }).box(0, .75, 0, 2.7, .35, 15, { color: 0x878e94, gloss: .6 }).box(0, 1.1, 0, 1.9, .4, 14, { color: 0x5c6468 }).box(0, -.4, 0, 2, 1.15, 14.6, { color: 0xffc98a, glow: .55 }).box(0, 1.5, 0, .4, .12, 13, { color: 0xbfd8ff, glow: 1.6, kind: 6 });
-  for (const s of [-1, 1]) {
-    for (let k = 0; k < 6; k++) { const z = -6 + k * 2.4; n.box(s * 1.28, -.4, z - 1.2, .2, 1.15, k % 3 ? .35 : 1, { color: 0x6d7479 }); if (k * 5 % 6 < 4) n.box(s * 1.05, -.4, z + (k % 2 ? .3 : -.2), .2, .62, .55, { color: 0x15161a }).box(s * 1.05, .22, z + (k % 2 ? .3 : -.2), .2, .3, .3, { color: 0x15161a }); }
-    n.box(s * 1.37, -.75, 0, .06, .16, 14.6, { color: LINE, glow: 1.1 });
-  }
-}
-export function tramNose(n) {
-  const g = new THREE.BoxGeometry(2.7, 2.3, 4).translate(0, -.35, 9.4), v = g.attributes.position; for (let i = 0; i < v.count; i++) if (v.getZ(i) > 9) { v.setX(i, v.getX(i) * .6); v.setY(i, v.getY(i) > 0 ? .1 : -1.4); } g.computeVertexNormals();
-  n.add(g, { color: 0xffffff, gloss: .6, glow: .3 }).box(0, -.25, 9.6, 1.9, .5, 3, { color: 0x10151b, gloss: .9 }); for (const s of [-1, 1]) n.box(s * .55, -1.15, 11.35, .5, .3, .12, { color: 0xffffff, glow: 4 }).box(s * 1.4, -1.3, 7, .08, .5, 5, { color: 0xffffff, glow: .9 });
-}
-export const tramTail = n => { n.box(0, -.9, -7.7, 2.2, .35, .3, { color: 0xff2a22, glow: 3.4 }).box(0, .3, -7.65, .9, .2, .2, { color: 0xff2a22, glow: 2.4 }); };
 
 export default async function build(K) {
   await K.rest();
@@ -123,7 +111,7 @@ export default async function build(K) {
   const glass = { pos: [], nor: [], t: [], w: [], idx: [] }, pylons = [], SEG = 8;
   for (const p of lines) {
     const { l } = p;
-    const n0 = l.dead ? 1 : trainsOn(p), gap0 = (p.len + 16 * (l.cars ?? 0)) / n0;
+    const n0 = l.dead ? 1 : trainsOn(p), gap0 = (p.len + CAR * (l.cars ?? 0)) / n0;
     let base = -1;
     for (let i = 0; i < p.n; i++) {
       const torn = l.dead && (sin(p.S[i] * .013 + p.len) + sin(p.S[i] * .031) > .55), [sx, sz] = sideOf(p, i), start = glass.pos.length / 3;
@@ -460,7 +448,7 @@ export default async function build(K) {
     K.drum(x, y, z, 52, 44, 4, { seg: 36, color: 0x9d9a92, kind: 4 }).drum(x, y + 4, z, 44.3, 44.3, .5, { seg: 36, open: true, color: HUE.amber, glow: 1.1 });
     K.drum(x, y + 6, z, 41, 41, 1, { seg: 36, color: 0x6f7376, kind: 2 }).drum(x, y + 13, z, 41.6, 40, 1.2, { seg: 36, color: 0xa7a59d, kind: 4 }).drum(x, y + 12.6, z, 40.6, 40.6, .4, { seg: 36, open: true, color: LINE, glow: 1.5 }).drum(x, y + 7, z, 36, 36, 6, { seg: 36, open: true, color: 0xffb46a, glow: .42 });
     for (let k = 0; k < 48; k++) { const a = k / 48 * TAU; K.box(x + cos(a) * 40.4, y + 7, z + sin(a) * 40.4, .35, 6, .5, { color: 0x55595c, yaw: face(cos(a), sin(a)) }); if (k % 4 === 0) K.box(x + cos(a) * 36.4, y + 8.6, z + sin(a) * 36.4, 5.5, 2.4, .4, { color: [0x6ac8ff, 0xffd23a, 0xff6a8a][k / 4 % 3], glow: .9, yaw: face(cos(a), sin(a)) }); }
-    detail(x, z, n => { for (let k = 0; k < 64; k++) { const a = rnd() * TAU, R = span(37.4, 39.4); person(K, n, x + cos(a) * R, y + 7, z + sin(a) * R, rnd() * 6, pick([0x5a7390, 0xa05a50, 0xd0c8b4, 0x4a4a54, 0xc8963c]), { h: 1.2, sit: k % 5 === 0 }); } for (let k = 0; k < 10; k++) { const a = k / 10 * TAU + .2, R = 50; n.bar(P(x + cos(a) * R, -1, z + sin(a) * R), P(x + cos(a) * R, 8, z + sin(a) * R), .16, { seg: 5 }).box(x + cos(a) * R, at(x + cos(a) * R, z + sin(a) * R) + 8, z + sin(a) * R, 1.8, .3, 1, { color: HUE.white, glow: 2, yaw: a }); } parked(n, x + 50, z + 30, 1, 0xb0502c); parked(n, x + 57, z + 27, 1.2); });
+    detail(x, z, n => { for (let k = 0; k < 10; k++) { const a = k / 10 * TAU + .2, R = 50; n.bar(P(x + cos(a) * R, -1, z + sin(a) * R), P(x + cos(a) * R, 8, z + sin(a) * R), .16, { seg: 5 }).box(x + cos(a) * R, at(x + cos(a) * R, z + sin(a) * R) + 8, z + sin(a) * R, 1.8, .3, 1, { color: HUE.white, glow: 2, yaw: a }); } parked(n, x + 50, z + 30, 1, 0xb0502c); parked(n, x + 57, z + 27, 1.2); });
     for (let k = 0; k < 6; k++) { const a = k / 6 * TAU + .4; K.lock(x + cos(a) * 43, z + sin(a) * 43, face(cos(a), sin(a)), { s: 1.1, y: y + .6 }); }
     for (let k = 0; k < 4; k++) { const a = k * PI / 2 + .6; sign(name, { at: [x + cos(a) * 36.6, y + 17.4, z + sin(a) * 36.6], yaw: face(cos(a), sin(a)), size: 2.8, color: 0xcfeaff, mode: 'lit', glow: .85, back: 0x15181c }); }
     K.pool(x, z, 120, .5, COOL); K.beacon(new V(x, m.apex + 2, z), HUE.white, { size: 1.6, mode: 'pulse', rate: .3 }); claim(x, z, 60); domes.push(m); halls.push({ x, z, y: m.top, apex: m.apex, k: 0 });
@@ -620,12 +608,7 @@ export default async function build(K) {
   for (const p of belts) { const n = round(p.len / 90); for (let k = 0; k < n; k++) trays.push({ p, off: k / n, cars: 1, way: 1, lane: 0 }); }
   for (const p of roads) if (!p.r.rough) { const n = max(1, round(p.len / 900)); for (const way of [1, -1]) for (let k = 0; k < n; k++) rovers.push({ p, off: (k + rnd() * .5) / n, cars: 1, way, lane: way * 2.6 }); }
   const many = (list, fill) => K.copies(fill, Array.from({ length: list.reduce((s, c) => s + c.cars, 0) }, () => zero), { moving: true });
-  const carM = many(trains, tramCar);
-
-  // Each train wears its line's color on the nose and a red lamp at its tail.
-
-  const ends = () => trains.map(() => ({ cars: 1 })), noseM = many(ends(), tramNose), tailM = many(ends(), tramTail);
-  { const c = new THREE.Color(), HUES = [0x2f8fff, 0xffa81e, 0xff4a5a, 0x3fd08a, 0xb06aff, 0xff7a2a, 0x30c8d8]; trains.forEach((q, i) => noseM.setColorAt(i, c.set(q.p.l.guard ? 0xff3030 : HUES[lines.indexOf(q.p) % 7]))); }
+  const carM = many(trains.map(q => ({ cars: max(0, q.cars - 2) })), car), ends = [head, tail].map(f => many(trains.map(() => ({ cars: 1 })), f));
 
   const trayM = many(trays, n => { n.box(0, 0, 0, 3.4, .6, 7, { color: HUE.iron }).add(ico(1.9, 0).scale(1, .7, 1.7), { color: 0x4a443a, at: [0, 1, 0] }).box(0, .4, 3.4, 3, .4, .4, { color: 0xffb050, glow: 3 }); });
   const roverM = many(rovers, n => {
@@ -783,26 +766,30 @@ export default async function build(K) {
     doorM.instanceMatrix.needsUpdate = true;
   }
 
-  // Each convoy runs from end to end and starts again. Its cars hide while they are past an end.
+  // Each convoy runs from end to end and starts again. Its cars hide while they are past an end. ends holds the head
+  // and tail meshes of a train, one copy each per convoy.
 
-  function fleet(mesh, list, t, speed, gap, lift, heads = false) {
+  function fleet(mesh, list, t, speed, gap, lift, ends = null) {
     let n = 0, j = 0;
     for (const c of list) {
       const full = c.p.len + gap * c.cars, f = t * speed / full + c.off, s = (f - floor(f)) * full;
-      for (let k = 0; k < c.cars; k++) { const d = s - k * gap, out = d < 9 || d > c.p.len - 9; mesh.setMatrixAt(n++, out ? zero : along(c.p, c.way > 0 ? d : c.p.len - d, c.lane, lift, c.way));
-        if (!heads || k && k < c.cars - 1) continue;
-        if (!k) { noseM.setMatrixAt(j, out ? zero : m); if (!out) for (const h of halls) h.k = max(h.k, 1 - hypot(pos.x - h.x, pos.z - h.z) / 260); }
-        if (k === c.cars - 1) tailM.setMatrixAt(j, out ? zero : m);
+      if (ends && c.cars < 2) ends[1].setMatrixAt(j, zero);
+      for (let k = 0; k < c.cars; k++) {
+        const d = s - k * gap, out = d < 9 || d > c.p.len - 9, to = out ? zero : along(c.p, c.way > 0 ? d : c.p.len - d, c.lane, lift, c.way);
+        if (!ends || k && k < c.cars - 1) { mesh.setMatrixAt(n++, to); continue; }
+        ends[k ? 1 : 0].setMatrixAt(j, to);
+        if (!k && !out) for (const h of halls) h.k = max(h.k, 1 - hypot(pos.x - h.x, pos.z - h.z) / 260);
       }
       j++;
     }
     mesh.instanceMatrix.needsUpdate = true;
+    if (ends) for (const e of ends) e.instanceMatrix.needsUpdate = true;
   }
   return {
     clusters,
     update(t, dt, cam) {
       for (const h of halls) h.k = 0;
-      fleet(carM, trains, t, SPEED, 16, -.6, true); noseM.instanceMatrix.needsUpdate = tailM.instanceMatrix.needsUpdate = true;
+      fleet(carM, trains, t, SPEED, CAR, -.6, ends);
       halls.forEach((h, i) => crownM.setColorAt(i, tint.setRGB(.55, .85, 1).multiplyScalar(.25 + 2.2 * h.k * (.6 + .4 * sin(t * 9))))); crownM.instanceColor.needsUpdate = true;
       life(t, cam);
 

@@ -192,11 +192,11 @@ A ride's fields:
 
 Underground parts use `K.deep()`, `{ deep: true }` or `K.deepLit()` (see the header of `kit.js`). They look the same in both light modes only if the view keeps one exposure and one bloom, because the modes differ in both.
 
-- `ride-time.js` holds a ride's speeds and its timetable, with its stops. The ride and the planner share it.
+- `ride-time.js` holds a ride's speeds and its timetable, with its stops. The ride and the planner share it. The Tube-lev sliders in the settings change its `PACE` on the map (`retime` in `ride.js`); the planner reads the defaults.
 
 ## Tube-lev rides
 
-A visitor rides in the front of a tube-lev, on any ride in `plan.json` (all INVENTED; tube-lev itself is canon). Each ride is a row of the Tube-lev tab, which takes the place of New Angeles' Maglev tab at the Moon. The camera stays in the cab. A loop laps. A line runs to its last stop, waits and comes back.
+A visitor rides in the front of a tube-lev, on any ride in `plan.json` (all INVENTED; tube-lev itself is canon). The Tube-lev tab takes the place of New Angeles' Maglev tab at the Moon and opens the same train map (`engine/trainmap.js`), drawn from the rides by `schematic.js`. It opens at Lunacent. A visitor picks a station, then a train by its next stop. The camera stays in the cab. A loop laps. A line runs to its last stop, waits and comes back.
 
 The cab shows place labels as New Angeles does, and hides them in a tunnel. The Labels button shares New Angeles' stored choice (`rideLabels`). A tapped label opens its card, docked to the ride's panel, and the view holds the place in the part of the screen they leave free until a drag or an arrow key.
 
@@ -204,9 +204,10 @@ The cab shows place labels as New Angeles does, and hides them in a tunnel. The 
 |---|---|
 | `land/loop.js` | Builds every ride: tube, portals with doors, bore, trains, line ends, a station at every stop. Opens the bore for the hints |
 | `station.js` | One stop. Above ground a glass vault over two platforms, underground a hall in the rock |
-| `ride.js` | The cab, the camera, the panel, the stops, and the turn of the view toward a hint on one side (`GLANCE`) or a place above ground that a sight names (`PLACE`) |
-| `train.js` | The oncoming trains within 150 m of the camera. Farther trains use the lines' cars in `land/city.js` |
+| `ride.js` | The cab, the camera, the panel, the stops, and the turn of the view toward a hint on one side (`GLANCE`) or a place above ground that a sight names (`PLACE`). The cab is New Angeles' cab, unlit, and fades out within 3 m of the eye, so nothing stands across the view |
+| `train.js` | The cars of every train, the rides' and the city lines', one model at all distances: New Angeles' maglev car (`engine/carshape.js`) at 0.85 of its width, so every clearance holds. Five cars 11.8 m apart meet the gates (`GATES` in `station.js`) |
 | `ride-path.js`, `ride-time.js` | The paths and the timetable, plain JS |
+| `schematic.js` | The train map's stations, lines and label sides, from the built rides. `PINS` places stations by hand |
 | `under/<kind>.js` | One hint each: `service`, `station`, `harriman`, `sealed`, `foundations`, `vault`, `cinch`, `cistern`, `lavatube`, `crossbore`, `seam` |
 
 ### Stops
@@ -215,7 +216,8 @@ The cab shows place labels as New Angeles does, and hides them in a tunnel. The 
 - A stop on a portal's ramp or behind its doors gets no platform. `loop.js` logs a warning and the planner shows one.
 - A road under a stop can meet an entrance dome or a leg. The planner warns, and about 60 m along the ride is enough.
 - A stop's hall takes the place of a hint that it cuts into.
-- The gates open beside the visitor's train when it stands, and `doors(side, k)` opens them for the other trains.
+- The two gates beside the visitor's cab open when it stands, because only the cab draws. `doors(side, k, from, to)` opens them for the other trains, only between `from` and `to` along the stop. The train a visitor waits for opens only the gates from its first door to its last.
+- Stations carry no people, as in New Angeles. That covers platforms, stairs, lifts, interchange cores and footbridges, Lunacent's loop platforms and the city's junction halls.
 
 ### Interchanges
 
@@ -223,7 +225,7 @@ The cab shows place labels as New Angeles does, and hides them in a tunnel. The 
 - Stacked: the tubes lie 10 m or more apart in height, at any angle over about 3 degrees. The later ride's lift is level over the platforms.
 - Side by side: both tubes on the surface or both underground, within 25 degrees of parallel, 8 to 40 m apart.
 - Three or more rides join only if all run side by side or all are stacked. A ride that crosses over a side-by-side pair keeps a plain station, and the planner warns.
-- `interchange(K, { kind, stops })` in `station.js` builds one model for all its stops and returns `{ update, doors(i, side, k), below }`. `i` is the stop's index, and `below` lists the parts that show from the tunnel. `loop.js` falls back to plain stations if it fails.
+- `interchange(K, { kind, stops })` in `station.js` builds one model for all its stops and returns `{ update, doors(i, side, k, from, to), below }`. `i` is the stop's index, and `below` lists the parts that show from the tunnel. `loop.js` falls back to plain stations if it fails.
 - `guest()` in `loop.js` draws the train that a rider waits for after a change in `ride.js`.
 - The planner's tools "Snap to the crossing" and "Run alongside" are in `tools/heinlein/join.js`. "Run alongside" keeps the old route if every way has a grade over 12 %, a bend under 110 m or tubes too close.
 
@@ -239,6 +241,7 @@ The cab shows place labels as New Angeles does, and hides them in a tunnel. The 
 2. Drag places, lines or the points of a ride. The Rides tab lists every ride and makes new ones. The profile at the bottom sets the chosen ride's heights and depths. Warnings name steep grades, tight bends, shallow tunnels, a tube that barely breaks the surface, hints or stops too close to a portal, a road, a line or another ride through a stop, stops on a slope, a wrong Cinch crossing, buildings in the way, lines without a stop at each end, stops too close together and rides too close to each other. Warnings that the saved plan has too stand in their own group.
 3. "Save to the map" writes `plan.json`. Reload the Moon, or press "Ride it".
 4. After places move, run `node spikes/map/gen/heinlein-data.mjs` (10 s) for a fresh picture and ground. Commit its files with `plan.json`.
+5. After stops change, open the Tube-lev tab at desktop and phone width. A new stop lands near its neighbors on the map. Where names collide or cross a line, add the station to `PINS` in `schematic.js` as `[x, y, label side]`. A ride with fewer than two stops leaves the tab as a list of rides.
 
 Without the dev server the page still draws, and copies and pastes the plan as JSON.
 
@@ -259,6 +262,7 @@ A tunnel must lie 7.6 m deep within 700 m of each portal (`COVER` in `ride-path.
 
 - `index.html?beanstalk=moon&ride=<id>` starts a ride. `&stop=<name>` starts it at a stop, `&at=<meters>` at a point, `&pause=1` holds it, `&moonlight=sun|earth` sets the light.
 - After a change to the route or the city, ride every ride it touches in both lights. Keep every point under 3 M triangles.
+- `index.html?review=1&beanstalk=moon&ride=<id>&t=<seconds>` opens the ride paused in review mode, where the scrubber moves over one lap or a line's way out and back (`PATHS.tubelev` in `ride.js`). A feedback link also carries the place `s` and heading `h`, so it finds the same spot after the Tube-lev sliders change the lap.
 - `node spikes/map/gen/beanstalk-smoke.mjs` starts the ride. It then runs a second ride past a stop and a line round its end, if the plan has them. It ignores missing music.
 - Render a new ride's track with `python3 podcast/music.py <music key>`, `git add` the MP3 in `static/podcasts/ride/`, and add `[key, ride name]` to "The Beanstalk" in `setting.js`, so "Choose track" lists it. `deploy.sh` and the public export name the rides without a track.
 
@@ -318,6 +322,9 @@ Use the kit (`kit.js`). It merges a landmark into one mesh plus a few layers. Th
 - `landing(a, k, high, home)` takes the seconds since touchdown, the throttle, the height over the cradle and whether this is a flight home. `since()` gives the seconds since touchdown and `rest` the height of a landed ferry.
 - On a flight home the clock runs down through four steps: the view glides to the port, the hangar lifts the ferry, the ferry stands still, the engines light. It lifts off at `TOUCH`. A flight soon after a landing starts from the hangar's current state, so it is shorter.
 - The way home has its own path (`climb`) down to `JOIN`, and the nose follows it. The way in is flown tail first.
+- On the way in the ferry brakes within 12° of level (`CAP`) and turns upright between 85.6 and 88.6 s. It reaches the pad at 86.2 s. Keep its turns under 1.2° per frame; `dev.turns('out')` and `dev.turns('home')` on `moon/dev.html` report the peak.
+- The explorer takes the camera at `END`, 0.3 s after touchdown. Its `enter()` then backs the eye off from the pad to 1.6 times its distance over 2.2 s, and any press or wheel stops that.
+- Review mode marks the flight's chapters (`chapter()`) on the scrub track in both directions. A flight home pins the hangar's state for its route, so a seek replays the same flight. `moon/dev.html?home=1` and `moon/shot.mjs --way=home` play the flight home.
 
 ## Stillwater to Heinlein
 

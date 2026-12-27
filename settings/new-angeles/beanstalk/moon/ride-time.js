@@ -3,12 +3,15 @@
 
 const { abs, max, min, sqrt } = Math, clamp = (v, a, b) => min(b, max(a, v)), lerp = (a, b, k) => a + (b - a) * k;
 
-// The speed at each point of the route, in m/s, and the clock that follows from it. OPEN and TUNNEL are the cruising
-// speeds. SIDE is the pull a rider feels in a bend, which caps the speed there, and PUSH the pull of speeding up and
-// braking for one, both in m/s². ACC is the gentler pull into and out of a stop, firmer than New Angeles' 2.8 because the tube-lev runs faster. SIGHT is the speed past a sight, over SPAN meters each way. The car passes a hint's window in
-// GLIMPSE seconds, within SLOW's limits.
+// The speed at each point of the route, in m/s, and the clock that follows from it. PACE holds what the Tube-lev sliders
+// set: the cruising speeds above ground (open) and under it (tunnel), the speed past a surface sight (sight), and the
+// seconds to pass a hint's window (glimpse) within the slowest and fastest speed there (slow). A change applies to the
+// timetables built after it. SIDE is the pull a rider feels in a bend, which caps the speed there, and PUSH the pull of
+// speeding up and braking for one, both in m/s². ACC is the gentler pull into and out of a stop, firmer than New Angeles'
+// 2.8 because the tube-lev runs faster. A sight slows the train over SPAN meters each way.
 
-export const OPEN = 95, TUNNEL = 80, SIDE = 14, PUSH = 7, ACC = 4, SIGHT = 66, SPAN = 170, GLIMPSE = 5.5, SLOW = [11, 42];
+export const PACE = { open: 120, tunnel: 100, sight: 105, glimpse: 4, slow: [24, 50] };
+export const SIDE = 14, PUSH = 7, ACC = 4, SPAN = 170;
 
 // How long a train stands at a stop, and at the first and last stops of a line, in seconds. A stop may set its own.
 
@@ -30,9 +33,9 @@ export function timetable(path, windows, grid = 4) {
   for (const o of stops) if (closed || (cell(o.s) > from && cell(o.s) < to)) wait[cell(o.s)] += o.dwell;
   let v = dirs.map((_, i) => {
     const s = i * ds, a = dirs[at(i - R)], b = dirs[at(i + R)], turn = Math.acos(clamp(a[0] * b[0] + a[1] * b[1] + a[2] * b[2], -1, 1));
-    let c = min(Q[i].under ? TUNNEL : OPEN, sqrt(SIDE * 2 * R * ds / max(turn, 1e-6)));
-    for (const q of path.sights) if (gap(q.s, s) < SPAN) c = min(c, SIGHT);
-    for (const w of windows) if (gap(w.s, s) < w.len / 2 + 12) c = min(c, clamp(w.len / GLIMPSE, ...SLOW));
+    let c = min(Q[i].under ? PACE.tunnel : PACE.open, sqrt(SIDE * 2 * R * ds / max(turn, 1e-6)));
+    if (!Q[i].under) for (const q of path.sights) if (gap(q.s, s) < SPAN) c = min(c, PACE.sight);
+    for (const w of windows) if (gap(w.s, s) < w.len / 2 + 12) c = min(c, clamp(w.len / PACE.glimpse, ...PACE.slow));
     return c;
   });
 

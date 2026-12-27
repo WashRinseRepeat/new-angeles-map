@@ -1,99 +1,84 @@
-// The loop's train as the rider in the other lane sees it, a few meters away: rounded cars with doors, seats and
-// passengers. land/loop.js draws it near the camera and the lines' plain cars (land/city.js) beyond. Shapes INVENTED.
+// The tube-lev cars: New Angeles' maglev car (engine/carshape.js), WIDE times as wide, in the Moon's colors. One model
+// draws at every distance. land/loop.js and land/city.js draw the trains.
 //
-// Each function fills a set of shapes (kit.js) for one car that heads for +z. The origin is the middle of the cabin.
+// Each function fills a set of shapes (kit.js) for one car that heads for +z, its origin at the car's middle. A train
+// is a head, body cars and a tail, CAR meters apart. A body car has a door each side at DOORS, the head and the tail
+// one each side at the end away from the nose, so a train that stands in the middle of a stop meets the same gates
+// either way round (GATES in station.js).
 
 import * as THREE from 'three';
-import { LINE } from './land/city.js';
-import { ico } from './solid.js';
+import { DOOR, PROFILE, ring } from '../../../../engine/carshape.js';
 
-const { PI, abs, cos, sin, sqrt, sign } = Math;
-const SHELL = 0xc3c9cc, DARK = 0x1b2026, FRAME = 0x3a4249, TRIM = 0x8e979d, WARM = 0xffd9a8;
+const { PI } = Math;
+export const LINE = 0x9fdcff, CAR = 11.8, WIDE = .85, DOORS = [DOOR, -DOOR];
+const SHELL = 0xb8c0cc, DARK = 0x1b2026, WARM = 0xffd9a8, LOOK = {
+  hull: { color: SHELL, gloss: .85 }, stripe: { color: LINE, glow: 1.6 }, roof: { color: LINE, glow: 1.2 }, win: { color: WARM, glow: .65 },
+  head: { color: 0xf4fbff, glow: 2.2 }, tail: { color: 0xff2a22, glow: 2.4 }, door: { color: LINE, glow: 1.2 },
+};
 
-// Half the car's section from the floor's edge to the roof, with a gap for the windows between SILL and HEAD.
+// The right half of the section, from the floor's middle up to the roof's, each point with the band that runs from it
+// to the next. The bands lie in the hull's own surface, so nothing overlaps it: the low stripe, the lamps' band,
+// the windows and the roof line. The left half mirrors it.
 
-const SILL = -.42, HEAD = .78, LOW = [[.95, -1.5], [1.24, -1.4], [1.35, -1.15], [1.38, SILL]], TOP = [[1.34, HEAD], [1.24, 1.08], [.98, 1.32], [.55, 1.45], [0, 1.5]], END = 7.7;
+const arc = (cx, cy, k) => [cx + Math.cos(k * PI / 180), cy + Math.sin(k * PI / 180)];
+const RIGHT = [
+  [[0, -1.4], 'hull'], ...PROFILE.slice(0, 7).map(p => [p, 'hull']), [[1.7, -1], 'stripe'], [[1.7, -.82], 'lamp'], [[1.7, -.6], 'hull'],
+  [[1.7, -.05], 'win'], [PROFILE[7], 'win'], [arc(.7, .4, 8.63), 'hull'], ...PROFILE.slice(8, 14).map(p => [p, 'hull']), [[.12, 1.4], 'roof'], [[0, 1.4], null],
+];
+const LOOP = RIGHT.map(([[x, y], k]) => [x * WIDE, y, k]);
+for (let i = RIGHT.length - 1; i > 0; i--) { LOOP.at(-1)[2] = RIGHT[i - 1][1]; LOOP.push([-RIGHT[i - 1][0][0] * WIDE, RIGHT[i - 1][0][1], null]); }
+const RUNS = [];
+for (let i = 0; i < LOOP.length - 1; i++) { const k = LOOP[i][2]; if (RUNS.at(-1)?.k !== k) RUNS.push({ k, pts: [LOOP[i]] }); RUNS.at(-1).pts.push(LOOP[i + 1]); }
 
-function strip(S, sec, z0, z1, look) {
-  const pos = [];
-  for (let i = 0; i + 1 < sec.length; i++) { const [a, b] = sec[i], [c, d] = sec[i + 1]; pos.push(a, b, z0, a, b, z1, c, d, z0, c, d, z0, a, b, z1, c, d, z1); }
-  S.add(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)), look);
+// The rings of the hull between z0 and z1, at NA's ring places. Along a nose the section shrinks (ring in carshape.js).
+
+const NOSED = [-5.6, ...Array.from({ length: 11 }, (_, i) => .6 + i * .5)];
+const span = (z0, z1, nose) => [z0, ...(nose ? NOSED.filter(z => z > z0 + 1e-6 && z < z1 - 1e-6) : []), z1].map(z => ring(z, nose));
+
+function skin(pts, R) {
+  const pos = [], idx = [], n = pts.length;
+  for (const r of R) for (const [x, y] of pts) pos.push(x * r.sx, r.cy + y * r.sy, r.z);
+  for (let i = 0; i < R.length - 1; i++) for (let k = 0; k < n - 1; k++) { const a = i * n + k, b = a + 1, c = a + n, d = b + n; idx.push(a, b, c, b, d, c); }
+  const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
 }
 
-function rider(S, x, z, way, coat, k) {
-  const ball = (r, y, dz, sy, o) => S.add(ico(r, 1).scale(1, sy, 1), { ...o, at: [x, y, z + dz * way] }), skin = [0x8a5a3c, 0xc99a78, 0x5c3a28, 0xe0b592][k % 4];
-  S.add(new THREE.CapsuleGeometry(.17, .34, 3, 8).scale(1.15, 1, .75), { color: coat, glow: .16, at: [x, -.4, z] });
-  ball(.12, .1, .02, 1.15, { color: skin, glow: .2 });
-  ball(.128, .15, -.03, 1, { color: [0x1a1512, 0x3c2a1c, 0x86806e][k % 3], glow: .05 });
-  for (const s of [-.1, .1]) S.box(x + s, -.86, z + .24 * way, .14, .15, .46, { color: 0x2c3440, glow: .08 }).box(x + s, -1.28, z + .45 * way, .12, .5, .14, { color: 0x2c3440, glow: .08 });
-  if (k % 2) S.box(x, -.42, z + .34 * way, .22, .15, .02, { color: 0x9fdcff, glow: 1.4 });
+// A flat end, facing +z or -z.
+
+function cap(z, back) {
+  const r = ring(z, false), pos = [], n = PROFILE.length, at = ([x, y]) => [x * WIDE * r.sx, r.cy + y * r.sy, z];
+  for (let k = 0; k < n; k++) { const a = PROFILE[k], b = PROFILE[(k + 1) % n]; pos.push(0, r.cy, z, ...at(back ? b : a), ...at(back ? a : b)); }
+  const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.computeVertexNormals();
+  return g;
 }
 
-export function carNear(S) {
-  for (const s of [-1, 1]) {
-    const side = sec => sec.map(([x, y]) => [x * s, y]);
-    strip(S, side(LOW), -END, END, { color: SHELL, gloss: .6 });
-    strip(S, side(TOP), -END, END, { color: SHELL, gloss: .6 });
-    strip(S, side([[1.395, -.62], [1.395, -.54]]), -END, END, { color: LINE, glow: 1.6 });
-    strip(S, side([[1.3, -1.28], [1.375, -1.1]]), -END, END, { color: 0x2f6f8a, gloss: .5 });
+// One car. nose: 'head' or 'tail' for an end car, whose lamps take that look; a tail turns round.
 
-    // Pillars and window frames. Doors stand between the second and the third window from each end.
-
-    for (let k = 0; k <= 8; k++) {
-      const z = -7.4 + k * 1.85, door = k === 2 || k === 6;
-      S.box(s * 1.33, SILL, z, .1, HEAD - SILL, .2, { color: FRAME, gloss: .5 });
-      if (k === 8) continue;
-      S.box(s * 1.35, SILL - .03, z + .925, .1, .07, 1.7, { color: FRAME, gloss: .5 }).box(s * 1.33, HEAD - .05, z + .925, .1, .08, 1.7, { color: FRAME, gloss: .5 });
-      if (!door && k !== 5) continue;
-      const m = z + .925;
-      for (const e of [-.62, 0, .62]) S.box(s * 1.392, -1.12, m + e, .02, e ? 2 : 1.86, .035, { color: DARK });
-      S.box(s * 1.36, .84, m, .06, .06, .7, { color: 0x8dffc0, glow: 1.5 }).box(s * 1.33, SILL, m, .08, HEAD - SILL, .08, { color: FRAME });
-      for (const e of [-.12, .12]) S.box(s * 1.41, -.38, m + e, .03, .3, .03, { color: 0xffc46a, glow: .5 });
-    }
-
-    // Inside: a lit lining under the windows, a light along the ceiling and a rail over the seats.
-
-    strip(S, side([[1.3, -1.3], [1.32, SILL]]), -END, END, { color: 0x8c7a66, glow: .22 });
-    S.box(s * .72, 1.16, 0, .16, .05, 14.6, { color: WARM, glow: 2.1 });
-    S.box(s * .5, .74, 0, .035, .035, 14, { color: TRIM, glow: .3 });
-    for (let k = 0; k < 8; k++) {
-      if (k === 2 || k === 5) { S.box(s * .5, -1.3, -6.45 + k * 1.85, .04, 2.45, .04, { color: 0xffc46a, glow: .35 }); continue; }
-      const z = -6.45 + k * 1.85, way = k < 4 ? 1 : -1;
-      S.box(s * .85, -.98, z, .84, .16, .5, { color: 0x2f7186, glow: .16 }).box(s * .85, -.88, z - .27 * way, .84, .86, .12, { color: 0x2f7186, glow: .2 }).box(s * .85, -.02, z - .27 * way, .5, .2, .1, { color: 0xd8d2c4, glow: .2 }).box(s * .85, -1.3, z, .3, .34, .3, { color: FRAME });
-    }
+function build(S, nose) {
+  const parts = [], put = (g, look) => parts.push([g, look]), end = !!nose;
+  const cut = (pts, cuts, looks) => cuts.slice(1).forEach((z1, i) => put(skin(pts, span(cuts[i], z1, end)), looks[i]));
+  for (const { k, pts } of RUNS) {
+    if (k === 'win') cut(pts, [-5.6, -4.8, end ? .4 : 4.8, 5.6], [LOOK.hull, LOOK.win, LOOK.hull]);
+    else if (k === 'lamp' && end) cut(pts, [-5.6, 4.4, 5.6], [LOOK.hull, LOOK[nose]]);
+    else put(skin(pts, span(-5.6, 5.6, end)), LOOK[k === 'lamp' ? 'hull' : k]);
   }
-  S.box(0, -1.36, 0, 2.5, .07, 15.2, { color: 0x5a5149, glow: .12 }).box(0, 1.24, 0, 2.2, .04, 15.2, { color: 0xcfc4b2, glow: .3 });
-  S.box(0, -1.29, 0, .5, .01, 14.6, { color: 0x86735c, glow: .16 });
-  for (const e of [-1, 1]) S.box(0, -1.35, e * 7.62, 2.3, 2.5, .1, { color: 0x776a5a, glow: .16 }).box(0, -1.3, e * 7.55, .8, 2.05, .06, { color: 0x3b4650, glow: .1 }).box(0, .9, e * 7.55, .7, .16, .04, { color: 0x9fdcff, glow: 1.6 });
-  S.box(0, 1.5, 0, .5, .12, 13, { color: TRIM }).box(0, -1.95, 0, 1.8, .5, 14, { color: DARK });
-  for (const z of [-5, -1.4, 3.6]) S.box(0, 1.55, z, 1.2, .18, 1.6, { color: TRIM, gloss: .4 });
+  put(cap(-5.6, true), LOOK.hull);
+  if (!end) put(cap(5.6, false), LOOK.hull);
 
-  rider(S, .9, -4.6, 1, 0xb8452f, 0); rider(S, -.86, -2.75 + 1.85, 1, 0x3f7f9c, 1); rider(S, -.9, 1.0, -1, 0xc79a3a, 2); rider(S, .84, 4.65, -1, 0x6a4f94, 3); rider(S, -.84, -6.45, 1, 0x4f8a5a, 4);
+  // Door outlines just off the wall, and a skirt down toward the guideway.
 
-  // The bellows to the next car.
-
-  for (let k = 0; k < 3; k++) S.box(0, -1.3, -END - .08 - k * .1, 2.2 - k % 2 * .16, 2.5 - k % 2 * .16, .06, { color: DARK });
+  const x = 1.7 * WIDE + .012, bar = (w, h, y, z) => new THREE.PlaneGeometry(w, h).rotateY(PI / 2).translate(x, y, z);
+  for (const z of end ? [DOOR] : DOORS) for (const s of [-1, 1]) {
+    const g = [bar(.06, 1.5, -.25, z - .65), bar(.06, 1.5, -.25, z + .65), bar(1.36, .06, .5, z)];
+    for (const b of g) put(s < 0 ? b.scale(-1, 1, 1) : b, LOOK.door);
+  }
+  put(new THREE.BoxGeometry(1.6, .6, end ? 8.4 : 10.4).translate(0, -1.7, end ? -1.2 : 0), { color: DARK });
+  for (const [g, look] of parts) S.add(nose === 'tail' ? g.rotateY(PI) : g, look);
 }
 
-// The nose, a loft from the car's section to a low point. The windshield is the dark band across its upper half.
-
-function cab(S, dir) {
-  const LONG = 4.1, N = 14, M = 28, shell = [], glass = [], ring = t => {
-    const w = sqrt(1 - t ** 2.4), h = sqrt(1 - t ** 1.9);
-    return Array.from({ length: M + 1 }, (_, i) => { const a = i / M * 2 * PI - PI / 2, c = cos(a), s = sin(a), y = (s > 0 ? 1.5 : 1.45) * sign(s) * abs(s) ** .62; return [1.38 * sign(c) * abs(c) ** .55 * w, -.55 + (y + .55) * h - .3 * t, dir * (END + LONG * t)]; });
-  };
-  const rows = Array.from({ length: N + 1 }, (_, i) => ring(sin(i / N * PI / 2)));
-  for (let j = 0; j < N; j++) for (let i = 0; i < M; i++) {
-    const a = rows[j][i], b = rows[j + 1][i], c = rows[j][i + 1], d = rows[j + 1][i + 1], up = i > M * .29 && i < M * .71 && j > 2 && j < 9;
-    (up ? glass : shell).push(...a, ...b, ...c, ...c, ...b, ...d);
-  }
-  const mesh = (pos, look) => { const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); S.add(g, look); };
-  mesh(shell, { color: SHELL, gloss: .65 });
-  mesh(glass, { color: 0x0c141b, gloss: .95, glow: .1 });
-  for (const s of [-1, 1]) {
-    const lamp = (x, y, z, w, h, color, glow) => S.add(new THREE.SphereGeometry(1, 12, 8).scale(w * 1.35, h * 1.6, .2), { color: DARK, gloss: .8, at: [s * x, y, dir * z] }).add(new THREE.SphereGeometry(1, 12, 8).scale(w, h, .22), { color, glow, at: [s * x, y, dir * (z + .05)] });
-    if (dir > 0) lamp(.74, -.86, 11.12, .24, .085, 0xf4fbff, 4.5); else lamp(.74, -.86, 11.12, .3, .07, 0xff2a22, 3.6);
-  }
-}
-export const noseNear = S => cab(S, 1);
-export const tailNear = S => cab(S, -1);
+export const car = S => build(S, null);
+export const head = S => build(S, 'head');
+export const tail = S => build(S, 'tail');

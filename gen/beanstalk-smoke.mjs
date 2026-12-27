@@ -184,7 +184,7 @@ try {
   }
 
   // The tube-lev ride: the deep link starts it, the car moves, and leaving it on the surface hands the camera back. Then
-  // the atlas row starts it again and Escape ends it in the tunnel.
+  // a train on the Tube-lev tab's map starts it again, review mode scrubs it, and Escape ends it in the tunnel.
 
   {
     const page = await open('?beanstalk=moon&moonlight=sun&ride=loop&at=20000', true);
@@ -203,15 +203,30 @@ try {
       const c = await now();
       say(c.ctl && !c.panel && !c.focus && c.y > 100, 'leaving the ride returns to the explorer', JSON.stringify({ y: Math.round(c.y), ctl: c.ctl, panel: c.panel }));
       const tab = await page.evaluate(() => {
-        const b = document.querySelector('#nav [data-tab=ride]');
+        const b = document.querySelector('#nav [data-tab=ride]'), { rides } = window.__bs.debug().S.ex.moon.ride;
         b.click();
-        const r = { label: b.textContent, shown: getComputedStyle(b).display !== 'none', tab: document.getElementById('nav').dataset.tab, rides: document.getElementById('bsRides').offsetHeight > 0, rows: document.querySelectorAll('#bsRides [data-ride]').length, map: !!document.querySelector('#trainmap:not([hidden])') };
-        document.querySelector('#bsRides [data-ride]').click();
+        const m = document.querySelector('#trainmap:not([hidden])'), go = m?.querySelector('.ride');
+        const r = { label: b.textContent, shown: getComputedStyle(b).display !== 'none', map: !!m, title: m?.querySelector('.top .kicker').textContent, start: m?.querySelector('h2 b').textContent,
+          lines: m?.querySelectorAll('.ln').length, rides: rides.length, go: go && { line: go.dataset.line, dir: +go.dataset.dir, to: go.dataset.to } };
+        go?.click();
+        r.closed = !document.querySelector('#trainmap:not([hidden])');
         return r;
       });
-      say(tab.label === 'Tube-lev' && tab.shown && tab.tab === 'ride' && tab.rides && tab.rows && !tab.map, 'the Tube-lev tab lists the rides', JSON.stringify(tab));
+      say(tab.label === 'Tube-lev' && tab.shown && tab.map && tab.title === 'Tube-lev' && tab.start === 'Lunacent' && tab.lines === tab.rides && !!tab.go && tab.closed, 'the Tube-lev tab opens the train map and a train boards', JSON.stringify(tab));
       await riding(true);
       await page.waitForFunction(() => !window.__bs.debug().S.ex.moon.ride.state.blend, null, { timeout: 30000, polling: 250 });
+      const rode = await page.evaluate(() => { const { now, state } = window.__bs.debug().S.ex.moon.ride; return { line: now.name, s: state.s, at: now.path.stops.find(o => o.name === 'Lunacent')?.s, next: `${document.getElementById('mNext').textContent} | ${document.getElementById('mWhere').textContent}` }; });
+      say(rode.line === tab.go?.line && Math.abs(rode.s - rode.at) < 40 && rode.next.includes(`Next: ${tab.go?.to}`), 'the train leaves Lunacent for the stop its button names', JSON.stringify(rode));
+
+      // Review mode's scrubber: a seek lands paused on the second asked for, and each stop has a tick.
+
+      const scrub = await page.evaluate(async () => {
+        const { PATHS } = await import('./engine/paths.js'), p = PATHS.tubelev, { now } = window.__bs.debug().S.ex.moon.ride;
+        p.seek(100);
+        return { live: p.live(), at: p.at(), paused: p.paused(), len: p.len(), ticks: p.ticks().length, stops: now.path.stops.length, link: p.link() };
+      });
+      say(scrub.live && Math.abs(scrub.at - 100) < .01 && scrub.paused && scrub.ticks === scrub.stops && scrub.link.t === 100, 'review mode seeks the tube-lev ride', JSON.stringify(scrub));
+      await page.evaluate(() => document.getElementById('mPause').click());
       await page.evaluate(() => { const { state, clock } = window.__bs.debug().S.ex.moon.ride; state.t = clock.time(2500); });
       await page.waitForTimeout(1500);
       const under = await now();
@@ -230,7 +245,7 @@ try {
       await page.keyboard.press('Escape');
       await riding(false);
       const d = await now(), off = Math.hypot(d.x - c.x, d.y - c.y, d.z - c.z);
-      say(under.s > 2450 && off < 5 && d.ctl, 'the atlas row rides and Escape leaves the tunnel', `${off.toFixed(2)} m from the view left`);
+      say(under.s > 2450 && off < 5 && d.ctl, 'the train from the map rides and Escape leaves the tunnel', `${off.toFixed(2)} m from the view left`);
 
       // Every ride of the plan has its atlas row, boards at each of its stops and names it on the panel.
 

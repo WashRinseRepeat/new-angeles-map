@@ -19,8 +19,8 @@ import { COVER, interchanges, network, passes, ridePaths, ridesOf, shallows } fr
 import { ACC, END_DWELL } from '../ride-time.js';
 import * as station from '../station.js';
 import { STRATA } from '../under/sealed.js';
-import { carNear, noseNear, tailNear } from '../train.js';
-import { LINE, R, pylon, tramCar, tramNose, tramTail, tubeGlass } from './city.js';
+import { CAR, DOORS, car, head, tail } from '../train.js';
+import { LINE, R, pylon, tubeGlass } from './city.js';
 
 const { OPEN: HALL, SPAN } = station;
 
@@ -36,7 +36,7 @@ const BORE = 6.4, RAIL = -2.7, WALK = -2.3, EDGE = 3.9, FOOT = asin(WALK / BORE)
 // The trains keep to one lane, meters to the right of the ride's direction. The ride has the other. MID is the way from a
 // train's middle to the middle of its first car, and FREE the free track between two trains at a stop.
 
-const LANE = 1.95, SPEED = 70, CARS = 3, GAP = 16, MID = GAP * (CARS - 1) / 2, FREE = 20;
+const LANE = 1.95, SPEED = 70, CARS = 5, GAP = CAR, MID = GAP * (CARS - 1) / 2, FREE = 20;
 
 // A line's track runs TAIL meters past its first and last stops.
 
@@ -512,7 +512,7 @@ export default async function build(K) {
     const under = list.some(({ o }) => o.under), was = new Set(group.children);
     try {
       const api = await make();
-      if (api) halls.push({ api, under, stops: list.map(({ L, o }, i) => ({ L, s: o.s, doors: (side, k) => (list.length > 1 ? api.doors?.(i, side, k) : api.doors?.(side, k)) })) });
+      if (api) halls.push({ api, under, stops: list.map(({ L, o }, i) => ({ L, s: o.s, doors: (...a) => (list.length > 1 ? api.doors?.(i, ...a) : api.doors?.(...a)) })) });
       if (under) for (const o of api?.below ?? group.children.filter(o => !was.has(o))) keep.add(o);
       for (const { o } of list) placed.add(o);
     } catch (e) { console.error(`${list[0].L.ride.name}: the stop "${list[0].o.name}"`, e); }
@@ -604,15 +604,13 @@ ${STRATA}
 
   // ---------- the trains ----------
 
-  // Each has a set of cars above ground and one below, because the two take their light in different ways. Cars less than
-  // CLOSE meters from the camera use the shapes of train.js, at most NEARS of them. Cars below ground draw only where the
-  // bore does, or less than SEEN meters away.
+  // Each has a set of cars above ground and one below, because the two take their light in different ways. Cars below
+  // ground draw only where the bore does, or less than SEEN meters away.
 
   const trains = rides.flatMap(L => L.trains.map(phase => ({ L, phase }))), n0 = trains.length, portals = rides.flatMap(L => L.portals), many = (fill, n, deep) => { const m = K.copies(fill, Array.from({ length: n }, () => zero), { moving: true, deep }); m.frustumCulled = false; keep.add(m); return m; };
-  const sets = [false, true].map(deep => ({ car: many(tramCar, (n0 + 1) * CARS, deep), nose: many(tramNose, n0 + 1, deep), tail: many(tramTail, n0 + 1, deep) }));
+  const sets = [false, true].map(deep => ({ car: many(car, (n0 + 1) * (CARS - 2), deep), head: many(head, n0 + 1, deep), tail: many(tail, n0 + 1, deep) }));
   const leaves = [-1, 1].map(s => ({ s, m: many(leaf(HUE, s), portals.length, true) }));
-  const CLOSE = 150, SEEN = 1500, NEARS = CARS * 2, fine = [false, true].map(deep => ({ car: many(carNear, NEARS, deep), nose: many(noseNear, NEARS, deep), tail: many(tailNear, NEARS, deep) }));
-  { const c = new THREE.Color(0x8fe0ff); for (const { nose } of sets) for (let i = 0; i <= n0; i++) nose.setColorAt(i, c); }
+  const SEEN = 1500;
 
   // How far a door is open for a car q meters before it, on its way there. A train is long, so its tail counts too. A
   // line's shuttle comes from both sides, so its doors go by the distance to its nearest end alone.
@@ -645,7 +643,7 @@ ${STRATA}
 
   const near = (c, list, far) => c.y < far && list.some(q => hypot(q.x - c.x, q.z - c.z) < far), sights = rides.flatMap(L => L.live);
 
-  // The near trains draw at no size in the first frames, so the first real one finds its shapes on the GPU.
+  // The trains draw at no size in the first frames, so the first real one finds its shapes on the GPU.
 
   const m = new M4(), shift = new M4(), first = (rides.find(L => L.api.id === 'loop') ?? rides[0])?.api;
   let warm = 3, hidden = false, guest = null;
@@ -677,25 +675,27 @@ ${STRATA}
       }
       for (const { m: o, s } of leaves) { portals.forEach((p, i) => o.setMatrixAt(i, m.copy(p.home).multiply(shift.makeTranslation(s * p.k * 6.5, 0, 0)))); o.instanceMatrix.needsUpdate = true; }
       if (warm-- > 0) return;
-      for (const F of [...sets, ...fine]) F.car.count = F.nose.count = F.tail.count = 0;
+      for (const F of sets) F.car.count = F.head.count = F.tail.count = 0;
       for (const { L, c: mid, way, u = LANE } of guest ? [...trains, guest] : trains) {
         for (let i = 0; i < CARS; i++) {
           const q = L.spot(mid + way * (MID - i * GAP)), deep = L.depth(q.s) ? 1 : 0;
           m.copy(turned(q, u, -.6, way));
-          const far = hypot(q.x - c.x, q.y - c.y, q.z - c.z), F = far < CLOSE && fine[deep].car.count < NEARS ? fine[deep] : sets[deep], add = o => o.setMatrixAt(o.count++, m);
-          if (deep ? !close && far > SEEN : hidden) continue;
-          add(F.car); if (!i) add(F.nose); if (i === CARS - 1) add(F.tail);
+          const F = sets[deep], o = !i ? F.head : i === CARS - 1 ? F.tail : F.car;
+          if (deep ? !close && hypot(q.x - c.x, q.y - c.y, q.z - c.z) > SEEN : hidden) continue;
+          o.setMatrixAt(o.count++, m);
         }
       }
-      for (const S of [...sets, ...fine]) for (const o of [S.car, S.nose, S.tail]) o.instanceMatrix.needsUpdate = true;
+      for (const S of sets) for (const o of [S.car, S.head, S.tail]) o.instanceMatrix.needsUpdate = true;
       for (const h of sights) h.update?.(t, dt, cam);
 
-      // The gates of a lane open with the doors of the train behind them.
+      // The gates of a lane open with the doors of the train behind them. The train a rider waits for stands with its
+      // first car at the stop, so only the gates from its first door to its last open.
 
       for (const { api, stops, under } of halls) {
         if (hidden && !under) continue;
         for (const { L, s, doors } of stops) {
-          doors(-1, guest?.L === L && abs(L.signed(s, guest.s)) < 6 ? guest.open : 0);
+          const h = guest?.L === L ? L.signed(s, guest.s) : 1e9;
+          if (abs(h) < 6) { const a = h + guest.way * DOORS[0], b = h - guest.way * (2 * MID + DOORS[0]); doors(-1, guest.open, min(a, b) - .5, max(a, b) + .5); } else doors(-1, 0);
           doors(1, trains.reduce((k, o) => (o.L === L && abs(L.signed(s, o.c)) < 1 ? max(k, o.open) : k), 0));
         }
         api.update?.(t, dt, cam);

@@ -47,6 +47,7 @@ The engine (`engine/`) is generic. Everything that belongs to New Angeles lives 
 | `engine/instances.js` | instanced meshes, building shader, placement helpers, tiles, beam / puff / textSign |
 | `engine/grammar.js` | lot prisms, tower grammar, archetypes, core kits, named-location helpers |
 | `engine/transport.js` | maglev, highways, street and sky traffic, default Beanstalk, ride routes and station sites |
+| `engine/carshape.js` | the streamlined maglev car's geometry: profile, nose, doors and the rider's cab. New Angeles and the Moon's tube-lev share it |
 | `engine/ride.js` | district station kits and the maglev ride: train, rider camera, the ride's panel (it fills the page's empty `#ride`), and tours that join several lines into one route |
 | `engine/music.js` | the one music player: the ♪ button and panel, Auto or Choose track, crossfades; `tune(key)` asks for a track, `null` the theme |
 | `engine/offworld.js` | `OFFWORLD`, the hooks a trip off the map sets in the frame loop (`frame`, `tick`, `after`, `active`) |
@@ -205,7 +206,7 @@ New Angeles' Beanstalk ride lives in `settings/new-angeles/beanstalk/`:
 | `moon/station.js` | one stop of a ride, above ground or in a tunnel |
 | `moon/land/cinch.js`, `gyre.js` | the Cinch, a crater town with an open bowl, and the Gyre, a flight ring. Both build only if the plan has their site |
 | `moon/ride.js` | a ride: cab, camera, panel, stops |
-| `moon/train.js` | the rides' trains as seen from the cab a few meters away |
+| `moon/train.js` | the tube-lev cars: New Angeles' car (`engine/carshape.js`) narrowed, in the Moon's colors. One model at every distance |
 | `moon/under/service.js`, `station.js` | sights beside the tunnel: Lunacent's service levels, a small station. `service.js` holds the shader and figures of both |
 | `moon/under/sealed.js`, `foundations.js` | a sealed side tunnel, old mining foundations. `sealed.js` holds the rock tools of both |
 | `moon/under/harriman.js`, `vault.js` | the bridge through Harriman's shaft, the window into Haas-Bioroid's vault. They work with `land/harriman.js` and `land/hbrd.js` |

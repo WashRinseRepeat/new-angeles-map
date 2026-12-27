@@ -37,11 +37,13 @@ const RINGS = { weyland: [-12, -24, -36, -48].map(y => ring(y, 9.5)).join('') };
 const SIZE = { beanstalk: 1.2, nbn: 1.1, jinteki: 1.1, haas: 1, weyland: 1 };
 const SHORT = { 'NBN Headquarters': 'NBN', 'Jinteki HQ': 'Jinteki', 'Haas-Bioroid HQ': 'Haas-Bioroid', 'Weyland HQ': 'Weyland' };
 
-// start is the station the ride starts at, and it always holds one. picked is a line the reader chose to see alone.
-// A pick can move the start, and before keeps the old start for when the pick ends. peek is the line, and maybe the
-// direction, under the pointer or the focus.
+// start is the station the ride starts at, and it always holds one. starts keeps it per schematic, so New Angeles and
+// the Moon each open at their own last start. picked is a line the reader chose to see alone. A pick can move the
+// start, and before keeps the old start for when the pick ends. peek is the line, and maybe the direction, under the
+// pointer or the focus.
 
 let el, svg, board, opts, lines, start, picked, before, peek, spots;
+const starts = new WeakMap();
 
 // Each line gets its drawn points (offset to its side of the bundle), the index of each path entry, its station keys
 // and its rounded path with sample points. The track holds points every 3 units along the path, so the label and
@@ -424,10 +426,9 @@ function build() {
   el.hidden = true;
   el.setAttribute('role', 'dialog');
   el.setAttribute('aria-modal', 'true');
-  el.setAttribute('aria-label', 'Maglev map');
-  el.innerHTML = `<div class="board panel"><div class="top"><button class="x" aria-label="Close the maglev map">×</button>
-      <div class="kicker">Maglev</div><h2 aria-live="polite">Start at <b></b></h2><p class="hint">Pick any station on the map to start there.</p></div><div class="list"></div><button class="down">More lines ↓</button></div>
-    <svg role="group" aria-label="Maglev stations"><defs>
+  el.innerHTML = `<div class="board panel"><div class="top"><button class="x">×</button>
+      <div class="kicker"></div><h2 aria-live="polite">Start at <b></b></h2><p class="hint">Pick any station on the map to start there.</p></div><div class="list"></div><button class="down">More lines ↓</button></div>
+    <svg role="group"><defs>
       <filter id="tmGlow" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="5"/></filter>
       <pattern id="tmDots" width="${G}" height="${G}" patternUnits="userSpaceOnUse"><circle cx="0" cy="0" r="1.1"/></pattern>
     </defs><rect class="dots" x="-4000" y="-4000" width="8000" height="8000"/><path class="cable"/><g class="base"></g></svg>`;
@@ -525,16 +526,24 @@ function redraw(focus) {
   light();
 }
 
-// Opens at The Beanstalk, or at the last start. The map must show before draw() measures it. The page behind it takes
-// no focus until the map closes.
+// Opens at the schematic's last start, else at o.home. o.title names the trains in the kicker and for screen readers.
+// o.hint replaces the line under the heading.
+// The map must show before draw() measures it. The page behind it takes no focus until the map closes.
 
 let behind = [];
 export function openTrainMap(o) {
   opts = o;
   if (!el) build();
+  const title = o.title ?? 'Maglev', home = o.home ?? 'The Beanstalk';
+  el.setAttribute('aria-label', `${title} map`);
+  el.querySelector('.x').setAttribute('aria-label', `Close the ${title.toLowerCase()} map`);
+  el.querySelector('.top .kicker').textContent = title;
+  el.querySelector('.top .hint').textContent = o.hint ?? 'Pick any station on the map to start there.';
+  svg.setAttribute('aria-label', `${title} stations`);
   lines = prepare(o);
   picked = before = null;
-  if (!(start in o.schematic.stations)) start = 'The Beanstalk' in o.schematic.stations ? 'The Beanstalk' : Object.keys(o.schematic.stations)[0];
+  start = starts.get(o.schematic);
+  if (!(start in o.schematic.stations)) start = home in o.schematic.stations ? home : Object.keys(o.schematic.stations)[0];
   if (el.hidden) behind = [...document.body.children].filter(e => e !== el && !e.inert);
   for (const e of behind) e.inert = true;
   arm();
@@ -544,6 +553,7 @@ export function openTrainMap(o) {
 
 export function closeTrainMap() {
   if (!el) return;
+  if (opts) starts.set(opts.schematic, start);
   el.hidden = true;
   for (const e of behind) e.inert = false;
   behind = [];

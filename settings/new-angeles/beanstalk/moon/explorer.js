@@ -209,7 +209,9 @@ export function explore(body, far, canvas, fov) {
     },
     save: now,
     restore({ C, T }) { fly = null; cam.position.copy(C); ctl.target.copy(T); ctl.update(); },
-    // pos and quat are the flight's last view. The pivot goes where that view meets the ground, so nothing jumps.
+    // pos and quat are the flight's last view. The pivot goes where that view meets the ground, so nothing jumps. Then
+    // the eye backs off from the pad while the ferry sinks into its hangar, so the visitor sees the camera is theirs.
+    // Any press or wheel stops it.
 
     enter(pos, quat) {
       scene.add(body.group);
@@ -218,6 +220,10 @@ export function explore(body, far, canvas, fov) {
       const h = homeView();
       const look = quat && new THREE.Vector3(0, 0, -1).applyQuaternion(quat), run = look && look.y < -.02 ? Math.min(6000, (pos.y - body.at(pos.x, pos.z) - 40) / -look.y) : 1500;
       this.restore(look ? { C: pos, T: pos.clone().addScaledVector(look, run) } : h);
+      if (look && body.port) {
+        const T = body.port.clone().setY(body.port.y + 40);
+        fly = { from: now(), C: pos.clone().sub(T).multiplyScalar(1.6).add(T), T, t: 0, d: 2.2, hop: 0 };
+      }
       ctl.enabled = true;
       if (card) {
         card.querySelector('.close').onclick = () => select(null, true);
@@ -250,7 +256,7 @@ export function explore(body, far, canvas, fov) {
       }
       if (fly) {
         fly.t = Math.min(1, fly.t + dt / fly.d);
-        const k = smoother(fly.t, 0, 1), hop = Math.sin(Math.PI * k) * Math.min(500, fly.from.C.distanceTo(fly.C) * .12);
+        const k = smoother(fly.t, 0, 1), hop = (fly.hop ?? 1) * Math.sin(Math.PI * k) * Math.min(500, fly.from.C.distanceTo(fly.C) * .12);
         cam.position.lerpVectors(fly.from.C, fly.C, k).y += hop;
         ctl.target.lerpVectors(fly.from.T, fly.T, k);
         if (fly.t >= 1) fly = null;

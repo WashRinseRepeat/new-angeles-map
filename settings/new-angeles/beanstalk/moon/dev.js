@@ -1,5 +1,6 @@
 // The flight and the colony on their own, without the city. URL parameters:
 //   t=seconds        start there, paused
+//   home=1           the flight home: the clock runs down from the hangar to the Castle
 //   view=x,y,z,tx,ty,tz   a still of the colony
 //   castle=0         leave the Castle out, for a quick start
 //   only=lunacent,city  build these parts of the colony only
@@ -14,7 +15,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { space } from '../space.js';
 import { tripBloom } from '../midway.js';
-import { flight } from './flight.js';
+import { SWITCH, flight } from './flight.js';
 import { moon as makeMoon } from './moon.js';
 
 const q = new URLSearchParams(location.search), num = s => s.split(',').map(Number), $ = id => document.getElementById(id);
@@ -36,9 +37,12 @@ if (q.get('castle') !== '0') {
   body = await castle({});
   await body.prepare(renderer);
 }
-const leg = flight(body, moon, far, 50);
+const leg = flight(body, moon, far, 50), way = q.get('home') === '1' ? -1 : 1;
 await leg.globe.bake(renderer);
-leg.stage(0);
+leg.stage(0, way);
+const homeView = () => moon.home(innerWidth / innerHeight, { pos: new THREE.Vector3(), quat: new THREE.Quaternion() });
+if (way < 0) { const h = homeView(); leg.glideTo(h.pos, h.quat); }
+$('time').max = leg.END;
 
 const free = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 2, 4e6), ctl = new MapControls(free, renderer.domElement);
 ctl.maxPolarAngle = 88 * Math.PI / 180; ctl.minDistance = 60; ctl.maxDistance = moon.maxDistance; ctl.enableDamping = true; ctl.enabled = false;
@@ -50,12 +54,12 @@ composer.addPass(near);
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
 
-let t = +(q.get('t') ?? 0), playing = !q.has('t'), rate = 1, view = false, last = performance.now();
+let t = +(q.get('t') ?? (way < 0 ? leg.END : 0)), playing = !q.has('t'), rate = 1, view = false, last = performance.now();
 const earth = new THREE.Vector3(), under = new THREE.Vector3(), { EARTH: EK, EARTH_WIDE: EW } = await import('./ground.js');
 function explore(on, pos, look) {
   view = on; ctl.enabled = on;
   if (!on) return;
-  leg.pose(90);
+  leg.pose(leg.END);
   free.position.copy(pos ?? leg.cam.position);
   if (look) ctl.target.copy(look); else { const h = moon.homeView(free.aspect); ctl.target.set(h.tx, 60, h.tz); }
   ctl.update();
@@ -63,8 +67,8 @@ function explore(on, pos, look) {
 function frame(now) {
   const dt = Math.min(.1, (now - last) / 1000);
   last = now;
-  if (playing && !view) t = Math.min(90, t + dt * rate);
-  if (playing && t >= 90 && !view) explore(true);
+  if (playing && !view) t = THREE.MathUtils.clamp(t + dt * rate * way, 0, leg.END);
+  if (playing && !view && way > 0 && t >= leg.END) explore(true);
   if (view) {
     ctl.update();
     const floor = moon.at(free.position.x, free.position.z) + 6;
@@ -84,11 +88,11 @@ function frame(now) {
     leg.bloom(t, bloom);
     const h = leg.hud(t, 1);
     $('hud').innerHTML = `<b>${h.big}</b>${h.small}`;
-    $('time').value = t; $('clock').textContent = t.toFixed(1);
+    $('time').value = t; $('clock').textContent = `${t.toFixed(1)} · ${leg.chapter(t, way)}`;
   }
   composer.render(dt);
 }
-$('play').onclick = () => { playing = !playing; $('play').textContent = playing ? 'Pause' : 'Play'; if (view) { explore(false); t = 0; } };
+$('play').onclick = () => { playing = !playing; $('play').textContent = playing ? 'Pause' : 'Play'; if (view) { explore(false); t = way < 0 ? leg.END : 0; } };
 $('rate').onclick = () => { rate = rate === 4 ? 1 : rate * 2; $('rate').textContent = `${rate}×`; };
 $('time').oninput = e => { t = +e.target.value; playing = false; $('play').textContent = 'Play'; explore(false); };
 $('look').onclick = () => explore(true);
@@ -108,14 +112,32 @@ window.dev = {
     c.position.set(Math.sin(a) * Math.sin(b), Math.cos(b), Math.cos(a) * Math.sin(b)).multiplyScalar(dist); c.up.set(0, 1, 0); c.lookAt(0, 0, 0);
     near.scene = look; composer.render(0);
   },
-  renderer, leg, moon, far, body, frame,
+  renderer, leg, moon, far, body, frame, way,
 
   // Shows the flight at second s. As on the live page, its end glides into the home view.
 
   at(s) {
     explore(false); t = s; playing = false;
-    const h = moon.home(innerWidth / innerHeight, { pos: new THREE.Vector3(), quat: new THREE.Quaternion() });
+    const h = homeView();
     leg.glideTo(h.pos, h.quat);
+  },
+
+  // The ferry's fastest turn on a way ('out' or 'home'), in degrees per frame at 60 fps, and when it comes. The step
+  // at SWITCH, where the axes change, is left out.
+
+  turns(w = 'out') {
+    leg.stage(0, w === 'home' ? -1 : 1);
+    const q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion();
+    let peak = 0, at = 0;
+    for (let f = 1; f <= leg.END * 60; f++) {
+      const a = (f - 1) / 60, b = f / 60;
+      if (a < SWITCH && b >= SWITCH) continue;
+      leg.attitude(a, q0); leg.attitude(b, q1);
+      const d = 2 * Math.acos(Math.min(1, Math.abs(q0.dot(q1)))) * 180 / Math.PI;
+      if (d > peak) { peak = d; at = b; }
+    }
+    leg.stage(0, way);
+    return { peak: +peak.toFixed(3), at: +at.toFixed(2) };
   },
   view(a) { explore(true, new THREE.Vector3(...a.slice(0, 3)), new THREE.Vector3(...a.slice(3))); },
 

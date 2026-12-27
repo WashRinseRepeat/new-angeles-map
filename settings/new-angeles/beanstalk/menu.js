@@ -7,11 +7,12 @@
 // scrolls by itself, and every other motion here is a CSS transform or opacity.
 //
 // RIDE holds the seconds of each ride, by where it starts and ends. The real times from the Root come from the built
-// hall and legs (rideTimes in beanstalk.js), and gen/beanstalk-smoke.mjs fails when the two differ.
+// hall and legs (rideTimes in beanstalk.js), and gen/beanstalk-smoke.mjs fails when the two differ. A flight from the
+// Moon starts with the ferry down in its shut hangar, as after a stay of 20 s or more.
 
 export const RIDE = {
   root: { midway: 50, castle: 104, moon: 182 }, midway: { root: 54, castle: 65, moon: 143 },
-  castle: { root: 104, midway: 46, moon: 90 }, moon: { root: 210, castle: 103, midway: 143 },
+  castle: { root: 104, midway: 46, moon: 90 }, moon: { root: 213, castle: 116, midway: 154 },
 };
 
 export const esc = t => String(t ?? '').replace(/[&<>"]/g, c => `&${{ '&': 'amp', '<': 'lt', '>': 'gt', '"': 'quot' }[c]};`);
@@ -21,7 +22,7 @@ export const esc = t => String(t ?? '').replace(/[&<>"]/g, c => `&${{ '&': 'amp'
 // board. data-way is 1 along the ride and -1 against it. A ride without stops starts from its row. Tube-lev is the
 // Moon's maglev. The rides are INVENTED.
 
-const about = ({ path, clock }) => { const min = Math.max(1, Math.round(clock.total / 60)); return `${path.closed ? 'Loop' : 'Line'}, ${(path.len / 1000).toFixed(1)} km, about ${min} minute${min > 1 ? 's' : ''}${path.closed ? '' : ' each way'}.`; };
+export const about = ({ path, clock }) => { const min = Math.max(1, Math.round(clock.total / 60)); return `${path.closed ? 'Loop' : 'Line'}, ${(path.len / 1000).toFixed(1)} km, about ${min} minute${min > 1 ? 's' : ''}${path.closed ? '' : ' each way'}.`; };
 function station({ id, path: { stops, closed, len } }, o, i) {
   const n = stops.length, board = (text, way) => `<button data-ride="${esc(id)}" data-stop="${esc(o.name)}"${way ? ` data-way="${way}"` : ''}>${text}</button>`;
   if (n < 2 || (!closed && (!i || i === n - 1))) return board(esc(o.name));
@@ -32,9 +33,9 @@ export const rideGroup = rides => (rides.length ? `
 <div class="hd">Tube-lev rides</div>
 <p class="rides">Ride a tube-lev, a magnetic train in a glass tube, over Heinlein and under it. Turn back on the ride's panel changes direction.</p>${rides.map(r => (r.path.stops.length ? `
 <details class="d ride"><summary><i style="background:${esc(r.color)}"></i><span>${esc(r.name)}</span><b>${r.path.stops.length}</b></summary>
-  <p class="rides">${about(r)} Choose a station to board.</p>
+  <p class="rides"><span data-lap="${esc(r.id)}">${about(r)}</span> Choose a station to board.</p>
   <div class="stns">${r.path.stops.map((o, i) => station(r, o, i)).join('')}</div></details>` : `
-<button class="leaf ride" data-ride="${esc(r.id)}"><i style="background:${esc(r.color)}"></i><span>${esc(r.name)}<small>${about(r)}</small></span></button>`)).join('')}` : '');
+<button class="leaf ride" data-ride="${esc(r.id)}"><i style="background:${esc(r.color)}"></i><span>${esc(r.name)}<small data-lap="${esc(r.id)}">${about(r)}</small></span></button>`)).join('')}` : '');
 
 // The stops from the ground up. The part of the cable at place i joins stop i to stop i + 1.
 

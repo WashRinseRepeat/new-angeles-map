@@ -6,31 +6,32 @@
 //
 // build(K, q) takes the track's frame at the stop: q = { name, x, y, z, dir, r, under, s, rideColor, glass }. glass is
 // the loop's glass buffers, which take the station's panes. With q.path (the ride's path) the station follows the
-// track's bend and slope, without it the station is straight. It returns { update(t, dt, cam), doors(side, k) }. doors
-// opens the gates of one lane, side -1 left or 1 right of travel, k 0 to 1.
-// The gates beside the camera open by themselves while its train stands still.
+// track's bend and slope, without it the station is straight. It returns { update(t, dt, cam), doors(side, k, from, to) }.
+// doors opens the gates of one lane, side -1 left or 1 right of travel, k 0 to 1, only those from z = from to z = to.
+// The two gates beside the camera open by themselves while its train stands still. Only the cab draws there.
 //
 // interchange(K, { kind, stops }) builds the stops of several rides that share a name as one model (see there).
 //
 // Local axes as in stage() (under/service.js): x to the left of travel, y up from the tube's center, z ahead.
 
 import * as THREE from 'three';
-import { stage, person } from './under/service.js';
+import { stage } from './under/service.js';
 import { R as TUBE } from './land/city.js';
 import { ico } from './solid.js';
+import { CAR } from './train.js';
 
 // LEN is the platforms' length. The station replaces the tube's glass, or the whole bore, over SPAN. OPEN says the same
 // for the bore as a hint's OPEN does; the guideway goes on through. WIDE is the half width of ground a surface stop
-// covers. GATES are the platform gates along z for a train that stands with its middle at the stop.
+// covers. GATES are the platform gates along z: the doors of a train of five cars 11.8 m apart (train.js) that stands
+// with its middle at the stop, either way round. The rider's train, whose first car stands there, meets them too.
 
 export const LEN = 70, SPAN = 78, WIDE = 34;
 export const OPEN = { len: SPAN, sides: 'both', lo: -7, hi: 14, guide: true, walk: false };
-export const GATES = [-18.8, -11.4, -2.8, 4.6, 13.2, 20.6];
+export const GATES = [-20.7, -14.7, -8.9, -2.9, 2.9, 8.9, 14.7, 20.7];
 
 const V = THREE.Vector3, { PI, abs, cos, sin, floor, max, min, hypot } = Math, TAU = PI * 2;
 const END = SPAN / 2, EDGE = 3.5, FLOOR = -1.9, NEAR = 1000, INSIDE = 620;
 const STEEL = 0x8a949a, DARK = 0x20252a, IVORY = 0xd8d2c4, WARM = 0xffd9a0, BRASS = 0xc89a4a, LEAF = 0x3f8a4a;
-const COATS = [0x2e4a78, 0xa83a34, 0xd8a040, 0x4a7a5a, 0x8a5aa8, 0xc8c4bc, 0x30343c, 0xe07038, 0x2a8a92, 0xd06a90];
 
 // Each platform's lift stands LIFT meters off the middle, behind the platform on the left and ahead on the right. The
 // stop's outer sign and the tea bar take the other end.
@@ -54,9 +55,9 @@ const sign = (R, x, y, z, yaw) => ({ at: R.on(x, y, z), yaw: yaw - abs(sin(yaw))
 
 const BRIDGE = 4.2;
 
-// A straight flight of stairs from a to b, w wide, with lit rails. People walk it up and down.
+// A straight flight of stairs from a to b, w wide, with lit rails.
 
-function flight(R, a, b, w, hue, people, K) {
+function flight(R, a, b, w, hue) {
   const { S } = R, n = Math.round((b.y - a.y) / .18), f = b.clone().sub(a).setY(0).normalize(), u = new V(f.z, 0, -f.x), at = (k, h, x) => a.clone().lerp(b, k).setY(a.y + (b.y - a.y) * h).addScaledVector(u, x), rows = [];
   for (let i = 0; i <= n; i++) { rows.push([-w / 2, w / 2].map(x => at(i / n, i / n, x))); if (i < n) rows.push([-w / 2, w / 2].map(x => at(i / n, (i + 1) / n, x))); }
   skin(S, rows, { color: 0xb4afa4, kind: 2 });
@@ -65,7 +66,6 @@ function flight(R, a, b, w, hue, people, K) {
     S.beam(up(0, -.12), up(1, -.12), .12, .5, { color: DARK, gloss: .6 }).beam(up(0, 1), up(1, 1), .08, .08, { color: STEEL, gloss: 1 }).beam(up(0, .16), up(1, .16), .15, .06, { color: hue, glow: 1.4 });
     for (const k of range(0, 1, 5)) S.bar(up(k, 0), up(k, 1), .035, { color: STEEL, seg: 4 });
   }
-  for (let i = 0; i < 2; i++) people.push([at(.04, .04, (i - .5) * w * .4).toArray(), at(.96, .96, (i - .5) * w * .4).toArray(), { speed: .5 + K.rnd() * .2, color: COATS[floor(K.rnd() * COATS.length)], d: [K.rnd(), K.rnd(), 0, 0] }]);
 }
 
 // A skin through rows of points.
@@ -95,7 +95,7 @@ export default function build(K, q) { return station(K, q); }
 // deck. flat: a shallow hull or trough, over another roof. links: { s, z } where a corridor meets a platform's back wall.
 // inner[s]: { half(z), first, meets(z), dy }, a side that is one half of an island. mid: z of the shared middle of the
 // roof. bridge[s]: z of a footbridge's stairs. clear(p, foot): whether a leg may pass a point. name: the ride's name.
-// others: the other rides, [{ name, hue }]. lean: fewer people and things. bare: no signs, mast or pad outside, the cores have
+// others: the other rides, [{ name, hue }]. lean: fewer things. bare: no signs, mast or pad outside, the cores have
 // them.
 
 async function station(K, q, o = {}) {
@@ -113,7 +113,7 @@ async function station(K, q, o = {}) {
     lights: [{ at: [0, 9, 0], c: [1, 1, 1.1], r: 8, every: 13 }, { at: [7, 3.2, 0], c: [1.6, 1.15, .7], r: 3.6, every: 13 }, { at: [-7, 3.2, 0], c: [1.6, 1.15, .7], r: 3.6, every: 13 }],
   });
 
-  // The hall and its people hang in a group of their own, so the loop's switch and this one do not fight.
+  // The hall hangs in a group of its own, so the loop's switch and this one do not fight.
 
   const holder = new THREE.Group();
   K.group.remove(R.group);
@@ -127,10 +127,10 @@ async function station(K, q, o = {}) {
 
   // The camera's place in the station, and its speed along the track.
 
-  const inv = R.group.matrix.clone().invert(), here = new V(), was = new V(1e9, 0, 0), k = { '-1': 0, 1: 0 }, held = { '-1': 0, 1: 0 }, reach = q.under ? 420 : INSIDE;
+  const ALL = [-Infinity, Infinity], inv = R.group.matrix.clone().invert(), here = new V(), was = new V(1e9, 0, 0), k = { '-1': 0, 1: 0 }, held = { '-1': 0, 1: 0 }, span = { '-1': ALL, 1: ALL }, reach = q.under ? 420 : INSIDE;
   return {
     holder,
-    doors(side, open) { held[side] = open; },
+    doors(side, open, from = -Infinity, to = Infinity) { held[side] = open; if (open > 0) span[side] = [from, to]; },
     update(t, dt, cam) {
       const c = cam.position, d = hypot(c.x - q.x, c.y - q.y, c.z - q.z);
       R.group.visible = d < reach && (!q.under || K.cut?.a.w > 0 || c.y < K.at(c.x, c.z));
@@ -141,21 +141,21 @@ async function station(K, q, o = {}) {
       was.copy(here);
       let moved = false;
       for (const s of [-1, 1]) {
-        const want = max(held[s], still && here.x * -s > 0 ? 1 : 0), to = want > k[s] ? min(want, k[s] + dt / 1.1) : max(want, k[s] - dt / 1.1);
+        const mine = still && here.x * -s > 0, want = max(held[s], mine ? 1 : 0), to = want > k[s] ? min(want, k[s] + dt / 1.1) : max(want, k[s] - dt / 1.1);
+        if (mine) span[s] = [here.z - CAR / 2, here.z + CAR / 2];
         if (to !== k[s]) { k[s] = to; moved = true; }
       }
-      if (moved) gates(k);
+      if (moved) gates(k, span);
     },
   };
 }
 
-// ---------- both kinds: platforms, gates, boards, seats and people ----------
+// ---------- both kinds: platforms, gates, boards and seats ----------
 
 async function furnish(K, R, q, hue, { side: breadth, tall }, o) {
-  const { S } = R, { rnd } = K, p3 = (x, y, z) => new V(x, y, z), people = [], E = LEN / 2, zs = range(-E, E, 14);
+  const { S } = R, { rnd } = K, p3 = (x, y, z) => new V(x, y, z), E = LEN / 2, zs = range(-E, E, 14);
   const pick = a => a[floor(rnd() * a.length)], linked = s => o.links.some(l => l.s === s);
   const free = (s, z) => (o.inner[s] || linked(s) || abs(z - lz(s)) > 4.6) && abs(z - s * BAR) > 4.6 && !o.links.some(l => l.s === s && abs(z - l.z) < 4.8) && !(o.bridge[s] && z * o.bridge[s] > 0 && abs(z) > 11 && abs(z) < 28);
-  const someone = (x, y, z, ax, az, o = {}) => people.push([[x, y, z], [x + ax, y, z + az], { speed: 0, color: pick(COATS), d: [rnd(), rnd() ** 1.4, rnd() < .3 ? 1 : 0, 0], ...o }]);
   const plate = (s, a, b, y, look, from = -E, to = E) => skin(S, range(from, to, max(1, Math.round((to - from) / 5))).map(z => [p3(s * a(z), y, z), p3(s * b(z), y, z)]), look), is = v => () => v;
 
   // A low board across the platform with one ride's name in its color, on both faces.
@@ -232,14 +232,12 @@ async function furnish(K, R, q, hue, { side: breadth, tall }, o) {
       if (kind === 0 || kind === 3) {
         S.box(back, FLOOR + .4, z, .75, .1, 3.4, { color: 0x9a5a34, gloss: .8 }).box(back + s * .4, FLOOR + .62, z, .09, .5, 3.4, { color: 0x9a5a34, gloss: .8 }).box(back, FLOOR + .3, z, .5, .05, 3.2, { color: WARM, glow: 1 });
         for (const d of [-1.3, 1.3]) S.box(back, FLOOR, z + d, .5, .4, .1, { color: DARK });
-        for (const d of [-1, 0, 1]) if (rnd() < (o.lean ? .25 : .62)) someone(back, FLOOR, z + d, -s * .05, 0, { d: [rnd(), rnd(), 0, 2] });
       } else if (kind === 1) {
         S.box(back, FLOOR, z, 1.2, .7, 3, { color: IVORY, kind: 2, gloss: .4 }).box(back, FLOOR + .68, z, 1, .06, 2.8, { color: 0x3a2a20 });
         for (const d of [-.9, .1, 1]) { const h = 1.5 + rnd() * 1.3; S.drum(back, FLOOR + .7, z + d, .05, .03, h, { seg: 5, color: 0x6a4a34 }).add(ico(.5 + rnd() * .3, 1).scale(1, .7, 1), { color: LEAF, glow: .22, kind: 4, at: [back, FLOOR + .8 + h, z + d] }); }
       } else if (kind === 2) {
         const c = pick([0xff5ac8, 0x50e0ff, 0xffa030, 0x9aff6a]);
         S.box(back, FLOOR, z, .35, 2.7, 2.2, { color: DARK, gloss: .9 }).box(back - s * .19, FLOOR + .5, z, .04, 1.9, 1.9, { color: c, glow: .9, kind: 9, gloss: rnd() }).box(back, FLOOR + 2.7, z, .42, .08, 2.3, { color: c, glow: 1.5 });
-        someone(back - s * 1.5, FLOOR, z + .3, s * .05, 0);
       } else {
         const c = pick([0xa83a4a, 0x2a6a8a, 0xd8a030]);
         for (const d of [-.7, .7]) S.box(back, FLOOR, z + d, 1, 2.1, 1.25, { color: c, kind: 2, gloss: .8 }).box(back - s * .52, FLOOR + .85, z + d, .04, 1, .95, { color: WARM, glow: .8, kind: 9, gloss: rnd() });
@@ -252,29 +250,23 @@ async function furnish(K, R, q, hue, { side: breadth, tall }, o) {
       R.air([lx, FLOOR + 4.35, z], [0, 0, 1.6], [0, 1.6, 0], WARM, 3, .3);
     }
 
-    // A tea bar on each platform, with its cook and guests.
+    // A tea bar on each platform.
 
     if (!narrow && (!o.lean || s > 0) && !o.links.some(l => l.s === s && abs(l.z - s * BAR) < 5)) {
       const z = s * BAR, back = s * (min(side(z), HALL) - 1.9), front = back - s * 1.2;
       S.box(back + s * .5, FLOOR, z, 1.7, 2.9, 4.6, { color: 0x5a2a20, kind: 2 }).box(front, FLOOR, z, .12, 1.05, 4.4, { color: 0xc8502a, kind: 12, gloss: 1 }).box(front - s * .12, FLOOR + 1.05, z, .7, .08, 4.7, { color: 0xb87a44, gloss: .8 });
       S.box(front - s * .1, FLOOR + 2.75, z, 1.7, .12, 5, { color: 0xb0382a, gloss: .3 }).box(front - s * .95, FLOOR + 2.62, z, .06, .14, 5, { color: WARM, glow: 1.7 }).box(back - s * .4, FLOOR + 1.35, z, .06, 1.1, 3.8, { color: WARM, glow: .9, kind: 9, gloss: rnd() });
       S.letters(s > 0 ? 'Tea 茶' : 'Noodles', { ...sign(R, front - s * .98, FLOOR + 3.12, z, s * PI / 2), size: .42, color: 0xff9a4a, mode: 'lit', glow: 1.9 });
-      for (const d of [-1.5, -.5, .5, 1.5]) { S.drum(front - s * .85, FLOOR, z + d, .05, .05, .62, { seg: 5, color: STEEL }).drum(front - s * .85, FLOOR + .6, z + d, .21, .21, .07, { seg: 9, color: 0xd84a2a }); if (rnd() < .6) someone(front - s * .85, FLOOR + .22, z + d, s * .05, 0, { d: [rnd(), rnd(), 0, 2] }); }
-      someone(back - s * .75, FLOOR, z + .8, -s * .05, 0, { color: 0xf0f0ea, d: [.2, .4, 1, 0] });
+      for (const d of [-1.5, -.5, .5, 1.5]) { S.drum(front - s * .85, FLOOR, z + d, .05, .05, .62, { seg: 5, color: STEEL }).drum(front - s * .85, FLOOR + .6, z + d, .21, .21, .07, { seg: 9, color: 0xd84a2a }); }
     }
 
-    // Passengers: some wait at the gates, some walk, some talk in pairs.
-
-    for (const z of gate) for (let i = o.lean ? floor(rnd() * (o.bare ? 1.7 : 2.9)) - 1 : floor(rnd() * 3); i >= 0; i--) someone(s * min(EDGE + 1.5 + rnd() * .9, side(z) - .4), FLOOR, z + (rnd() - .5) * 2.4, -s * .05, (rnd() - .5) * .03);
     if (o.inner[s]?.first) island(s, o.inner[s], side);
     if (narrow) continue;
-    if (o.bridge[s] && !o.inner[s]) flight(R, p3(s * 7.3, FLOOR, o.bridge[s] - Math.sign(o.bridge[s]) * 11.4), p3(s * 7.3, BRIDGE, o.bridge[s] - Math.sign(o.bridge[s]) * 1.2), 1.8, hue, people, K);
-    for (let i = 0; i < (o.lean ? 2 : 5); i++) { const z = -24 + rnd() * 30, L = 10 + rnd() * 12; someone(s * (6 + rnd() * .5), FLOOR, z, 0, L, { speed: .9 + rnd() * .6, d: [rnd(), rnd(), 0, 0] }); }
-    for (const z of o.lean ? [-17 * s] : [-17, 16.5]) { someone(s * 7.6, FLOOR, z, .05, .02); someone(s * 7.6 + .9, FLOOR, z + .3, -.05, -.02); }
+    if (o.bridge[s] && !o.inner[s]) flight(R, p3(s * 7.3, FLOOR, o.bridge[s] - Math.sign(o.bridge[s]) * 11.4), p3(s * 7.3, BRIDGE, o.bridge[s] - Math.sign(o.bridge[s]) * 1.2), 1.8, hue);
   }
 
   // The middle of an island, built once for both rides: columns that branch under the roof, boards that name each ride,
-  // plants, the bridge's stairs, and people who change trains.
+  // plants and the bridge's stairs.
 
   function island(s, { half, others }, side) {
     const m = z => p3(s * half(z), FLOOR, z), wide = 2 * (half(0) - EDGE), bz = o.bridge[s] ?? 99, steps = wide > 4.4 && abs(bz) < 99, sg = Math.sign(bz);
@@ -306,33 +298,32 @@ async function furnish(K, R, q, hue, { side: breadth, tall }, o) {
       for (const d of [-.8, .7]) { const g = abs(z) === 5 ? .2 + rnd() * .2 : 1.2 + rnd(); S.drum(x, FLOOR + .6, z + d, .05, .03, g, { seg: 5, color: 0x6a4a34 }).add(ico(.55 + rnd() * .2, 1).scale(.9, .7, 1), { color: LEAF, glow: .22, kind: 4, at: [x, FLOOR + .6 + g, z + d] }); }
     }
     for (const z of [-22, -7, 7, 22]) { const { x } = m(z), z1 = steps && z === 22 * sg ? 9 * sg : z; S.drum(x, FLOOR, z1, .06, .05, 3.9, { seg: 6, color: STEEL, gloss: .9 }).add(new THREE.SphereGeometry(.3, 12, 8), { color: 0xffe2b4, glow: 2.1, at: [x, FLOOR + 4, z1] }); }
-    if (steps) flight(R, m(bz - sg * 11.4), m(bz - sg * 1.2).setY(BRIDGE), 1.6, hue, people, K);
-    if (wide > 3.6 && !o.inner[s].dy) for (const z of [-12, -2, 9, 1]) people.push([[s * (EDGE + .8), FLOOR, z], [s * (2 * half(z) - EDGE - .8), FLOOR + (o.inner[s].dy ?? 0), z + 1], { speed: .8 + rnd() * .5, color: pick(COATS), d: [rnd(), rnd(), 0, 0] }]);
+    if (steps) flight(R, m(bz - sg * 11.4), m(bz - sg * 1.2).setY(BRIDGE), 1.6, hue);
 
     // A wall between floors at two heights, with a rail on it and a short stair on the lower side.
 
     const { dy } = o.inner[s];
     if (dy) {
       const hi = FLOOR + max(0, dy), lo = FLOOR + min(0, dy), n = abs(dy) * 1.8, x = z => s * (half(z) - Math.sign(dy) * .85);
-      if (wide > 3.4) { flight(R, p3(x(-3), lo, -3), p3(x(-3 + n), hi, -3 + n), 1.3, hue, people, K); S.box(x(-2.2 + n), hi - .2, -2.2 + n, 1.7, .2, 1.6, { color: 0xb4afa4, kind: 2 }); }
+      if (wide > 3.4) { flight(R, p3(x(-3), lo, -3), p3(x(-3 + n), hi, -3 + n), 1.3, hue); S.box(x(-2.2 + n), hi - .2, -2.2 + n, 1.7, .2, 1.6, { color: 0xb4afa4, kind: 2 }); }
       for (let j = 0; j < 26; j++) if (abs((zs[j] + zs[j + 1]) / 2 - n + 2.2) > 1.9) S.beam(p3(s * half(zs[j]), hi + 1, zs[j]), p3(s * half(zs[j + 1]), hi + 1, zs[j + 1]), .06, .06, { color: STEEL, gloss: 1 }).bar(p3(s * half(zs[j]), hi, zs[j]), p3(s * half(zs[j]), hi + 1, zs[j]), .035, { color: STEEL, seg: 4 });
     }
     if (dy) skin(S, zs.map(z => [FLOOR, FLOOR + dy].map(y => p3(s * half(z), y, z))), { color: 0x5a6064, kind: 2 });
   }
 
   await K.rest();
-  if (people.length) await R.movers(person, people);
 
   // Gate leaves: two to a gate, each slides into the rail beside it.
 
   const list = [], leaves = [];
-  for (const s of [-1, 1]) for (const g of GATES) for (const d of [-1, 1]) { const z = g * s + d * .46, p = [s * (EDGE + .3), FLOOR, z]; list.push([p, p, { mode: 2, phase: 0, d: [0, 0, 1, 0] }]); leaves.push({ s, d, z }); }
+  for (const s of [-1, 1]) for (const g of GATES) for (const d of [-1, 1]) { const z = g * s + d * .46, p = [s * (EDGE + .3), FLOOR, z]; list.push([p, p, { mode: 2, phase: 0, d: [0, 0, 1, 0] }]); leaves.push({ s, d, z, at: g * s }); }
   const m = await R.movers(n => { for (const y of [.14, 1.08]) n.box(0, y, 0, .07, .08, .9, { color: STEEL, gloss: .9 }); for (const z of [-.42, .42]) n.box(0, .1, z, .07, 1.05, .07, { color: STEEL, gloss: .9 }); n.box(0, .45, 0, .05, .3, .78, { color: hue, glow: .5 }); }, list);
   const iA = m.geometry.attributes.iA;
 
-  // k holds how far the gates right (1) and left (-1) of travel stand open. x runs to the left, so the sides swap.
+  // k holds how far the gates right (1) and left (-1) of travel stand open, span the stretch of z where they open. x
+  // runs to the left, so the sides swap.
 
-  return k => { leaves.forEach(({ s, d, z }, i) => iA.setZ(i, z + d * .9 * k[-s])); iA.needsUpdate = true; };
+  return (k, span) => { leaves.forEach(({ s, d, z, at }, i) => { const [a, b] = span[-s]; iA.setZ(i, z + d * .9 * (at >= a && at <= b ? k[-s] : 0)); }); iA.needsUpdate = true; };
 }
 
 // ---------- above ground ----------
@@ -515,13 +506,12 @@ for (const [s, n, p, yaw] of D) { for (const y of [-.12, size + 1.1]) S.box(p.x,
   return { detail, side: (s, z) => (open(s) ? wide(z) - .35 : edge(s, z)), tall: (x, z) => (open(Math.sign(x)) ? FLOOR + sin(Math.acos(min(1, abs(x) / wide(z)))) ** .85 * (top(z) - FLOOR) : top(z)) - .1 };
 }
 
-// Lift cabins, each with riders, between y and the platform.
+// Lift cabins between y and the platform.
 
 function cabins(R, list, hue, top = FLOOR - .16) {
   return R.movers(n => {
     n.drum(0, 0, 0, 1.75, 1.75, .16, { seg: 16, color: DARK }).drum(0, 2.6, 0, 1.75, 1.5, .25, { seg: 16, color: STEEL, gloss: .8 }).drum(0, 2.54, 0, 1.4, 1.4, .05, { seg: 14, color: 0xfff0d8, glow: 1.8 }).drum(0, .16, 0, 1.78, 1.78, .1, { seg: 16, open: true, color: hue, glow: 1.6 });
     for (let i = 0; i < 6; i++) { const a = (i + .5) / 6 * TAU; n.box(cos(a) * 1.7, .1, sin(a) * 1.7, .09, 2.5, .09, { color: STEEL, gloss: .9 }); }
-    for (const [x, z, c] of [[-.6, .3, 0xa83a34], [.5, -.5, 0x2e4a78], [.3, .8, 0xd8a040]]) n.drum(x, .16, z, .17, .15, .8, { seg: 6, color: 0x23262c }).drum(x, .94, z, .17, .24, .55, { seg: 7, color: c }).add(ico(.13, 1), { color: 0x9a6a4c, at: [x, 1.66, z] });
   }, list.map(([x, y, z], i) => [[x, y, z], [x, top, z], { mode: 1, speed: 1.9, phase: i * .5, d: [0, 0, 1, 0] }]));
 }
 
@@ -619,8 +609,8 @@ async function cavern(K, R, q, hue, o) {
 // platforms. Over ground a core is a glass tower down to an entrance, under ground a shaft in the rock.
 // side: each ride builds its half of one wide vault or hall, with an island between the tracks and a footbridge.
 //
-// Returns { update(t, dt, cam), doors(i, side, k), below }. i is the place in stops. below lists the groups that only
-// show under ground.
+// Returns { update(t, dt, cam), doors(i, side, k, from, to), below }. i is the place in stops. below lists the groups
+// that only show under ground.
 
 const CORE = 6.2, STAIR = 4.75;
 const pathOf = q => q.path ?? { sample: s => ({ x: q.x + q.dir[0] * (s - q.s), y: q.y + q.dir[1] * (s - q.s), z: q.z + q.dir[2] * (s - q.s), dir: q.dir }) };
@@ -654,7 +644,7 @@ export async function interchange(K, { kind, stops }) {
   for (const b of bridges) { const g = await footbridge(K, b); lives.push(g); if (g.under) below.push(g.group); }
   return {
     below,
-    doors(i, side, k) { parts[i].doors(side, k); },
+    doors(i, side, k, from, to) { parts[i].doors(side, k, from, to); },
     update(t, dt, cam) {
       // From the hall below, the rooms above the ground do not draw.
 
@@ -772,7 +762,7 @@ async function core(K, c) {
   async function shaft(under, y0, y1) {
     const h = y1 - y0, n = min(6, max(2, Math.round(h / 8))), lights = range(y0 + 3, y1 - 1.6, n - 1).map(y => ({ at: [0, y, 0], c: [1.1, .95, .8], r: 6.5 }));
     const R = stage(K, { ...frame, path: pathOf(frame) }, { side: -1, amb: under ? [[.12, .12, .13], [.07, .065, .06]] : [[.26, .27, .3], [.17, .155, .14]], haze: under ? [.01, .011, .014] : [0, 0, 0], thick: under ? .003 : .00001, lights });
-    const { S } = R, live = part(K, R, { x: c.x, y: lo.y + (y0 + y1) / 2, z: c.z }, under), people = [], coat = () => COATS[floor(K.rnd() * COATS.length)];
+    const { S } = R, live = part(K, R, { x: c.x, y: lo.y + (y0 + y1) / 2, z: c.z }, under);
     const p = (a, r, y) => new V(cos(a) * r, y, sin(a) * r), W = (a, r, y) => p(a, r, y).applyMatrix4(R.group.matrix), here = levels.filter(l => l.y > y0 - .2 && l.y < y1), hues = [lo.hue, up.hue];
 
     // Landings, with a lit rim and a rail along the gap.
@@ -783,7 +773,6 @@ async function core(K, c) {
       skin(S, as.map(a => [p(a, 2.15, l.y - .3), p(a, CORE - .05, l.y - .3)]), { color: IVORY, kind: 2 });
       skin(S, as.map(a => [p(a, 2.15, l.y), p(a, 2.15, l.y - .3)]), { color: hue, glow: .7 });
       if (!bottom) { S.bar(p(a1, 2.3, l.y + 1.05), p(a1, CORE - .2, l.y + 1.05), .05, { color: STEEL, seg: 5 }).beam(p(a1, 2.3, l.y - .15), p(a1, CORE - .1, l.y - .15), .1, .3, { color: hue, glow: 1.3 }); for (const r of [2.3, 3.6, 4.9, 6]) S.bar(p(a1, r, l.y), p(a1, r, l.y + 1.05), .04, { color: STEEL, seg: 4 }); }
-      for (const [d, r] of [[.5, 3], [1.5, 3.1], [2.9, 4.6], [3.1, 4.9]]) if (K.rnd() < .7) { const a = l.in + d, q = p(a, r, l.y); people.push([q.toArray(), p(a + (d === 2.9 ? .1 : d > 3 ? -.1 : 0), r - .05, l.y).toArray(), { speed: 0, color: coat(), d: [K.rnd(), K.rnd(), 0, 0] }]); }
       if (l.e) {
         const other = l.e === lo ? up : lo, text = other.name && `${other === up ? 'Up' : 'Down'} to ${other.name}`, a = l.a;
 
@@ -830,11 +819,6 @@ async function core(K, c) {
         skin(S, at.map(i => [p(a(i), r + (r < 4 ? -.02 : .02), y(i) + .02), p(a(i), r + (r < 4 ? -.02 : .02), y(i) - .12)]), { color: hue, glow: 1.5 });
         for (let j = 0; j < seg; j++) S.bar(p(a(at[j]), r, y(at[j]) + 1.05), p(a(at[j + 1]), r, y(at[j + 1]) + 1.05), .045, { color: STEEL, seg: 4, gloss: 1 }).bar(p(a(at[j]), r, y(at[j])), p(a(at[j]), r, y(at[j]) + 1.05), .03, { color: STEEL, seg: 3 });
       }
-
-      // People walk short chords of the stair.
-
-      const chord = .55 * n / f.way, room = floor((i1 - i0) / chord);
-      for (let j = 0; j < min(4, room); j++) { const i = i0 + (j + .5) * (i1 - i0 - chord) / min(4, room), r = 4.4 + K.rnd() * .7; people.push([p(a(i), r, y(i) + .05).toArray(), p(a(i + chord), r, y(i + chord) + .05).toArray(), { speed: .55, color: coat(), d: [K.rnd(), K.rnd(), 0, 0] }]); }
     }
 
     // The lift: a cage of bars and lit hoops round one glass cabin, which runs the whole core.
@@ -843,7 +827,6 @@ async function core(K, c) {
     for (const l of here) for (const [y, look] of [[2.9, { color: IVORY, gloss: .6 }], [2.76, { color: l.e?.hue ?? WARM, glow: 1 }]]) S.drum(0, l.y + y, 0, 2.08, 2.08, .14, { seg: 18, open: true, ...look });
     for (let y = y0 + 4; y < y1 - 1; y += 4) if (here.every(l => abs(l.y + 2.8 - y) > 1)) S.drum(0, y, 0, 2.05, 2.05, .1, { seg: 18, open: true, color: 0xcfe8ff, glow: .8 });
     await cabins(R, [[0, levels[0].y + .02, 0]], up.hue, levels.at(-1).y + .02);
-    if (people.length) await R.movers(person, people);
 
     // The outer wall, open at the corridors.
 
@@ -959,8 +942,6 @@ async function footbridge(K, { a, b, ends, z, names, opts }) {
       S.letters(text, { at: side(o, k * 1.22, .52), yaw, size, color: names[i].hue, mode: 'lit', glow: 1.7 });
     });
   }
-  const people = range(.2, .85, 2).map((t, i) => { const v = p.clone().lerp(q, t), w = p.clone().lerp(q, 1 - t * .9); return [side(v, i * .5 - .5, 0).toArray(), side(w, i * .5 - .5, 0).toArray(), { speed: .8 + K.rnd() * .4, color: COATS[floor(K.rnd() * COATS.length)], d: [K.rnd(), K.rnd(), 0, 0] }]; });
-  await R.movers(person, people);
   await R.done();
   return live;
 }
