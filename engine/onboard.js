@@ -97,6 +97,8 @@ export function endOnboard() {
   spot.hidden = box.hidden = true;
 }
 
+export const onboarding = () => i >= 0;
+
 export function startOnboard() {
   steps = STEPS.filter(shown);
   i = 0;

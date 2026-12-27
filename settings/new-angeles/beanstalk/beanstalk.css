@@ -43,81 +43,195 @@ body.midway #helpPanel .bsHelp[data-stop=midway], body.castle #helpPanel .bsHelp
 
 body:is(.midway, .castle, .moon) :is(#nav, #bsCard, #helpPanel, #musicPanel, #gfxPanel) { touch-action: pan-y; }
 
-/* ---------- the tab: the cable with its stops, and the chosen stop's panel ---------- */
+/* ---------- the tab: a full-screen panel with a pod window, the cable and the ride button ---------- */
 
-#nav[data-tab=offworld] { max-height: calc(100dvh - 46px); }
-#nav #offworld :is(p, h3) { margin: 0; }
-#offworld .intro { padding: 0 4px 6px; font-size: 13px; line-height: 1.4; color: var(--text-2); }
+/* menu.js puts bs-cover on the page while the tab is open. The rides build behind the panel and block the main thread,
+   so everything that moves here is a scroll, a transform or an opacity. */
+
 #offworld .bsWait, #welcome .bsWait { margin: 2px 2px 6px; font-size: 12px; color: var(--accent); }
-#nav #offworld .bsWait { margin: 0 4px 6px; }
 
-#offworld .strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
-#offworld .opt { position: relative; display: grid; justify-items: center; align-content: start; gap: 4px; padding: 8px 0 7px; border: 1px solid transparent; border-radius: 10px; font-size: 13px; line-height: 1.3; cursor: pointer; touch-action: manipulation; }
+body.bs-cover #nav { z-index: 8; touch-action: pan-x pan-y; }
+body.bs-cover #nav #offworld.body { position: fixed; inset: 0; margin: 0; display: block !important; overflow: hidden; background: #0a0f18; animation: bsOpen .22s ease-out; }
+@keyframes bsOpen { from { opacity: 0; } }
+
+#offworld .bsPlan { --in: 26px; --r: 34px; box-sizing: border-box; height: 100%; display: grid; column-gap: 28px; padding: 22px 24px 14px;
+  grid-template: 'win win' minmax(0, 1fr) 'strip cta' auto 'strip home' auto 'keys credit' auto / minmax(0, 1fr) 370px; }
+#nav #offworld :is(p, h2, h3, figure) { margin: 0; }
+#offworld svg { flex: none; width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* The window. A swipe scrolls the strip of pictures one stop at a time. The rim and the shade under the text lie over it
+   and let touches through. */
+
+#offworld .reel { grid-area: win; display: flex; overflow: auto hidden; scroll-snap-type: x mandatory; overscroll-behavior: contain; touch-action: pan-x; scrollbar-width: none; outline: none; border-radius: var(--r); background: #000; user-select: none; -webkit-user-select: none; }
+#offworld .reel::-webkit-scrollbar { display: none; }
+#offworld figure { position: relative; flex: 0 0 100%; height: 100%; overflow: hidden; scroll-snap-align: center; scroll-snap-stop: always; }
+#offworld figure img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 80% 30%; pointer-events: none; }
+#offworld figcaption { position: absolute; left: 65%; top: 40%; transform: translate(-50%, -50%); display: grid; justify-items: center; gap: 10px; font-size: 13px; color: var(--faint); white-space: nowrap; }
+#offworld figcaption svg { width: 84px; height: 56px; stroke-width: 1; }
+#offworld .bsPlan::before { content: ''; grid-area: win; z-index: 1; pointer-events: none; border-radius: var(--r); box-shadow: 0 0 0 6px #1a2636, 0 0 0 7px #33465c, inset 0 0 0 1px #05080e, inset 0 2px 26px rgba(127, 243, 255, .1);
+  background: linear-gradient(90deg, rgba(4, 7, 14, .9), rgba(4, 7, 14, .74) 32%, transparent 56%), linear-gradient(rgba(4, 7, 14, .7), transparent 22%); }
+
+#offworld header { grid-area: win; z-index: 3; align-self: start; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 20px 22px 0 var(--in); pointer-events: none; }
+#offworld header h2 { font-size: 22px; line-height: 1.25; color: var(--bright); }
+#offworld .intro { font-size: 14px; line-height: 1.4; color: var(--text-2); }
+#nav #offworld .back { flex: none; display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 0 18px; border: 1px solid #33465c; border-radius: 999px; background: rgba(8, 14, 24, .88); color: var(--bright); font-size: 15px; font-weight: 600; pointer-events: auto; }
+
+#nav #offworld .turn { grid-area: win; z-index: 3; align-self: center; justify-self: end; display: grid; place-items: center; width: 46px; height: 46px; margin: 0 18px; padding: 0; border: 1px solid #33465c; border-radius: 50%; background: rgba(8, 14, 24, .8); color: var(--bright); }
+#nav #offworld .turn[data-way='-1'] { justify-self: start; }
+#offworld .bsPlan:has([value=root]:checked) .turn[data-way='-1'], #offworld .bsPlan:has([value=moon]:checked) .turn[data-way='1'] { visibility: hidden; }
+@media not all and (any-hover: hover) { #nav #offworld .turn { display: none; } }
+
+/* The four texts and buttons share their places, so nothing moves when another stop is chosen. */
+
+#offworld :is(.plans, .plan) { display: contents; }
+#offworld .plan > * { visibility: hidden; }
+#offworld .bsPlan:has([value=root]:checked) .plan[data-k=root] > *, #offworld .bsPlan:has([value=midway]:checked) .plan[data-k=midway] > *,
+#offworld .bsPlan:has([value=castle]:checked) .plan[data-k=castle] > *, #offworld .bsPlan:has([value=moon]:checked) .plan[data-k=moon] > * { visibility: visible; }
+#offworld .bsPlan:has([value=root]:checked) .plan[data-k=root] .text, #offworld .bsPlan:has([value=midway]:checked) .plan[data-k=midway] .text,
+#offworld .bsPlan:has([value=castle]:checked) .plan[data-k=castle] .text, #offworld .bsPlan:has([value=moon]:checked) .plan[data-k=moon] .text { animation: bsText .35s ease-out; }
+@keyframes bsText { from { opacity: 0; transform: translateY(10px); } }
+#offworld .text { grid-area: win; z-index: 2; align-self: end; max-width: 460px; padding: 0 0 30px calc(var(--in) + 48px); pointer-events: none; }
+#nav #offworld .text p { margin-top: 6px; font-size: 17px; line-height: 1.4; color: #eef6fb; }
+#nav #offworld .text .where { font-size: 15px; color: var(--warm); }
+#offworld .text h3 { font-size: 58px; line-height: 1.08; letter-spacing: -.025em; color: var(--bright); }
+#nav #offworld .text .way { font-size: 14px; color: #b9cad6; }
+#nav #offworld .plan:has([data-st=failed]) .way { color: var(--warm); }
+
+/* The cable from each stop to the next, dashed where the ferry flies. The way from here to the chosen stop lights up, and
+   a light runs along it. */
+
+#offworld .strip { grid-area: strip; align-self: center; position: relative; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 22px; --from: 0; --to: 1; }
+#offworld .opt { position: relative; display: grid; justify-items: center; align-content: start; padding: 17px 0 12px; border: 1px solid transparent; border-radius: 14px; font-size: 16px; line-height: 1.35; cursor: pointer; touch-action: manipulation; }
 #offworld .opt input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; z-index: 3; }
-#offworld .opt:has(:checked) { background: var(--hover); border-color: var(--line-on); }
-#offworld .opt:has(:focus-visible) { outline: 2px solid #fff; outline-offset: 1px; z-index: 4; }
-#offworld .glyph { width: 34px; height: 30px; fill: none; stroke: var(--faint); stroke-width: 1.7; stroke-linejoin: round; stroke-linecap: round; }
-#offworld .opt.here .glyph { stroke: var(--accent); }
-#offworld .opt:has(:checked) .glyph { stroke: #fff; }
-#offworld .dot { position: relative; z-index: 2; box-sizing: border-box; width: 16px; height: 16px; margin: 5px 0; border-radius: 50%; border: 3px solid var(--button-text); background: var(--bg); }
+#offworld .opt:has(:checked) { background: var(--hover); border-color: var(--accent); }
+#offworld .opt:has(:focus-visible) { outline: 2px solid #fff; outline-offset: 2px; z-index: 4; }
+#offworld .dot { position: relative; z-index: 2; box-sizing: border-box; width: 16px; height: 16px; margin-bottom: 12px; border-radius: 50%; border: 3px solid var(--button-text); background: var(--bg); }
 #offworld .opt:has(:checked) .dot { border-color: #fff; box-shadow: 0 0 12px var(--accent); }
-#offworld .opt.here .dot { border-color: var(--accent); background: var(--accent); box-shadow: 0 0 0 4px var(--bg), 0 0 0 6px var(--accent), 0 0 18px var(--accent); }
+#offworld .opt.here .dot { border-color: var(--accent); background: var(--accent); box-shadow: 0 0 0 4px var(--bg), 0 0 0 6px var(--accent); }
 #offworld .opt b { font-weight: 600; color: var(--bright); }
-#offworld .opt small { font-size: 12px; color: var(--muted-2); white-space: nowrap; }
+#offworld .opt small { font-size: 13px; color: var(--muted-2); white-space: nowrap; }
 #offworld .opt.here small { color: var(--accent); font-weight: 600; }
 @media (hover: hover) { #offworld .opt:hover { background: var(--hover); } }
-
-/* The cable from each stop to the next, dashed where the ferry flies. The way from here to the chosen stop lights up. */
-
-#offworld .opt:not(:last-child)::after { content: ''; position: absolute; z-index: 1; left: calc(50% + 7px); width: calc(100% - 12px); top: 53px; height: 4px; --seg: rgba(127, 243, 255, .32); background: var(--seg); }
+#offworld .opt:not(:last-of-type)::after { content: ''; position: absolute; z-index: 1; left: calc(50% + 11px); width: calc(100% - 20px); top: 23px; height: 4px; --seg: rgba(127, 243, 255, .28); background: var(--seg); }
 #offworld .opt[data-k=castle]::after { background: repeating-linear-gradient(90deg, var(--seg) 0 5px, transparent 5px 10px); }
 #offworld .opt:is(.here, .here ~ .opt):not(:has(:checked), :has(:checked) ~ .opt)::after,
-#offworld .opt:is(:has(:checked), :has(:checked) ~ .opt):not(.here, .here ~ .opt)::after { --seg: var(--accent); filter: drop-shadow(0 0 4px var(--accent)); }
+#offworld .opt:is(:has(:checked), :has(:checked) ~ .opt):not(.here, .here ~ .opt)::after { --seg: var(--accent); }
+#offworld .pod { position: absolute; z-index: 2; left: 0; top: 20px; width: 25%; height: 12px; pointer-events: none; opacity: 0; animation: bsPod 2.6s ease-in-out infinite; }
+#offworld .pod::before { content: ''; position: absolute; left: calc(50% - 6px); width: 12px; height: 12px; border-radius: 50%; background: radial-gradient(#fff 25%, rgba(127, 243, 255, .6) 45%, transparent 72%); }
+@keyframes bsPod { from { opacity: 0; transform: translateX(calc(var(--from) * 100%)); } 20%, 80% { opacity: 1; } to { opacity: 0; transform: translateX(calc(var(--to) * 100%)); } }
+#offworld [data-at=midway] .strip { --from: 1; }
+#offworld [data-at=castle] .strip { --from: 2; }
+#offworld [data-at=moon] .strip { --from: 3; }
+#offworld .strip:has([value=root]:checked) { --to: 0; }
+#offworld .strip:has([value=castle]:checked) { --to: 2; }
+#offworld .strip:has([value=moon]:checked) { --to: 3; }
+#offworld .strip:has(.here :checked) .pod { display: none; }
 
-/* The four panels share one place, so the tab keeps its height when another stop is chosen. */
-
-#offworld .plans { display: grid; margin-top: 8px; padding: 10px 4px 0; border-top: 1px solid var(--line); }
-#offworld .plan { grid-area: 1 / 1; visibility: hidden; display: grid; gap: 10px; align-content: space-between; }
-#offworld .bsPlan:has([value=root]:checked) [data-k=root], #offworld .bsPlan:has([value=midway]:checked) [data-k=midway],
-#offworld .bsPlan:has([value=castle]:checked) [data-k=castle], #offworld .bsPlan:has([value=moon]:checked) [data-k=moon] { visibility: visible; }
-#offworld .plan h3 { font-size: 17px; line-height: 1.3; color: var(--bright); }
-#offworld .plan h3 small { margin-left: 4px; font-size: 12px; font-weight: 400; color: var(--muted-2); }
-#nav #offworld .plan p { margin-top: 3px; font-size: 13px; line-height: 1.4; color: var(--text-2); }
-#nav #offworld .plan p.way { font-size: 12px; color: var(--muted-2); }
-#nav #offworld .plan:has([data-st=failed]) p.way { color: var(--warm); }
-#offworld .cta { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 46px; padding: 6px 12px; border: 0; border-radius: 8px; background: var(--accent); color: #031016; font-size: 14px; font-weight: 700; }
-#offworld .cta[hidden], #offworld .cam[hidden], #offworld .cam p[hidden] { display: none; }
-#offworld .cta svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
-#offworld .cta:is([aria-disabled=true], [data-st=failed]) { background: var(--button); color: var(--text-3); box-shadow: inset 0 0 0 1px var(--line-2); font-weight: 500; }
-#offworld .cta[aria-disabled=true] { cursor: default; }
-#offworld .cta[data-st=failed] { background: var(--button-on); color: var(--accent); box-shadow: inset 0 0 0 1px var(--line-on); }
-#offworld button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-@media (hover: hover) { #offworld .cta:not([aria-disabled=true]):hover { filter: brightness(1.12); } }
+#nav #offworld .cta { grid-area: cta; align-self: end; display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 56px; margin-top: 22px; padding: 6px 12px; border: 0; border-radius: 14px; background: var(--accent); color: #031016; font-size: 17px; font-weight: 700; }
+#nav #offworld #bsHome { grid-area: home; min-height: 46px; margin-top: 8px; padding: 0 16px; border-color: #33465c; border-radius: 14px; color: var(--text-2); font-size: 14px; }
+#nav #offworld .cta:is([aria-disabled=true], [data-st=failed]) { background: var(--button); color: var(--text-3); box-shadow: inset 0 0 0 1px var(--line-2); font-weight: 500; }
+#nav #offworld .cta[aria-disabled=true] { cursor: default; }
+#nav #offworld .cta[data-st=failed] { background: var(--button-on); color: var(--accent); box-shadow: inset 0 0 0 1px var(--line-on); }
+#nav #offworld button[hidden] { display: none; }
+#nav #offworld button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+@media (hover: hover) { #nav #offworld button:not([aria-disabled=true]):hover { filter: brightness(1.15); } }
 #offworld .spin { flex: none; width: 12px; height: 12px; border-radius: 50%; border: 2px solid rgba(127, 243, 255, .25); border-top-color: var(--accent); animation: bsSpin 1s linear infinite; }
 @keyframes bsSpin { to { transform: rotate(1turn); } }
 
-/* The camera at a stop: its hint and the way back to the first view. */
+#nav #offworld :is(.keys, .credit) { margin-top: 14px; font-size: 12px; color: var(--muted-2); }
+#offworld .keys { grid-area: keys; }
+#offworld .credit { grid-area: credit; text-align: right; }
 
-#offworld .cam { display: flex; align-items: center; gap: 12px; margin-top: 10px; padding: 8px 4px 0; border-top: 1px solid var(--line); }
-#offworld .cam p { flex: 1; font-size: 12px; line-height: 1.4; color: var(--muted-2); }
-#offworld .cam button { flex: none; min-height: 40px; padding: 0 12px; border-color: var(--line-on); border-radius: 8px; color: var(--text-2); font-size: 13px; }
-#nav #offworld .credit { padding: 8px 4px 2px; font-size: 11px; color: var(--muted); }
+/* A link to a stop that is still loading says so on the window. */
+
+#nav #offworld .bsPlan > .bsWait { grid-area: win; z-index: 3; align-self: start; justify-self: start; margin: 82px var(--in) 0; padding: 8px 16px; border-radius: 999px; background: rgba(8, 14, 24, .88); font-size: 14px; line-height: 1.35; pointer-events: none; }
 
 /* Mouse and touch hints, split as in the help panel. */
 
 @media (pointer: coarse) { #offworld .desk { display: none; } }
 @media (pointer: fine) { #offworld .touch { display: none; } }
 
-/* A phone on its side: the tab drops the pictures, and at a stop the intro too, so the ride button shows without a scroll. */
+/* In a wide window Midway and the Castle show whole, against the black of space. */
+
+@media (min-width: 701px) and (min-height: 501px) and (min-aspect-ratio: 1/1) {
+  #offworld figure:is([data-k=midway], [data-k=castle]) img { object-fit: contain; object-position: 100% 50%; }
+}
+@media (min-width: 701px) and (max-width: 1100px) {
+  #offworld .bsPlan { column-gap: 16px; grid-template-columns: minmax(0, 1fr) 290px; }
+  #offworld .text h3 { font-size: 44px; }
+}
+
+/* Without Home view the ride button stands in the middle of its two rows. */
+
+@media (min-width: 701px) and (min-height: 501px) { #nav #offworld .bsPlan:has(#bsHome[hidden]) .cta { grid-row: 2 / 4; align-self: center; } }
+
+/* A phone upright, and any narrow window: everything in one column. The pictures end above the text. */
+
+@media (max-width: 700px) {
+  #offworld .bsPlan { --in: 16px; --r: 24px; column-gap: 0; padding: 10px 10px max(8px, env(safe-area-inset-bottom));
+    grid-template: 'win win' minmax(0, 1fr) 'strip strip' auto 'cta home' auto 'keys keys' auto 'credit credit' auto / minmax(0, 1fr) auto; }
+  #offworld .bsPlan::before { box-shadow: 0 0 0 4px #1a2636, 0 0 0 5px #33465c, inset 0 0 0 1px #05080e; background: linear-gradient(rgba(4, 7, 14, .82), transparent 30%, transparent 40%, rgba(4, 7, 14, .86) 64%, #04070e 77%); }
+  #offworld header { padding: 12px 10px 0 var(--in); }
+  #offworld header h2 { font-size: 18px; }
+  #offworld .intro { font-size: 12.5px; }
+  #nav #offworld .back { min-height: 44px; padding: 0 14px; font-size: 14px; }
+  #offworld figure img { height: 78%; object-position: 90% 30%; }
+  #offworld [data-k=castle] img { height: 58%; }
+  #offworld figcaption { left: 50%; }
+  #offworld .text { max-width: none; padding: 0 var(--in) 14px; }
+  #offworld .text h3 { font-size: 34px; }
+  #nav #offworld .text p { margin-top: 4px; font-size: 14.5px; line-height: 1.35; }
+  #nav #offworld .text :is(.where, .way) { font-size: 13px; }
+  #offworld .strip { margin-top: 12px; }
+  #offworld .opt { padding: 11px 0 7px; font-size: 14px; }
+  #offworld .opt small { font-size: 12px; }
+  #offworld .dot { margin-bottom: 8px; }
+  #offworld .opt:not(:last-of-type)::after { top: 17px; }
+  #offworld .pod { top: 14px; }
+  #nav #offworld .cta { min-height: 52px; margin-top: 8px; font-size: 16px; }
+  #nav #offworld #bsHome { min-height: 52px; margin: 8px 0 0 8px; }
+  #nav #offworld .bsPlan:has(.here :checked) #bsHome { grid-column: 1 / -1; margin-left: 0; }
+  #nav #offworld :is(.keys, .credit) { margin-top: 6px; font-size: 11.5px; line-height: 1.3; text-align: center; }
+  #nav #offworld .credit { margin-top: 2px; }
+  #offworld .bsPlan:has(> .bsWait) .intro { display: none; }
+  #nav #offworld .bsPlan > .bsWait { margin: 64px 12px 0; font-size: 12.5px; }
+}
+
+/* A small phone keeps the longest button text on one line. */
+
+@media (max-width: 400px) {
+  #nav #offworld .cta { gap: 6px; padding: 6px 8px; font-size: 14.5px; }
+  #nav #offworld #bsHome { margin-left: 6px; padding: 0 9px; font-size: 13px; }
+}
+
+/* A phone on its side: the window on the left, the rest beside it. */
 
 @media (max-height: 500px) {
-  #offworld .glyph, #offworld .bsPlan:not([data-at=root]) .intro { display: none; }
-  #offworld .opt { gap: 2px; padding: 6px 0 5px; }
-  #offworld .dot { margin: 3px 0 5px; }
-  #offworld .opt:not(:last-child)::after { top: 15px; }
-  #offworld .intro { padding-bottom: 2px; }
-  #offworld .plans { margin-top: 4px; padding-top: 6px; }
-  #offworld .plan { gap: 4px; }
+  #offworld .bsPlan { --in: 16px; --r: 24px; column-gap: 0; padding: 9px 12px 8px 9px;
+    grid-template: 'win . .' minmax(0, 1fr) 'win strip strip' auto 'win cta home' auto 'win keys keys' auto 'win credit credit' auto / 44% minmax(0, 1fr) auto; }
+  #offworld .bsPlan::before { box-shadow: 0 0 0 4px #1a2636, 0 0 0 5px #33465c, inset 0 0 0 1px #05080e; background: linear-gradient(rgba(4, 7, 14, .8), transparent 26%, transparent 36%, rgba(4, 7, 14, .86) 62%, #04070e 77%); }
+  #offworld header { grid-area: 1 / 1 / 2 / -1; padding: 10px 0 0 var(--in); }
+  #offworld header h2 { font-size: 17px; }
+  #offworld .intro { display: none; }
+  #nav #offworld .back { min-height: 44px; padding: 0 14px; font-size: 14px; }
+  #offworld figure img { height: 78%; object-position: 96% 30%; }
+  #offworld [data-k=castle] img { height: 58%; }
+  #offworld figcaption { left: 50%; }
+  #offworld .text { max-width: none; padding: 0 var(--in) 12px; }
+  #offworld .text h3 { font-size: 28px; }
+  #nav #offworld .text p { margin-top: 2px; font-size: 13.5px; line-height: 1.32; }
+  #nav #offworld .text :is(.where, .way) { font-size: 12.5px; }
+  #offworld .strip { margin: 0 0 0 14px; }
+  #offworld .opt { padding: 13px 0 8px; font-size: 13.5px; }
+  #offworld .opt small { font-size: 11.5px; }
+  #offworld .dot { margin-bottom: 8px; }
+  #offworld .opt:not(:last-of-type)::after { top: 19px; }
+  #offworld .pod { top: 16px; }
+  #nav #offworld .cta { min-height: 50px; margin: 8px 0 0 14px; padding: 6px 8px; gap: 6px; font-size: 14px; }
+  #nav #offworld #bsHome { min-height: 50px; margin: 8px 0 0 8px; padding: 0 9px; font-size: 13px; }
+  #nav #offworld .bsPlan:has(.here :checked) #bsHome { grid-column: 2 / -1; margin-left: 14px; }
+  #nav #offworld :is(.keys, .credit) { margin: 6px 0 0 14px; font-size: 11.5px; line-height: 1.3; text-align: center; }
+  #nav #offworld .bsPlan > .bsWait { margin: 44px 12px 0; font-size: 12.5px; }
 }
 
 /* ---------- the climb ---------- */

@@ -1,7 +1,10 @@
-// The Beanstalk tab's body in the map's menu: the cable with its four stops, and a panel for the chosen stop with one
-// button that starts the ride. nav.js fills the tab with it when the map starts, so the first tap shows it at once.
-// The stops are radio buttons and CSS shows the chosen panel, so they work before beanstalk.js loads. The rides
-// (beanstalk.js) load and build after that first tap, and draw() wakes the buttons.
+// The Beanstalk tab: a full-screen panel over the map. A pod window shows the chosen stop, the cable under it holds the
+// four stops, and one button starts the ride. nav.js fills the tab with it when the map starts and calls wire(), so the
+// first tap shows it at once and it works before beanstalk.js loads. The rides (beanstalk.js) load and build after that
+// first tap, and draw() wakes the buttons.
+//
+// The build blocks the main thread in slices of 20 to 40 ms. So the window is a scroll-snap strip that the browser
+// scrolls by itself, and every other motion here is a CSS transform or opacity.
 //
 // RIDE holds the seconds of each ride, by where it starts and ends. A pair without an entry has no ride of its own and
 // changes at the Castle. The real times from the Root come from the built hall and legs (rideTimes in beanstalk.js), and
@@ -79,21 +82,27 @@ function view(k, at, state) {
 }
 
 const stop = (k, v) => `<label class="opt${k === 'root' ? ' here' : ''}" data-k="${k}"><input type="radio" name="bsStop" value="${k}" autocomplete="off"${k === NEXT.root ? ' checked' : ''}>
-    <svg class="glyph" viewBox="-26 -17 52 34" aria-hidden="true">${GLYPH[k]}</svg><i class="dot"></i><b>${STOPS[k].tab}</b><small>${v.under}</small></label>`;
-const plan = (k, v) => `<div class="plan" data-k="${k}"><div><h3>${STOPS[k].name} <small>${STOPS[k].where}</small></h3><p>${STOPS[k].what}</p><p class="way">${v.way}</p></div>
+    <i class="dot"></i><b>${STOPS[k].tab}</b><small>${v.under}</small></label>`;
+const plan = (k, v) => `<div class="plan" data-k="${k}"><div class="text"><p class="where">${STOPS[k].where}</p><h3>${STOPS[k].name}</h3><p>${STOPS[k].what}</p><p class="way">${v.way}</p></div>
     <button class="cta" id="bsGo-${k}" data-to="${v.to ?? ''}" data-st="${v.st ?? ''}" aria-disabled="true" aria-busy="${!!v.cta}"${v.cta ? '' : ' hidden'}>${v.cta ?? ''}</button></div>`;
+
+// The pictures are night shots of the map (1280 x 800), each with its stop 65% across. The stop's
+// name stands in the dark window until its picture loads.
+
+const pic = k => `<figure data-k="${k}"><figcaption><svg viewBox="-26 -17 52 34">${GLYPH[k]}</svg>${STOPS[k].name}</figcaption><img src="${new URL(`img/${k}.webp`, import.meta.url).href}" alt="" loading="lazy" decoding="async" draggable="false"></figure>`;
+const turn = (way, name, d) => `<button class="turn" data-way="${way}" tabindex="-1" aria-label="${name}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="${d}"/></svg></button>`;
 const first = ORDER.map(k => [k, view(k, 'root', () => 'loading')]);
 
 export const menu = `
-<div class="bsPlan" data-at="root">
-  <p class="intro">The Beanstalk is a cable from Earth into space. Cabins called pods ride up and down it.</p>
-  <div class="strip" role="radiogroup" aria-label="Stops on the Beanstalk">${first.map(a => stop(...a)).join('')}</div>
+<div class="bsPlan" data-at="root" role="dialog" aria-modal="true" aria-labelledby="bsTitle">
+  <div class="reel" tabindex="-1" aria-hidden="true">${ORDER.map(pic).join('')}</div>
+  <header><div><h2 id="bsTitle">The Beanstalk</h2><p class="intro">A cable from Earth into space. Cabins called pods ride up and down it.</p></div>
+    <button class="back">Back to map<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13"/></svg></button></header>
+  ${turn(-1, 'Previous stop', 'M10 2L4 8l6 6')}${turn(1, 'Next stop', 'M6 2l6 6-6 6')}
+  <div class="strip" role="radiogroup" aria-label="Stops on the Beanstalk">${first.map(a => stop(...a)).join('')}<i class="pod"></i></div>
   <div class="plans" aria-live="polite">${first.map(a => plan(...a)).join('')}</div>
-  <div class="cam" hidden>
-    <p data-at="midway castle"><span class="desk">Drag to turn. Right-drag or slide two fingers to move along the cable.</span><span class="touch">Drag to turn. Slide two fingers to move along the cable.</span></p>
-    <p data-at="moon"><span class="desk">Drag to move over the ground. Right-drag to turn and tilt.</span><span class="touch">Drag to move. Turn two fingers to turn, slide them to tilt.</span></p>
-    <button id="bsHome" aria-label="Home view: move the camera back to where it started here">Home view</button>
-  </div>
+  <button id="bsHome" aria-label="Home view: move the camera back to where it started here" hidden>Home view</button>
+  <p class="keys"><span class="desk">Arrow keys choose a stop. Enter starts the ride. Esc goes back to the map.</span><span class="touch">Swipe the picture or tap a stop.</span></p>
   <p class="credit">Earth maps by Solar System Scope, CC BY 4.0.</p>
 </div>`;
 
@@ -114,10 +123,125 @@ export function draw(el, at, state) {
     b.setAttribute('aria-disabled', v.st === 'loading');
     b.setAttribute('aria-busy', v.st === 'loading');
   }
-  el.querySelector('.cam').hidden = at === 'root';
-  for (const p of el.querySelectorAll('.cam p')) p.hidden = !p.dataset.at.includes(at);
+  el.querySelector('#bsHome').hidden = at === 'root';
 }
 
 // Chooses the stop to show on arrival: the one the visitor still wants to reach, or the next one along.
 
-export const choose = (el, at, goal) => { el.querySelector(`input[value=${goal && goal !== at ? goal : NEXT[at]}]`).checked = true; };
+export const choose = (el, at, goal) => pick(el, goal && goal !== at ? goal : NEXT[at], false);
+
+// ---------- the window ----------
+
+// The window's picture and the chosen radio button follow each other. A swipe chooses the stop whose picture is nearest
+// the middle. A stop chosen another way scrolls the window to its picture. aim is that stop while the scroll runs, so the
+// pictures it passes are not chosen. The keyboard's focus follows the chosen button, since Enter rides from there.
+
+let aim = null, timer = 0;
+const chosen = el => el.querySelector('.opt :checked').value;
+const nearest = reel => ORDER[Math.min(3, Math.max(0, Math.round(reel.scrollLeft / reel.clientWidth)))];
+const check = (el, k) => { const o = el.querySelector(`input[value=${k}]`); if (o.checked) return; o.checked = true; if (document.activeElement?.name === 'bsStop') o.focus({ preventScroll: true }); };
+
+function pick(el, k, smooth = true) {
+  const reel = el.querySelector('.reel');
+  check(el, k);
+  if (!reel.clientWidth) return;
+  aim = k;
+  reel.scrollTo({ left: ORDER.indexOf(k) * reel.clientWidth, behavior: smooth ? 'smooth' : 'instant' });
+  rest(el, reel);
+}
+
+// 150 ms after the last scroll event the window stands still. A scroll that something cut short starts again.
+
+function rest(el, reel) {
+  clearTimeout(timer);
+  timer = setTimeout(() => {
+    if (!reel.clientWidth) aim = null;
+    else if (aim && nearest(reel) !== aim) pick(el, aim);
+    else { aim = null; check(el, nearest(reel)); }
+  }, 150);
+}
+
+// ---------- the full screen ----------
+
+// nav.js calls this once, with the menu, the tab's body and its hooks. The panel covers the map while its tab is open:
+// the page has the class bs-cover then, and hooks.cover hears true, and false when the panel shuts. The listeners sit on
+// the tab's body, so they outlive a body that nav.js fills again.
+//
+// The open panel has its own history entry, so a phone's Back button shuts it and stays on the map. Shutting it another
+// way takes the entry back, and so does a page that loads on it with the panel shut. leaving is true until
+// the browser has done so.
+
+export function wire(rail, body, hooks) {
+  let on = false, leaving = false;
+  const el = () => body.querySelector('.bsPlan'), tab = rail.querySelector('[data-tab=offworld]');
+  const close = () => { hooks.hide(); tab.focus({ preventScroll: true }); };
+  const focus = () => el().querySelector('.opt :checked').focus({ preventScroll: true });
+  const step = way => { const k = ORDER[ORDER.indexOf(chosen(el())) + way]; if (k) pick(el(), k); focus(); };
+
+  function sync() {
+    const now = rail.dataset.tab === 'offworld' && !!el();
+    if (now === on) return;
+    on = now;
+    document.body.classList.toggle('bs-cover', on);
+    hooks.cover?.(on);
+    entry();
+    if (!on) return;
+    for (const i of body.querySelectorAll('.reel img')) i.loading = 'eager';
+    pick(el(), chosen(el()), false);
+    focus();
+  }
+  function entry() {
+    if (leaving || on === !!history.state?.bsPlan) return;
+    if (on) history.pushState({ ...history.state, bsPlan: true }, '');
+    else { leaving = true; history.back(); }
+  }
+  addEventListener('popstate', () => {
+    if (leaving) { leaving = false; entry(); }
+    else if (on && !history.state?.bsPlan) close();
+  });
+  new MutationObserver(sync).observe(rail, { attributeFilter: ['data-tab'] });
+  new MutationObserver(sync).observe(body, { childList: true });
+  sync();
+  entry();
+
+  body.addEventListener('change', e => { if (e.target.name === 'bsStop') pick(el(), e.target.value); });
+  body.addEventListener('click', e => {
+    const b = e.target.closest('.turn');
+    if (b) step(+b.dataset.way);
+    else if (e.target.closest('.back')) close();
+  });
+  body.addEventListener('scroll', e => {
+    if (!on || !e.target.matches('.reel')) return;
+    if (!aim) check(el(), nearest(e.target));
+    rest(el(), e.target);
+  }, { capture: true, passive: true });
+
+  // A finger on the window ends a scroll that still runs, because Chromium ignores a swipe during it.
+
+  for (const t of ['touchstart', 'pointerdown', 'wheel']) body.addEventListener(t, e => {
+    if (!aim || !e.target.closest('.reel')) return;
+    if (t !== 'wheel') pick(el(), aim, false);
+    aim = null;
+  }, { passive: true });
+  addEventListener('resize', () => { if (on) pick(el(), chosen(el()), false); });
+
+  // Keys stay in the panel. The arrows choose a stop from anywhere in it, and Enter starts its ride unless a button has
+  // the focus. The map behind hears none.
+
+  addEventListener('keydown', e => {
+    if (!on || e.ctrlKey || e.metaKey || e.altKey) return;
+    const inside = body.contains(e.target), way = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+    if (e.key === 'Escape') close();
+    else if (way && !e.target.matches?.('.opt input')) step(way);
+    else if (e.key === 'Enter' && !e.target.closest?.('#offworld button')) { if (!e.repeat) el().querySelector(`#bsGo-${chosen(el())}:not([hidden])`)?.click(); }
+    else if (e.key === 'Tab') {
+      const all = [...body.querySelectorAll('button:not([tabindex]), .opt :checked')].filter(b => b.checkVisibility({ visibilityProperty: true }));
+      const i = all.indexOf(document.activeElement);
+      all.at((i + (e.shiftKey ? -1 : 1)) % all.length).focus();
+    } else if (inside) return;
+    else return e.stopImmediatePropagation();
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }, true);
+  body.addEventListener('keydown', e => { if (on) e.stopPropagation(); });
+}

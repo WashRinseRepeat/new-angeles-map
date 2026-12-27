@@ -1,5 +1,5 @@
 // Fast smoke test for the Beanstalk part of the map. About 2-4 min, most of it building the Moon. Run it after every Beanstalk change.
-// Checks the tab, its stops on the first tap, "You are here" and a working ride button at each stop, the ride times in it, the Moon deep link, one atlas card each at Midway, the Castle and the Moon,
+// Checks the tab, its stops on the first tap, its full screen and the window's pictures, "You are here" and a working ride button at each stop, the ride times in it, the Moon deep link, one atlas card each at Midway, the Castle and the Moon,
 // the Moon's light switch both ways, the tube-lev ride, a trip to the Moon started from New Angeles while the colony still builds, page,
 // shader or GL errors, and any console error at the Moon.
 // Usage: node spikes/map/gen/beanstalk-smoke.mjs
@@ -47,7 +47,7 @@ async function selector(page, at) {
       const until = async f => { for (let i = 0; i < 400 && !f(); i++) await pause(50); return f(); }, there = () => (at === 'root' ? !debug().trip : debug().trip?.phase === at && !debug().trip.sw);
       const marks = [...document.querySelectorAll('#offworld .opt')].filter(o => o.querySelector('small').textContent === 'You are here').map(o => o.dataset.k).join();
       if (marks !== at) bad.push(`You are here at "${marks}"`);
-      if (document.querySelector('#offworld .cam').hidden !== (at === 'root')) bad.push('Home view');
+      if (document.getElementById('bsHome').hidden !== (at === 'root')) bad.push('Home view');
       for (const k of Object.keys(NAME)) {
         const b = document.getElementById(`bsGo-${k}`);
         if (k === at) { if (!b.hidden) bad.push(`${k} has a button`); continue; }
@@ -77,24 +77,37 @@ try {
     } catch { say(false, 'offworld tab present', 'tab [data-tab=offworld] missing'); }
 
     // The stops show in the same frame as the tap, before the ride's module arrives. A stop can be chosen at once, and
-    // the tab keeps its height while the rides build.
+    // the window keeps its height while the rides build. The panel covers the page, and a scroll of the window to a picture
+    // chooses its stop. Escape shuts the panel.
 
     try {
       await page.route('**/beanstalk/beanstalk.js', async r => { await new Promise(ok => setTimeout(ok, 1500)); await r.fallback(); });
       await page.waitForFunction(() => window.spike && document.getElementById('bsGo-midway'), null, { timeout: 20000 });
       const r = await page.evaluate(async () => {
-        const tab = document.getElementById('offworld'), go = document.getElementById('bsGo-castle'), plan = go.closest('.plan'), see = () => getComputedStyle(plan).visibility;
+        const tab = document.getElementById('offworld'), go = document.getElementById('bsGo-castle'), text = go.closest('.plan').querySelector('.text'), reel = tab.querySelector('.reel'), see = () => getComputedStyle(text).visibility;
         document.querySelector('[data-tab=offworld]').click();
-        const high = tab.scrollHeight, highs = new Set([high]), said = go.textContent, hid = see(), t0 = Date.now();
+        await null;
+        const { x, y, width, height } = tab.getBoundingClientRect(), full = [x, y, width, height].join() === [0, 0, innerWidth, innerHeight].join() && tab.contains(document.elementFromPoint(20, 20)) && document.body.classList.contains('bs-cover');
+        const high = reel.offsetHeight, highs = new Set([high]), said = go.textContent, hid = see(), t0 = Date.now();
         document.querySelector('#offworld input[value=castle]').click();
         const shown = see();
-        while (go.dataset.st !== 'ready' && Date.now() - t0 < 25000) { highs.add(tab.scrollHeight); await new Promise(ok => setTimeout(ok, 50)); }
-        highs.add(tab.scrollHeight);
+        while (go.dataset.st !== 'ready' && Date.now() - t0 < 25000) { highs.add(reel.offsetHeight); await new Promise(ok => setTimeout(ok, 50)); }
+        highs.add(reel.offsetHeight);
         const m = await import('./settings/new-angeles/beanstalk/beanstalk.js'), { RIDE } = await import('./settings/new-angeles/beanstalk/menu.js');
-        return { high, highs: [...highs], said, picks: hid === 'hidden' && shown === 'visible', end: go.textContent, busy: go.getAttribute('aria-busy'), off: go.getAttribute('aria-disabled'), real: m.debug().rideTimes(), shown: RIDE.root };
+        const at = () => tab.querySelector('.opt :checked').value, from = at();
+        await new Promise(ok => setTimeout(ok, 1000));
+        reel.scrollTo({ left: reel.scrollLeft + reel.clientWidth, behavior: 'smooth' });
+        await new Promise(ok => setTimeout(ok, 1500));
+        const swipe = `${from} to ${at()}`;
+        document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        await null;
+        const shut = !document.body.classList.contains('bs-cover') && !tab.offsetHeight;
+        return { full, swipe, shut, high, highs: [...highs], said, picks: hid === 'hidden' && shown === 'visible', end: go.textContent, busy: go.getAttribute('aria-busy'), off: go.getAttribute('aria-disabled'), real: m.debug().rideTimes(), shown: RIDE.root };
       });
       say(r.high > 120 && r.said === 'Loading the ride to the Castle' && r.picks, 'the first tap shows the stops', `${r.high} px, "${r.said}"`);
-      say(r.highs.length === 1 && r.end === 'Ride up to the Castle' && r.busy === 'false' && r.off === 'false', 'the tab stays the same height while the rides build', `${r.highs.join(', ')} px, "${r.end}"`);
+      say(r.full && r.shut, 'the tab covers the whole page and Escape shuts it', `covers ${r.full}, shuts ${r.shut}`);
+      say(r.swipe === 'castle to moon', 'a scroll of the window to the next picture chooses its stop', r.swipe);
+      say(r.highs.length === 1 && r.end === 'Ride up to the Castle' && r.busy === 'false' && r.off === 'false', 'the window stays the same height while the rides build', `${r.highs.join(', ')} px, "${r.end}"`);
       say(Object.keys(r.real).every(k => r.real[k] === r.shown[k]) && r.real.midway && r.real.castle, 'the ride times match the built rides', `menu.js ${JSON.stringify(r.shown)}, built ${JSON.stringify(r.real)}`);
       await selector(page, 'root');
     } catch (e) { say(false, 'the first tap shows the stops', e.message.split('\n')[0]); }

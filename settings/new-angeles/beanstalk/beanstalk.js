@@ -898,9 +898,9 @@ function rideTimes() {
 
 // nav.js calls open each time the tab opens, with the tab's body and the menu's hooks: stop ends the map's own
 // tours and cards, show opens the tab and hide shuts the menu. ?beanstalk=castle or ?beanstalk=midway (or &stop=)
-// opens that stop as soon as it is built. Until then the stop is chosen, a line in the tab says so and the city stays in
-// view. While the welcome card is up, the line stands there. The tab opens when the card shuts, unless the view is at the
-// stop by then. A stop that did not load stays chosen, so its message shows.
+// opens that stop as soon as it is built. Until then the stop is chosen and a line in the tab says so. While the welcome
+// card is up, the line stands there. The tab opens when the card shuts, unless the card started a guide or the view is
+// at the stop by then. A stop that did not load stays chosen, so its message shows.
 
 const DEV = (q => ['castle', 'midway', 'moon'].find(s => q.get('beanstalk') === s || q.get('stop') === s))(new URLSearchParams(location.search));
 
@@ -920,13 +920,7 @@ export function open(body, hooks) {
     ctx.tab('ride');
   }, true);
   body.addEventListener('click', e => { const b = e.target.closest('.cta'); if (b) ride(b); });
-  body.addEventListener('keydown', e => {
-    if (e.key !== 'Enter' || !e.target.matches('.opt input')) return;
-    e.preventDefault();
-    const b = $(`bsGo-${e.target.value}`);
-    if (!b.hidden) ride(b);
-  });
-  $('bsHome').onclick = () => { S.ex[trip.phase].home(); if (phone()) ctx?.hide(); };
+  $('bsHome').onclick = () => { S.ex[trip.phase].home(); ctx?.hide(); };
   ready();
   lightSwitch();
   const wait = DEV && !building && Object.assign(document.createElement('p'), { className: 'bsWait', role: 'status', textContent: `Preparing ${{ castle: 'the Castle', midway: 'Midway Station', moon: 'the Moon' }[DEV]}… The view goes there when it is ready.` });
@@ -1274,10 +1268,11 @@ addEventListener('map-quality', bumps.set);
 
 const glow = bloom => { bloom.strength *= QUALITY.glow ?? 1; bloom.enabled = QUALITY.bloom !== false; };
 
-// Leaves the map: the trip takes over its frames and camera.
+// Leaves the map: the trip takes over its frames and camera, and the full-screen tab shuts.
 
 function begin(prev = null) {
   ctx?.stop();
+  ctx?.hide();
   resize();
   trip = {
     dir: 1, t: 0, phase: null, leg: null, route: null, entered: false, fade: Infinity, beat: null,
@@ -1336,6 +1331,7 @@ function depart(final) {
   if (!ex || trip.sw || origin === final) return;
   const legs = ROUTES[`${origin}>${final}`], [name, dir] = legs[0], leg = S.legs[name];
   if (!leg) return;
+  ctx?.hide();
   trip.route = { legs, i: 0, origin, final, saved: ex.save() };
   const t = dir > 0 ? 0 : leg.END;
 

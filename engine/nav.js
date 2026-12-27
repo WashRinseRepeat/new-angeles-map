@@ -13,7 +13,7 @@ import { EPISODES, initAudioTour, resumeAt, startAudioTour, stopAudioTour } from
 import { ROUTES } from './transport.js';
 import { TOURS, startRide, stopRide } from './ride.js';
 import { closeTrainMap, openTrainMap } from './trainmap.js';
-import { endOnboard, guideAt, initOnboard, startOnboard } from './onboard.js';
+import { endOnboard, guideAt, initOnboard, onboarding, startOnboard } from './onboard.js';
 
 const $ = id => document.getElementById(id);
 const esc = t => String(t ?? '').replace(/[&<>"]/g, c => `&${{ '&': 'amp', '<': 'lt', '>': 'gt', '"': 'quot' }[c]};`);
@@ -411,25 +411,28 @@ ridePick.onclick = e => {
 const SCH = SETTING.transport?.maglev?.schematic;
 
 // A pack with an offworld module gets its own tab. Each time the tab opens, the module's open() gets the tab's
-// body and these hooks: stop ends the map's tours and cards before a trip, show opens the tab, hide shuts the menu,
-// tab(name) opens or shuts another tab, and search(rows, hint) gives the search box a stop's own rows, or the city's
-// back with null. See offworld.js.
+// body and these hooks: stop ends the map's tours and cards before a trip, show opens the tab unless a guide runs, hide
+// shuts the menu, tab(name) opens or shuts another tab, cover(on) hears whether the module's panel covers the whole map,
+// and search(rows, hint) gives the search box a stop's own rows, or the city's back with null. See offworld.js.
 // With a gate the tab shows only when the URL sets that parameter to anything but 0. link names the parameter
 // that opens the tab on load, such as ?beanstalk=castle, and the module reads its value too. link defaults to gate.
 // menu names a small module whose menu fills the body when the map starts, so the first tap shows it while the large
-// module still loads.
+// module still loads. Its wire(rail, body, hooks) makes that menu work.
 
 const OFF = SETTING.offworld, Q = new URLSearchParams(location.search);
 const GATE = OFF?.gate && Q.get(OFF.gate), LINK = OFF && Q.get(OFF.link ?? OFF.gate);
 if (OFF && (!OFF.gate || (GATE && GATE !== '0'))) {
   const b = Object.assign(document.createElement('button'), { textContent: OFF.tab });
   const body = Object.assign(document.createElement('div'), { className: 'body', id: 'offworld' });
-  const hooks = { stop: () => { stopAudioTour(); endTour(); endOnboard(); hideCard(); }, show: () => tab('offworld', true), hide: () => tab(''), tab: name => tab(name), search: searchIn, guide: at => { guideAt(at); welcomeAt(at); } };
+
+  // cover does nothing yet. The render loop's pause goes here: nothing of the map shows while cover is on.
+
+  const hooks = { stop: () => { stopAudioTour(); endTour(); endOnboard(); hideCard(); }, show: () => { if (!onboarding() && !document.body.classList.contains('focus')) tab('offworld', true); }, hide: () => tab(''), tab: name => tab(name), cover: () => {}, search: searchIn, guide: at => { guideAt(at); welcomeAt(at); } };
   b.dataset.tab = 'offworld';
   rail.querySelector('.tabs').append(b);
   rail.append(body);
   let menu = '';
-  if (OFF.menu) import(inPack(OFF.menu)).then(m => { menu = m.menu; body.innerHTML ||= menu; }, () => {});
+  if (OFF.menu) import(inPack(OFF.menu)).then(m => { menu = m.menu; body.innerHTML ||= menu; m.wire?.(rail, body, hooks); }, () => {});
 
   // A module that does not arrive leaves a note and a button that loads it again.
 
@@ -443,6 +446,7 @@ if (OFF && (!OFF.gate || (GATE && GATE !== '0'))) {
     m.open(body, hooks);
   };
   b.onclick = () => {
+    endOnboard();
     tab('offworld');
     if (rail.dataset.tab === 'offworld') load();
   };
