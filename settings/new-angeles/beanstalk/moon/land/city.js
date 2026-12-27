@@ -52,7 +52,7 @@ export function tubeGlass(K, speed, glint = 0) {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aT; attribute vec2 aW; varying vec3 vT; varying vec2 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvT = aT; vW = aW;');
     s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', `
       {
-        float px = max(fwidth(vT.x), 1e-4), d = abs(fract(vT.x / 12. + .5) - .5) * 12., big = step(abs(fract(vT.x / 72. + .5) - .5) * 72., 6.), w = mix(.35, .9, big);
+        float px = max(fwidth(vT.x), 1e-4), d = abs(fract(vT.x / 24. + .5) - .5) * 24., big = step(abs(fract(vT.x / 72. + .5) - .5) * 72., 6.), w = mix(.35, .9, big);
         hoop = mix(1. - smoothstep(w, w + px, d), w / 6., smoothstep(2., 7., px));
         float pa = max(fwidth(vT.y), 1e-5), e = abs(fract(vT.y * 6.) - .5) / 6.;
         hoop = max(hoop, (1. - smoothstep(.0035, .0035 + pa, e)) * (1. - smoothstep(.004, .02, pa)));

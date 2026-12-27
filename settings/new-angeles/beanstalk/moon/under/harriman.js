@@ -113,9 +113,9 @@ export default async function build(K) {
       for (const k of [-1, 1]) { const p = q(s, k * 3.5, -2.28); S.box(p.x, p.y, p.z, .22, .1, .22, { color: s % 12 ? 0xffd9a0 : LINE, glow: 2.2 }); }
     }
 
-    // Hoops every 12 m and wide ones every 72, as on the lines above ground, and the crown light.
+    // Hoops every 24 m and wide ones every 72, as on the lines above ground, and the crown light.
 
-    for (let s = Math.ceil((s0 + 9) / 12) * 12; s < s1 - 6; s += 12) { const wide = s % 72 === 0; hoop(S, s, R + .02, R + .3, wide ? 1.7 : .55, { color: wide ? PALE : 0x7f8d9e, glow: .14 }); hoop(S, s, R - .06, R + .01, wide ? .34 : .16, { color: LINE, glow: wide ? 1.1 : .9 }); }
+    for (let s = Math.ceil((s0 + 9) / 24) * 24; s < s1 - 6; s += 24) { const wide = s % 72 === 0; hoop(S, s, R + .02, R + .3, wide ? 1.7 : .55, { color: wide ? PALE : 0x7f8d9e, glow: .14 }); hoop(S, s, R - .06, R + .01, wide ? .34 : .16, { color: LINE, glow: wide ? 1.1 : .9 }); }
     sweep(S, slab(-.2, .2, R - .2, R - .06), A, B, { color: 0xc4e2f4, glow: .75 }); sweep(S, slab(-.42, .42, R - .04, R + .3), s0, s1, { color: STEEL });
 
     await K.rest();

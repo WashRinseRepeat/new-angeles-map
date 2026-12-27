@@ -204,7 +204,7 @@ The cab shows place labels as New Angeles does, and hides them in a tunnel. The 
 |---|---|
 | `land/loop.js` | Builds every ride: tube, portals with doors, bore, trains, line ends, a station at every stop. Opens the bore for the hints |
 | `station.js` | One stop. Above ground a glass vault over two platforms, underground a hall in the rock |
-| `ride.js` | The cab, the camera, the panel, the stops, and the turn of the view toward a hint on one side (`GLANCE`) or a place above ground that a sight names (`PLACE`). The cab is New Angeles' cab, unlit, and fades out within 3 m of the eye, so nothing stands across the view |
+| `ride.js` | The cab, the camera, the panel, the stops, and the turn of the view toward a hint on one side (`GLANCE`) or a place above ground that a sight names (`PLACE`), lifted toward the place's card point up to `LIFT` degrees. A drag skips the sights in view until the ride has passed them. The cab is New Angeles' cab, unlit, and fades out within 3 m of the eye, so nothing stands across the view |
 | `train.js` | The cars of every train, the rides' and the city lines', one model at all distances: New Angeles' maglev car (`engine/carshape.js`) at 0.85 of its width, so every clearance holds. Five cars 11.8 m apart meet the gates (`GATES` in `station.js`) |
 | `ride-path.js`, `ride-time.js` | The paths and the timetable, plain JS |
 | `schematic.js` | The train map's stations, lines and label sides, from the built rides. `PINS` places stations by hand |

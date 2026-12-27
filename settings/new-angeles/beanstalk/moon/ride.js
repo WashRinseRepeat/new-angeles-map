@@ -74,9 +74,9 @@ const GLANCE = {
 const TOWN = { a: 88, dip: 5, in: [-480, -240], out: [60, 400] };
 
 // Above ground the view follows the place a sight names, from the meters before to the meters after the point where the
-// ride passes it. REACH is the farthest a place may stand from the ride.
+// ride passes it. REACH is the farthest a place may stand from the ride. LIFT caps the look up at a place, in degrees.
 
-const PLACE = { a: 95, in: [-760, -330], out: [30, 300] }, REACH = 2600;
+const PLACE = { a: 95, in: [-760, -330], out: [30, 300] }, REACH = 2600, LIFT = 32;
 
 // Each window's plain name on the panel.
 
@@ -160,7 +160,7 @@ export async function tubeRide(body, scene, cam, canvas, on = {}) {
 
   function placesOf(path) { return path.sights.filter(o => !path.sample(o.s).under).flatMap(o => {
     const card = body.town.places.find(p => p.name === o.name)?.at, p = path.sample(o.s), c = card ?? Object.values(SITES).sort((a, b) => hypot(a.x - p.x, a.z - p.z) - a.r - hypot(b.x - p.x, b.z - p.z) + b.r)[0], n = path.near(c.x, c.z);
-    return n.dist > REACH || n.dist < 20 ? [] : [{ x: c.x, z: c.z, s: apart(n.s, o.s, path) < 700 && !path.sample(n.s).under ? n.s : o.s }];
+    return n.dist > REACH || n.dist < 20 ? [] : [{ x: c.x, y: card?.y, z: c.z, s: apart(n.s, o.s, path) < 700 && !path.sample(n.s).under ? n.s : o.s }];
   }); }
 
   // The angle from the car's heading to a point, to the left. soft() bends an angle to its limit without a corner.
@@ -168,20 +168,31 @@ export async function tubeRide(body, scene, cam, canvas, on = {}) {
   const soft = (v, a) => a * Math.tanh(v / a);
   const toward = (s, dir, x, z) => { const p = seat(s, F), h = heading(s, dir).yaw; return near(0, atan2(p.x - x, p.z - z) - h); };
 
-  // The glance at the sights beside the track, in radians to the left of the car's heading and down.
+  // The glance at the sights beside the track, in radians to the left of the car's heading and down. A place with a
+  // card also lifts the view toward the card's point, up to LIFT degrees. A sight in skip is left out, and every sight
+  // in view goes into seen.
 
-  function glance(s, dir) {
+  function glance(s, dir, skip, seen) {
     let yaw = 0, sum = 0, turn = 0, dip = 0;
     for (const o of R.places) {
       const k = dir * to(o.s, s), w = smoother(k, ...(o.in ?? PLACE.in)) * (1 - smoother(k, ...(o.out ?? PLACE.out)));
-      if (w > 0) { turn += w * soft(toward(s, dir, o.x, o.z) * 180 / PI, o.a ?? PLACE.a) * PI / 180; sum += w; dip += w * (o.dip ?? 0) * PI / 180; }
+      if (w <= 0) continue;
+      seen?.add(o);
+      if (skip?.has(o)) continue;
+      const up = o.y == null ? 0 : (() => { const p = seat(s, F); return atan2(o.y - p.y, hypot(o.x - p.x, o.z - p.z)) - heading(s, dir).pitch; })();
+      turn += w * soft(toward(s, dir, o.x, o.z) * 180 / PI, o.a ?? PLACE.a) * PI / 180; sum += w;
+      dip += w * ((o.dip ?? 0) - soft(up * 180 / PI, LIFT)) * PI / 180;
     }
     yaw = turn / max(1, sum);
+    dip /= max(1, sum);
     for (const o of R.looks) {
       if (o.ahead && dir < 0) continue;
-      const k = dir * to(o.s, s);
+      const k = dir * to(o.s, s), w = smoother(k, ...o.in) * (1 - smoother(k, ...o.out));
+      if (w <= 0) continue;
+      seen?.add(o);
+      if (skip?.has(o)) continue;
       const a = o.aside ? soft(atan2(o.aside, max(o.on - k, .1)) * 180 / PI, o.a) : o.a;
-      yaw -= dir * o.side * a * PI / 180 * smoother(k, ...o.in) * (1 - smoother(k, ...o.out));
+      yaw -= dir * o.side * a * PI / 180 * w;
     }
     return [yaw, dip];
   }
@@ -189,13 +200,13 @@ export async function tubeRide(body, scene, cam, canvas, on = {}) {
   // The view at the ride's place: the eye in E, and the car's heading, on the way round while it turns back.
 
   function view() {
-    const r = ride, h = heading(r.s, r.dir);
-    [h.look, h.dip] = glance(r.s, r.dir);
+    const r = ride, h = heading(r.s, r.dir), seen = r.seen = new Set();
+    [h.look, h.dip] = glance(r.s, r.dir, r.skip, seen);
     if (r.turn < 1) {
       const o = heading(r.s, -r.dir), k = smoother(r.turn, 0, 1);
       h.yaw = o.yaw + (((h.yaw - o.yaw) % (2 * PI) + 2 * PI) % (2 * PI)) * k;
       h.pitch = lerp(o.pitch, h.pitch, k);
-      const [look, dip] = glance(r.s, -r.dir);
+      const [look, dip] = glance(r.s, -r.dir, r.skip, seen);
       h.look = lerp(look, h.look, k);
       h.dip = lerp(dip, h.dip, k);
     }
@@ -251,10 +262,12 @@ export async function tubeRide(body, scene, cam, canvas, on = {}) {
     const h = view();
 
     // The rider's own look wins. A drag takes over the view where the glance has it, and glances ease back in 2 s after it.
+    // The sights in view when the rider took over stay skipped until the ride has passed them.
 
     r.gw ??= 1;
-    if (r.idle < 2 && r.gw > 0) { const y = h.look * r.gw, p = h.dip * r.gw; r.yaw += y; r.ey += y; r.pitch -= p; r.ep -= p; r.gw = 0; }
+    if (r.idle < 2 && r.gw > 0) { const y = h.look * r.gw, p = h.dip * r.gw; r.yaw += y; r.ey += y; r.pitch -= p; r.ep -= p; r.gw = 0; r.skip = new Set(r.seen); }
     else if (r.idle >= 2) r.gw += (1 - r.gw) * (1 - exp(-dt * 1.2));
+    for (const o of r.skip ?? []) if (!r.seen.has(o)) r.skip.delete(o);
 
     // A place whose card the rider opened holds the view, as in New Angeles. It stands at r.off, the middle of the part
     // of the screen that the card and the panel leave free (x and y from -1 to 1). The view eases in world angles
@@ -461,6 +474,7 @@ export async function tubeRide(body, scene, cam, canvas, on = {}) {
       row('moonLevSight', 'Speed past surface sights', 40, 160, 5, 'The speed near a place worth seeing above ground. At the cruising speed or above, the train does not slow down.', PACE, 'sight'),
       row('moonLevGlimpse', 'Seconds at a tunnel window', 2, 8, .5, 'How long the train takes to pass a window from a tunnel into a cavern.', PACE, 'glimpse'),
       row('moonLevWindowMax', 'Fastest past a tunnel window', 20, 120, 5, 'Caps the speed past the windows from a tunnel into a cavern. It matters most at the two longest, Harriman\'s shaft and the Cinch.', PACE.slow, 1),
+      row('moonLevBrake', 'Braking and speeding up', 2, 8, .25, 'How hard the train brakes into a stop and pulls away from it, in meters per second squared. Speed changes between stretches pull 1.75 times as hard.', PACE, 'brake'),
     ]).append(laps);
     list();
   });

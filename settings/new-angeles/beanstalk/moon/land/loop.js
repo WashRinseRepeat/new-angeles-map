@@ -16,7 +16,7 @@
 import * as THREE from 'three';
 import { PLAN } from '../layout.js';
 import { COVER, interchanges, network, passes, ridePaths, ridesOf, shallows } from '../ride-path.js';
-import { ACC, END_DWELL } from '../ride-time.js';
+import { PACE, END_DWELL } from '../ride-time.js';
 import * as station from '../station.js';
 import { STRATA } from '../under/sealed.js';
 import { CAR, DOORS, car, head, tail } from '../train.js';
@@ -85,7 +85,7 @@ function sweep(S, qs, sec, look) {
 
 function timing({ len, closed, stops }, from, to) {
   if (closed && !stops.length) return { period: len / SPEED, room: 0, place: t => ({ c: len + MID - t * SPEED, way: -1, open: 0 }), when: s => (len - s) / SPEED };
-  const ta = SPEED / ACC, da = SPEED * ta / 2, legs = [], ring = d => ((d % len) + len) % len;
+  const ACC = PACE.brake, ta = SPEED / ACC, da = SPEED * ta / 2, legs = [], ring = d => ((d % len) + len) % len;
   const time = D => (D < 2 * da ? 2 * sqrt(D / ACC) : 2 * ta + (D - 2 * da) / SPEED);
   const reach = (D, t) => { const T = time(D), h = min(t, T - t), d = D < 2 * da || h < ta ? ACC * h * h / 2 : da + SPEED * (h - ta); return t <= T / 2 ? d : D - d; };
   const until = (D, d) => { const e = min(d, D - d), h = D < 2 * da || e < da ? sqrt(2 * max(0, e) / ACC) : ta + (e - da) / SPEED; return d <= D / 2 ? h : time(D) - h; };
@@ -459,12 +459,12 @@ async function lay(K, ride, path, index, all) {
       await K.rest();
     }
 
-    // Hoops stand at even meters of the loop. Beside a window only the far half stays.
+    // Hoops stand every 24 m of the loop, a big one every 72 m. Beside a window only the far half stays.
 
-    for (let s = Math.ceil(t.s0 / 12) * 12; s < t.s0 + t.length; s += 12) {
+    for (let s = Math.ceil(t.s0 / 24) * 24; s < t.s0 + t.length; s += 24) {
       const o = inGap(s);
       if (o && !o.side || [t.a, t.b].some(p => p && apart(p.door, s) < 2)) continue;
-      const m = round(wrap(s) / 12) % 6 ? hoops : bigs;
+      const m = round(wrap(s) / 24) % 3 ? hoops : bigs;
       m[o ? (o.side > 0 ? 'left' : 'right') : 'all'].push(turned(spot(s)));
     }
   }
@@ -585,7 +585,7 @@ ${STRATA}
 
           // Light: from the hoops, from the crown, and from the car.
 
-          float d = abs(fract(s / 12. + .5) - .5) * 12., D = abs(fract(s / 72. + .5) - .5) * 72.;
+          float d = abs(fract(s / 24. + .5) - .5) * 24., D = abs(fract(s / 72. + .5) - .5) * 72.;
           float hoop = exp(-d / 1.3) * .85 + .1, big = exp(-D / 4.) * 1.5, up = max(sin(a), 0.);
           vec3 light = vec3(.55, .8, 1.) * (hoop + big) + vec3(.6, .82, 1.) * (.05 + .6 * up * up * up) + vec3(1., .7, .42) * .55 * exp(-max(sin(a) + .36, 0.) * 5.);
           vec3 to = cameraPosition - vP; float far = length(to);

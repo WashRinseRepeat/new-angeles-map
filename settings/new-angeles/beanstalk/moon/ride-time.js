@@ -6,12 +6,12 @@ const { abs, max, min, sqrt } = Math, clamp = (v, a, b) => min(b, max(a, v)), le
 // The speed at each point of the route, in m/s, and the clock that follows from it. PACE holds what the Tube-lev sliders
 // set: the cruising speeds above ground (open) and under it (tunnel), the speed past a surface sight (sight), and the
 // seconds to pass a hint's window (glimpse) within the slowest and fastest speed there (slow). A change applies to the
-// timetables built after it. SIDE is the pull a rider feels in a bend, which caps the speed there, and PUSH the pull of
-// speeding up and braking for one, both in m/s². ACC is the gentler pull into and out of a stop, firmer than New Angeles'
-// 2.8 because the tube-lev runs faster. A sight slows the train over SPAN meters each way.
+// timetables built after it. brake is the pull into and out of a stop in m/s², firmer than New Angeles' 2.8 because the
+// tube-lev runs faster. Speeding up and braking between two limits pulls PUSH times as hard. SIDE is the pull a rider
+// feels in a bend, which caps the speed there. A sight slows the train over SPAN meters each way.
 
-export const PACE = { open: 120, tunnel: 100, sight: 105, glimpse: 4, slow: [24, 50] };
-export const SIDE = 14, PUSH = 7, ACC = 4, SPAN = 170;
+export const PACE = { open: 120, tunnel: 100, sight: 105, glimpse: 4, slow: [24, 50], brake: 5 };
+export const SIDE = 14, PUSH = 1.75, SPAN = 170;
 
 // How long a train stands at a stop, and at the first and last stops of a line, in seconds. A stop may set its own.
 
@@ -45,15 +45,15 @@ export function timetable(path, windows, grid = 4) {
   for (const i of halts) far[i] = 0;
   for (let i = 1; i < (closed ? 2 * n : m); i++) far[at(i)] = min(far[at(i)], far[at(i - 1)] + ds);
   for (let i = closed ? 2 * n : n - 1; i >= 0; i--) far[at(i)] = min(far[at(i)], far[at(i + 1)] + ds);
-  const reach = far.map(d => sqrt(2 * ACC * d));
+  const reach = far.map(d => sqrt(2 * PACE.brake * d));
 
   // The limits hold after braking and speeding up. Two running means then round off the starts and ends of both. The
   // train still stands at each stop.
 
   const brake = () => {
     v = v.map((c, i) => min(c, reach[i]));
-    for (let i = 1; i < (closed ? 2 * n : m); i++) v[at(i)] = min(v[at(i)], sqrt(v[at(i - 1)] ** 2 + 2 * PUSH * ds));
-    for (let i = closed ? 2 * n : n - 1; i >= (closed ? 1 : 0); i--) v[at(i)] = min(v[at(i)], sqrt(v[at(i + 1)] ** 2 + 2 * PUSH * ds));
+    for (let i = 1; i < (closed ? 2 * n : m); i++) v[at(i)] = min(v[at(i)], sqrt(v[at(i - 1)] ** 2 + 2 * PUSH * PACE.brake * ds));
+    for (let i = closed ? 2 * n : n - 1; i >= (closed ? 1 : 0); i--) v[at(i)] = min(v[at(i)], sqrt(v[at(i + 1)] ** 2 + 2 * PUSH * PACE.brake * ds));
   };
   brake();
   for (let pass = 0; pass < 2; pass++) { const u = v; v = u.map((_, i) => { let t = 0; for (let k = -W; k <= W; k++) t += u[at(i + k)]; return t / (2 * W + 1); }); }
