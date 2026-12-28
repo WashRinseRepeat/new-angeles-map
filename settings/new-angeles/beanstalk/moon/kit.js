@@ -83,7 +83,8 @@ const CELL = 'float cell(vec2 p) { vec3 q = fract(vec3(p.xyx) * vec3(.1031, .103
 
 // Light uniforms (ground.js lightUniforms declares most of them in SUNLIT): uNight 0 in sunlight, 1 in earth light; uWin
 // and uGlass scale windows and glass; uPoolK the lamp pools. The kit adds uTall, the drawing buffer's height in pixels,
-// for thin wires and point lights, and defaults for the rest.
+// for thin wires and point lights, uDome (Lunacent's center x and z, the radius and height of its floor), and defaults
+// for the rest.
 
 export function guard(light) {
   light.uNight ??= { value: 0 };
@@ -91,6 +92,7 @@ export function guard(light) {
   light.uGlass ??= { value: 1 };
   light.uPoolK ??= { value: 1 };
   light.uTall ??= { value: 900 };
+  light.uDome ??= { value: new THREE.Vector4(0, 0, 0, 0) };
   light.uEarth ??= { value: new V(.12, .2, -1).normalize() };
   light.uTime ??= { value: 0 };
   return light;
@@ -129,6 +131,16 @@ const CRETE = `
     float col = floor(q.x / .8), below = 3. * (1. - fract(g.y)), s = cell(vec2(col, id.y) + 3.);
     float streak = step(.45 - .2 * poor, s) * exp(-below / (.6 + 2.2 * cell(vec2(col, id.y) + 11.))) * (1. - abs(fract(q.x / .8) - .5) * 1.6);
     return tone * (1. - (.3 + .25 * poor) * streak * mid);
+  }`;
+
+// Low things in Lunacent's streets take little Earthlight, as the city's own walls and streets do. The dome's frame and
+// what rises over the roofs keep it.
+
+const GLASSED = `
+  uniform vec4 uDome;
+  float underGlass(vec3 p) {
+    float city = (1. - smoothstep(uDome.z - 60., uDome.z - 30., distance(p.xz, uDome.xy))) * (1. - smoothstep(24., 60., p.y - uDome.w));
+    return 1. - .85 * uNight * city;
   }`;
 
 // The light underground: the time and the screen's height are shared with light, the rest stands still, so nothing down
@@ -180,8 +192,8 @@ export function lit(mat, light, { look = false, emit = '', head = '', key = '', 
         #include <project_vertex>`);
     s.fragmentShader = capped(s.fragmentShader).replace('#include <common>', `#include <common>
         ${look ? 'varying vec4 vLook;' : ''} varying vec3 vWP, vWN; uniform float uTime;
-        ${SUNLIT} ${CELL} ${GROUND} ${look ? CRETE : ''} ${head}`)
-      .replace('#include <lights_fragment_begin>', deep ? '' : THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight ); directLight.color *= sunlit(vWP);'))
+        ${SUNLIT} ${CELL} ${GROUND} ${look ? CRETE + GLASSED : ''} ${head}`)
+      .replace('#include <lights_fragment_begin>', deep ? '' : THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', `getDirectionalLightInfo( directionalLight, directLight ); directLight.color *= sunlit(vWP)${look ? ' * underGlass(vWP)' : ''};`))
       .replace('#include <emissivemap_fragment>', deep ? `#include <emissivemap_fragment> ${LAMPS} { ${emit} }` : `#include <emissivemap_fragment>
         {
           vec3 n = normalize(vWN), eye = normalize(cameraPosition - vWP);
@@ -196,6 +208,7 @@ export function lit(mat, light, { look = false, emit = '', head = '', key = '', 
           totalEmissiveRadiance += diffuseColor.rgb * vec3(.3, .4, .6) * rim * uNight * (.25 + .75 * max(dot(n, normalize(uEarth)), 0.)) * 1.1;
         }
         { ${emit} }`);
+    if (look && !deep) s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\nirradiance *= underGlass(vWP);');
     if (look) s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', `
         vec3 own = vColor;
         float kind = vLook.w > 7.5 && vLook.w < 9.5 ? vLook.w - 4. : vLook.w;
@@ -244,7 +257,7 @@ export function lit(mat, light, { look = false, emit = '', head = '', key = '', 
 
         // White plascrete catches the light bounced off the dust, so it reads white in shade too.
 
-        if (kind > 3.5 && kind < 5.5) totalEmissiveRadiance += diffuseColor.rgb * mix(.07, .12, uNight) * (.55 + .45 * max(normalize(vWN).y, 0.));
+        if (kind > 3.5 && kind < 5.5) totalEmissiveRadiance += diffuseColor.rgb * mix(.07, .12, uNight) * (.55 + .45 * max(normalize(vWN).y, 0.))${deep ? '' : ' * underGlass(vWP)'};
 
         // Far off, many small lamps share one pixel, so bright ones dim with distance.
 

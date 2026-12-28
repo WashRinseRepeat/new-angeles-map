@@ -12,6 +12,8 @@
 import * as THREE from 'three';
 import { NIGHT_SUN, SUN, bake, cutaway, earthKey, land, lightUniforms, meshHeight, shadowMap } from './ground.js';
 import { colony } from './colony.js';
+import { DOME, floored } from './floor.js';
+import { SITES } from './layout.js';
 
 const D = Math.PI / 180, _c = new THREE.Color();
 
@@ -64,7 +66,9 @@ export async function moon(renderer, { quality = 'high', only = null, light: mod
   // An empty first draw gives the map its depth texture, so the warm-up draws can read it.
 
   shadow.render(renderer, new THREE.Group());
-  const detail = low ? .6 : 1, cut = cutaway(), at = meshHeight(baked.at, detail), town = await colony({ at, light, quality, only, cut, rest });
+  const detail = low ? .6 : 1, cut = cutaway(), at = floored(meshHeight(baked.at, detail), () => SITES), hub = SITES.lunacent;
+  light.uDome = { value: new THREE.Vector4(hub.x, hub.z, DOME, at(hub.x, hub.z)) };
+  const town = await colony({ at, light, quality, only, cut, rest });
 
   // A coarse stand-in with the ground's own shaders, which take the longest to compile. The caller can warm them early.
 

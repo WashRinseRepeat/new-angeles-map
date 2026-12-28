@@ -4,25 +4,28 @@
 // Local coordinates: x east and z south of the site's center. The city stands on a level floor at F, a little over the
 // land. Its walls share one mesh and one material that draws windows from each wall's own coordinates. The floor takes
 // its streets and their light from two painted canvases. The rest uses the kit.
+//
+// The Tube-lev Loop (loop.js) comes up out of its tunnel on the avenue south of the Columbiad Arcology, stops between
+// the park and New Angeles Plaza, and goes under again beside the arcology. The city is laid out round it.
 
-import { SITES } from '../layout.js';
+import { PLAN, SITES } from '../layout.js';
+import { ARC, DOME, floorOf, PLAZA, SUBS } from '../floor.js';
+import { rampOf, ridePath } from '../ride-path.js';
+import { SPAN, WIDE } from '../station.js';
 import { ico, oct } from '../solid.js';
 
 export const site = { ...SITES.lunacent, accent: 0x9fd4ff };
 
-const [CX, CZ] = [site.x, site.z], R = 700, COLLAR = 16, SHARE = .5, EDGE = 622, LOOP = 655, TAU = Math.PI * 2;
+const [CX, CZ] = [site.x, site.z], R = DOME, COLLAR = 16, SHARE = .5, EDGE = 622, LOOP = 655, TAU = Math.PI * 2;
 
-// The Columbiad Arcology, the park's center line with its half width, and New Angeles Plaza (center, half sizes).
+// The park's center line with its half width.
 
-const ARC = [20, -110], PARK = [[-650, -170], [-430, -50], [-210, 48], [10, 92], [210, 62], [420, 66], [650, 150]], GREEN = 50, PLAZA = [215, 222, 105, 62];
+const PARK = [[-650, -170], [-430, -50], [-210, 48], [10, 92], [210, 62], [420, 66], [650, 150]], GREEN = 50;
 
-// Subdomes: x, z, radius, kind.
+// Avenues as lines: a point, a bearing in degrees from east toward south, and the half width. The first one carries the
+// Tube-lev Loop between its lanes.
 
-const SUBS = [[-330, 285, 104, 'geo'], [405, -185, 78, 'glass'], [-300, -330, 70, 'show'], [70, 480, 58, 'rib'], [-545, 90, 44, 'geo'], [330, -420, 50, 'rib']];
-
-// Avenues as lines: a point, a bearing in degrees from east toward south, and the half width.
-
-const AVENUES = [[20, 0, 90, 13], [20, -110, 28, 11], [20, -110, 148, 11], [0, 330, 8, 9], [-300, 0, 66, 8], [0, -340, -9, 9], [340, 0, 108, 8]];
+const AVENUES = [[151, 520, 78.2, 17], [20, -110, 28, 11], [20, -110, 148, 11], [0, 330, 8, 9], [-300, 0, 66, 8], [0, -340, -9, 9], [340, 0, 108, 8]];
 
 // Styles of a wall: what the wall shader draws on it. PLAIN is trim, LAMP glows in its own color.
 
@@ -47,13 +50,28 @@ const STREET = `
 
 export default async function build(K) {
   const { THREE, V, HUE, at, rnd, lerp, ring, face } = K;
-  let F = -1e9;
-  for (let i = 0; i < 60; i++) for (let k = 0; k <= 7; k++) F = Math.max(F, at(CX + Math.cos(i / 60 * TAU) * k * 100, CZ + Math.sin(i / 60 * TAU) * k * 100));
-  F += .5;
+  const F = floorOf(at.land, site);
   const W = (x, h, z) => new V(CX + x, F + h, CZ + z), pick = a => a[Math.floor(rnd() * a.length)];
   const vault = r => COLLAR + R * SHARE * Math.sqrt(Math.max(0, 1 - (r / R) ** 2));
 
   // ---------- the plan: convex lots between avenues ----------
+
+  // The Loop's way through the city, a point every 6 m: x, z, the level unit vector r to its right, its height h over
+  // the floor, and the room it needs to each side. ramp marks a trench or a hood, shut a
+  // hood alone, hall a station.
+
+  const HOOD = 20, loop = ridePath(PLAN, at), rail = [], ramps = loop.portals.filter(p => Math.hypot(p.x - CX, p.z - CZ) < EDGE).map(p => { const { into, open, hood, shut } = rampOf(loop, p), a = p.s + into * open, b = p.s + into * (shut + 6), c = p.s + into * hood; return [Math.min(a, b), Math.max(a, b), Math.min(b, c), Math.max(b, c)]; });
+  const railAt = s => { const p = loop.sample(s), l = Math.hypot(p.dir[0], p.dir[2]); return { x: p.x - CX, z: p.z - CZ, r: [-p.dir[2] / l, p.dir[0] / l], h: p.y - F, s }; };
+  for (let s = 0; s < loop.len; s += 6) {
+    const p = railAt(s);
+    if (Math.hypot(p.x, p.z) > EDGE + 20) continue;
+    const ramp = ramps.some(([a, b]) => s >= a - 3 && s <= b + 3), shut = ramps.some(([, , a, b]) => s >= a && s <= b), hall = loop.stops.some(o => !o.under && Math.abs(o.s - s) < SPAN / 2 + 3);
+    if (ramp || p.h > 0) rail.push({ ...p, ramp, shut, hall, room: hall ? WIDE : ramp ? HOOD : 9 });
+  }
+
+  // Whether a point lies within m meters of the room that the points of the way with f(o) take.
+
+  const onRail = (x, z, m = 0, f = () => true) => rail.some(o => f(o) && Math.hypot(x - o.x, z - o.z) < o.room + m), broad = o => o.ramp || o.hall, sunk = o => o.ramp;
 
   // The part of a polygon where n . (p - c) >= gap.
 
@@ -80,7 +98,7 @@ export default async function build(K) {
   // Ground kept free: circles, the park and the plaza. free() trims a lot to what stands outside, or drops it.
 
   const rounds = [[...ARC, 146], [-92, -232, 27], [140, -246, 25], ...SUBS.map(([x, z, r]) => [x, z, r + 9])];
-  const kept = (x, z, m = 0) => rounds.some(([a, b, r]) => Math.hypot(x - a, z - b) < r + m) || nearPark(x, z)[0] < GREEN + m || Math.abs(x - PLAZA[0]) < PLAZA[2] + m && Math.abs(z - PLAZA[1]) < PLAZA[3] + m;
+  const kept = (x, z, m = 0) => onRail(x, z, m, broad) || rounds.some(([a, b, r]) => Math.hypot(x - a, z - b) < r + m) || nearPark(x, z)[0] < GREEN + m || Math.abs(x - PLAZA[0]) < PLAZA[2] + m && Math.abs(z - PLAZA[1]) < PLAZA[3] + m;
   const free = poly => {
     for (const [a, b, r] of rounds) { if (poly.length < 3) return poly; const [x, z] = mid(poly), d = Math.hypot(x - a, z - b); if (d < r * .9) return []; if (d < r + 70) poly = clip(poly, a, b, (x - a) / d, (z - b) / d, r); }
     if (poly.length < 3) return poly;
@@ -96,6 +114,15 @@ export default async function build(K) {
     return poly;
   };
 
+  // A lot's parts to the left and right of the Loop.
+
+  const gap = (poly, x, z) => { let d = 1e9, side = 1; poly.forEach((a, i) => { const b = poly[(i + 1) % poly.length], u = b[0] - a[0], w = b[1] - a[1], k = Math.min(1, Math.max(0, ((x - a[0]) * u + (z - a[1]) * w) / (u * u + w * w))); d = Math.min(d, Math.hypot(a[0] + u * k - x, a[1] + w * k - z)); if ((x - a[0]) * w - (z - a[1]) * u > 0) side = -1; }); return side > 0 ? 0 : d; };
+  const beside = poly => {
+    if (poly.length < 3) return [];
+    const hit = rail.filter(o => gap(poly, o.x, o.z) < o.room + 3);
+    return hit.length ? [-1, 1].map(s => hit.reduce((p, o) => p.length > 2 ? clip(p, o.x, o.z, s * o.r[0], s * o.r[1], o.room + 3) : p, poly)) : [poly];
+  };
+
   let blocks = [Array.from({ length: 72 }, (_, i) => [Math.cos(i / 72 * TAU) * EDGE, Math.sin(i / 72 * TAU) * EDGE])];
   for (const [x, z, deg, w] of AVENUES) { const a = deg / 360 * TAU, n = [-Math.sin(a), Math.cos(a)]; blocks = blocks.flatMap(b => [clip(b, x, z, ...n, w), clip(b, x, z, -n[0], -n[1], w)]).filter(b => b.length > 2); }
   const lots = [];
@@ -103,7 +130,7 @@ export default async function build(K) {
     if (poly.length < 3) return;
     const A = area(poly);
     if (A < 420) return;
-    if (depth > 9 || A < 1500 + 1900 * rnd()) { const p = free(inset(poly, .6)); if (p.length > 2 && area(p) > 330 && inner(p) > 7) lots.push(p); return; }
+    if (depth > 9 || A < 1500 + 1900 * rnd()) { for (const p of beside(free(inset(poly, .6)))) if (p.length > 2 && area(p) > 330 && inner(p) > 7) lots.push(p); return; }
     const [dx, dz] = axis(poly), t = poly.map(([x, z]) => x * dx + z * dz), s = poly.map(([x, z]) => -x * dz + z * dx), lt = Math.max(...t) - Math.min(...t), ls = Math.max(...s) - Math.min(...s);
     const [nx, nz, v] = lt > ls ? [dx, dz, t] : [-dz, dx, s], c = lerp(Math.min(...v), Math.max(...v), .38 + .24 * rnd()), w = A > 26000 ? 7 : A > 8000 ? 5 : 2.2;
     split(clip(poly, nx * c, nz * c, nx, nz, w), depth + 1);
@@ -317,7 +344,7 @@ export default async function build(K) {
     }
 
   for (const [x, z, deg, w] of AVENUES) for (let s = -560; s <= 560; s += 88 + rnd() * 50) {
-    const a = deg / 360 * TAU, u = x + Math.cos(a) * s, v = z + Math.sin(a) * s, y = 13 + rnd() * 9;
+    const a = deg / 360 * TAU, u = x + Math.cos(a) * s, v = z + Math.sin(a) * s, over = onRail(u, v, 4), y = (over ? 15 : 13) + rnd() * (over ? 5 : 9);
     if (Math.hypot(u, v) > EDGE - 40 || kept(u, v, 26) || bridges.some(([p, q]) => Math.hypot(p - u, q - v) < 60)) continue;
     bridges.push([u, v]);
     const span = 2 * w + 7;
@@ -781,11 +808,20 @@ export default async function build(K) {
   for (const r of [22, 15]) { paint.beginPath(); paint.arc(PX, PZ, r, 0, TAU); paint.strokeStyle = '#4d6a78'; paint.lineWidth = 3; paint.stroke(); }
   for (const [x, z, r] of SUBS) { paint.beginPath(); paint.arc(x, z, r + 9, 0, TAU); paint.fillStyle = '#99948a'; paint.fill(); }
 
+  // The Loop's track bed: a planted strip between pale curbs, with striped paving round the station and the ramps.
+  // It ends at the hoods.
+
+  const bed = rail.filter(o => !o.shut).reduce((l, o) => { const c = l.at(-1); if (c && o.s - c.at(-1).s < 7) c.push(o); else l.push([o]); return l; }, []).map(l => l.map(o => [o.x, o.z])), court = f => rail.filter(f).map(o => [o.x, o.z]);
+  for (const p of bed) { line(paint, p, '#b8ae98', 13); line(paint, p, '#3c4a34', 11.4); line(paint, p, '#4a4640', 4.4); }
+  for (const o of rail) if (broad(o)) { const w = o.hall ? 27 : 16, a = Math.atan2(o.r[1], o.r[0]); fill(paint, rect(o.x, o.z, w * 2, 6.6, a), '#a9a293'); if (Math.round(o.s / 6) % 2) for (const s of [-1, 1]) fill(paint, rect(o.x + o.r[0] * s * (w + 7) / 2, o.z + o.r[1] * s * (w + 7) / 2, w - 9, 5.4, a), '#c9c1ae'); }
+
   // Light: a wash along every street, then lamps. The hue changes by quarter, as streetLight() does on the walls.
 
   const tone = (x, z) => Math.hypot(x + 300, z + 330) < 215 ? pick(['255,80,170', '255,196,60']) : Math.hypot(x - 230, z - 200) < 185 ? '130,190,255' : pick(['255,170,88', '255,184,104', '255,150,80']);
   for (const c of chords) { line(glow, [c.a, c.b], 'rgba(255,170,90,.2)', c.w * 3.4); line(glow, [c.a, c.b], 'rgba(255,184,110,.5)', c.w * 1.7); }
   for (const [x, z, r] of spills) spot(x, z, r, '150,190,255', .55);
+  for (const p of bed) { line(glow, p, 'rgba(110,235,190,.14)', 15); line(glow, p, 'rgba(120,240,200,.3)', 3); }
+  for (const o of rail) if (o.hall && Math.round(o.s / 6) % 2) for (const s of [-1, 1]) spot(o.x + o.r[0] * s * 20, o.z + o.r[1] * s * 20, 24, '255,206,140', .6);
   await K.rest();
   glow.beginPath(); glow.arc(0, 0, LOOP, 0, TAU); glow.strokeStyle = 'rgba(120,190,255,.2)'; glow.lineWidth = 30; glow.stroke();
   await K.rest();
@@ -793,7 +829,7 @@ export default async function build(K) {
   const lamps = [], along = (a, b, step, f) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]); for (let s = step / 2; s < L; s += step) f(lerp(a[0], b[0], s / L), lerp(a[1], b[1], s / L)); };
   for (const c of chords) for (const s of [-1, 1]) along([c.a[0] - c.dz * c.w * s, c.a[1] + c.dx * c.w * s], [c.b[0] - c.dz * c.w * s, c.b[1] + c.dx * c.w * s], 30, (x, z) => { if (kept(x, z) || Math.hypot(x, z) > EDGE - 4) return; spot(x, z, 20, '255,196,120', .75); lamps.push([x, z]); });
   await K.rest();
-  for (const p of paths) p.forEach(([x, z], i) => { if (i % 2) return; spot(x, z, 15, '255,206,140', .7); lamps.push([x, z]); });
+  for (const p of paths) p.forEach(([x, z], i) => { if (i % 2 || onRail(x, z, -3)) return; spot(x, z, 15, '255,206,140', .7); lamps.push([x, z]); });
   await K.rest();
   ring(28, a => spot(AX + Math.cos(a) * 139, AZ + Math.sin(a) * 139, 22, '255,186,110', .7));
   for (const s of [-1, 1]) along([PX - 50, PZ + s * 56], [PX + 50, PZ + s * 56], 14, (x, z) => { spot(x, z, 20, '255,226,180', .7); lamps.push([x, z]); });
@@ -817,7 +853,12 @@ export default async function build(K) {
       totalEmissiveRadiance += diffuseColor.rgb * (vec3(.10, .115, .15) * mix(1., .5, uNight) + g * mix(1.4, mix(1.05, 2.3, smoothstep(.6, 2.6, px)), uNight)) + g * g * mix(.012, .016, uNight) * (1. + mix(30., 58., uNight) * smoothstep(1.2, 3.5, px));
       diffuseColor.rgb *= mix(.6, .2, uNight);`,
   });
-  const floor = new THREE.Mesh(new THREE.CircleGeometry(R + 4, 96).rotateX(-Math.PI / 2).translate(CX, F, CZ), floorMat);
+
+  // The floor is open over the Loop's trenches, a little past their walls (RIM in loop.js).
+
+  const ground = new THREE.Shape().absarc(0, 0, R + 4, 0, TAU);
+  for (const [a, b] of ramps) { const n = Math.ceil((b - a - 6) / 6), cut = Array.from({ length: n + 1 }, (_, i) => railAt(a + (b - a - 6) * i / n)), side = s => cut.map(o => new THREE.Vector2(o.x + o.r[0] * s, -o.z - o.r[1] * s)); ground.holes.push(new THREE.Path([...side(-9.4), ...side(9.4).reverse()])); }
+  const floor = new THREE.Mesh(new THREE.ShapeGeometry(ground, 48).rotateX(-Math.PI / 2).translate(CX, F, CZ), floorMat);
   floor.userData.noShadow = floor.userData.far = true;
   K.group.add(floor);
 
@@ -825,7 +866,11 @@ export default async function build(K) {
 
   _c.set(0x1d4a58);
   const pond = (x, z, r, sq = .7) => roof(disc(x, z, r, 26).map(([a, b]) => [a, z + (b - z) * sq]), .65, 0, 1, WATER);
-  for (let i = 0; i < stream.length - 1; i++) { const [a, b] = [stream[i], stream[i + 1]], L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = [-(b[1] - a[1]) / L * 3.4, (b[0] - a[0]) / L * 3.4]; if (Math.hypot(...a) < 610) roof([[a[0] - n[0], a[1] - n[1]], [b[0] - n[0], b[1] - n[1]], [b[0] + n[0], b[1] + n[1]], [a[0] + n[0], a[1] + n[1]]], .45, 0, 0, WATER); }
+  for (let i = 0; i < stream.length - 1; i++) { const [a, b] = [stream[i], stream[i + 1]], L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = [-(b[1] - a[1]) / L * 3.4, (b[0] - a[0]) / L * 3.4]; if (Math.hypot(...a) < 610 && !onRail(...a, -4, broad)) roof([[a[0] - n[0], a[1] - n[1]], [b[0] - n[0], b[1] - n[1]], [b[0] + n[0], b[1] + n[1]], [a[0] + n[0], a[1] + n[1]]], .45, 0, 0, WATER); }
+
+  // A stone wall stands where the stream runs under the station's court.
+
+  for (let i = 1; i < stream.length; i++) { const [a, b] = [stream[i - 1], stream[i]]; if (onRail(...a, -4, broad) !== onRail(...b, -4, broad)) trim(rect(...b, 1.6, 10, Math.atan2(b[1] - a[1], b[0] - a[0])), -.2, 1.3, 0xb8ae98, { seed: 0 }); }
   const ponds = [[-10, 92, 30], [-420, -46, 25], [420, 70, 24], [-215, 44, 15]];
   for (const p of ponds) pond(...p);
   pond(PX, PZ, 13, 1);
@@ -835,7 +880,7 @@ export default async function build(K) {
       if (rnd() < .7) trim(disc(u, w, b, 6, rnd()), -.1, .6 + b * .6, pick([0x5d5a54, 0x6f6a60, 0x45443f]), { q: disc(u, w, b * .5, 6) });
       else for (let k = 0; k < 7; k++) trim(rect(u + rnd() * 1.6, w + rnd() * 1.6, .09, .09, rnd()), 0, 1.4 + rnd() * 1.6, pick([0x5c7a3a, 0x748a44, 0x8a7a44]), { top: 2 });
     });
-    for (const [a, b] of stream) if (Math.hypot(a, b) < 600) for (const s of [-1, 1]) if (rnd() < .6) { const q = .4 + rnd() * .6; trim(disc(a + s * rnd(), b + s * 3.7, q, 6), 0, .5 + q * .5, pick([0x5d5a54, 0x6f6a60]), { q: disc(a + s * .3, b + s * 3.7, q * .5, 6) }); }
+    for (const [a, b] of stream) if (Math.hypot(a, b) < 600 && !onRail(a, b, 0, broad)) for (const s of [-1, 1]) if (rnd() < .6) { const q = .4 + rnd() * .6; trim(disc(a + s * rnd(), b + s * 3.7, q, 6), 0, .5 + q * .5, pick([0x5d5a54, 0x6f6a60]), { q: disc(a + s * .3, b + s * 3.7, q * .5, 6) }); }
   });
 
   // The miners' memorial on the great pond: a black ring of name walls round a tall thin light. INVENTED shape.
@@ -849,11 +894,11 @@ export default async function build(K) {
 
   for (let i = 0, n = 0; i < 4000 && n < 430; i++) {
     const p = spine[Math.floor(rnd() * spine.length)], a = rnd() * TAU, r = GREEN * .95 * Math.sqrt(rnd()), x = p[0] + Math.cos(a) * r, z = p[1] + Math.sin(a) * r;
-    if (Math.hypot(x, z) > EDGE || Math.hypot(x + 10, z - 92) < 46 || nearPark(x, z)[0] > GREEN - 2 || Math.hypot(x - AX, z - AZ) < 148) continue;
+    if (Math.hypot(x, z) > EDGE || onRail(x, z, 1) || Math.hypot(x + 10, z - 92) < 46 || nearPark(x, z)[0] > GREEN - 2 || Math.hypot(x - AX, z - AZ) < 148) continue;
     if ([...paths, stream].some(q => q.some(([u, w]) => Math.hypot(x - u, z - w) < 6)) || ponds.some(([u, w, s]) => Math.hypot(x - u, z - w) < s + 9)) continue;
     plant(x, 0, z, .8 + .5 * rnd()); n++;
   }
-  for (const c of chords) for (const s of [-1, 1]) along([c.a[0] - c.dz * (c.w - 1) * s, c.a[1] + c.dx * (c.w - 1) * s], [c.b[0] - c.dz * (c.w - 1) * s, c.b[1] + c.dx * (c.w - 1) * s], 27, (x, z) => { if (!kept(x, z) && Math.hypot(x, z) < EDGE - 8 && rnd() < .6) plant(x, 0, z, .42); });
+  for (const c of chords) for (const s of [-1, 1]) along([c.a[0] - c.dz * (c.w - 1) * s, c.a[1] + c.dx * (c.w - 1) * s], [c.b[0] - c.dz * (c.w - 1) * s, c.b[1] + c.dx * (c.w - 1) * s], 27, (x, z) => { if (!kept(x, z) && !onRail(x, z) && Math.hypot(x, z) < EDGE - 8 && rnd() < .6) plant(x, 0, z, .42); });
   ring(190, a => { if (rnd() < .8) plant(Math.cos(a) * (680 + rnd() * 12), 0, Math.sin(a) * (680 + rnd() * 12), .36); });
   ring(64, (a, i) => { if (i % 4 === 3) return; const c = (q, u) => [Math.cos(u) * q, Math.sin(u) * q]; block([c(625, a), c(637, a), c(637, a + .075), c(625, a + .075)], -.5, 6 + rnd() * 9, { style: pick([TENEMENT, FLATS, VILLA]), lit: .75, color: pick(PALE), top: rnd() < .5 ? 1 : 0 }); });
   for (const s of [-1, 1]) for (let i = -3; i <= 3; i++) plant(PX + i * 15, 0, PZ + s * 50, .55);
@@ -938,7 +983,7 @@ export default async function build(K) {
   const stand = (a, b, off) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, dx = (b[0] - a[0]) / L, dz = (b[1] - a[1]) / L; along(a, b, 13, (x, z) => { const u = x - dz * off, w = z + dx * off; if (Math.hypot(u, w) < EDGE - 6) spots.push([u, w, Math.atan2(dz, dx) + (off < 0 ? Math.PI : 0)]); }); };
   for (const c of chords) for (const s of [-1, 1]) stand(c.a, c.b, (c.w - 1) * s);
   for (const p of paths) for (let i = 0; i < p.length - 3; i += 3) stand(p[i], p[i + 3], 0);
-  const wet = (x, z) => ponds.some(([a, b, r]) => Math.hypot(x - a, z - b) < r + 5) || stream.some(([a, b]) => Math.hypot(x - a, z - b) < 9), streets = spots.filter(([x, z]) => !wet(x, z) && !rounds.some(([a, b, r]) => Math.hypot(x - a, z - b) < r - 3));
+  const wet = (x, z) => ponds.some(([a, b, r]) => Math.hypot(x - a, z - b) < r + 5) || stream.some(([a, b]) => Math.hypot(x - a, z - b) < 9), streets = spots.filter(([x, z]) => !wet(x, z) && !onRail(x, z, 2, sunk) && !onRail(x, z, -2, o => !broad(o)) && !rounds.some(([a, b, r]) => Math.hypot(x - a, z - b) < r - 3));
   for (let i = 0; i < 64; i++) { const a = own() * TAU, r = 17 + own() * 36; const s = [PX + Math.cos(a) * r, PZ + Math.sin(a) * r, own() * TAU]; s.square = true; streets.push(s); }
   ring(56, a => streets.push([AX + Math.cos(a) * 141, AZ + Math.sin(a) * 141, a + Math.PI / 2]));
   // A walker is marked by the spot it starts from. The vertex shader slides it along the pavement in slow low hops.
@@ -1394,7 +1439,7 @@ export default async function build(K) {
     text: [
       'Lunacent is the central dome of Heinlein and the largest on the Moon. A small city stands inside it, with office slabs along the avenues, tenements behind them and smaller domes set among the streets. The District Council calls the place Luna Central, but only in official papers.',
       'The roof is ribbed transplas. Some of its panels show projected clouds, and now and then a flock of birds. Dark cells in the picture are waiting for repair, and rigs crawl over the outside of the glass to reach them. The Columbiad Arcology rises through a collar near the crown, and a strip of parkland crosses the city from rim to rim.',
-      'A tube-lev laps the rim every few minutes in a clear tube, and visitors often ride it once around to get their bearings. Other lines leave from the gates for Kaguya, Harriman and the Docklands. Much of Lunacent is underground. Tunnels lead down from every block and are crowded at all hours, and new ones fill as fast as the drills can open them.',
+      'A tube-lev laps the rim every few minutes in a clear tube, and visitors often ride it once around to get their bearings. The Tube-lev Loop comes up from its tunnel on the south avenue, stops between the park and New Angeles Plaza, and goes under again beside the arcology. Other lines leave from the gates for Kaguya, Harriman and the Docklands. Much of Lunacent is underground. Tunnels lead down from every block and are crowded at all hours, and new ones fill as fast as the drills can open them.',
     ],
   });
   K.place({

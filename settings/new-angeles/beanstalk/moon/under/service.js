@@ -1,4 +1,4 @@
-// Lunacent's service levels, seen through a window strip in the Tube-lev loop's bore: air scrubbers, water tanks, grow
+// The service levels behind Harriman Dome, seen through a window strip in the Tube-lev loop's bore: air scrubbers, water tanks, grow
 // racks, and a crane that carries polar ice to the melt basin. The hall, its signs and its people are INVENTED. Service
 // levels with scrubbers, water and hydroponic tanks under a dome are canon (Worlds of Android pp. 148-150).
 //
@@ -352,7 +352,7 @@ export default async function build(K, a) {
   for (let i = 0; i < 3; i++) { const b = i / 3 * PI + .3; S.beam(p3(FX + cos(b) * FR, FY + sin(b) * FR, END - 2.4), p3(FX - cos(b) * FR, FY - sin(b) * FR, END - 2.4), .5 * f, .7 * f, { color: DARK, gloss: .5 }); }
   for (const r of [4, 7, 10]) S.add(new THREE.TorusGeometry(r * f, .12 * f, 5, 44), { color: DARK, at: [FX, FY, END - 2.6] });
   R.air([FX, FY, END - 7], [22 * f, 0, 0], [0, 22 * f, 0], 0xffa050, 3, .3);
-  S.letters('Lunacent service', { at: p3(24, 13.6, END - 1.1), yaw: PI, size: 2.2, color: 0xffe2b0, mode: 'lit', glow: 1.5 });
+  S.letters('Harriman service', { at: p3(24, 13.6, END - 1.1), yaw: PI, size: 2.2, color: 0xffe2b0, mode: 'lit', glow: 1.5 });
   S.letters('Air and water 3', { at: p3(24, 10.2, END - 1.1), yaw: PI, size: 1.5, color: 0x6fe8ff, mode: 'lit', glow: 1.4 });
   for (let i = 0; i < 9; i++) S.box(12 + i * 2.6, -8 - (i % 3) * 2.2, END - 1.6, 1.8, 7 + (i % 3) * 2.2, 1.4, { color: [0x9a5a30, 0x3a6a7a, 0x7a7d78][i % 3], kind: 2, gloss: .5 });
   for (let i = 0; i < 4; i++) S.box(13 + i * 5.2, 1, END - 1.7, 3.6, 2.6, .4, { color: [TEAL, 0x7af0a0, WARM, 0xff7a5a][i], glow: 1.3, kind: 9, gloss: i * .21 });

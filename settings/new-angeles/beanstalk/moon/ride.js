@@ -81,7 +81,7 @@ const PLACE = { a: 95, in: [-760, -330], out: [30, 300] }, REACH = 2600, LIFT = 
 // Each window's plain name on the panel.
 
 const HINTS = {
-  service: 'Lunacent service levels', station: 'Lower Columbiad, an underground stop', harriman: 'Lower levels of Harriman Dome',
+  service: 'Harriman service levels', station: 'Lower Columbiad, an underground stop', harriman: 'Lower levels of Harriman Dome',
   sealed: 'Sealed side tunnel', foundations: 'Old mining foundations', vault: 'Haas-Bioroid vault hall', cinch: 'The Cinch, a terraced crater town',
   cistern: 'Water cistern', lavatube: 'Natural lava tube', crossbore: 'Freight bore', seam: 'Ilmenite seam',
 };

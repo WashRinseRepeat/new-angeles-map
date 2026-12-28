@@ -5,7 +5,8 @@
 import * as THREE from 'three';
 import { MapControls } from 'three/addons/controls/MapControls.js';
 import { EARTH, EARTH_WIDE, RM, SUN } from './ground.js';
-import { DISTRICTS } from './layout.js';
+import { DOME } from './floor.js';
+import { DISTRICTS, SITES } from './layout.js';
 import { panels } from '../panels.js';
 import { trackpad } from '../../../../engine/trackpad.js';
 
@@ -109,7 +110,11 @@ export function explore(body, far, canvas, fov) {
   // already showing come first, then the nearest. A main place or one on the outskirts near the edge of a narrow
   // screen slides its text in, and the dot stays on the place.
 
+  // Under Lunacent's dome a rider sees the names of the places in it alone.
+
+  const domed = ({ x, z }) => Math.hypot(x - SITES.lunacent.x, z - SITES.lunacent.z) < DOME;
   function place() {
+    const home = ride?.on && domed(cam.position);
     const shown = [...covers()], rp = ride?.on && document.getElementById('mRide');
     for (const el of rp ? [rp, chosen && card] : []) if (el && !el.hidden) { const b = el.getBoundingClientRect(); shown.push([b.left, b.top, b.right, b.bottom]); }
     cam.updateMatrixWorld();
@@ -121,7 +126,7 @@ export function explore(body, far, canvas, fov) {
       const y = (1 - v.y) / 2 * innerHeight, r = [x - l.w / 2 - 4, y - 24, x + l.w / 2 + 4, y + 2];
       const behind = v.z > 1 || Math.abs(v.x) > 1.3 || Math.abs(v.y) > 1.3, mine = l.p === chosen;
       const edge = r[0] < 0 || r[2] > innerWidth || r[1] < 0 || r[3] > innerHeight;
-      const off = behind || (!mine && (edge || (l.p.pri > 1 && l.d > MINOR)));
+      const off = behind || (!mine && home && !domed(l.p.at)) || (!mine && (edge || (l.p.pri > 1 && l.d > MINOR)));
       l.on = !off && !shown.some(s => r[0] < s[2] && r[2] > s[0] && r[1] < s[3] && r[3] > s[1]);
       l.el.classList.toggle('off', !l.on);
       l.el.classList.toggle('on', mine);
@@ -240,17 +245,20 @@ export function explore(body, far, canvas, fov) {
     exposure: () => { const e = body.tune?.exposure.value ?? 1; return ride?.exposure(e) ?? e; },
     bloom: o => { Object.assign(o, body.bloom); return ride?.bloom(o) ?? o; },
     frame(dt, t) {
+      const bored = () => { const { s } = ride.state, { path, windows } = ride; return path.sample(s).under && !windows.some(w => Math.abs(w.s - s) < w.len); };
       if (ride?.on) {
         ride.frame(dt);
         if (ride.on) {
 
-          // The cab shows place names as New Angeles does, unless the rider turned them off. In a tunnel they hide.
+          // The cab shows place names as New Angeles does, unless the rider turned them off. In a tunnel they hide, up
+          // to its mouth, except at a window. Hidden names turn off, so none of
+          // them shows for a moment when the rest come back.
 
           const view = draw(dt, t);
           if (chosen && ride.leaving()) select(null);
           if (chosen) dock();
-          layer.hidden = !ride.labels() || ride.inside() || ride.under();
-          if (!layer.hidden) place();
+          layer.hidden = !ride.labels() || ride.inside() || ride.under() || bored();
+          if (!layer.hidden) place(); else if (labels.some(l => l.on)) for (const l of labels) { l.on = false; l.el.classList.add('off'); }
           return view;
         }
       }

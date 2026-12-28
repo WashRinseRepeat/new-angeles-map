@@ -1,5 +1,6 @@
 // The rides of plan.json: a tube, trains, stations and tunnels for each. The first one is the Tube-lev Loop, 21 km past
-// almost every place of Heinlein, with 6 km underground from Lunacent through Harriman's cavern to Haas-Bioroid's vaults.
+// almost every place of Heinlein. It crosses Lunacent at street level inside the dome, and runs 5 km underground from
+// there through Harriman's cavern to Haas-Bioroid's vaults.
 // Tube-lev is canon; the rides, their routes, their tunnels and all shapes here are INVENTED. ride-path.js turns each
 // route into heights.
 //
@@ -15,7 +16,7 @@
 
 import * as THREE from 'three';
 import { PLAN } from '../layout.js';
-import { COVER, interchanges, network, passes, ridePaths, ridesOf, shallows } from '../ride-path.js';
+import { COVER, interchanges, network, passes, rampOf, ridePaths, ridesOf, shallows } from '../ride-path.js';
 import { PACE, END_DWELL } from '../ride-time.js';
 import * as station from '../station.js';
 import { STRATA } from '../under/sealed.js';
@@ -211,10 +212,11 @@ async function lay(K, ride, path, index, all) {
 
   const kept = path.spans.filter(t => !t.shallow);
   if (kept.length < path.spans.length) console.warn(`${name}: ${path.spans.length - kept.length} tunnel(s) too shallow for a portal`);
-  const portals = path.portals.filter(p => kept.some(t => t.s0 === p.s || t.s1 === p.s)).map(({ s, down, out }) => {
-    const into = down ? 1 : -1, find = (h, from = -min(400, out / 2)) => { let k = from; while (k < COVER.reach && spot(s + into * k).h > h) k += 1; return k; };
-    const open = find(4.4), hood = find(-3.6), shut = find(-COVER.depth), to = k => s + into * k;
-    return { s, x: spot(s).x, z: spot(s).z, into, open: to(open), hood: to(hood), deep: to(shut), door: to(hood + 9), long: shut - open, k: 0 };
+  // Under Lunacent's floor the land lies lower, so the gap in it runs on to bare, where the bore is under the land too.
+
+  const portals = path.portals.filter(p => kept.some(t => t.s0 === p.s || t.s1 === p.s)).map(p => {
+    const { s } = p, { into, open, hood, shut, find } = rampOf(path, p), to = k => s + into * k;
+    return { s, x: spot(s).x, z: spot(s).z, into, open: to(open), hood: to(hood), deep: to(shut), bare: to(max(shut, find(-COVER.depth, at.land))), door: to(hood + 9), long: shut - open, k: 0 };
   });
 
   // A platform needs a level place of its own, so a stop in a portal's trench or behind its doors gets none. Trains pass
@@ -310,15 +312,15 @@ async function lay(K, ride, path, index, all) {
   for (const p of portals) {
     await K.rest();
     const { into } = p, on = k => spot(p.hood + into * k), run = (a, b, step = 6) => { const s0 = p.hood + into * a, s1 = p.hood + into * b; return steps(min(s0, s1), abs(s1 - s0), step); };
-    const cut = abs(p.hood - p.open), cover = abs(p.deep - p.hood), rim = (h = 0) => (q, u) => at(q.x + q.r[0] * u, q.z + q.r[1] * u) - q.y + h;
+    const cut = abs(p.hood - p.open), cover = abs(p.deep - p.hood), bare = abs(p.bare - p.hood), rim = (h = 0) => (q, u) => at(q.x + q.r[0] * u, q.z + q.r[1] * u) - q.y + h;
 
     // The gap in the ground, in oriented pieces. The ground takes a limited number of them for the whole colony (HOLES in
     // ground.js), so each piece runs on as far as the bend allows.
 
-    for (let a = -cut; a < cover;) {
+    for (let a = -cut; a < bare;) {
       const p = on(a), piece = b => { const q = on(b), l = hypot(q.x - p.x, q.z - p.z), x = (q.x - p.x) / l, z = (q.z - p.z) / l; let lo = 0, hi = 0; for (let k = a; k < b; k += 4) { const o = on(k), d = (o.x - p.x) * -z + (o.z - p.z) * x; lo = min(lo, d); hi = max(hi, d); } return { q, l, x, z, mid: (lo + hi) / 2, bow: (hi - lo) / 2 }; };
-      let b = min(cover, a + 12), g = piece(b);
-      while (b < cover) { const next = piece(min(cover, b + 4)); if (next.bow > BOW) break; b = min(cover, b + 4); g = next; }
+      let b = min(bare, a + 12), g = piece(b);
+      while (b < bare) { const next = piece(min(bare, b + 4)); if (next.bow > BOW) break; b = min(bare, b + 4); g = next; }
       K.hole((p.x + g.q.x) / 2 - g.z * g.mid, (p.z + g.q.z) / 2 + g.x * g.mid, WIDE + RIM, g.l / 2 + .3, Math.atan2(-g.x, g.z));
       a = b;
     }

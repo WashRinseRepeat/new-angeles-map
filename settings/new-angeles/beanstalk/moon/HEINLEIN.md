@@ -219,6 +219,15 @@ The cab shows place labels as New Angeles does, and hides them in a tunnel. The 
 - The two gates beside the visitor's cab open when it stands, because only the cab draws. `doors(side, k, from, to)` opens them for the other trains, only between `from` and `to` along the stop. The train a visitor waits for opens only the gates from its first door to its last.
 - Stations carry no people, as in New Angeles. That covers platforms, stairs, lifts, interchange cores and footbridges, Lunacent's loop platforms and the city's junction halls.
 
+### Through Lunacent
+
+- The Loop comes up inside the dome's south edge, runs along the avenue that aims at the Columbiad Arcology, stops between the park and New Angeles Plaza, and goes under again beside the arcology.
+- `at(x, z)` gives the dome's level floor inside Lunacent (`floor.js`). `at.land(x, z)` gives the land under it. Portals, stations, pylons and the planner all count from `at`.
+- `land/lunacent.js` lays the city out round the Loop (`rail`): lots, bridges, trees, lamps, water, the painted street and the gaps in the floor follow the route. The arcology, the plaza's buildings and the subdomes stay where they are, so keep the tube 10 m or more from them. `fixedNear` in `floor.js` lists them, and the planner warns.
+- A stop inside the dome wears amber and NBN's colors, and has porches in place of airlocks. The ride's color stays on its signs and the mast.
+- The kit's shapes in the streets take 15 % of the Earthlight (`underGlass` in `kit.js`), so they stay as dim as the city.
+- A rider in the dome sees the labels of places in the dome only.
+
 ### Interchanges
 
 - Stops of two rides join when they share a name and lie within 60 m of each other. `interchanges()` in `ride-path.js` finds them for the map and the planner.
@@ -322,6 +331,8 @@ Use the kit (`kit.js`). It merges a landmark into one mesh plus a few layers. Th
 - `landing(a, k, high, home)` takes the seconds since touchdown, the throttle, the height over the cradle and whether this is a flight home. `since()` gives the seconds since touchdown and `rest` the height of a landed ferry.
 - On a flight home the clock runs down through four steps: the view glides to the port, the hangar lifts the ferry, the ferry stands still, the engines light. It lifts off at `TOUCH`. A flight soon after a landing starts from the hangar's current state, so it is shorter.
 - The way home has its own path (`climb`) down to `JOIN`, and the nose follows it. The way in is flown tail first.
+- The ferry turns once per flight, during `FLIP`, and holds its speed while the drive is out. The drive burns from `BURN` to `CUT` and from `RELIT` to the pad. A flight home runs the marks backward, brakes tail first and backs into its berth. Keep the drive on wherever `gone`, `gap` or `high` changes the speed hard.
+- `braking(t)` sets `uBrake` in the plume shader (`ferry.js`): 0 is the clean jet, 1 the cloud that the flow pushes back over the tail and drags forward in streamers. The cloud's size follows the throttle. Simple boxes in the shader stand in for the hull and hide the cloud behind it. Keep them inside the hull's skin, and change them with its shape.
 - On the way in the ferry brakes within 12° of level (`CAP`) and turns upright between 85.6 and 88.6 s. It reaches the pad at 86.2 s. Keep its turns under 1.2° per frame; `dev.turns('out')` and `dev.turns('home')` on `moon/dev.html` report the peak.
 - The explorer takes the camera at `END`, 0.3 s after touchdown. Its `enter()` then backs the eye off from the pad to 1.6 times its distance over 2.2 s, and any press or wheel stops that.
 - Review mode marks the flight's chapters (`chapter()`) on the scrub track in both directions. A flight home pins the hangar's state for its route, so a seek replays the same flight. `moon/dev.html?home=1` and `moon/shot.mjs --way=home` play the flight home.

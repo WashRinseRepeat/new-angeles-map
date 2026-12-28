@@ -1,7 +1,8 @@
 // The flight from the Castle to the Moon, and back, as a leg of beanstalk.js. One unbroken shot in 90 seconds:
-//   0-16    the ferry leaves its berth nose first, swings round the Castle and leaves it, seen looking back
-//   16-41   down the tether to Earth, then the drive stops. Earth shrinks while the ferry pings it
-//   41-58   a slow turn through empty sky to the Moon, which grows until it fills the view
+//   0-16    the ferry leaves its berth nose first, lights its drive, swings round the Castle and leaves it, seen looking back
+//   16-41   down the tether to Earth under a steady burn. Earth shrinks while the ferry pings it
+//   41-58   a slow turn through empty sky to the Moon, which grows until it fills the view. The drive goes out, the ferry
+//           turns tail first (FLIP), and the drive lights again and brakes
 //   58-68   behind the Moon: no sun, no Earth, no echo, only stars
 //   68-90   Earth rises, then the sun. The ferry comes in low over the colony, brakes lying level, stands upright over
 //           the pad and lands at Starport Kaguya. The visitor gets the camera 0.3 s after touchdown (END).
@@ -9,6 +10,7 @@
 // The port then lowers the ferry into its hangar (land/kaguya.js), and that runs on under the explorer. On a flight home
 // the clock runs down: the view glides to the port, the hangar brings the ferry up, the ferry stands still, the engines
 // light (IGNITE), and it lifts off at TOUCH. It climbs on a path of its own, nose first, that joins the way in at JOIN.
+// It turns once, at FLIP, then brakes tail first and backs into its berth in the pose it left in.
 //
 // In lunar night (moon.light 'earth') the sun never rises: Earth comes up nearly full, the colony's lights spread over
 // the dark plain, and the whole Moon on the way shows its night side with Heinlein's lights on it.
@@ -34,12 +36,17 @@ import { capped } from './kit.js';
 const { smoothstep: smooth, smootherstep: smoother, clamp, lerp } = THREE.MathUtils, D = Math.PI / 180, V = THREE.Vector3;
 
 export const SWITCH = 65, LIMB = 61.5, TOUCH = 89.6, END = TOUCH + .3, JOIN = 70, IGNITE = TOUCH + 2.8, STILL = IGNITE + 2.6, GLIDE = 5.5;
+
+// The ferry turns end over end during FLIP and coasts at an even speed. The drive burns from BURN to CUT and from RELIT
+// on. A flight home runs the same marks backward.
+
+const FLIP = [43.2, 48.8], BURN = 3.4, CUT = 42.9, RELIT = 48.9;
 const LIGHT = 299792.458, ALTK = 70002.55, ANCHOR = -2550;
 
 // Review chapters by start second, latest first. chapter() adds the flight home's pad steps before BACK.
 
-const OUT = [[TOUCH, 'Touchdown'], [85.6, 'Turning upright'], [76.4, 'Braking'], [68, 'Earthrise'], [58, 'Behind the Moon'], [41, 'Turning to the Moon'], [16, 'Down the tether'], [0, 'Leaving the Castle']];
-const BACK = [[68, 'Climb'], [58, 'Behind the Moon'], [41, 'Turning to Earth'], [16, 'Up the tether'], [0, 'Into the Castle']];
+const OUT = [[TOUCH, 'Touchdown'], [85.6, 'Turning upright'], [76.4, 'Braking to land'], [68, 'Earthrise'], [58, 'Behind the Moon'], [RELIT, 'Braking at the Moon'], [CUT, 'Turning tail first'], [16, 'Down the tether'], [0, 'Leaving the Castle']];
+const BACK = [[68, 'Climb'], [58, 'Behind the Moon'], [RELIT, 'Leaving the Moon'], [CUT, 'Turning tail first'], [16, 'Braking to the Castle'], [BURN, 'Round the Castle'], [0, 'Backing into the berth']];
 
 // A cubic through keys [t, value] that never overshoots.
 
@@ -94,8 +101,8 @@ export function flight(body, moon, far, fov) {
   // the berth, rushes through the emptiness and slows toward the Moon.
 
   const near = 20, slow = 1.2e5, squash = s => Math.log((s + near) / (total - s + slow)), open = u => { const e = Math.exp(u); return (e * (total + slow) - near) / (1 + e); };
-  const gone = keyed([[0, 0], [1, .4], [4.2, 170], [7, 1700], [9.6, 5600], [12, 13e3], [14.5, 7e4], [17.5, 9e5], [21, 1.05e7], [25.5, 4.4e7], [33, 1.15e8], [41, 2.05e8], [48, 2.95e8],
-    [53, 3.48e8], [57, 3.735e8], [59.5, 3.79e8], [LIMB, total]].map(([t, s]) => [t, squash(s)]));
+  const gone = keyed([[0, 0], [1, .4], [4.2, 170], [7, 1700], [9.6, 5600], [12, 13e3], [14.5, 7e4], [17.5, 9e5], [21, 1.05e7], [25.5, 4.4e7], [33, 1.13e8], [38, 1.69e8], [42, 2.18e8], [45.5, 2.62e8],
+    [49, 3.06e8], [53, 3.475e8], [57, 3.735e8], [59.5, 3.79e8], [LIMB, total]].map(([t, s]) => [t, squash(s)]));
   const PSI = (open(gone(LIMB)) - open(gone(LIMB - .02))) / .02 / (RM + LOW);
   const _p = new V(), _q = new V(), _r = new V();
   function outward(t, p) {
@@ -135,7 +142,7 @@ export function flight(body, moon, far, fov) {
   const port = moon.town.built.find(b => b.name === 'kaguya')?.api;
   const PAD = moon.port, FROM = bearing(moon.town.approach, 0), GO = FROM.clone().negate();
   const REST = port?.rest ?? 108, a0 = 47 * D * RM, v0 = PSI * RM;
-  const gap = keyed([[SWITCH, a0], [68, a0 - 3 * v0], [71, 7e5], [74, 2.6e5], [76.4, 8.8e4], [78.6, 2.5e4], [80.6, 7e3], [82.4, 1800], [83.8, 450], [84.8, 110], [85.6, 15], [86.2, 0]].map(([t, x]) => [t, Math.log(x + 60)]));
+  const gap = keyed([[SWITCH, a0], [68, a0 - 3 * v0], [71, 5.6e5], [74, 2.6e5], [76.4, 8.8e4], [78.6, 2.5e4], [80.6, 7e3], [82.4, 1800], [83.8, 450], [84.8, 110], [85.6, 15], [86.2, 0]].map(([t, x]) => [t, Math.log(x + 60)]));
   const high = keyed([[SWITCH, LOW], [66, LOW], [70, 7.4e4], [74, 3.4e4], [76.4, 1.35e4], [78.6, 5400], [80.6, 2300], [82.4, 900], [83.8, 420], [84.8, 280],
     [85.6, 225], [86.5, REST + 77], [87, REST + 56], [87.6, REST + 35.5], [88.2, REST + 19.6], [88.8, REST + 8.5], [89.2, REST + 3.7], [TOUCH, REST]].map(([t, x]) => [t, Math.log(x)]));
 
@@ -234,7 +241,7 @@ export function flight(body, moon, far, fov) {
 
   // Its attitude at t: nose out of the berth, then along the path, then tail first for the braking burns. Every turn is an
   // angle about one of the ship's own axes, so no turn has two shortest ways. Its back points to the picture's upright
-  // from the berth on. On a flight home it also comes in nose first.
+  // from the berth on. A flight home turns once too, so it backs into the berth.
 
   const _m = new THREE.Matrix4(), _x = new V(), _y = new V(), _z = new V(), _u = new V(), _n0 = new V(), _n1 = new V(), _lv = new V(), qt = new THREE.Quaternion();
   const Y1 = new V(0, 1, 0), W = .2, WO = .7, CAP = 12 * D;
@@ -251,8 +258,7 @@ export function flight(body, moon, far, fov) {
       outward(t + WO, _n1).sub(outward(Math.max(0, t - WO), _n0));
       if (_n1.lengthSq() < 1e-6) _n1.copy(c);
       noseAlong(_n1.normalize(), upright(t, _lv), q);
-      const turn = (homeward ? 1 - smoother(t, 3.4, 11.4) : 0) + smoother(t, 47, 54);
-      return q.multiply(qt.setFromAxisAngle(Y1, Math.PI * turn));
+      return q.multiply(qt.setFromAxisAngle(Y1, Math.PI * smoother(t, ...FLIP)));
     }
 
     // Tail first down the path and within CAP of level while it brakes, then upright once it hangs over the pad. On the
@@ -280,22 +286,42 @@ export function flight(body, moon, far, fov) {
     return torque.set(q1.x * b - q0.x * a, q1.y * b - q0.y * a, q1.z * b - q0.z * a).divideScalar(e * e);
   }
 
-  // Throttle by time: leaving, braking at the Moon, and the long burn down to the pad, which eases off for the last
-  // hundreds of meters and pulses as the ferry feels for the cradle. heat is how hot the nozzle still is.
+  // Throttle by time. The drive pushes from BURN to CUT and from RELIT down to the pad. It is hardest where the speed
+  // changes most, eases off for the last hundreds of meters and pulses as the ferry feels for the cradle.
 
-  const down = keyed([[72, 0], [74, 1], [82, 1], [84.5, .75], [86, .7], [87.6, .62], [88.6, .7], [89.1, .55], [TOUCH - .25, .5], [TOUCH + .1, 0]]);
+  const push = keyed([[BURN, .6], [9, .66], [10.6, 1], [21, 1], [26, .84], [CUT, .84], [RELIT, 1], [59, 1], [62, .86], [68, .86], [74, 1], [TOUCH, 1]]);
+  const down = keyed([[82, 1], [84.5, .75], [86, .7], [87.6, .62], [88.6, .7], [89.1, .55], [TOUCH - .25, .5], [TOUCH + .1, 0]]);
 
-  // On a flight home the drive lights on the pad: the igniters spark, three weak flashes catch, and the thrust builds with
-  // a flutter to full at lift-off.
+  // The drive lights in steps, x seconds after its first spark: the igniters spark, weak flashes catch, and the thrust
+  // builds with a flutter. The pad's ignition is long and reaches full at lift-off. In flight a short one does.
 
-  const flash = (x, at, k) => k * Math.exp(-(((x - at) / .035) ** 2));
-  function up_(t) {
-    if (t <= TOUCH) return smooth(t, 72, 74);
+  const flash = (x, at, k, w) => k * Math.exp(-(((x - at) / w) ** 2)), flutter = (x, k, n) => .12 * Math.sin(x * n) * k * (1 - k);
+  function onPad(t) {
     const x = (IGNITE - t) / (IGNITE - TOUCH), k = smooth(x, .36, .96);
-    return x <= 0 ? 0 : clamp(flash(x, .16, .16) + flash(x, .25, .24) + flash(x, .33, .3) + .1 * smooth(x, .26, .4) + .9 * k * k + .12 * Math.sin(x * 70) * k * (1 - k), 0, 1);
+    return x <= 0 ? 0 : clamp(flash(x, .16, .16, .035) + flash(x, .25, .24, .035) + flash(x, .33, .3, .035) + .1 * smooth(x, .26, .4) + .9 * k * k + flutter(x, k, 70), 0, 1);
   }
-  const sparks = t => (homeward ? smooth(IGNITE - t, -.25, .1) * (1 - smooth(IGNITE - t, 1, 1.6)) : 0);
-  const throttle = t => Math.max(smooth(t, 10.2, 11.6) * (1 - smooth(t, 20, 21.4)), smooth(t, 54.4, 55.6) * (1 - smooth(t, 59.6, 60.6)), homeward ? up_(t) : down(t));
+  function catches(x) {
+    const k = smooth(x, .6, 1.7);
+    return x <= 0 ? 0 : clamp(flash(x, .16, .34, .05) + flash(x, .4, .55, .06) + .12 * smooth(x, .36, .6) + .88 * k * k + flutter(x, k, 46), 0, 1);
+  }
+
+  // Seconds since the last ignition in flight, on either way.
+
+  const lit = t => (homeward ? (t > FLIP[0] ? 9 : CUT - t) : t < FLIP[1] ? t - BURN : t - RELIT);
+  const sparks = t => (homeward && t > TOUCH ? smooth(IGNITE - t, -.25, .1) * (1 - smooth(IGNITE - t, 1, 1.6)) : smooth(lit(t), -.15, .05) * (1 - smooth(lit(t), .6, 1.1)));
+  function throttle(t) {
+    if (homeward && t > TOUCH) return onPad(t);
+    const off = homeward ? Math.max(smooth(t, BURN, BURN + 1.4) * (1 - smooth(t, CUT, CUT + .01)), smooth(t, RELIT, RELIT + .8)) : t < FLIP[1] ? 1 - smooth(t, CUT - .8, CUT) : 1;
+    return push(t) * off * catches(lit(t)) * (homeward ? 1 : down(t));
+  }
+
+  // How far the ship flies into its own exhaust: 1 while it brakes tail first at speed, less once it hangs over the pad or
+  // creeps to the berth, 0 while its nose leads. The look changes in the middle of the turn, when the drive is out.
+
+  const braking = t => (homeward ? (1 - smooth(t, 45, 47)) * lerp(.75, 1, smooth(t, BURN, 9)) : smooth(t, 45, 47) * lerp(1, .75, smooth(t, 85.2, 88.4)));
+
+  // How hot the nozzle still is.
+
   function heat(t) {
     let k = 0;
     for (let i = 0; i < 12; i++) k = Math.max(k, throttle(t - (homeward ? -1 : 1) * i * .4) * Math.exp(-i * .14));
@@ -432,7 +458,7 @@ export function flight(body, moon, far, fov) {
 
   // ---------- the signal ----------
 
-  // While the drive is off the ferry pings Earth. The answer spark on Earth comes after the time light
+  // On the way the ferry pings Earth. The answer spark on Earth comes after the time light
   // really takes.
 
   const earthKm = t => (t < SWITCH ? _q.set(_p.x, _p.y + (ALTK + RE) * 1000, _p.z).length() / 1000 - RE : 376300);
@@ -463,13 +489,14 @@ export function flight(body, moon, far, fov) {
 
     attitude(t, ship.quaternion);
     if (out) ship.position.set(0, 0, 0); else ship.position.copy(_p);
-    const clear = out ? 1e6 : ship.position.y - PAD.y;
+    const clear = out ? 1e6 : way(t).h;
+
     // The plume raises dust only as far as it points down.
 
     if (!out) port?.landing?.(homeward ? raised(t) : t - TOUCH, k * Math.sin(nose(t)) ** 2, clear - REST, homeward);
     hull.visible = t < (homeward ? STILL : TOUCH);
     const px = 110 / Math.max(1, cam.position.distanceTo(ship.position)) / (2 * Math.tan(cam.fov * D / 2)) * innerHeight;
-    jet.set(k, heat(t), sparks(t), now, hull.visible ? turning(t, ship.quaternion) : torque.set(0, 0, 0), clear);
+    jet.set(k, heat(t), sparks(t), braking(t), now, hull.visible ? turning(t, ship.quaternion) : torque.set(0, 0, 0), clear);
     const blink = PINGS.find(p => t >= p.t && t < p.t + .5);
     fit(spark, 1 + 1.4 * (blink ? 1 - (t - blink.t) / .5 : 0));
     spark.position.copy(ship.position);

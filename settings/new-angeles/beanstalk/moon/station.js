@@ -98,6 +98,10 @@ export default function build(K, q) { return station(K, q); }
 // others: the other rides, [{ name, hue }]. lean: fewer things. bare: no signs, mast or pad outside, the cores have
 // them.
 
+// Whether a stop stands on the floor of Lunacent's dome (floor.js). Its lights are dimmer, as the city's are.
+
+const domed = (K, q) => !q.under && !!K.at.land && K.at(q.x, q.z) !== K.at.land(q.x, q.z);
+
 async function station(K, q, o = {}) {
   o = { cap: () => 99, links: [], inner: {}, mid: 0, bridge: {}, clear: () => true, others: [], ...o };
   const hue = new THREE.Color(q.rideColor ?? 0x9fdcff).getHex(), [dx, dy, dz] = q.dir;
@@ -109,8 +113,8 @@ async function station(K, q, o = {}) {
       { at: [12.6, -.6, 6.5], c: [1.2, .7, .35], r: 2.6, every: 13 }, { at: [-12.6, -.6, 6.5], c: [1.2, .7, .35], r: 2.6, every: 13 }, { at: [0, -4.4, 0], c: [.2, .5, .6], r: 2.2, every: 6 },
     ],
   } : {
-    side: -1, amb: [[.26, .27, .3], [.17, .155, .14]], haze: [0, 0, 0], thick: .00001,
-    lights: [{ at: [0, 9, 0], c: [1, 1, 1.1], r: 8, every: 13 }, { at: [7, 3.2, 0], c: [1.6, 1.15, .7], r: 3.6, every: 13 }, { at: [-7, 3.2, 0], c: [1.6, 1.15, .7], r: 3.6, every: 13 }],
+    side: -1, amb: domed(K, q) ? [[.09, .09, .1], [.12, .11, .1]] : [[.26, .27, .3], [.17, .155, .14]], haze: [0, 0, 0], thick: .00001,
+    lights: [{ at: [0, 9, 0], c: [1, 1, 1.1], r: 8 }, { at: [7, 3.2, 0], c: [1.6, 1.15, .7], r: 3.6 }, { at: [-7, 3.2, 0], c: [1.6, 1.15, .7], r: 3.6 }].map(l => ({ ...l, every: 13, c: l.c.map(v => v * (domed(K, q) ? .55 : 1)) })),
   });
 
   // The hall hangs in a group of its own, so the loop's switch and this one do not fight.
@@ -122,7 +126,7 @@ async function station(K, q, o = {}) {
 
   const lifts = q.under ? await cavern(K, R, q, hue, o) : await surface(K, R, q, hue, holder, o);
   await K.rest();
-  const gates = await furnish(K, R, q, hue, lifts, o);
+  const gates = await furnish(K, R, q, hue, domed(K, q) ? K.HUE.amber : hue, lifts, o);
   await R.done();
 
   // The camera's place in the station, and its speed along the track.
@@ -152,7 +156,7 @@ async function station(K, q, o = {}) {
 
 // ---------- both kinds: platforms, gates, boards and seats ----------
 
-async function furnish(K, R, q, hue, { side: breadth, tall }, o) {
+async function furnish(K, R, q, hue, trim, { side: breadth, tall }, o) {
   const { S } = R, { rnd } = K, p3 = (x, y, z) => new V(x, y, z), E = LEN / 2, zs = range(-E, E, 14);
   const pick = a => a[floor(rnd() * a.length)], linked = s => o.links.some(l => l.s === s);
   const free = (s, z) => (o.inner[s] || linked(s) || abs(z - lz(s)) > 4.6) && abs(z - s * BAR) > 4.6 && !o.links.some(l => l.s === s && abs(z - l.z) < 4.8) && !(o.bridge[s] && z * o.bridge[s] > 0 && abs(z) > 11 && abs(z) < 28);
@@ -174,8 +178,8 @@ async function furnish(K, R, q, hue, { side: breadth, tall }, o) {
     skin(S, zs.map(z => [p3(s * EDGE, FLOOR, z), p3(s * EDGE, FLOOR - .5, z), p3(s * (EDGE + 1.1), FLOOR - 1, z)]), { color: 0x5a6064, kind: 2 });
     plate(s, is(EDGE + .02), is(EDGE + .16), FLOOR + .02, { color: 0xfff0d0, glow: 1.5 });
     plate(s, is(EDGE + .5), is(EDGE + .85), FLOOR + .02, { color: 0xf0b92a, kind: 7 });
-    plate(s, is(EDGE + 1.05), is(EDGE + 1.17), FLOOR + .02, { color: hue, glow: .7 });
-    S.box(s * (EDGE - .03), FLOOR - .28, 0, .05, .12, LEN, { color: hue, glow: 1.4 });
+    plate(s, is(EDGE + 1.05), is(EDGE + 1.17), FLOOR + .02, { color: trim, glow: .7 });
+    S.box(s * (EDGE - .03), FLOOR - .28, 0, .05, .12, LEN, { color: trim, glow: 1.4 });
 
     // Glass rails along the edge between the gates. A lit header marks each gate.
 
@@ -187,7 +191,7 @@ async function furnish(K, R, q, hue, { side: breadth, tall }, o) {
       R.air([x, FLOOR + .65, (a + b) / 2], [0, 0, (b - a) / 2], [0, .5, 0], 0xb8e4f4, 2, .06);
     }
     gate.forEach((z, i) => {
-      for (const d of [-1, 1]) S.box(x, FLOOR, z + d * 1.02, .16, 2.5, .14, { color: DARK, gloss: .8 }).box(x + s * .09, FLOOR + .3, z + d * 1.02, .03, 1.9, .05, { color: hue, glow: 1.3 });
+      for (const d of [-1, 1]) S.box(x, FLOOR, z + d * 1.02, .16, 2.5, .14, { color: DARK, gloss: .8 }).box(x + s * .09, FLOOR + .3, z + d * 1.02, .03, 1.9, .05, { color: trim, glow: 1.3 });
       S.box(x, FLOOR + 2.5, z, .2, .28, 2.2, { color: DARK, gloss: .8 }).box(x + s * .11, FLOOR + 2.55, z + .5, .03, .16, .8, { color: 0x40ff90, glow: 1.7 });
       S.letters(`${s > 0 ? 'A' : 'B'}${i + 1}`, { ...sign(R, x + s * .13, FLOOR + 2.64, z - .5, -s * PI / 2), size: .18, color: 0xffffff, mode: 'lit', glow: 1.4 });
       plate(s, is(EDGE + 1.3), is(EDGE + 2.6), FLOOR + .015, { color: 0x6f8f94, kind: 12 }, z - .9, z + .9);
@@ -198,7 +202,7 @@ async function furnish(K, R, q, hue, { side: breadth, tall }, o) {
     for (const z of [-27 * s, -2 * s, 23 * s]) {
       if (narrow || (o.lean && !free(s, z)) || (o.inner[s] && z * s < 0) || o.links.some(l => l.s === s && abs(z - l.z) < q.name.length * .21 + 3.4)) continue;
       const bx = s * (min(side(z), HALL) - 1.15), n = max(5.5, q.name.length * .42 + 1.4);
-      S.box(bx, FLOOR + 2.25, z, .2, 1.05, n, { color: 0x101a22, gloss: .9 }).box(bx - s * .02, FLOOR + 2.2, z, .22, .1, n, { color: hue, glow: 1.7 });
+      S.box(bx, FLOOR + 2.25, z, .2, 1.05, n, { color: 0x101a22, gloss: .9 }).box(bx - s * .02, FLOOR + 2.2, z, .22, .1, n, { color: trim, glow: 1.7 });
       S.letters(q.name, { ...sign(R, bx - s * .13, FLOOR + 2.86, z, s * PI / 2), size: .5, color: 0xffffff, mode: 'lit', glow: 1.6 });
       for (const d of [-.36, .36]) S.box(bx, FLOOR, z + d * n, .12, 2.3, .12, { color: STEEL, gloss: .9 });
     }
@@ -218,7 +222,7 @@ async function furnish(K, R, q, hue, { side: breadth, tall }, o) {
 
     {
       const z = s * 30, n = min(7, q.name.length * .6 + 1.4), size = min(.7, (n - .8) / (q.name.length * .72)), y = min(q.under ? 5.7 : 6.2, tall(0, z, true) - size - .7);
-      S.box(0, y, z, n, size + .5, .2, { color: 0x101a22, gloss: .9 }).box(0, y - .1, z, n, .09, .24, { color: hue, glow: 1.6 });
+      S.box(0, y, z, n, size + .5, .2, { color: 0x101a22, gloss: .9 }).box(0, y - .1, z, n, .09, .24, { color: trim, glow: 1.6 });
       for (const d of [-.4, .4]) S.bar(p3(d * n, y + size + .5, z), p3(d * n, tall(d * n, z), z), .035, { color: STEEL, seg: 4 });
       for (const f of [-1, 1]) S.letters(q.name, { ...sign(R, 0, y + size / 2 + .25, z + f * .13, f > 0 ? 0 : PI), size, color: 0xffffff, mode: 'lit', glow: 1.5 });
     }
@@ -317,7 +321,7 @@ async function furnish(K, R, q, hue, { side: breadth, tall }, o) {
 
   const list = [], leaves = [];
   for (const s of [-1, 1]) for (const g of GATES) for (const d of [-1, 1]) { const z = g * s + d * .46, p = [s * (EDGE + .3), FLOOR, z]; list.push([p, p, { mode: 2, phase: 0, d: [0, 0, 1, 0] }]); leaves.push({ s, d, z, at: g * s }); }
-  const m = await R.movers(n => { for (const y of [.14, 1.08]) n.box(0, y, 0, .07, .08, .9, { color: STEEL, gloss: .9 }); for (const z of [-.42, .42]) n.box(0, .1, z, .07, 1.05, .07, { color: STEEL, gloss: .9 }); n.box(0, .45, 0, .05, .3, .78, { color: hue, glow: .5 }); }, list);
+  const m = await R.movers(n => { for (const y of [.14, 1.08]) n.box(0, y, 0, .07, .08, .9, { color: STEEL, gloss: .9 }); for (const z of [-.42, .42]) n.box(0, .1, z, .07, 1.05, .07, { color: STEEL, gloss: .9 }); n.box(0, .45, 0, .05, .3, .78, { color: trim, glow: .5 }); }, list);
   const iA = m.geometry.attributes.iA;
 
   // k holds how far the gates right (1) and left (-1) of travel stand open, span the stretch of z where they open. x
@@ -336,7 +340,12 @@ async function surface(K, R, q, hue, holder, o) {
     const m = edge(s, z), t = 1 - abs(PI / 2 - a) / (PI / 2), u = 1 - t;
     return [s * m * u, top(z) + min(3, m * .2) * u * u * (3 - 2 * u) * swell(z - o.mid)];
   };
-  const { HUE } = K, w3 = (x, y, z) => R.on(x, y, z).applyMatrix4(R.group.matrix), detail = new THREE.Group(), D = [];
+
+  // Under Lunacent's dome a stop wears the city's amber and NBN's pink and yellow. The ride's color stays on its signs
+  // and the mast. It needs no
+  // airlocks there, and has open porches in place of the pad.
+
+  const city = domed(K, q), { HUE } = K, trim = city ? HUE.amber : hue, PINK = 0xff5ac0, w3 = (x, y, z) => R.on(x, y, z).applyMatrix4(R.group.matrix), detail = new THREE.Group(), D = [];
   const detailed = fill => { const m = K.part(fill); K.group.remove(m); detail.add(m); };
   holder.add(detail);
 
@@ -357,7 +366,7 @@ async function surface(K, R, q, hue, holder, o) {
   for (const s of [-1, 1]) {
     if (!open(s)) { skin(K, zs.map(z => [[edge(s, z), belly], [wide(z) * .42, deep]].map(([x, y]) => w3(s * x, y, z))), { color: HUE.crete, kind: 4, gloss: .2 }); continue; }
     skin(K, zs.map(z => hull.map(([k, y]) => w3(s * wide(z) * k, y, z))), { color: HUE.crete, kind: 4, gloss: .2 });
-    skin(K, zs.map(z => [FLOOR - .42, FLOOR - .78].map(y => w3(s * (wide(z) * 1.03 + .05), y, z))), { color: hue, glow: 1.3 });
+    skin(K, zs.map(z => [FLOOR - .42, FLOOR - .78].map(y => w3(s * (wide(z) * 1.03 + .05), y, z))), { color: trim, glow: 1.3 });
     skin(K, zs.map(z => [[.8, belly - .04], [.74, belly - (o.flat ? .16 : .22)]].map(([k, y]) => w3(s * wide(z) * k, y, z))), { color: HUE.amber, glow: 1.3 });
   }
   skin(K, zs.map(z => [-1, 1].map(s => w3(s * wide(z) * .42, deep, z))), { color: 0x8d8f8e, kind: 2 });
@@ -366,7 +375,7 @@ async function surface(K, R, q, hue, holder, o) {
 
   const rib = (S, z, r, look, d = 0, n = 12) => { const p = arc(z, n, d); for (let i = 0; i < n; i++) S.beam(p[i], p[i + 1], r, r * 1.3, look); };
   for (let z = -36; z <= 36; z += 6) rib(K, z, z % 12 ? .3 : .5, { color: HUE.rib, gloss: .5 }, .12, 10);
-  for (const [a, r, look] of [[PI / 2, .34, { color: hue, glow: 1.4, px: 1.2, sr: .34 }], [PI * .3, .14, { color: HUE.rib, gloss: .5 }], [PI * .7, .14, { color: HUE.rib, gloss: .5 }]])
+  for (const [a, r, look] of [[PI / 2, .34, { color: trim, glow: 1.4, px: 1.2, sr: .34 }], ...[PI * .3, PI * .7].map((a, i) => [a, .14, city ? { color: i ? HUE.nbn : PINK, glow: 1.5, px: 1 } : { color: HUE.rib, gloss: .5 }])])
     for (let j = 0; j + 1 < zs.length; j++) { const p = [zs[j], zs[j + 1]].map(z => { const [x, y] = vault(z, a); return w3(x, y + .3, z); }); K.bar(p[0], p[1], r, { seg: 5, ...look }); }
 
   // Glass down the middle of an island where the other ride's half does not stand beside it.
@@ -386,7 +395,7 @@ async function surface(K, R, q, hue, holder, o) {
   plate.holes.push(new THREE.Path().absarc(0, 0, TUBE - .05, 0, TAU, true));
     const put = (g, look) => { const o = R.on(0, 0, e * END); K.add(g.translate(o.x, o.y, o.z).applyMatrix4(R.group.matrix), look); };
     put(new THREE.ExtrudeGeometry(plate, { depth: .9, bevelEnabled: false, curveSegments: 24 }).translate(0, 0, -.45), { color: HUE.crete, kind: 4, gloss: .2 });
-    put(new THREE.TorusGeometry(TUBE + .32, .3, 6, 32).translate(0, 0, e * .5), { color: hue, glow: 1.9 });
+    put(new THREE.TorusGeometry(TUBE + .32, .3, 6, 32).translate(0, 0, e * .5), { color: city ? HUE.nbn : hue, glow: 1.9 });
     put(new THREE.TorusGeometry(TUBE + .12, .3, 6, 32).translate(0, 0, -e * .5), { color: 0x8d8f8e, gloss: .6 });
   }
 
@@ -417,8 +426,8 @@ async function surface(K, R, q, hue, holder, o) {
     const Z = lz(s), wz = wide(Z), g = low(s * X, Z), c = (y, x = s * X, z = 0) => w3(x, y, Z + z), n = max(2, Math.round((TOP - g) / 4)), ring = (y, k = r) => Array.from({ length: 17 }, (_, i) => c(y, s * X + cos(i / 16 * TAU) * k, sin(i / 16 * TAU) * k));
     sheet(range(g + 1, TOP, n).map(y => ring(y)), (j, i) => [j * 6, i / 16, 1]);
     for (let i = 0; i < 4; i++) { const a = PI / 4 + i * PI / 2, u = [s * X + cos(a) * r, sin(a) * r]; K.bar(c(g, u[0], u[1]), c(TOP, u[0], u[1]), .16, { color: HUE.rib, gloss: .5, seg: 5 }); }
-    K.bar(c(g + 1, s * (X + r), 0), c(TOP, s * (X + r), 0), .12, { color: hue, glow: 1.8, seg: 4, px: 1 });
-    K.bar(c(TOP), c(TOP + .5), r + .5, { color: HUE.crete, kind: 4, seg: 16, open: false }).bar(c(TOP + .5), c(TOP + 1.7), r + .1, { r1: .6, color: HUE.crete, kind: 4, seg: 16, open: false }).bar(c(TOP + .14), c(TOP + .36), r + .58, { color: hue, glow: 2, seg: 16 });
+    K.bar(c(g + 1, s * (X + r), 0), c(TOP, s * (X + r), 0), .12, { color: trim, glow: 1.8, seg: 4, px: 1 });
+    K.bar(c(TOP), c(TOP + .5), r + .5, { color: HUE.crete, kind: 4, seg: 16, open: false }).bar(c(TOP + .5), c(TOP + 1.7), r + .1, { r1: .6, color: HUE.crete, kind: 4, seg: 16, open: false }).bar(c(TOP + .14), c(TOP + .36), r + .58, { color: trim, glow: 2, seg: 16 });
 
     // The link: a short white corridor with a lit frame at the vault.
 
@@ -429,9 +438,18 @@ async function surface(K, R, q, hue, holder, o) {
     // The entrance dome with its airlock, and lamps along the way to the pad.
 
     const e = c(0), out = c(0, s * (X + 8), 0), way = K.face(out.x - e.x, out.z - e.z);
-    if (g < -8) K.dome(e.x, e.z, 6.6, { type: 'geo', h: .5, collar: 2.4, color: HUE.crete, ring: true, ringColor: hue, seg: 20 });
-    const door = c(0, s * (X + (g < -8 ? 6.9 : 2.6)), 0);
-    K.lock(door.x, door.z, way, { s: .62 });
+    if (g < -8 && !city) K.dome(e.x, e.z, 6.6, { type: 'geo', h: .5, collar: 2.4, color: HUE.crete, ring: true, ringColor: hue, seg: 20 });
+    const door = c(0, s * (X + (g < -8 && !city ? 6.9 : 2.6)), 0);
+    if (city) {
+
+      // The porch: two posts and a beam in lights, and the way out in the city's letters.
+
+      const x = s * (X + 3.4), y = y => g + y;
+      for (const z of [-2.6, 2.6]) K.beam(c(y(0), x, z), c(y(4.4), x, z), .4, .4, { color: HUE.rib, gloss: .5 }).beam(c(y(.2), x + s * .24, z), c(y(4.4), x + s * .24, z), .1, .16, { color: z < 0 ? PINK : HUE.nbn, glow: 1.8 });
+      K.beam(c(y(4.6), x, -3), c(y(4.6), x, 3), .5, 1.3, { color: 0x17141c, gloss: .5 }).beam(c(y(5.3), x, -3), c(y(5.3), x, 3), .5, .12, { color: HUE.amber, glow: 1.8 });
+      K.beam(c(y(4), s * (X + 1.6), -2.4), c(y(4), s * (X + 1.6), 2.4), 3.6, .16, { color: 0x3a4a54, gloss: .9 });
+      K.letters('TUBE-LEV', { at: c(y(4.6), x + s * .3), yaw: way, size: .85, color: 0xffe9c4, mode: 'lit', glow: 1.7 });
+    } else K.lock(door.x, door.z, way, { s: .62 });
     K.pool(e.x, e.z, 34, .36, [1, .78, .5]);
     const mark = c(0, s * (X + 15), 0);
     K.pool(mark.x, mark.z, 20, .22, [1, .78, .5]);
@@ -464,9 +482,9 @@ async function surface(K, R, q, hue, holder, o) {
 
   // The pad beside the left dome, with a parked rover.
 
-  const pad = w3(X + 6, 0, 8), py = (o.bare || !open(1)) ? null : K.pad(pad.x, pad.z, 8.5, { mark: 'cross', light: 'emerald', n: 10, h: 1 }) ?? K.at(pad.x, pad.z) + 1;
+  const pad = w3(X + 6, 0, 8), py = (o.bare || city || !open(1)) ? null : K.pad(pad.x, pad.z, 8.5, { mark: 'cross', light: 'emerald', n: 10, h: 1 }) ?? K.at(pad.x, pad.z) + 1;
   detailed(S => {
-    for (let z = -36; z <= 36; z += 6) rib(S, z, .12, { color: z % 12 ? WARM : hue, glow: .9 }, -.22);
+    for (let z = -36; z <= 36; z += 6) rib(S, z, .12, { color: z % 12 ? WARM : city ? (z % 24 ? PINK : HUE.nbn) : hue, glow: .9 }, -.22);
 for (const [s, n, p, yaw] of D) { for (const y of [-.12, size + 1.1]) S.box(p.x, p.y + y, p.z, n, .12, .4, { color: hue, glow: 1.3, yaw }); for (const z of [-n * .32, n * .32]) S.beam(w3(s * 10.5, -2.7, s * SIGN + z), w3(s * 13.8, -2.7, s * SIGN + z), .3, .5, { color: 0x5a6064 }); }
 
     // Hull frames, pipes and handrails along the walkway for repair crews.
@@ -498,11 +516,11 @@ for (const [s, n, p, yaw] of D) { for (const y of [-.12, size + 1.1]) S.box(p.x,
   for (const [x, g, s, Z] of lifts) {
     const w = wide(Z);
     S.box((s * w + x) / 2 - s * .6, FLOOR - .06, Z, abs(x) - w + 1.4, .08, 3.2, { color: 0xb4afa4, kind: 12, gloss: 1 });
-    for (const z of [-1.55, 1.55]) S.box(s * (w - 1), FLOOR, Z + z, .3, 3, .3, { color: DARK, gloss: .8 }).box(s * (w - 1.16), FLOOR + .2, Z + z, .04, 2.6, .1, { color: hue, glow: 1.6 });
+    for (const z of [-1.55, 1.55]) S.box(s * (w - 1), FLOOR, Z + z, .3, 3, .3, { color: DARK, gloss: .8 }).box(s * (w - 1.16), FLOOR + .2, Z + z, .04, 2.6, .1, { color: trim, glow: 1.6 });
     S.box(s * (w - 1), FLOOR + 3, Z, .4, .5, 3.4, { color: DARK, gloss: .8 });
     S.letters('Exit 出口', { ...sign(R, s * (w - 1.22), FLOOR + 3.25, Z, s * PI / 2), size: .34, color: 0x70ffa0, mode: 'lit', glow: 1.6 });
   }
-  if (lifts.length) await cabins(R, lifts.map(([x, g, , z]) => [x, g + .6, z]), hue);
+  if (lifts.length) await cabins(R, lifts.map(([x, g, , z]) => [x, g + .6, z]), trim);
   return { detail, side: (s, z) => (open(s) ? wide(z) - .35 : edge(s, z)), tall: (x, z) => (open(Math.sign(x)) ? FLOOR + sin(Math.acos(min(1, abs(x) / wide(z)))) ** .85 * (top(z) - FLOOR) : top(z)) - .1 };
 }
 

@@ -177,29 +177,81 @@ export function ferryShip(THREE, number = 27) {
 
 // ---------- the burn ----------
 
-// The drive's fire and the attitude thrusters, in two draws. The plume is a volume marched inside a box: a white core, a
-// blue cone that frays to violet and shock diamonds in a hard burn. The other draw holds the flare on the nozzle and a puff
+// The drive's fire and the attitude thrusters, in two draws. The plume is a volume marched inside a box. It has two looks,
+// and uBrake blends them. Speeding up it is a clean jet: a white core, a blue cone that frays to violet and shock diamonds
+// in a hard burn. Braking, the ship flies into its own exhaust. The flow stops the jet a short way out and turns it back,
+// so a bright orange cloud churns round the tail and spills forward along the hull. The other draw holds the flare on the nozzle and a puff
 // for each thruster. Colors and shapes are INVENTED.
 
 const JETS = [[27, 13.9, 3.4], [-40, 18.4, 3]], LONG = 250, WIDE = 34, TALL = 26;
 
 export function burn(THREE) {
-  const uniforms = { uK: { value: 0 }, uHeat: { value: 0 }, uSpark: { value: 0 }, uT: { value: 0 }, uEye: { value: new THREE.Vector3() }, uTurn: { value: new THREE.Vector3() }, uFloor: { value: 1e6 }, uPx: { value: 0 } };
+  const uniforms = { uK: { value: 0 }, uHeat: { value: 0 }, uSpark: { value: 0 }, uT: { value: 0 }, uEye: { value: new THREE.Vector3() }, uTurn: { value: new THREE.Vector3() }, uBrake: { value: 0 }, uMid: { value: new THREE.Vector3(0, 0, DRIVE.z - 2 - LONG / 2) }, uHalf: { value: new THREE.Vector3(WIDE, TALL, LONG / 2) }, uFloor: { value: 1e6 }, uPx: { value: 0 } };
   const opts = { uniforms, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending };
-  const zone = new THREE.BoxGeometry(2 * WIDE, 2 * TALL, LONG).translate(0, 0, DRIVE.z - 2 - LONG / 2);
+  const zone = new THREE.BoxGeometry(2, 2, 2);
   const plume = new THREE.Mesh(zone, new THREE.ShaderMaterial({
-    ...opts,
-    vertexShader: 'varying vec3 vP; void main() { vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-    fragmentShader: `varying vec3 vP; uniform float uK, uT, uFloor; uniform vec3 uEye;
-      const vec3 HALF = vec3(${WIDE.toFixed(1)}, ${TALL.toFixed(1)}, ${(LONG / 2).toFixed(1)});
+    ...opts, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+    vertexShader: 'varying vec3 vP; uniform vec3 uMid, uHalf; void main() { vP = uMid + position * uHalf; gl_Position = projectionMatrix * modelViewMatrix * vec4(vP, 1.); }',
+    fragmentShader: `varying vec3 vP; uniform float uK, uT, uFloor, uBrake; uniform vec3 uEye, uMid, uHalf;
       const float Z0 = ${(DRIVE.z - 2).toFixed(1)};
+
+      // How far a ray from o runs before it enters the box from lo to hi.
+
+      float block(vec3 o, vec3 inv, vec3 lo, vec3 hi) {
+        vec3 a = (lo - o) * inv, b = (hi - o) * inv, n = min(a, b), f = max(a, b);
+        float t = max(max(max(n.x, n.y), n.z), 0.);
+        return min(min(f.x, f.y), f.z) > t ? t : 1e5;
+      }
+      float churn(vec3 p) { return dot(sin(p), cos(p.yzx * 1.27)) * .5; }
+
+      // The braking fire at p, s meters behind the tail: its light, and how thick it is. The flow stops the jet in a bowl
+      // reach meters out, then drags it forward past the wings in thin streamers. grow is the fire's size, 1 at full thrust.
+
+      vec4 cloud(vec3 p, float s, float reach, float grow) {
+        float r = length(p.xy * vec2(.82, 1.05)) + .01, out_ = max(s, 0.) / reach, wide = 38. * grow;
+        if (r > 62. * grow || out_ > 1.5 || s < 14. - 92. * grow) return vec4(0.);
+        vec3 n = vec3(p.xy * .115, s * .07 + uT * 6.5);
+        float f = churn(n + churn(n * .6) * .9), g = churn(n * 2.6 + vec3(f * 1.4, -f, uT * 9.));
+        float w = sqrt(out_ * out_ + r * r / (wide * wide)) + f * .26 + g * .15, lump = smoothstep(-.3, .75, f * .75 + g * .6);
+        float body = smoothstep(1.06, .6, w) * smoothstep(-16., 6., s) * (.06 + lump), hot = exp(-r * r / (150. * grow)) * smoothstep(1., .1, out_);
+
+        vec3 light = (mix(vec3(1., .27, .05), vec3(1., .6, .25), clamp(hot + g * .5, 0., 1.)) * 1.05 + vec3(1., .84, .62) * hot * 2.4) * body;
+
+        // The streamers thin out and cool toward the bow.
+
+        if (s < 34.) {
+          float ahead = clamp((14. - s) / (92. * grow), 0., 1.);
+          vec2 a = p.xy / r;
+          float h = churn(vec3(a * 4.2, s * .022 + uT * 5.)), k = churn(vec3(a * 15. + h * 2.2 + f * 1.3, s * .06 + uT * 12. + f));
+          float off = (r - (30. - 7. * ahead + 7. * h + 6. * g) * grow) / (8. * grow), streak = smoothstep(.02, .62, h * .4 + k * .8 + f * .5 - ahead * .16) * exp(-off * off) * smoothstep(34., 4., s) * (1. - ahead) * (1. - ahead);
+          light += mix(vec3(1., .42, .12), vec3(1., .22, .04), ahead) * streak * 1.5; body += streak * .4;
+        }
+        return vec4(light, body) * smoothstep(1., .8, length(p.xy / uHalf.xy));
+      }
       void main() {
-        vec3 d = normalize(vP - uEye), inv = 1. / (d + vec3(1e-5)), far_ = max((HALF - vP + vec3(0., 0., Z0 - HALF.z)) * inv, (-HALF - vP + vec3(0., 0., Z0 - HALF.z)) * inv);
-        float run = max(min(min(far_.x, far_.y), far_.z), 0.), dl = run / 24., jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
+        vec3 d = normalize(vP - uEye), inv = 1. / (d + vec3(1e-5)), far_ = max((uMid + uHalf - vP) * inv, (uMid - uHalf - vP) * inv);
+        float run = max(min(min(far_.x, far_.y), far_.z), 0.);
+
+        // The cloud wraps the tail, so the hull, the nozzle and the wings hide what lies behind them. The boxes stay inside
+        // the hull's rounded skin, because a corner that sticks out shows as a black square.
+
+        if (uBrake > 0.) {
+          run = min(run, min(block(vP, inv, vec3(-15., -3.4, -46.), vec3(15., 3.5, 8.)), block(vP, inv, vec3(-12., -5.7, -42.), vec3(12., 6., 22.))));
+          run = min(run, min(block(vP, inv, vec3(-7., -4.2, 18.), vec3(7., 2.7, 40.)), block(vP, inv, vec3(-15.4, -4.6, -55.), vec3(15.4, 4.6, -46.5))));
+          run = min(run, block(vP, inv, vec3(-35.5, -1.6, -44.), vec3(35.5, .3, -29.)));
+        }
+        float dl = run / 24., jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))) + step(.001, uBrake) * uT * 37.);
         float len = 34. + 96. * uK, hard = smoothstep(.62, .95, uK), beat = 15. + 9. * uK;
-        vec3 sum = vec3(0.);
+        vec3 sum = vec3(0.), fire = vec3(0.);
+        float grow = mix(.25, 1., min(1., uK / .66)), clear = 1., back = Z0 - uMid.z + uHalf.z;
+        float reach = mix(88., 50., uBrake) * grow * (1. + .05 * sin(uT * 11.) + .04 * sin(uT * 27.));
         for (int i = 0; i < 24; i++) {
           vec3 p = vP + d * dl * (float(i) + jit);
+          if (uBrake > 0. && clear > .015) {
+            vec4 puff = cloud(p, Z0 - p.z, reach, grow) * smoothstep(uFloor + 2., uFloor - 12., Z0 - p.z);
+            fire += puff.rgb * clear; clear *= exp(-puff.a * dl * .055);
+          }
+          if (uBrake >= 1. || p.z > Z0) continue;
           float s = Z0 - p.z, fray = s / len;
           p.x += sin(s * .061 - uT * 17.) * fray * 1.6; p.y += sin(s * .083 - uT * 21. + 2.) * fray * 1.3;
 
@@ -207,13 +259,17 @@ export function burn(THREE) {
 
           float cell = fract(s / beat), pinch = 1. - .2 * hard * exp(-s / 80.) * cos(6.2832 * cell);
           vec2 q = p.xy / (vec2(${(DRIVE.w * .47).toFixed(2)} + s * .035, ${(DRIVE.h * .46).toFixed(2)} + s * .062) * pinch);
-          float r = dot(q, q), curl = .58 + .42 * sin(s * .19 - uT * 41. + q.x * 2.6) * sin(s * .07 - uT * 26. + q.y * 2.1 + q.x), end = smoothstep(uFloor + 2., uFloor - 12., s) * smoothstep(${(LONG * .98).toFixed(1)}, ${(LONG * .3).toFixed(1)}, s);
+          float r = dot(q, q), curl = .58 + .42 * sin(s * .19 - uT * 41. + q.x * 2.6) * sin(s * .07 - uT * 26. + q.y * 2.1 + q.x), end = smoothstep(uFloor + 2., uFloor - 12., s) * smoothstep(back * .98, back * .3, s);
           float core = exp(-r * 7. - s / (len * .26)), cone = exp(-r * 1.5 - fray) * curl, edge = exp(-r * .55 - fray * .8) * curl * curl;
-          float gem = hard * exp(-pow((cell - .5) * 4.6, 2.) - r * 5. - s / 85.) * smoothstep(2., 9., s);
+          float gem = hard * exp(-(cell - .5) * (cell - .5) * 21.2 - r * 5. - s / 85.) * smoothstep(2., 9., s);
           sum += (vec3(1., .96, .9) * (core * .8 + gem * 2.2) + vec3(.12, .36, 1.) * cone * .26 + vec3(.42, .16, .95) * edge * .06) * end;
         }
-        vec3 c = sum * dl * .13 * uK;
-        gl_FragColor = vec4(2.4 * (1. - exp(-c / 2.4)), 1.);
+        fire *= dl * uBrake * uK * (1.9 - .9 * uK);
+        vec3 c = sum * dl * .13 * uK * (1. - uBrake) + fire * .06;
+
+        // The clean jet only adds light. The cloud is thick, so its near folds hide the far ones and the port.
+
+        gl_FragColor = vec4(2.4 * (1. - exp(-c / 2.4)), .8 * (1. - clear) * min(1., uBrake * uK * 2.));
       }`,
   }));
 
@@ -252,11 +308,11 @@ export function burn(THREE) {
         gl_Position = projectionMatrix * v;
         if (vF.z == 0.) gl_Position = vec4(0., 0., 2., 1.);
       }`,
-    fragmentShader: `varying vec3 vF; uniform float uK, uHeat, uSpark, uT;
+    fragmentShader: `varying vec3 vF; uniform float uK, uHeat, uSpark, uT, uBrake;
       float coin(float n) { return fract(sin(n * 91.3) * 43758.5453); }
       void main() {
         vec3 c;
-        if (vF.z < 0.) { float r = length(vF.xy), rim = max(0., 1. - r); c = (vec3(.42, .62, 1.) * (exp(-r * r * 26.) * .6 + rim * rim * .09) + vec3(.7, .85, 1.) * exp(-abs(vF.y) * 46.) * rim * rim * .35) * uK + vec3(1., .3, .07) * exp(-r * r * 22.) * .3 * uHeat * (1. - uK);
+        if (vF.z < 0.) { float r = length(vF.xy), rim = max(0., 1. - r); c = (mix(vec3(.42, .62, 1.), vec3(1., .5, .18), uBrake) * (exp(-r * r * 26.) * .6 + rim * rim * .09) + mix(vec3(.7, .85, 1.), vec3(1., .6, .3) * .4, uBrake) * exp(-abs(vF.y) * 46.) * rim * rim * .35) * uK + vec3(1., .3, .07) * exp(-r * r * 22.) * .3 * uHeat * (1. - uK);
 
           // The igniters throw short orange sparks, a new set 24 times a second.
 
@@ -275,9 +331,14 @@ export function burn(THREE) {
     meshes: [plume, puffs], uniforms,
 
     // k is the throttle, heat the nozzle's, t the clock in seconds, turn the ship's angular push about its own axes and
-    // clear the height of the ship's middle over the ground. spark is the igniters' share.
+    // clear the height of the ship's middle over the ground. spark is the igniters' share and brake the braking look's.
+    // The box reaches round the tail for the cloud.
 
-    set(k, heat, spark, t, turn, clear) {
+    set(k, heat, spark, brake, t, turn, clear) {
+      const wrap = Math.min(1, brake * 1.8), back = LONG + (92 - LONG) * brake, front = 80 * wrap;
+      uniforms.uBrake.value = brake;
+      uniforms.uHalf.value.set(WIDE + 25 * wrap, TALL + 21 * wrap, (back + front) / 2);
+      uniforms.uMid.value.set(0, 0, DRIVE.z - 2 + (front - back) / 2);
       const live = k * (1 + .035 * Math.sin(t * 5.3) + .03 * Math.sin(t * 13.1 + 1) + .025 * Math.sin(t * 47));
       uniforms.uK.value = live; uniforms.uHeat.value = heat; uniforms.uSpark.value = spark; uniforms.uT.value = t % 1000;
       uniforms.uTurn.value.copy(turn);
@@ -292,10 +353,10 @@ export function burn(THREE) {
 // material's onBeforeCompile.
 
 export function burnLight(s, { uniforms }) {
-  s.uniforms.uK = uniforms.uK; s.uniforms.uHeat = uniforms.uHeat;
-  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uK, uHeat;\nvarying vec3 vBurn;').replace('#include <begin_vertex>', `#include <begin_vertex>
+  s.uniforms.uK = uniforms.uK; s.uniforms.uHeat = uniforms.uHeat; s.uniforms.uBrake = uniforms.uBrake;
+  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uK, uHeat, uBrake;\nvarying vec3 vBurn;').replace('#include <begin_vertex>', `#include <begin_vertex>
     vec3 toFire = vec3(clamp(position.x, -11., 11.), 0., ${(DRIVE.z - 20).toFixed(1)}) - position; float fireD = length(toFire);
-    vBurn = vec3(.5, .7, 1.) * uK * 2.2 * max(0., .12 + .88 * dot(objectNormal, toFire / fireD)) / (1. + fireD * fireD / 420.);
+    vBurn = mix(vec3(.5, .7, 1.), vec3(1.3, .62, .24), uBrake) * uK * 2.2 * max(0., .12 + .88 * dot(objectNormal, toFire / fireD)) / (1. + fireD * fireD / 420.);
     vBurn += vec3(1., .24, .05) * uHeat * uHeat * 1.5 * smoothstep(-44., -55., position.z) * step(abs(position.x), 17.) * step(abs(position.y), 6.);`);
   s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vBurn;').replace('#include <opaque_fragment>', 'outgoingLight += vBurn;\n#include <opaque_fragment>');
 }

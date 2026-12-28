@@ -294,6 +294,15 @@ const STEP = 12;
 
 export const COVER = { depth: 7.6, reach: 700 };
 
+// A portal's ramp, in meters from the portal into the tunnel: open, where the trench starts, hood, where the bore does,
+// and shut, where the ground closes over it. into is 1 when the ride goes under there. down(h) is where the tube's center
+// lies h over the ground, or over the height that at(x, z) gives.
+
+export function rampOf({ sample }, { s, down, out }) {
+  const into = down ? 1 : -1, find = (h, at = null) => { let k = -min(400, out / 2); for (; k < COVER.reach; k += 1) { const q = sample(s + into * k); if (q.y - (at ? at(q.x, q.z) : q.ground) <= h) break; } return k; };
+  return { into, open: find(4.4), hood: find(-3.6), shut: find(-COVER.depth), find };
+}
+
 // Where the route rises over another ride at a stop they share, the lift is level LEVEL meters to each side of the stop.
 // Its ramps are wide enough to stay under 11 %.
 
