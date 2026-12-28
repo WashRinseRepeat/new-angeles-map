@@ -247,7 +247,10 @@ try {
       const d = await now(), off = Math.hypot(d.x - c.x, d.y - c.y, d.z - c.z);
       say(under.s > 2450 && off < 5 && d.ctl, 'the train from the map rides and Escape leaves the tunnel', `${off.toFixed(2)} m from the view left`);
 
-      // Every ride of the plan has its atlas row, boards at each of its stops and names it on the panel.
+      // Every ride of the plan has its atlas row, boards at each of its stops and names it on the panel. A ride boards
+      // at once only where its tunnel stands, so the underground must be done.
+
+      await page.waitForFunction(() => performance.getEntriesByName('bs:halls-done').length, null, { timeout: 60000, polling: 250 });
 
       const wrong = await page.evaluate(() => {
         const ex = window.__bs.debug().S.ex.moon, { ride } = ex, out = [], text = id => document.getElementById(id).textContent;

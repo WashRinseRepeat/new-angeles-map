@@ -9,29 +9,30 @@
 // climbs through it, so the window and the piers follow R.dy(z), and the water stands below the window's lowest sill.
 
 import * as THREE from 'three';
-import { stage, person } from './service.js';
+import { stand } from '../kit.js';
+import { room, person } from './service.js';
 import { ico } from '../solid.js';
 
-const V = THREE.Vector3, { sin, cos, PI, floor } = Math, num = n => (+n).toFixed(4);
-const LO = -2.25, HI = 5.8, HALF = 85, END = 128, ROOF = 16, BACK = 124, STEP = 16, ROWS = [30, 46, 62, 78, 94, 110];
+const V = THREE.Vector3, { sin, cos, PI, floor } = Math;
+const LO = -2.25, HI = 5.8, HALF = 85, END = 128, ROOF = 16, BACK = 124, STEP = 16, ROWS = [30, 46, 62, 78, 94, 110], DROPS = 16;
 export const OPEN = { len: 2 * HALF, sides: 'right', lo: LO, hi: HI };
 
 const STEEL = 0x7f8a90, DARK = 0x2c3236, RAIL = 0xe0a020, WARM = 0xffc27a;
 
-// The water over the mirrored hall. aDrop is x, z, period and phase of a drip, uSkiff the skiff's course: x, both ends in
-// z, and its speed.
+// The water over the mirrored hall. uDrops holds x, z, period and phase of each drip, uSkiff the skiff's course: x,
+// both ends in z, and its speed. Every cistern shares one program.
 
 const WATER_V = `
   uniform vec4 uBX; varying vec3 vL, vV;
   void main() { vL = position; vec3 p = position; float z = p.z; p.x += z * (uBX.x + z * (uBX.y + z * (uBX.z + z * uBX.w))); vec4 w = modelMatrix * vec4(p, 1.); vV = transpose(mat3(modelMatrix)) * (cameraPosition - w.xyz); gl_Position = projectionMatrix * viewMatrix * w; }`;
-const WATER_F = drops => `
-  uniform float uTime; uniform vec3 uTint, uLamp; uniform vec4 uSkiff; varying vec3 vL, vV;
+const WATER_F = `
+  uniform float uTime; uniform vec4 uDrops[DROPS]; uniform vec3 uTint, uLamp; uniform vec4 uSkiff; varying vec3 vL, vV;
   float cell(vec2 p) { vec3 q = fract(vec3(p.xyx) * vec3(.1031, .1030, .0973)); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
   float vn(vec2 p) { vec2 i = floor(p), f = p - i; f = f * f * (3. - 2. * f); return mix(mix(cell(i), cell(i + vec2(1., 0.)), f.x), mix(cell(i + vec2(0., 1.)), cell(i + 1.), f.x), f.y); }
   float ring(vec2 d, float k, float T) { float age = k * T, r = length(d) - .3 - 1.5 * age; return exp(-r * r * 5.) * cos(r * 7.) * (1. - k) * (1. - k); }
   void main() {
     vec2 p = vL.xz; float far = length(vV), look = abs(vV.y) / far, t = uTime, px = max(length(fwidth(p)), 1e-4), near = 1. - smoothstep(.2, 1.2, px), w = 0.;
-    ${drops.map(([x, z, T, ph]) => `w += ring(p - vec2(${num(x)}, ${num(z)}), fract(t / ${num(T)} + ${num(ph)}), ${num(T)});`).join('\n    ')}
+    for (int i = 0; i < DROPS; i++) { vec4 d = uDrops[i]; w += ring(p - d.xy, fract(t / d.z + d.w), d.z); }
     float k = .5 - .5 * cos((t * uSkiff.w / (2. * abs(uSkiff.z - uSkiff.y))) * 6.28318);
     vec2 s = p - vec2(uSkiff.x, mix(uSkiff.y, uSkiff.z, k)); float d = length(s);
     w += .35 * sin(d * 3.2 - t * 3.) * exp(-d * .16);
@@ -44,16 +45,30 @@ const WATER_F = drops => `
     gl_FragColor = vec4(mix(c, vec3(.004, .009, .012), fog), clamp(hide + max(w, 0.) * .3, .1, .95));
   }`;
 
-export default async function build(K, a) {
+// The hall under the melt works holds warm water, the other one cold.
+
+const look = a => {
   const melt = a.side < 0, W = melt ? -7 : -5.7, FULL = melt ? -4.6 : W + .35;
   const GLOW = melt ? 0xffa23c : 0x38e0d8, tint = melt ? [1, .5, .16] : [.12, .85, .8], T3 = (k, w = 0) => tint.map((v, i) => v * k + [1, .8, .55][i] * w);
-  const R = stage(K, a, {
+  return { melt, W, FULL, GLOW, tint, T3 };
+};
+
+export function prep(K, a) {
+  const { melt, W, tint, T3 } = look(a), R = room(K, a, {
     slope: 0, amb: melt ? [[.04, .034, .03], [.05, .032, .018]] : [[.022, .04, .046], [.02, .05, .052]], haze: melt ? [.009, .006, .004] : [.003, .010, .012], thick: .0062,
     lights: [
       { at: [38, W + 1.6, 8], c: T3(2), r: 6, every: 2 * STEP }, { at: [54, W + 1.6, 24], c: T3(2.1), r: 6.5, every: 2 * STEP }, { at: [70, W + 2.4, 8], c: T3(2.3), r: 8, every: 2 * STEP }, { at: [86, 2, 24], c: T3(1.8), r: 11, every: 2 * STEP },
       { at: [10.5, 4.6, 0], c: [1.7, 1.05, .5], r: 4.5, every: STEP }, { at: [BACK - 10, 4, 0], c: T3(2.4, .3), r: 18 },
     ],
   });
+  R.water = new THREE.ShaderMaterial({ uniforms: { ...R.uniforms, uDrops: { value: Array.from({ length: DROPS }, () => new THREE.Vector4(0, 0, 1, 0)) }, uTint: { value: new V(...tint) }, uLamp: { value: new V(1, .75, .4) }, uSkiff: { value: new THREE.Vector4(0, 0, 1, 0) } }, vertexShader: WATER_V, fragmentShader: WATER_F, defines: { DROPS }, transparent: true, depthWrite: false });
+  R.stands.push(stand(R.water, { position: 3, normal: 3, uv: 2 }));
+  return R;
+}
+
+export default async function build(K, a, R = prep(K, a)) {
+  const { melt, W, FULL, GLOW, tint, T3 } = look(a);
+  R.open(K);
   const { S } = R, { rnd } = K, p3 = (x, y, z) => new V(x, y, z), people = [], lathe = (pts, seg, o) => S.add(new THREE.LatheGeometry(pts.map(q => new THREE.Vector2(...q)), seg), o);
   const TILE = melt ? 0xa8895e : 0x7f9896, DIM = melt ? 0x6e5a40 : 0x52625f, WET = melt ? 0x5a4630 : 0x34504e, up = Math.sign(R.dy(40)) || 1;
 
@@ -80,6 +95,7 @@ export default async function build(K, a) {
       lathe([[1.22, FULL + .1], [1.08, 5.2]], seg, { ...o, color: TILE, kind: 12, gloss: .9 });
       lathe([[1.45, 5.1], [1.45, 5.6], [1.15, 5.7], [1.3, 8], [2.1, 10.6], [3.8, 13], [6.4, 14.8], [7.2, 15.1]], seg, { ...o, color: TILE, kind: 8, gloss: .4 });
       S.add(new THREE.TorusGeometry(1.62, .09, 5, seg).rotateX(PI / 2), { color: GLOW, glow: 2.2, at: [x, FULL + .22, z] });
+      await K.rest();
       if (x < 50) S.add(new THREE.TorusGeometry(1.47, .05, 4, seg).rotateX(PI / 2), { color: WARM, glow: 1.3, at: [x, 5.72, z] });
     }
     await K.rest();
@@ -120,7 +136,7 @@ export default async function build(K, a) {
 
   // ---------- the drips ----------
 
-  const drops = Array.from({ length: 16 }, (_, i) => { const T = 4 + rnd() * 2.6; return [15 + (i % 3) * 4 + rnd() * 3, -80 + i * 10.6, T, rnd()]; });
+  const drops = Array.from({ length: DROPS }, (_, i) => { const T = 4 + rnd() * 2.6; return [15 + (i % 3) * 4 + rnd() * 3, -80 + i * 10.6, T, rnd()]; });
   await R.movers(S => S.add(ico(.075, 1).scale(1, 2.6, 1), { color: 0xd8fff8, glow: 1.8 }), drops.map(([x, z, T, phase]) => [[x, ROOF - .6, z], [x, W, z], { speed: (ROOF - .6 - W) / T, phase, mode: 3 }]));
 
   // ---------- the boat ----------
@@ -196,8 +212,9 @@ export default async function build(K, a) {
   flip.scale.y = -1; flip.position.y = 2 * W;
   flip.updateMatrixWorld(true);
   R.group.add(flip);
-  const water = new THREE.ShaderMaterial({ uniforms: { ...R.uniforms, uTint: { value: new V(...tint) }, uLamp: { value: new V(1, .75, .4) }, uSkiff: { value: new THREE.Vector4(...skiff) } }, vertexShader: WATER_V, fragmentShader: WATER_F(drops), transparent: true, depthWrite: false });
-  R.show(new THREE.Mesh(new THREE.PlaneGeometry(BACK - 7, 2 * END, 1, 40).rotateX(-PI / 2).translate((7 + BACK) / 2, W, 0), water)).renderOrder = 2;
+  R.water.uniforms.uDrops.value = drops.map(d => new THREE.Vector4(...d));
+  R.water.uniforms.uSkiff.value.set(...skiff);
+  R.show(new THREE.Mesh(new THREE.PlaneGeometry(BACK - 7, 2 * END, 1, 40).rotateX(-PI / 2).translate((7 + BACK) / 2, W, 0), R.water)).renderOrder = 2;
   R.group.updateMatrixWorld(true);
   return api;
 }

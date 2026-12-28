@@ -9,6 +9,7 @@ import { farSet } from './far.js';
 import { kit, lit } from './kit.js';
 import { lightSet } from './lights.js';
 import { SITES } from './layout.js';
+import { wake } from './solid.js';
 
 export const NAMES = ['city', 'lunacent', 'harriman', 'arena', 'hbrd', 'kaguya', 'bluesun', 'melange', 'melange-se', 'track', 'docklands', 'sprawl', 'tsuki', 'jinteki', 'armstrong', 'tranquility', 'ruins',
   'sunwoods', 'framauro', 'depot', 'lovell', 'monswolff', 'agarum', 'tycho', 'clubluna', 'clarke', 'xiangong', 'leonovsk', 'beachhead', 'loop', 'cinch', 'gyre',
@@ -22,11 +23,13 @@ const SPANS = new Set(['city', 'loop']);
 
 const PORT = [SITES.kaguya.x, SITES.kaguya.z];
 
-// Every place's code, all downloading at once from the first call on. A failed file rejects where it is awaited.
+// Every place's code, all downloading at once from the first call on, which starts the workers too (solid.js). A failed
+// file rejects where it is awaited.
 
 let code = null;
 export function lands() {
   if (!code) {
+    wake();
     code = Object.fromEntries(NAMES.map(name => [name, import(`./land/${name}.js`)]));
     for (const m of Object.values(code)) m.catch(() => {});
   }
@@ -36,7 +39,7 @@ export function lands() {
 // Past FAR meters plus its radius, a place draws as its low-poly copy (far.js) and stands still. From the loop's cab,
 // which passes many places at once, that starts at three quarters of FAR.
 
-const FAR = { high: 3350, low: 2700 };
+const FAR = { high: 3350, low: 2700 }, AHEAD = 5;
 
 export async function colony({ at, light, quality = 'high', only = null, cut = null, rest = () => {} }) {
   const group = new THREE.Group(), over = new THREE.Group(), lamps = [], places = [], holes = [], built = [], names = only ?? NAMES, cards = names.map(() => []);
@@ -46,7 +49,8 @@ export async function colony({ at, light, quality = 'high', only = null, cut = n
   group.add(over);
   const mat = lit(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide }), light, { look: true, key: 'kit' });
 
-  // Builds one place. The far batches and the cards keep the order of names.
+  // Builds one place and returns seal(), which waits for its shapes from the workers and adds it to the colony. The far
+  // batches and the cards keep the order of names.
 
   async function place(name, rest) {
     const slot = names.indexOf(name);
@@ -59,15 +63,21 @@ export async function colony({ at, light, quality = 'high', only = null, cut = n
       points.far(SITES[name]?.glow ?? 1, slot);
       K.cut = cut;
       const api = await m.default(K) ?? {}, done = await K.finish({ far: name !== 'city' && name !== 'loop', glow: SITES[name]?.glow });
-      api.packed?.();
-      done.group.name = name;
-      done.group.userData.noShadow = SITES[name]?.cast === false;
-      group.add(done.group);
-      if (done.stay.length) over.add(...done.stay);
-      built.push({ ...done, api, name, r: SITES[name]?.r ?? 0, reach: reach * (SITES[name]?.near ?? 1) });
+      return async () => {
+        try {
+          await Promise.all(done.waits);
+          done.waits.length = 0;
+          api.packed?.();
+          done.group.name = name;
+          done.group.userData.noShadow = SITES[name]?.cast === false;
+          group.add(done.group);
+          if (done.stay.length) over.add(...done.stay);
+          built.push({ ...done, api, name, r: SITES[name]?.r ?? 0, reach: reach * (SITES[name]?.near ?? 1) });
+        } catch (e) { console.error(`colony ${name}`, e); }
+      };
     } catch (e) { console.error(`colony ${name}`, e); }
   }
-  if (names.includes('kaguya')) await place('kaguya', rest);
+  if (names.includes('kaguya')) await (await place('kaguya', rest))?.();
   const sun = new THREE.DirectionalLight(0xfff1e2, 7.4), sky = new THREE.HemisphereLight(0x4a6694, 0x4a433c, .5);
   sun.position.copy(light.uSun.value).multiplyScalar(1e4);
   group.add(sun, sky);
@@ -87,13 +97,31 @@ export async function colony({ at, light, quality = 'high', only = null, cut = n
     get inside() { return inside; },
     group, places, holes, built, sun, sky, approach, port: new THREE.Vector3(port[0], at(...port), port[1]),
 
-    // Builds the other places, then what all of them share. each(name) runs after every place. bs:m-* marks time each
+    // Builds the other places, then what all of them share. Up to AHEAD places wait for their shapes while the
+    // next one builds, and they join in the order of names. each(name) runs after every place. bs:m-* marks time each
     // place, as the Castle's bs:d-* marks do.
 
     async fill(rest = () => {}, each = () => {}) {
-      for (const name of names) { if (name !== 'kaguya') await place(name, rest); await each(built.find(b => b.name === name)); performance.mark('bs:m-' + name); }
+      const line = [], join = async () => { const [name, seal] = line.shift(); await seal?.(); await each(built.find(b => b.name === name)); performance.mark('bs:m-' + name); };
+      for (const name of names) {
+        line.push([name, name === 'kaguya' ? null : await place(name, rest)]);
+        while (line.length > AHEAD) await join();
+      }
+      while (line.length) await join();
       for (const m of [...await far.meshes(rest), points.mesh()]) if (m) over.add(m);
       places.push(...cards.flat());
+    },
+
+    // Builds the pieces that the loop leaves for later (late in land/loop.js), one after another. seat(group) draws a piece's
+    // meshes before it shows. rank(piece) picks the next one, the smallest first.
+
+    async halls(rest = () => {}, seat, rank = () => 0) {
+      const loop = built.find(b => b.name === 'loop')?.api;
+      while (loop?.late.length) {
+        const next = loop.late.map(p => [rank(p), p]).reduce((a, b) => (b[0] < a[0] ? b : a))[1];
+        await loop.raise(next, rest, seat);
+        performance.mark('bs:h-' + next.name);
+      }
     },
 
     // Shows every place whole, for the shadow map, and the surface too if the camera is in the tunnel. The next update()

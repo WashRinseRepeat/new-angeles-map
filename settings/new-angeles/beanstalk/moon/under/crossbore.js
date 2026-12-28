@@ -7,7 +7,7 @@
 // and leaves by the near mouth at B.
 
 import * as THREE from 'three';
-import { stage, person } from './service.js';
+import { room, person } from './service.js';
 import { ico } from '../solid.js';
 
 const V = THREE.Vector3, { sin, cos, asin, PI, hypot, atan2, min, abs, ceil, floor } = Math, TAU = PI * 2;
@@ -19,15 +19,17 @@ const STEEL = 0x7f8a90, DARK = 0x2c3236, OCHRE = 0xc8802c, RAIL = 0xe0a020, AMBE
 const A = [88, -END], B = [38, END], RUN = hypot(B[0] - A[0], B[1] - A[1]), U = [(B[0] - A[0]) / RUN, (B[1] - A[1]) / RUN], YAW = atan2(U[0], U[1]);
 const MID = RUN / 2, T0 = asin(LO / BORE), T1 = asin(HI / BORE), EDGE = BORE * cos(T1);
 
-export default async function build(K, a) {
-  const R = stage(K, a, {
-    slope: 1, amb: [[.1, .095, .1], [.1, .078, .058]], haze: [.02, .014, .009], thick: .0055,
-    lights: [
-      { at: [50, 7, -3], c: [4.4, 2.9, 1.5], r: 17 }, { at: [30, 5, 25], c: [2.6, 1.8, 1], r: 14, every: 50 },
-      { at: [90, 9, -40], c: [1.7, 2.1, 2.7], r: 21 }, { at: [90, 9, 40], c: [1.7, 2.1, 2.7], r: 21 },
-      { at: [55, Y + 9, -45], c: [.7, 1.3, 1.5], r: 8 }, { at: [40, Y + 3, 29], c: [1.1, 1.4, 2], r: 7 }, { at: [96, Y + 5, 40], c: [2.2, 1.3, .5], r: 10 },
-    ],
-  });
+export const prep = (K, a) => room(K, a, {
+  slope: 1, amb: [[.1, .095, .1], [.1, .078, .058]], haze: [.02, .014, .009], thick: .0055,
+  lights: [
+    { at: [50, 7, -3], c: [4.4, 2.9, 1.5], r: 17 }, { at: [30, 5, 25], c: [2.6, 1.8, 1], r: 14, every: 50 },
+    { at: [90, 9, -40], c: [1.7, 2.1, 2.7], r: 21 }, { at: [90, 9, 40], c: [1.7, 2.1, 2.7], r: 21 },
+    { at: [55, Y + 9, -45], c: [.7, 1.3, 1.5], r: 8 }, { at: [40, Y + 3, 29], c: [1.1, 1.4, 2], r: 7 }, { at: [96, Y + 5, 40], c: [2.2, 1.3, .5], r: 10 },
+  ],
+});
+
+export default async function build(K, a, R = prep(K, a)) {
+  R.open(K);
   const { S } = R, { rnd, HUE } = K, p3 = (x, y, z) => new V(x, y, z), people = [], sparks = [];
 
   // A point t meters along the freight line from A and off meters to its side, the window's side below 0. Long parts go
@@ -46,20 +48,25 @@ export default async function build(K, a) {
 
   // Rough rock: a sheet through f(u, v), pushed in and out, with flat faces.
 
-  const rough = (nu, nv, f, o) => {
+  const rough = async (nu, nv, f, o) => {
     const g = new THREE.PlaneGeometry(1, 1, nu, nv), v = g.attributes.position;
-    for (let i = 0; i < v.count; i++) v.setXYZ(i, ...f(v.getX(i) + .5, v.getY(i) + .5));
-    const n = g.toNonIndexed(); n.computeVertexNormals(); S.add(n, { color: ROCK, gloss: .15, ...o });
+    for (let i = 0; i < v.count; i++) { v.setXYZ(i, ...f(v.getX(i) + .5, v.getY(i) + .5)); if (i % 300 === 299) await K.rest(); }
+    await K.rest();
+    const n = g.toNonIndexed();
+    n.computeVertexNormals();
+    await K.rest();
+    S.add(n, { color: ROCK, gloss: .15, ...o });
+    return K.rest();
   };
   const bump = (x, y) => 1.5 * sin(x * .23 + 1.7 * sin(y * .31)) + .9 * sin(x * .61 + y * .8) + .5 * sin(y * 1.7 - x * 1.3);
 
   // The roof climbs steeply from the window's upper edge, so no view through the window passes over it.
 
-  rough(30, 52, (u, v) => {
+  await rough(30, 52, (u, v) => {
     const x = EDGE + (BACK - EDGE) * u ** 1.5, z = (v - .5) * 2 * END;
     return [x, min(HI + .15 + 8 * (x - EDGE), ROOF + 1.2 * bump(z * .7, x * .7) - 6 * ((x - 8) / (BACK - 8)) ** 4 - 5 * (abs(z) / END) ** 6), z];
   }, { color: 0x574d43 });
-  rough(56, 12, (u, v) => { const z = (u - .5) * 2 * END, y = Y - 1 + v * (ROOF + 3 - Y); return [BACK - 5 + bump(z, y) * (1 + v) - 10 * v ** 3, y, z]; });
+  await rough(56, 12, (u, v) => { const z = (u - .5) * 2 * END, y = Y - 1 + v * (ROOF + 3 - Y); return [BACK - 5 + bump(z, y) * (1 + v) - 10 * v ** 3, y, z]; });
   cut(-END, END, (s, e) => S.box((7 + BACK) / 2, Y - 1, (s + e) / 2, BACK - 7, .8, e - s, { color: 0x4a443c, gloss: .1 }));
   await K.rest();
 

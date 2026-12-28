@@ -152,6 +152,10 @@ export async function moon(renderer, { quality = 'high', only = null, light: mod
   return {
     group, get ground() { return ground; }, town, at,
     finish: (...a) => finish(...a).then(done),
+
+    // The underground of the rides, after finish(). See halls() in colony.js.
+
+    halls: (...a) => town.halls(...a),
     port: town.port, places: town.places, uniforms: light,
 
     // True while the ride is underground and the surface is hidden. The caller hides the sky then.

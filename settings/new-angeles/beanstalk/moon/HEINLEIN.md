@@ -257,7 +257,7 @@ The cab shows place labels as New Angeles does, and hides them in a tunnel. The 
 ### Drawing cost
 
 - The tube and the guideway have a point every 12 m in bends and up to 48 m on straights (`sparse()` in `loop.js`).
-- The bore is cut into cells of 1 km (`cells()`), so only the cells in view and within 1.5 km draw. `colony.js` calls the loop's `packed()` for it once the kit has merged its shapes.
+- The bore stands in lengths of about 800 m, so only those in view and within 1.5 km draw. The guideways and stations above ground draw in cells (`cells()`) below 1,500 m. `colony.js` calls the loop's `packed()` for the cells once the kit has merged its shapes.
 - Measure explorer views with `shot.mjs --after=2`. The first frames also draw parts that hide a moment later.
 
 ### Editing the route
@@ -275,7 +275,7 @@ A tunnel must lie 7.6 m deep within 700 m of each portal (`COVER` in `ride-path.
 ### Hints
 
 - `OPEN` is the stretch of bore wall the hint replaces: `len` along the track, `sides` (`left`, `right` or `both`), `lo` and `hi` from the tube's center. Optional: `mid` (the opening's center after the anchor), `guide: false` (the hint builds the guideway), `walk: true` (the loop keeps the walkway). It may be a function `(a, at)` that returns null when the hint cannot stand there.
-- `build(K, a)` returns `{ update }`, or null. `a` holds the anchor (`x`, `y`, `z`, `dir`, `side`, `s`), the loop's `path`, the `bore` radius and `at`. The bore bends, so follow `a.path.sample(a.s + k)`.
+- `prep(K, a)` returns the materials with their `stands`, or null for no sight here (see Loading). `build(K, a, kept)` gets what `prep()` returned and returns `{ update }`, or null. `a` holds the anchor (`x`, `y`, `z`, `dir`, `side`, `s`), the loop's `path`, the `bore` radius and `at`. The bore bends, so follow `a.path.sample(a.s + k)`.
 - The hint draws its own frame and glass, and hides itself when the camera is far away or above ground.
 - `harriman` needs a pass within 40 m of its shaft's axis, and `vault` one 58 to 80 m from Haas-Bioroid's axis, which stands 60 m north of the site's center. If these limits change, change `shaftOf()` and `warnings()` in the planner too.
 - `cistern` takes a grade up to 3.5 %. `crossbore` needs 125 m of rock to each side.
@@ -311,6 +311,7 @@ Use the kit (`kit.js`). It merges a landmark into one mesh plus a few layers. Th
 | 2 | `bs:moon-ready` | Globe and ferry. The trip opens. | `buildMoon()` |
 | 3 | `bs:moon-built` | The other places, the ground's shadows and shades (they start beside step 1), land, lamp pools, shadow map, in short slices, also during a flight to the Moon | `body.finish()`, `town.fill()` |
 | 4 | `bs:moon-done` | Explorer and atlas. A flight waits in the dark (`DARK`) until this. | `buildColony()` |
+| 5 | `bs:halls-done` | The rides' underground, in pieces. `bs:h-*` marks each piece. | `buildHalls()`, `raise()` in `land/loop.js` |
 
 - The colony has one sun and one sky, and the flight and the explorer both draw with them. The flight adds its own light through `share()` in `moon.js`. A second light in either scene compiles every lit material twice.
 - `warmer()` in `beanstalk.js` compiles a place's shaders when it is built and draws its meshes two places later. The browser links the shaders meanwhile.
@@ -319,10 +320,43 @@ Use the kit (`kit.js`). It merges a landmark into one mesh plus a few layers. Th
 - The ground bakes in 32-bit floats on nearest filtering and hands the land a half-float copy, because phone GPUs cannot filter 32-bit floats (LESSONS section 6). Its passes go to the GPU in pieces. `bake()` resolves once the heights are back, and `baked.done` once its textures are finished.
 - `network()`, `ridePaths()` and `routePath()` keep their results per height function and plan content, so every kit may call them.
 - `K.rest()` works only in `build()` itself, in an async function it awaits, or in an async fill for `K.part()`.
-- `solid.js` makes the kit's boxes, drums, bars and balls (`ico`, `oct`, without uv). Its numbers match three.js exactly, so keep the order of its roundings.
+- `solid.js` makes the kit's boxes, drums, bars and balls (`ico`, `oct`, without uv). A shape is a recipe: its numbers, its paint and its later moves. Two workers (`shape.worker.js`) make the arrays, merge them and thin the far copies. `shape.js` holds the arithmetic for the page and the workers, so it imports nothing. Its numbers match three.js exactly, so keep the order of its roundings.
+- The first read of a shape's `attributes` makes its arrays on the page. That stays correct but costs page time, so move and turn shapes with `applyMatrix4()`, `translate()` or `o.at` instead.
+- A merged mesh is empty until its place joins the colony. Read merged geometry only in `packed()`, which `colony.js` calls then. A moving part (`K.part`) that something reads earlier merges on the page.
+- Five places at most wait for their shapes while the next one builds (`AHEAD` in `colony.js`).
+- A worker that does not load or throws ends, and its open jobs build on the page. If one gives no first answer for 6 s (`LOAD`) or no later one for 3 s (`PATIENCE`), both end. `endWorkers()` ends both at `bs:halls-done`, after a failure (`freeWorkers()` in `beanstalk.js`) or after 10 s without a job (`IDLE`). A job sent later starts new ones.
+- The job promises that `K.finish()` returns in `waits` live as long as the place does, so `place()` empties the list and `fill()` returns no arrays that the graphics card already has. A mistake here costs hundreds of MB. Compare the array buffers after `bs:halls-done` in a heap snapshot.
+- After a change to `shape.js`, `solid.js`, `kit.js` or three.js, run `node spikes/map/gen/shape-check.mjs`. With `--save` and `--against` it compares every geometry before and after, and `--break` tests the recovery.
 - Each extra shader program costs load time. Give an instanced mesh with the kit's material a color (`K.whiten`), set `forceSinglePass` on two-sided additive glows, and pass a hall's lamps to `stage()` (more than 8 cost a program of their own). Clamp the base of `pow`: a dot product or a varying can pass its range by rounding or with multisampling, and the NaN shows as a black box.
 - Set a color on every instance once you set one. three.js fills the rest with black.
 - Kaguya builds first. The far batches, cards and lights keep the order of `NAMES` through each place's slot.
+
+### The underground, after `bs:moon-done`
+
+| Builds with the colony | Builds later, as pieces |
+|---|---|
+| Tubes, trenches, hoods and the first 13 m behind each hood with the pressure doors (`MOUTH`), Harriman's cavern, stops above ground, trains | The bore with its hoops in lengths of about 800 m (`CHUNK`), stops that lie underground whole, all other sights with the vault and the Cinch bridges and their open decks |
+
+- The rule is what shows from above ground. Under Lunacent's dome a visitor stands beside the Loop's tube, station, trenches and hoods, so all of them build with the colony. Everything behind the pressure doors there is late.
+- While a piece within 600 m of a pressure door is missing, a black disc closes the end of the mouth, about 4 m behind the door. The door opens for trains as usual and they run through the disc.
+- Bore pieces between the same two halls share the points of their rings (`run` in `dig()`), so they meet without a crack.
+- A sight or a stop gets a kit of its own (`K.again()`). An error in one closes its gap with plain bore, and the rest builds on.
+- **No program may link in step 5**, because a link can stall a phone for 100 to 400 ms. A sight exports `prep(K, a)`, which makes its frame and materials and returns `stands`: one-triangle meshes with the real materials, attributes and instancing (`stand()` in `kit.js`). They compile with the colony. `build(K, a, kept)` uses those materials. Run `node spikes/map/gen/halls-check.mjs` after a change to a sight, a stop or the bore.
+- No step may take over 10 ms on a Mac slowed four times, so about 2.5 ms at full speed. Put `await K.rest()` inside long loops. `W.wide()` makes a large sheet, `W.flush()` a mesh and `paced()` any generator in short steps.
+
+`share()` in `beanstalk.js` sets how long the page builds per frame:
+
+| Situation | Share |
+|---|---|
+| Panel covers the map, or a dissolve holds the old picture | 40 ms |
+| Explorer, 0.4 s after the last touch or movement | 6 ms |
+| Moving train | 6 ms, none while the rider looks round |
+| A train waits for its tunnel | 40 ms, 6 ms while the rider looks round |
+| Explorer with frames over 35 ms of its own (`SLOW`) | None. Picking a ride then builds that ride's tunnel behind a dissolve. |
+| Everywhere else | None |
+
+- A mesh goes to the graphics card in a frame of its own.
+- A train leaves a stop only when all pieces up to 600 m past the next stop stand (`gated()` in `ride.js`). The panel then says that the tunnel is being built. A ride that starts underground, or a change to another line there, holds the old picture until the pieces within 600 m stand (`blind`). An exit or any other switch ends the hold at once.
 
 ## Rules for builders
 

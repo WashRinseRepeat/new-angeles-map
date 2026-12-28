@@ -6,6 +6,8 @@
 import { PLAN, SITES } from '../layout.js';
 import { ridesOf, routePath } from '../ride-path.js';
 import { live, air } from '../land/arena.js';
+import { stand } from '../kit.js';
+import { pack } from '../solid.js';
 
 const { PI, abs, atan2, cos, floor, hypot, min, sin, sqrt } = Math, TAU = PI * 2;
 const lerp = (a, b, k) => a + (b - a) * k, rgb = (r, g, b) => [r, g, b];
@@ -76,9 +78,12 @@ const HEAD = 'uniform vec3 uVault;', LIGHT = `
 // A kit whose live() and air() draw underground in the vault's light, into group.
 
 export function vaultKit(K, group, Y) {
-  const uVault = { value: new K.V(SHAFT.x, Y, SHAFT.z) }, shapes = K.deep();
-  const lit = (mat, o) => { mat.userData.uniforms = { ...mat.userData.uniforms, uVault }; return K.deepLit(mat, { ...o, key: `vault ${o.key}`, head: `${o.head ?? ''} ${HEAD}`, emit: `${o.emit ?? ''} ${LIGHT}` }); };
-  return { ...K, group, lit, light: { ...K.light, uNight: { value: 1 } }, near: () => shapes };
+  const shapes = K.deep();
+  return { ...K, group, lit: vaultLit(K, Y), light: { ...K.light, uNight: { value: 1 } }, near: () => shapes };
+}
+function vaultLit(K, Y) {
+  const uVault = { value: new K.V(SHAFT.x, Y, SHAFT.z) };
+  return (mat, o) => { mat.userData.uniforms = { ...mat.userData.uniforms, uVault }; return K.deepLit(mat, { ...o, key: `vault ${o.key}`, head: `${o.head ?? ''} ${HEAD}`, emit: `${o.emit ?? ''} ${LIGHT}` }); };
 }
 
 // ---------- light in the air, near the glass ----------
@@ -120,7 +125,7 @@ const HOLO_F = `
     gl_FragColor = vec4(c * a * vK.z, 1.);
   }`;
 
-function holo({ THREE, V, light }) {
+function holo({ THREE, V, rest }, paint) {
   const out = { position: [], normal: [], uv: [], aK: [], aC: [] }, col = new THREE.Color();
   const add = (g, kind, color, { phase = 0, k = 1, size = 1, uv = null } = {}) => {
     if (g.index) g = g.toNonIndexed();
@@ -136,10 +141,10 @@ function holo({ THREE, V, light }) {
     sprite: (p, size, color, o = {}) => add(quad(p, p, p, p).setAttribute('normal', new THREE.Float32BufferAttribute(new Array(18).fill(0), 3)), o.kind ?? 0, color, { ...o, size, uv: [-1, -1, 1, -1, 1, 1, -1, -1, 1, 1, -1, 1] }),
     screen(p, yaw, w, h, color, o = {}) { add(new THREE.PlaneGeometry(w, h).rotateX(-(o.tilt ?? 0)).rotateY(-yaw).translate(...p), 1, color, { size: w / h, ...o }); },
     beam(a, b, r0, r1, color, o = {}) { const A = new V(...a), d = new V(...b).sub(A), L = d.length(); add(new THREE.CylinderGeometry(r1, r0, L, 12, 1, true).translate(0, L / 2, 0).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new V(0, 1, 0), d.normalize())).translate(...a), 6, color, o); },
-    mesh() {
+    async mesh() {
       const g = new THREE.BufferGeometry();
-      for (const [k, n] of [['position', 3], ['normal', 3], ['uv', 2], ['aK', 4], ['aC', 3]]) g.setAttribute(k, new THREE.Float32BufferAttribute(out[k], n));
-      const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: { uTime: light.uTime }, vertexShader: HOLO_V, fragmentShader: HOLO_F, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
+      for (const [k, n] of [['position', 3], ['normal', 3], ['uv', 2], ['aK', 4], ['aC', 3]]) { await rest(); g.setAttribute(k, new THREE.Float32BufferAttribute(out[k], n)); }
+      const m = new THREE.Mesh(g, paint);
       m.renderOrder = 5;
       return m;
     },
@@ -179,11 +184,20 @@ function body(S, THREE, V, [x, y, z], yaw, { pose = 'stand', color = 0xeeeaf6, l
 
 const WHITE = 0xe4e0ee, PALE = 0x8d8a98, DARK = 0x25232e, VIO = 0x9a5cff, LILAC = 0xcdb4ff, ICE = 0xe6e0ff, AMBER = 0xffb04a;
 
-export default async function build(K) {
-  const W = pass(K.at);
+// The hall's materials. Its live parts and its air share their programs with HB's shaft (land/hbrd.js) and Angel Arena.
+
+export function prep(K) {
+  const W = pass(K.at), { THREE } = K, kit = { position: 3, normal: 3, color: 3, aLook: 4 };
   if (!W) return null;
-  const { THREE, V, rnd, face } = K, { Y, c, lo, hi, p, rail, dy } = W, D = K.deep(), G = vaultKit(K, D.group, Y), S = K.deep(), F = live(G), A = air(G), H = holo(G), v = q => new V(...q), one = new THREE.Matrix4();
-  const matte = G.lit(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide }), { look: true, key: 'still' });
+  const matte = vaultLit(K, W.Y)(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide }), { look: true, key: 'still' });
+  const glow = new THREE.ShaderMaterial({ uniforms: { uTime: K.light.uTime }, vertexShader: HOLO_V, fragmentShader: HOLO_F, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
+  return { W, matte, glow, stands: [stand(matte, kit), stand(matte, kit, true), stand(glow, { position: 3, normal: 3, uv: 2, aK: 4, aC: 3 })] };
+}
+
+export default async function build(K, a, kept = prep(K)) {
+  if (!kept) return null;
+  const { W, matte, glow } = kept;
+  const { THREE, V, rnd, face } = K, { Y, c, lo, hi, p, rail, dy } = W, D = K.deep(), G = vaultKit(K, D.group, Y), S = K.deep(), F = live(G), A = air(G), H = holo(G, glow), v = q => new V(...q), one = new THREE.Matrix4();
   const axis = y => new V(SHAFT.x, y, SHAFT.z), mid = (a, b, k) => a.map((x, i) => lerp(x, b[i], k)), sm = { color: WHITE, gloss: .5 };
 
   // g(t, u, y) is a point in the hall: t along the track, u from the track (0) to the shaft (1).
@@ -204,16 +218,20 @@ export default async function build(K) {
 
   const tile = (u, w) => { const e = .75 + .25 * sin(floor(u * 28) * 7.3 + floor(w * 6) * 3.1), k = .2 + .14 * w; return rgb(k * e, k * .96 * e, k * 1.12 * e); };
   sheet(56, 6, (i, j) => g(T(i), j, lo), tile);
+  await K.rest();
   sheet(28, 5, (i, j) => g(T(i), j, hi - .8 * sin(j * PI)), () => rgb(.05, .048, .065));
+  await K.rest();
   sheet(28, 1, (i, j) => rail(T(i), lerp(5.7, 6.7, j), dy(T(i)) + OPEN.lo), () => rgb(.5, .48, .56));
   sheet(28, 1, (i, j) => rail(T(i), 6.7, lerp(lo, dy(T(i)) + OPEN.lo, j)), () => rgb(.3, .29, .35));
   sheet(28, 1, (i, j) => rail(T(i), lerp(4.3, 6.7, j), dy(T(i)) + OPEN.hi + j * .5), () => rgb(.5, .48, .56));
   sheet(28, 1, (i, j) => rail(T(i), 6.7, lerp(dy(T(i)) + OPEN.hi + .5, hi, j)), () => rgb(.24, .23, .29));
+  await K.rest();
   strip(28, i => rail(T(i), 5.75, dy(T(i)) + OPEN.lo + .05), .06, .08, { color: VIO, glow: 1.5 });
   strip(28, i => rail(T(i), 4.45, dy(T(i)) + OPEN.hi - .04), .06, .08, { color: VIO, glow: 1.5 });
   strip(28, i => g(T(i), .985, lo + .04), .3, .1, { color: LILAC, glow: .9 });
   for (const u of [.18, .5, .82]) for (let i = 0; i < 28; i++) S.beam(v(g(T((i + .12) / 28), u, hi - .8 * sin(u * PI) - .12)), v(g(T((i + .88) / 28), u, hi - .8 * sin(u * PI) - .12)), .22, .1, { color: 0xf2ecff, glow: 1.3 });
   for (const u of [.3, .66]) strip(28, i => g(T(i), u, lo + .02), .09, .05, { color: VIO, glow: 1.7 });
+  await K.rest();
   for (let i = 0; i <= 14; i++) {
     const t = T(i / 14), top = u => hi - .8 * sin(u * PI);
     for (let k = 0; k < 4; k++) S.beam(v(g(t, k / 4, top(k / 4) - .16)), v(g(t, (k + 1) / 4, top((k + 1) / 4) - .16)), .32, .3, { color: PALE });
@@ -222,7 +240,10 @@ export default async function build(K) {
 
   // Jambs close the gap between the bore and the end walls.
 
+  await K.rest();
   for (const e of [-1, 1]) sheet(2, 12, (i, j) => { const h = lerp(OPEN.lo - .1, OPEN.hi + .6, j); return rail(e, lerp(sqrt(41 - h * h) - .01, 6.8, i), dy(e) + h); }, (i, j) => rgb(.42, .4, .48));
+
+  await K.rest();
 
   // Slim white mullions carry the glass along the bore.
 
@@ -284,6 +305,7 @@ export default async function build(K) {
 
   // Desks at the rail, each with a technician and two screens of light.
 
+  await K.rest();
   for (const [t, col] of [[-.74, LILAC], [-.42, VIO], [-.2, LILAC], [.03, VIO], [.27, 0xff9ae0], [.5, LILAC], [.76, VIO]]) {
     const u = .8 - .07 * abs(t), y = toShaft(t, u), b = g(t, u, lo), f = [-sin(y), cos(y)], r = [cos(y), sin(y)], q = (a, s, h) => [b[0] + f[0] * a + r[0] * s, lo + h, b[2] + f[1] * a + r[1] * s];
     const d = q(0, 0, 0);
@@ -294,6 +316,7 @@ export default async function build(K) {
 
   // Two talk over a slate, one walks up with a cart of spare blades, one points into the shaft.
 
+  await K.rest();
   for (const [t, u, turn, o] of [[-.58, .34, .9, { pose: 'slate' }], [-.545, .42, -2.2, { color: 0x8a78c8 }], [.4, .55, -.6, { pose: 'slate' }], [.13, .72, .4, { pose: 'point', color: 0xf0c060, limb: 0x5a4a30 }], [-.3, .5, 1.6, { pose: 'work', color: 0xf0c060, limb: 0x5a4a30 }], [.9, .7, 2, {}], [.62, .7, -1, { pose: 'slate', color: 0x8a78c8 }]]) person(g(t, u, lo), toShaft(t, u) + turn, o);
   { const q = g(-.262, .5, lo), y = along(-.262); S.box(q[0], lo + .35, q[2], 1, .12, 2.6, { ...sm, yaw: y }); for (const k of [-1, 0, 1]) for (const m of [-1, 1]) { const x = q[0] - sin(y) * k * .8 + cos(y) * m * .25, z = q[2] + cos(y) * k * .8 + sin(y) * m * .25; S.box(x, lo + .47, z, .14, 1.15, .62, { color: DARK, yaw: y }).box(x, lo + .7, z, .16, .6, .1, { color: VIO, glow: 2.2, yaw: y }); } }
 
@@ -327,9 +350,11 @@ export default async function build(K) {
 
   // Spares and tools along the back: blade racks, a coolant cart, cable reels.
 
+  await K.rest();
   for (let i = 0; i < 9; i++) { const t = -.97 + i * .034, q = g(t, .78, lo), y = toShaft(t, .78); S.box(q[0], lo, q[2], 1.15, 3.2, 1.5, { color: DARK, yaw: y }); for (let k = 0; k < 6; k++) { const a = q[0] + sin(y) * .77, z = q[2] - cos(y) * .77; F.put({ fx: 'rack', phase: (i * 7 + k * 5) % 23 / 23, rate: 1.4 }, n => n.box(a, lo + .35 + k * .46, z, .85, .16, .06, { color: k % 3 ? VIO : ICE, glow: 2.2, yaw: y })); } }
   for (let i = 0; i < 3; i++) {
     const q = g(-.62 + i * .05, .62, lo), on = [q[0], lo + .85, q[2]], disc = (r, d, z, o) => S.add(new THREE.CylinderGeometry(r, r, d, 20).rotateX(PI / 2).translate(0, 0, z), { ...o, at: on });
+    await K.rest();
     disc(.5, .7, 0, { color: 0x5a3cc0, glow: .15 });
     for (const s of [-1, 1]) {
       disc(.75, .06, s * .38, { color: 0x37324a }); disc(.2, .1, s * .42, { ...sm }); disc(.1, .04, s * .48, { color: VIO, glow: 1.8 });
@@ -370,7 +395,7 @@ export default async function build(K) {
     }
     if (i % 2) S.bar(R(m, 20, y0), R(m, 20, Y - 4), .32, { ...sm, seg: 8 }); else S.bar(R(m, 21, y0), R(m, 21, Y - 4), .2, { color: 0x5a3cc0, glow: .5, seg: 6 });
   }
-  for (const y of [6, 23.5, 40.5, 57.5, 73]) for (let i = 0; i < 48; i++) { const a = i / 48 * TAU, b = (i + 1) / 48 * TAU; S.beam(R(a, 20.4, y0 + y), R(b, 20.4, y0 + y), 1.6, .5, sm).beam(R(a, 21.3, y0 + y), R(b, 21.3, y0 + y), .12, .24, { color: VIO, glow: 2.2 }); }
+  for (const y of [6, 23.5, 40.5, 57.5, 73]) for (let i = (await K.rest(), 0); i < 48; i++) { const a = i / 48 * TAU, b = (i + 1) / 48 * TAU; S.beam(R(a, 20.4, y0 + y), R(b, 20.4, y0 + y), 1.6, .5, sm).beam(R(a, 21.3, y0 + y), R(b, 21.3, y0 + y), .12, .24, { color: VIO, glow: 2.2 }); }
   await K.rest();
 
   // Behind the racks: ribs, seams of light and pipes on the shaft's wall. Rails and people on the landings.
@@ -380,7 +405,8 @@ export default async function build(K) {
     const m = i / 60 * TAU, cut = open(m);
     for (const [a, b] of cut ? [[y0, lo - 1.2], [hi + 1.2, Y - 1]] : [[y0, Y - 1]]) if (i % 2) S.beam(R(m, 49.6, a), R(m, 49.6, b), .7, .7, { color: 0x4a4658 }); else S.bar(R(m, 49.7, a), R(m, 49.7, b), .26, { color: i % 4 ? 0x5a3cc0 : PALE, glow: i % 4 ? .35 : 0, seg: 6 });
   }
-  SHAFT.landings.forEach((h, l) => {
+  await K.rest();
+  for (const [l, h] of SHAFT.landings.entries()) {
     const y = Y + h + .7, gone = cutAt(W, h);
     for (let i = 0; i < 120; i++) { const a = i / 120 * TAU, b = (i + 1) / 120 * TAU; if (gone && (open(a) || open(b))) continue; F.put({}, n => { n.bar(R(a, 41.2, y + 1.1), R(b, 41.2, y + 1.1), .05, { color: LILAC, glow: .8, seg: 3, px: .8 }); if (i % 2) n.bar(R(a, 41.2, y), R(a, 41.2, y + 1.1), .035, { ...sm, seg: 3, px: .5 }); }); if (i % 4 === 0) S.beam(R(a, 41, y - .9), R(a, 49.8, y - 3), .35, .6, { color: PALE }).box(R(a, 45, 0).x, y - 1.05, R(a, 45, 0).z, 3, .1, .5, { color: ICE, glow: 1.6, yaw: -a }); }
     for (let i = 0; i < 15; i++) {
@@ -388,7 +414,8 @@ export default async function build(K) {
       if (gone) { if (!open(m)) person(q.toArray(), rnd() * TAU, { seg: 4, color: i % 3 ? 0xe6e2ee : 0xf0c060 }); }
       else F.put({ move: 'spin', to: axis(0), mphase: 0, mrate: dir * (.0032 + .0008 * (i % 3)) }, n => body(n, THREE, V, q.toArray(), -m + dir * PI / 2, { seg: 4, coat: true, limb: 0x3a3548, color: i % 4 ? 0xe6e2ee : 0xf0c060, glow: .06 }));
     }
-  });
+    await K.rest();
+  }
   await K.rest();
 
   // Cable runs hang from the landings to the core's collars. Pulses run in along them.
@@ -422,6 +449,7 @@ export default async function build(K) {
   // Maintenance drones circle the blades with work lights. One hauls a spare blade past the hall.
 
   for (let i = 0; i < 11; i++) {
+    await K.rest();
     const m = i / 11 * TAU * 4.3, r = i % 3 === 0 ? 45 - 8.5 : 33.5 + (i % 3) * 1.4, y = i % 3 === 0 ? c + 3 - i * .5 : y0 + 14 + rnd() * 52, mv = { move: 'spin', to: axis(0), mphase: 0, mrate: (i % 2 ? 1 : -1) * (.011 + rnd() * .008), mamp: .4 }, b = R(m, r, y), q = (s, h, f) => R(m, r + f, y + h).addScaledVector(new V(cos(m), 0, -sin(m)), s), inward = i % 2 ? 1 : -1;
     F.put(mv, n => {
       n.drum(b.x, y - .28, b.z, .5, .72, .3, { seg: 12, ...sm }).drum(b.x, y + .02, b.z, .72, .4, .3, { seg: 12, ...sm }).drum(b.x, y - .02, b.z, .76, .76, .08, { seg: 12, color: VIO, glow: 3 });
@@ -442,7 +470,7 @@ export default async function build(K) {
   for (const m of [-.55, .1, .6]) { const q = p(m, 50, 0); H.beam([lerp(q[0], SHAFT.x, .2), Y - 2, lerp(q[2], SHAFT.z, .2)], [lerp(q[0], SHAFT.x, .32), y0 + 4, lerp(q[2], SHAFT.z, .32)], 1.4, 7, 0xb48cff, { k: .16 }); }
   await K.rest();
 
-  const still = new THREE.Mesh(S.geometry(), matte), lights = [still, F.done(), A.done(), H.mesh()];
+  const still = new THREE.Mesh(await pack(S.parts.splice(0), K.rest), matte), lights = [still, await F.later(K.rest), await A.later(K.rest), await H.mesh()];
   D.group.add(still, lights[3]);
   for (const m of lights) { m.userData.noShadow = true; m.frustumCulled = true; m.geometry.boundingSphere = new THREE.Sphere(new V(SHAFT.x, c, SHAFT.z), 100); }
 

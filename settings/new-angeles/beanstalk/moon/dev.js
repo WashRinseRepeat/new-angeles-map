@@ -31,6 +31,7 @@ const far = space();
 await far.ready;
 const moon = await makeMoon(renderer, { only: q.get('only')?.split(',') ?? null, light: q.get('moonlight') === 'earth' ? 'earth' : 'sun' });
 await moon.finish();
+await moon.halls();
 let body = null;
 if (q.get('castle') !== '0') {
   const { castle } = await import('../castle/castle.js');

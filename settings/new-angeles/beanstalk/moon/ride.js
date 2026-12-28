@@ -118,7 +118,7 @@ const PAUSE = '<path class="solid" d="M7 5h3.6v14H7zM13.4 5H17v14h-3.6z"/>', PLA
 
 // on.start(ride) and on.stop() run as the ride takes the camera and as it lets go. on.cut(f) runs f under a dissolve, or returns
 // false if it cannot.
-// on.sound(v) gets the speed each frame, 1 at the top speed of 1x, and on.hush() ends the sound. on.depart(o) boards as the
+// on.slow() is true where a frame takes too long to build the tunnel beside it. on.sound(v) gets the speed each frame, 1 at the top speed of 1x, and on.hush() ends the sound. on.depart(o) boards as the
 // explorer does, for review mode.
 
 export async function tubeRide(body, scene, cam, canvas, on = {}) {
@@ -261,6 +261,39 @@ export async function tubeRide(body, scene, cam, canvas, on = {}) {
     return smooth(min(...path.portals.map(q => apart(q.s, s))), 5, 90);
   }
 
+  // ---------- pieces of the tunnel still to come ----------
+
+  // The underground builds after the colony, in pieces (late in land/loop.js). A train leaves a stop only once every piece
+  // before the next stop stands, and SIGHT meters of the bore past both stops. Between two stops, where a link may start,
+  // the same holds for the whole way between them. missing(o, a, b) lists the pieces of a ride from a to b.
+
+  const SIGHT = 600;
+  const missing = ({ id, path }, a, b) => (api?.late ?? []).filter(p => p.spans.some(o => o.ride === id && (b - a >= path.len || abs(to((a + b) / 2, o.s0 + o.len / 2, path)) < (b - a + o.len) / 2)));
+
+  // The way from s to the nearest stop toward dir. A train that stands leaves out its own stop.
+
+  function reach(s, dir, stands) {
+    const { path: { closed, len, stops } } = R;
+    return min(len, ...stops.map(o => { const d = dir * to(s, o.s); return abs(d) < 3 ? (stands ? len : 0) : d > 0 ? d : closed ? d + len : len; }));
+  }
+  // Whether the train must wait before it goes step seconds on.
+
+  function gated(step) {
+    if (!api?.late?.length) return false;
+    const { s, dir } = ride, { stands } = R.clock.state(ride.t);
+    if (stands && !ride.held && (!step || R.clock.state(ride.t + step + Math.sign(step) * .02).stands)) return false;
+    const ahead = reach(s, dir, stands) + SIGHT, back = stands ? SIGHT : reach(s, -dir) + SIGHT;
+    return missing(R, ...(dir > 0 ? [s - back, s + ahead] : [s - ahead, s + back])).length > 0;
+  }
+
+  // What a rider who arrives at s must find: the bore round a place underground, or the whole ride where frames are slow.
+
+  const around = (o, s) => (on.slow?.() ? missing(o, 0, o.path.len) : o.path.sample(s).under ? missing(o, s - SIGHT, s + SIGHT) : []);
+
+  // The order for the builder: what lies ahead of the train first, then the rest of its ride.
+
+  const rank = p => { const o = ride && p.spans.find(o => o.ride === R.id); if (!o) return ride ? 1e9 : 0; const d = ride.dir * to(place(), o.s0 + o.len / 2); return d > -SIGHT ? d : R.path.len + d; };
+
   // ---------- one frame ----------
 
   function frame(dt) {
@@ -283,7 +316,10 @@ export async function tubeRide(body, scene, cam, canvas, on = {}) {
     const want = r.paused || r.blend?.t < .8 ? 0 : r.sign * r.mul, was = r.rate;
     r.rate += (want - r.rate) * (1 - exp(-dt * 2.6));
     if (abs(want - r.rate) < .002) r.rate = want;
-    r.t += (was + r.rate) / 2 * dt;
+    const step = (was + r.rate) / 2 * dt;
+    const held = gated(step);
+    if (held !== r.held) shown = '';
+    if (r.held = held) r.rate = 0; else r.t += step;
     const now = R.clock.state(r.t), dir = now.dir * r.sign;
     r.s = now.s;
     if (r.train && !(r.blend?.t < .7)) { r.train = null; api?.guest?.(null); }
@@ -359,11 +395,11 @@ export async function tubeRide(body, scene, cam, canvas, on = {}) {
     if (!ride || ride.wait || ride.exit || ride.going) return;
     const old = heading(ride.s, ride.dir).yaw, [x, , z] = to.path.sample(stop.s).dir, ends = to.path.stops, dirs = to.path.closed ? [1, -1] : [1, -1].filter(d => stop !== (d > 0 ? ends.at(-1) : ends[0]));
     const opts = dirs.map(dir => { const sign = to.path.closed ? dir : 1; return { dir, sign, came: !to.path.closed && [ends[0], ends.at(-1)].includes(stop) ? -dir : dir, dot: -dir * (x * sin(old) + z * cos(old)) }; }).sort((a, b) => b.dot - a.dot);
-    const { y } = to.path.sample(stop.s), rock = R.path.sample(ride.s).under || stop.under, far = rock && abs(y - R.path.sample(ride.s).y) > 8;
+    const { y } = to.path.sample(stop.s), rock = R.path.sample(ride.s).under || stop.under, far = rock && abs(y - R.path.sample(ride.s).y) > 8 || around(to, stop.s).length > 0;
     const move = () => {
       if (!ride) return;
       R = to;
-      Object.assign(ride, { going: false, paused: false, blend: null, turn: 1, rode: false, last: null, yaw: 0, pitch: 0, ey: 0, ep: 0, idle: 9, gw: 1, focus: null, fa: null, fp: null, wait: { stop, opts, i: 0 } });
+      Object.assign(ride, { going: false, veil: true, held: false, paused: false, blend: null, turn: 1, rode: false, last: null, yaw: 0, pitch: 0, ey: 0, ep: 0, idle: 9, gw: 1, focus: null, fa: null, fp: null, wait: { stop, opts, i: 0 } });
       showPause();
       waiting(0, true, far);
       on.start?.(R);
@@ -423,14 +459,21 @@ export async function tubeRide(body, scene, cam, canvas, on = {}) {
   // stop if stop names none. At Starport Kaguya it waits its full time, so the rider sees the shuttle. at starts it that many meters along the route instead. cut skips the flight in. way is 1 along
   // the route or -1 against it. Without it a loop runs along the route and a line toward its farther end.
 
-  function start({ back, ride: id, stop, at = null, way = 0, paused = false, cut = false }) {
-    if (ride) return;
+  // Where the tunnel round the start is still to come, the view dissolves to it, and the old picture stays until it
+  // stands (blind).
+
+  let asked = false;
+  function start(o) {
+    const { back, ride: id, stop, at = null, way = 0, paused = false, cut = false, veil = false } = o;
+    if (ride || asked && !veil) return;
+    asked = false;
     R = rides.find(r => r.id === id) ?? rides[0];
     const { clock, path: { stops, closed } } = R, i = max(0, stops.findIndex(o => o.name === stop)), from = at == null || stop ? stops[i] : null;
     const go = !closed && from && (!i || from === stops.at(-1)) ? (i ? -1 : 1) : way || (closed || !from || 2 * from.s < stops[0].s + stops.at(-1).s ? 1 : -1), sign = closed ? go : 1;
     const stay = from && from === terminal(R.path) ? from.dwell - .1 : 1;
     const t = !from ? clock.when(at ?? 0, go) : sign < 0 ? clock.leaves(from) - from.dwell + stay : clock.leaves(from, go) - stay, now = clock.state(t), { s } = now, dir = now.dir * sign;
-    ride = { back, t, s, dir, sign, mul: 1, rate: 0, paused, turn: 1, yaw: 0, pitch: 0, ey: 0, ep: 0, idle: 9, gw: 1, blend: cut ? null : { t: 0, from: facing() } };
+    if (!veil && around(R, s).length && on.cut?.(() => start({ ...o, cut: true, veil: true }))) { asked = true; return; }
+    ride = { back, t, s, dir, sign, veil, held: false, mul: 1, rate: 0, paused, turn: 1, yaw: 0, pitch: 0, ey: 0, ep: 0, idle: 9, gw: 1, blend: cut ? null : { t: 0, from: facing() } };
     boarded = true;
     api?.aboard?.({ get id() { return R.id; }, get cuts() { return cuts; }, times });
     try { quiet = localStorage.getItem('rideLabels') === 'off'; } catch {}
@@ -456,6 +499,7 @@ export async function tubeRide(body, scene, cam, canvas, on = {}) {
     ride.exit = { t: 0, from: facing(), to: { C: C.clone(), yaw: atan2(-d.x, -d.z), pitch: asin(clamp(d.y / d.length(), -1, 1)) } };
   }
   function release() {
+    asked = false;
     if (!ride) return;
     const { back } = ride;
     api?.guest?.(null);
@@ -575,7 +619,7 @@ export async function tubeRide(body, scene, cam, canvas, on = {}) {
     return !name ? 'Over open ground' : name === 'outskirts' ? DISTRICTS[name].title : `${DISTRICTS[name].title} district`;
   }
   let shown = '', hudAt = 0, runAt = 0;
-  function hud() {
+  function hud(wrapped = false) {
     if (shown && performance.now() - hudAt < 250) return;
     hudAt = performance.now();
     const { s, dir } = ride, { path, name } = R, { closed, len, stops, sights } = path, { stands, stop, end } = R.clock.state(ride.t), way = q => dir * to(s, q.s);
@@ -596,7 +640,8 @@ export async function tubeRide(body, scene, cam, canvas, on = {}) {
     $('mTrack').classList.toggle('jump', p < runAt);
     $('mTrack').style.setProperty('--p', runAt = p);
     const w = ride.wait, others = stands && !w ? changesAt(stop) : [];
-    const txt = w ? [stationName(w.stop.name), `Waiting for the ${name} train`]
+    const txt = ride.held || wrapped ? [stands && stop ? stationName(stop.name) : coming, 'Building the tunnel ahead. The train goes on in a moment.']
+      : w ? [stationName(w.stop.name), `Waiting for the ${name} train`]
       : stands ? [stop ? stationName(stop.name) : 'End of the line', end && stop ? `End of the line · ${coming}` : coming]
       : !marks.length && closed ? [name, where()]
       : !stops.length && pass && next.q ? [passing, `${coming}, ${far(togo)}`]
@@ -716,7 +761,7 @@ export async function tubeRide(body, scene, cam, canvas, on = {}) {
       const id = q.get('ride'), mine = () => !!ride && R.id === id && !ride.exit;
       if (!rides.some(r => r.id === id)) throw new Error(`no tube-lev ride ${id}`);
       if (!boarded && new URLSearchParams(location.search).get('ride') === id) for (let i = 0; i < 1200 && !mine(); i++) await new Promise(ok => setTimeout(ok, 100));
-      if (!mine()) { if (ride) release(); (on.depart ?? start)({ ride: id, cut: true }); }
+      if (!mine()) { if (ride) release(); (on.depart ?? start)({ ride: id, cut: true }); for (let i = 0; i < 100 && !ride; i++) await new Promise(ok => setTimeout(ok, 50)); }
       if (!ride) throw new Error(`the ${id} ride did not start`);
       ride.sign = R.path.closed && +q.get('dir') < 0 ? -1 : 1;
       PATHS.tubelev.seek(linkAt(q));
@@ -748,6 +793,19 @@ export async function tubeRide(body, scene, cam, canvas, on = {}) {
     // Whether the rider is leaving the train, and whether the rider stands below ground on a platform or while boarding.
 
     leaving: () => !!ride && (!!ride.exit || panel.hidden),
+
+    // For the tunnel's late pieces: whether the picture before the ride must stay, whether the train waits, whether the rider
+    // looks round, and the order of the pieces.
+
+    get blind() {
+      if (!ride?.veil || ride.exit) return false;
+      ride.veil = around(R, place()).length > 0;
+      if (ride.veil) hud(true); else shown = '';
+      return ride.veil;
+    },
+    get held() { return !!ride?.held; },
+    get looking() { return !!drag || !!ride && ride.idle < .4; },
+    rank,
     under: () => !!ride && !!(ride.wait || ride.blend) && R.path.sample(place()).under,
     labels: () => !quiet,
     get state() { return ride; },

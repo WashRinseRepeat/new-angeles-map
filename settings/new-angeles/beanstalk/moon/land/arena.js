@@ -3,6 +3,7 @@
 // serve the landmarks that import them.
 
 import { SITES } from '../layout.js';
+import { atOnce, paced } from '../kit.js';
 import { embers } from './melange.js';
 import { ico } from '../solid.js';
 
@@ -142,40 +143,44 @@ export function live(K) {
       S.parts.length = 0;
     },
     kick(i, t) { uKick.value.setComponent(i, t); },
-    done(dist = 1e9) {
-      reach = dist;
-      const n = parts.reduce((s, g) => s + g.attributes.position.count, 0), out = {}, fill = (name, size, get) => { const a = new Float32Array(n * size); let i = 0; for (const g of parts) { const src = get(g), m = g.attributes.position.count; if (src.array) a.set(src.array, i); else for (let k = 0; k < m; k++) a.set(src, i + k * size); i += m * size; } out[name] = new THREE.BufferAttribute(a, size); };
-      for (const [k, s] of [['position', 3], ['normal', 3], ['color', 3], ['aLook', 4]]) fill(k, s, g => g.attributes[k]);
-      fill('aFx', 4, g => g.fx); fill('aMove', 4, g => g.mv); fill('aTo', 3, g => g.to); fill('aSlim', 3, g => g.slim ?? [0, 0, 0]);
-      const g = new THREE.BufferGeometry(); for (const k in out) g.setAttribute(k, out[k]);
-      const mat = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide });
-      mat.userData.uniforms = { uKick };
-      K.lit(mat, {
-        look: true, slim: true, key: 'live', head: 'uniform vec2 uKick; varying vec4 vFx;', emit: `
-          float m = vFx.x, u = uTime * vFx.z, k = 1.;
-          if (m > 5.5) { float age = uTime - (vFx.z < .5 ? uKick.x : uKick.y) - vFx.y; k = .12 + vFx.w * step(0., age) * exp(-1.6 * max(age, 0.)); }
-          else if (m > 4.5) k = step(fract(u + vFx.y), vFx.w);
-          else if (m > 3.5) k = .3 + 1.1 * step(.5, cell(vec2(floor(u + vFx.y * 7.), vFx.y * 97.)));
-          else if (m > 2.5) k = cell(vec2(floor(uTime * .9), vFx.y * 31.)) < vFx.w ? .06 + .8 * step(.55, cell(vec2(floor(uTime * 17.), vFx.y * 53.))) : 1.;
-          else if (m > 1.5) k = 1. + vFx.w * .5 * sin(6.2832 * (u + vFx.y));
-          else if (m > .5) k = .3 + vFx.w * exp(-9. * fract(u - vFx.y));
-          totalEmissiveRadiance = max(totalEmissiveRadiance + own * vLook.y * (k - 1.), vec3(0.));`,
-      });
-      const was = mat.onBeforeCompile;
-      mat.onBeforeCompile = s => {
-        was(s);
-        s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec4 aFx; varying vec4 vFx; uniform float uTime; ${MOVE}`)
-          .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = moved(normal, uTime, 0.);').replace('#include <begin_vertex>', 'vec3 transformed = moved(position, uTime, 1.); vFx = aFx;')
-          .replace('vec4 wp0 = vec4(position, 1.); vec3 wn0 = normal;', 'vec4 wp0 = vec4(transformed, 1.); vec3 wn0 = objectNormal;').replace('transformed += normalize(normal)', 'transformed += normalize(objectNormal)');
-      };
-      mesh = new THREE.Mesh(g, mat);
-      mesh.frustumCulled = false; mesh.userData.noShadow = true;
-      K.group.add(mesh);
-      parts.length = 0;
-      return mesh;
-    },
+    done: dist => atOnce(steps(dist)),
+    later: (rest, dist) => paced(steps(dist), rest),
     show(d) { mesh.visible = d < reach; },
   };
+  function* steps(dist = 1e9) {
+    reach = dist;
+    let n = 0;
+    for (const [i, g] of parts.entries()) { n += g.attributes.position.count; if (i % 20 === 19) yield; }
+    const out = {}, fill = function* (name, size, get) { const a = new Float32Array(n * size); let i = 0; for (const [q, g] of parts.entries()) { if (q % 100 === 99) yield; const src = get(g), m = g.attributes.position.count; if (src.array) a.set(src.array, i); else for (let k = 0; k < m; k++) a.set(src, i + k * size); i += m * size; } out[name] = new THREE.BufferAttribute(a, size); };
+    for (const [k, s] of [['position', 3], ['normal', 3], ['color', 3], ['aLook', 4]]) { yield; yield* fill(k, s, g => g.attributes[k]); }
+    for (const [k, s, get] of [['aFx', 4, g => g.fx], ['aMove', 4, g => g.mv], ['aTo', 3, g => g.to], ['aSlim', 3, g => g.slim ?? [0, 0, 0]]]) { yield; yield* fill(k, s, get); }
+    const g = new THREE.BufferGeometry(); for (const k in out) g.setAttribute(k, out[k]);
+    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide });
+    mat.userData.uniforms = { uKick };
+    K.lit(mat, {
+      look: true, slim: true, key: 'live', head: 'uniform vec2 uKick; varying vec4 vFx;', emit: `
+        float m = vFx.x, u = uTime * vFx.z, k = 1.;
+        if (m > 5.5) { float age = uTime - (vFx.z < .5 ? uKick.x : uKick.y) - vFx.y; k = .12 + vFx.w * step(0., age) * exp(-1.6 * max(age, 0.)); }
+        else if (m > 4.5) k = step(fract(u + vFx.y), vFx.w);
+        else if (m > 3.5) k = .3 + 1.1 * step(.5, cell(vec2(floor(u + vFx.y * 7.), vFx.y * 97.)));
+        else if (m > 2.5) k = cell(vec2(floor(uTime * .9), vFx.y * 31.)) < vFx.w ? .06 + .8 * step(.55, cell(vec2(floor(uTime * 17.), vFx.y * 53.))) : 1.;
+        else if (m > 1.5) k = 1. + vFx.w * .5 * sin(6.2832 * (u + vFx.y));
+        else if (m > .5) k = .3 + vFx.w * exp(-9. * fract(u - vFx.y));
+        totalEmissiveRadiance = max(totalEmissiveRadiance + own * vLook.y * (k - 1.), vec3(0.));`,
+    });
+    const was = mat.onBeforeCompile;
+    mat.onBeforeCompile = s => {
+      was(s);
+      s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec4 aFx; varying vec4 vFx; uniform float uTime; ${MOVE}`)
+        .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = moved(normal, uTime, 0.);').replace('#include <begin_vertex>', 'vec3 transformed = moved(position, uTime, 1.); vFx = aFx;')
+        .replace('vec4 wp0 = vec4(position, 1.); vec3 wn0 = normal;', 'vec4 wp0 = vec4(transformed, 1.); vec3 wn0 = objectNormal;').replace('transformed += normalize(normal)', 'transformed += normalize(objectNormal)');
+    };
+    mesh = new THREE.Mesh(g, mat);
+    mesh.frustumCulled = false; mesh.userData.noShadow = true;
+    K.group.add(mesh);
+    parts.length = 0;
+    return mesh;
+  }
 }
 
 // Light in the air, one additive draw. Kinds: beam (a cone that fades toward its end), holo (a projected solid with scan
@@ -211,49 +216,51 @@ export function air(K) {
       limb([.09, .92, 0], [.34, .62, .3], .1); limb([.34, .62, .3], [.24, .2, .02], .07); limb([-.09, .92, 0], [-.3, .5, -.14], .1); limb([-.3, .5, -.14], [-.62, .22, -.42], .07);
       add(new THREE.SphereGeometry(.13 * s, 12, 8).translate(...q(.66, 2.24, .2)), 'holo', 0xfff0b0, { ...o, k: (o.k ?? 1) * 1.6 });
     },
-    done(dist = 1e9) {
-      reach = dist;
-      const pos = [], nor = [], uv = [], a = [], b = [], col = [], mv = [], to = [];
-      for (const p of parts) { const P = p.g.attributes.position, N = p.g.attributes.normal; for (let i = 0; i < P.count; i++) { pos.push(P.getX(i), P.getY(i), P.getZ(i)); nor.push(N.getX(i), N.getY(i), N.getZ(i)); uv.push(p.uv?.[i * 2] ?? 0, p.uv?.[i * 2 + 1] ?? 0); a.push(...p.a); b.push(...p.b); col.push(...p.col); mv.push(...p.mv); to.push(...p.to); } }
-      const g = new THREE.BufferGeometry();
-      for (const [k, v, n] of [['position', pos, 3], ['normal', nor, 3], ['uv', uv, 2], ['aA', a, 4], ['aB', b, 2], ['aCol', col, 3], ['aMove', mv, 4], ['aTo', to, 3]]) g.setAttribute(k, new THREE.Float32BufferAttribute(v, n));
-      mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
-        uniforms: { uTime: K.light.uTime, uNight: K.light.uNight, uPuff }, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
-        vertexShader: `attribute vec4 aA; attribute vec2 aB; attribute vec3 aCol; uniform float uTime, uPuff; varying vec4 vA; varying vec3 vC, vP, vN; varying vec2 vUv; ${MOVE}
-          void main() {
-            vec3 p = moved(position, uTime, 1.); float k = aB.y; vA = aA; vUv = uv; vN = moved(normal, uTime, 0.);
-            if (aA.x > 1.5 && aA.x < 2.5 && aA.w > 0.) { float f = fract(uTime * aA.z + aA.y); p.y += aA.w * f; k *= sin(3.14159 * f); }
-            vec4 wp = modelMatrix * vec4(p, 1.), mv = viewMatrix * wp;
-            if (aA.x > 5.5) { float age = max(uTime - uPuff, 0.); mv = viewMatrix * modelMatrix * vec4(p + aTo * (1. - exp(-age * .9)), 1.); mv.xy += uv * aB.x * (.4 + age * .4); k *= step(uPuff, uTime) * smoothstep(0., .4, age) * exp(-age * .6); }
-            if (aA.x > 1.5 && aA.x < 2.5) mv.xy += uv * aB.x;
-            vP = wp.xyz; vC = aCol * k * smoothstep(4., 30., -mv.z); gl_Position = projectionMatrix * mv;
-          }`,
-        fragmentShader: `uniform float uTime, uNight; varying vec4 vA; varying vec3 vC, vP, vN; varying vec2 vUv;
-          float h(vec2 p) { vec3 q = fract(vec3(p.xyx) * vec3(.1031, .1030, .0973)); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
-          void main() {
-            float m = vA.x, t = uTime, a = 0., nv = abs(dot(normalize(vN), normalize(cameraPosition - vP))); vec3 c = vC;
-            if (m < .5) a = pow(clamp(1. - vUv.y, 0., 1.), 1.6) * nv * nv * .6;
-            else if (m < 1.5) a = (.16 + 1.1 * pow(max(1. - nv, 0.), 1.6)) * mix(.55 + .45 * sin(vP.y * 5. - t * 5.), .8, smoothstep(.15, .5, fwidth(vP.y) * 1.2)) * (.85 + .15 * step(.08, h(vec2(floor(t * 13.), vA.y * 9.)))) * (1. + .8 * smoothstep(.95, 1., fract(vP.y * .045 - t * .22)));
-            else if (m < 2.5 || m > 5.5) { float r = max(1. - length(vUv), 0.); a = r * r * (vA.w > 0. ? 1. : 1. + .35 * sin(6.2832 * (t * vA.z + vA.y))); }
-            else if (m < 3.5) { float r = length(vUv - .5) * 2., f = fract(r * max(vA.w, 1.) - t * vA.z - vA.y); a = exp(-7. * (1. - f)) * (1. - r) * 1.4; }
-            else if (m < 4.5) { vec2 q = vP.xz; float w = sin(q.x * .9 + t * .8 + sin(q.y * .7)) + sin(q.y * 1.3 - t * .6 + q.x * .3); a = (.35 + .5 * smoothstep(.6, 1.9, w)) * (1. - pow(length(vUv - .5) * 2., 6.)); }
-            else {
-              float tick = floor(t * vA.z + vA.y * 5.), f = fract(t * vA.z + vA.y * 5.), k = h(vec2(tick, vA.y * 40.)); vec2 g = vUv * vec2(6. * vA.w, 6.), id = floor(g);
-              vec3 alt = k < .33 ? c : k < .66 ? c.gbr * .8 + c * .3 : c.brg * .8 + c * .3;
-              float bars = step(h(vec2(id.y, tick)) * .85, vUv.x) * step(.25, fract(g.y)), blob = smoothstep(.34, .3, length((vUv - vec2(.7, .5)) * vec2(vA.w, 1.)));
-              a = (.22 + .5 * bars * step(vUv.x, .55) + .8 * blob) * (.8 + .2 * sin(vP.y * 6. - t * 5.)) * smoothstep(0., .04, f); c = alt;
-              a *= step(.02, vUv.x) * step(vUv.x, .98) * step(.04, vUv.y) * step(vUv.y, .96);
-            }
-            gl_FragColor = vec4(c * a * mix(.85, 1.1, uNight), 1.);
-          }`,
-      }));
-      mesh.frustumCulled = false; mesh.renderOrder = 5; mesh.userData.noShadow = true;
-      K.group.add(mesh);
-      parts.length = 0;
-      return mesh;
-    },
+    done: dist => atOnce(steps(dist)),
+    later: (rest, dist) => paced(steps(dist), rest),
     show(d) { mesh.visible = d < reach; },
   };
+  function* steps(dist = 1e9) {
+    reach = dist;
+    const pos = [], nor = [], uv = [], a = [], b = [], col = [], mv = [], to = [];
+    for (const p of parts) { const P = p.g.attributes.position, N = p.g.attributes.normal; yield; for (let i = 0; i < P.count; i++) { pos.push(P.getX(i), P.getY(i), P.getZ(i)); nor.push(N.getX(i), N.getY(i), N.getZ(i)); uv.push(p.uv?.[i * 2] ?? 0, p.uv?.[i * 2 + 1] ?? 0); a.push(...p.a); b.push(...p.b); col.push(...p.col); mv.push(...p.mv); to.push(...p.to); } }
+    const g = new THREE.BufferGeometry();
+    for (const [k, v, n] of [['position', pos, 3], ['normal', nor, 3], ['uv', uv, 2], ['aA', a, 4], ['aB', b, 2], ['aCol', col, 3], ['aMove', mv, 4], ['aTo', to, 3]]) yield g.setAttribute(k, new THREE.Float32BufferAttribute(v, n));
+    mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
+      uniforms: { uTime: K.light.uTime, uNight: K.light.uNight, uPuff }, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+      vertexShader: `attribute vec4 aA; attribute vec2 aB; attribute vec3 aCol; uniform float uTime, uPuff; varying vec4 vA; varying vec3 vC, vP, vN; varying vec2 vUv; ${MOVE}
+        void main() {
+          vec3 p = moved(position, uTime, 1.); float k = aB.y; vA = aA; vUv = uv; vN = moved(normal, uTime, 0.);
+          if (aA.x > 1.5 && aA.x < 2.5 && aA.w > 0.) { float f = fract(uTime * aA.z + aA.y); p.y += aA.w * f; k *= sin(3.14159 * f); }
+          vec4 wp = modelMatrix * vec4(p, 1.), mv = viewMatrix * wp;
+          if (aA.x > 5.5) { float age = max(uTime - uPuff, 0.); mv = viewMatrix * modelMatrix * vec4(p + aTo * (1. - exp(-age * .9)), 1.); mv.xy += uv * aB.x * (.4 + age * .4); k *= step(uPuff, uTime) * smoothstep(0., .4, age) * exp(-age * .6); }
+          if (aA.x > 1.5 && aA.x < 2.5) mv.xy += uv * aB.x;
+          vP = wp.xyz; vC = aCol * k * smoothstep(4., 30., -mv.z); gl_Position = projectionMatrix * mv;
+        }`,
+      fragmentShader: `uniform float uTime, uNight; varying vec4 vA; varying vec3 vC, vP, vN; varying vec2 vUv;
+        float h(vec2 p) { vec3 q = fract(vec3(p.xyx) * vec3(.1031, .1030, .0973)); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+        void main() {
+          float m = vA.x, t = uTime, a = 0., nv = abs(dot(normalize(vN), normalize(cameraPosition - vP))); vec3 c = vC;
+          if (m < .5) a = pow(clamp(1. - vUv.y, 0., 1.), 1.6) * nv * nv * .6;
+          else if (m < 1.5) a = (.16 + 1.1 * pow(max(1. - nv, 0.), 1.6)) * mix(.55 + .45 * sin(vP.y * 5. - t * 5.), .8, smoothstep(.15, .5, fwidth(vP.y) * 1.2)) * (.85 + .15 * step(.08, h(vec2(floor(t * 13.), vA.y * 9.)))) * (1. + .8 * smoothstep(.95, 1., fract(vP.y * .045 - t * .22)));
+          else if (m < 2.5 || m > 5.5) { float r = max(1. - length(vUv), 0.); a = r * r * (vA.w > 0. ? 1. : 1. + .35 * sin(6.2832 * (t * vA.z + vA.y))); }
+          else if (m < 3.5) { float r = length(vUv - .5) * 2., f = fract(r * max(vA.w, 1.) - t * vA.z - vA.y); a = exp(-7. * (1. - f)) * (1. - r) * 1.4; }
+          else if (m < 4.5) { vec2 q = vP.xz; float w = sin(q.x * .9 + t * .8 + sin(q.y * .7)) + sin(q.y * 1.3 - t * .6 + q.x * .3); a = (.35 + .5 * smoothstep(.6, 1.9, w)) * (1. - pow(length(vUv - .5) * 2., 6.)); }
+          else {
+            float tick = floor(t * vA.z + vA.y * 5.), f = fract(t * vA.z + vA.y * 5.), k = h(vec2(tick, vA.y * 40.)); vec2 g = vUv * vec2(6. * vA.w, 6.), id = floor(g);
+            vec3 alt = k < .33 ? c : k < .66 ? c.gbr * .8 + c * .3 : c.brg * .8 + c * .3;
+            float bars = step(h(vec2(id.y, tick)) * .85, vUv.x) * step(.25, fract(g.y)), blob = smoothstep(.34, .3, length((vUv - vec2(.7, .5)) * vec2(vA.w, 1.)));
+            a = (.22 + .5 * bars * step(vUv.x, .55) + .8 * blob) * (.8 + .2 * sin(vP.y * 6. - t * 5.)) * smoothstep(0., .04, f); c = alt;
+            a *= step(.02, vUv.x) * step(vUv.x, .98) * step(.04, vUv.y) * step(vUv.y, .96);
+          }
+          gl_FragColor = vec4(c * a * mix(.85, 1.1, uNight), 1.);
+        }`,
+    }));
+    mesh.frustumCulled = false; mesh.renderOrder = 5; mesh.userData.noShadow = true;
+    K.group.add(mesh);
+    parts.length = 0;
+    return mesh;
+  }
 }
 
 // ---------- the arena ----------

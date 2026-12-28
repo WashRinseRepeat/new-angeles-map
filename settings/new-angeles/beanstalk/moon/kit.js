@@ -51,6 +51,7 @@
 //   deep()   a second set of shapes, one mesh plus one for its px bars, with letters() and beacon() of its own. Its
 //     .group holds them, so a build can hide it or move it.
 //   part(fill, { deep: true }), copies(fill, places, { deep: true })   a moving part and an instanced set down there.
+//   again(seed, rest)   a second kit with a group of its own, for a part that builds after the colony.
 //   deepLit(mat, o)   lit() for a material of a landmark's own. In emit, uNight is always 1.
 
 import * as THREE from 'three';
@@ -324,6 +325,45 @@ export const tallOf = light => r => { guard(light).uTall.value = r.getDrawingBuf
 
 export const whiten = m => { m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(m.count * 3).fill(1), 3); return m; };
 
+// Standing copies as plain numbers, for the far copy (work() in shape.js).
+
+const distant = ({ g, places }) => {
+  const { center: { x, y, z }, radius } = g.boundingSphere ?? solid.sphere(g);
+  return { g: { index: g.index?.array, center: { x, y, z }, attributes: Object.fromEntries(['position', 'normal', 'color', 'aLook'].map(k => [k, { array: g.attributes[k].array, itemSize: g.attributes[k].itemSize }])) }, radius, places: places.map(p => p.elements) };
+};
+
+// One triangle without size that stands in for a mesh to come: same material, and attributes of the same sizes. Drawn
+// once, it links the program that the mesh will need. many stands in for an instanced mesh.
+
+export function stand(mat, sizes, many = false) {
+  const g = new THREE.BufferGeometry(), m = many ? new THREE.InstancedMesh(g, mat, 1) : new THREE.Mesh(g, mat);
+  for (const [name, size] of Object.entries(sizes)) g.setAttribute(name, new THREE.BufferAttribute(new Float32Array(size * 3), size));
+  m.userData.noShadow = true;
+  m.frustumCulled = m.visible = false;
+  return m;
+}
+
+// Loose triangles as one geometry, in steps. The shapes may be spent after it.
+
+export function* joined(parts) {
+  const out = new THREE.BufferGeometry();
+  let count = 0;
+  for (const [i, g] of parts.entries()) { count += g.attributes.position.count; if (i % 20 === 19) yield; }
+  for (const [name, size] of [['position', 3], ['normal', 3], ['color', 3], ['aLook', 4]]) {
+    const a = new Float32Array(count * size);
+    let at = 0;
+    for (const [i, g] of parts.entries()) { const from = g.attributes[name].array; a.set(from, at); at += from.length; if (i % 200 === 199) yield; }
+    out.setAttribute(name, new THREE.BufferAttribute(a, size));
+    yield;
+  }
+  return out;
+}
+
+// Runs a generator to its end, at once or with a pause wherever rest() asks for one.
+
+export function atOnce(steps) { for (;;) { const { done, value } = steps.next(); if (done) return value; } }
+export async function paced(steps, rest) { for (;;) { const { done, value } = steps.next(); if (done) return value; const wait = rest(); if (wait) await wait; } }
+
 // ---------- the kit ----------
 
 const _q = new THREE.Quaternion(), _m = new THREE.Matrix4(), _a = new V(), _b = new V();
@@ -331,7 +371,7 @@ const _q = new THREE.Quaternion(), _m = new THREE.Matrix4(), _a = new V(), _b = 
 // ctx: at(x, z) ground height, light, mat (the shared material), lamps, places, holes. center is the landmark's x, z.
 
 export function kit(ctx, { x: cx = 0, z: cz = 0, seed = 1, accent = 0xffffff } = {}) {
-  const group = new THREE.Group(), layers = [], standing = [], below = [], { at } = ctx;
+  const group = new THREE.Group(), layers = [], standing = [], below = [], movers = [], waits = [], { at } = ctx;
   let s = seed * 7919 | 0;
   const rnd = () => { s = s + 0x6d2b79f5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
   const P = (x, h, z) => new V(x, at(x, z) + h, z);
@@ -353,10 +393,10 @@ export function kit(ctx, { x: cx = 0, z: cz = 0, seed = 1, accent = 0xffffff } =
       add(g, o = {}) {
         const { color = HUE.iron, win = 0, glow = 0, gloss = .25, kind = 0, at: p, px = 0 } = o;
         if (g.index) g = solid.flat(g);
-        if (!g.attributes.normal) solid.facet(g);
+        if (!g.recipe && !g.attributes.normal) solid.facet(g);
         if (p) solid.shift(g, p.x ?? p[0], p.y ?? p[1], p.z ?? p[2]);
         solid.paint(g, color, win, glow, gloss, kind);
-        for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'color', 'aLook'].includes(k)) g.deleteAttribute(k);
+        if (!g.recipe) for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'color', 'aLook'].includes(k)) g.deleteAttribute(k);
         if (px) g.slim = [o.sr ?? .3, px, o.gone ?? 0];
         parts.push(g);
         return S;
@@ -489,28 +529,27 @@ export function kit(ctx, { x: cx = 0, z: cz = 0, seed = 1, accent = 0xffffff } =
       fin(x, y, z, w = 20, h = 4) { return S.box(x, y, z, w, h, .3, { color: HUE.chalk, gloss: .1 }); },
       geometry: () => { const g = mergeGeometries(parts); parts.length = 0; return g; },
 
-      // Splits the shapes into the plain ones and the thin ones (px), as meshes. Empties the set.
+      // Splits the shapes into the plain ones and the thin ones (px), as meshes. Empties the set. finish() sends them to
+      // the workers, unless something reads them before.
 
       meshes() {
-        const out = [], thin = parts.filter(g => g.slim), thick = parts.filter(g => !g.slim);
-        if (thick.length) out.push(new THREE.Mesh(mergeGeometries(thick), mat));
-        if (thin.length) {
-          const g = mergeGeometries(thin);
-          g.setAttribute('aSlim', new THREE.BufferAttribute(slimOf(thin), 3));
-          out.push(wires(g));
-        }
+        const out = [], thin = parts.filter(g => g.slim), thick = parts.filter(g => !g.slim), join = (gs, slim) => { const g = mergeGeometries(gs); if (slim) g.setAttribute('aSlim', new THREE.BufferAttribute(slimOf(gs), 3)); return g; };
+        const merged = (gs, slim) => { const g = new solid.Merged(gs, () => join(gs, slim)); movers.push(g); return g; };
+        if (thick.length) out.push(new THREE.Mesh(merged(thick, false), mat));
+        if (thin.length) out.push(wires(merged(thin, true)));
         parts.length = 0;
         return out;
       },
 
-      // The same meshes for the graphics card only (pack in solid.js), built in short steps.
+      // The same meshes for the graphics card only (send() in solid.js). They stay empty until the jobs in waits are done.
+      // far asks for the far copy too, which comes with job.
 
-      async packed() {
-        const out = [], thin = parts.filter(g => g.slim), thick = parts.filter(g => !g.slim);
-        parts.length = 0;
-        if (thick.length) out.push(new THREE.Mesh(await solid.pack(thick, rest), mat));
-        if (thin.length) out.push(wires(await solid.pack(thin, rest, slimOf(thin))));
-        return out;
+      async packed(far = null) {
+        const all = parts.splice(0);
+        if (!all.length && !far) return [];
+        const { out: [plain, thin], done } = await solid.send(all, rest, { far });
+        waits.push(done);
+        return Object.assign([...plain ? [new THREE.Mesh(plain, mat)] : [], ...thin ? [wires(thin)] : []], { job: done });
       },
     };
     Object.assign(S, more(S, { at, rnd, P, HUE, lights }));
@@ -580,6 +619,11 @@ export function kit(ctx, { x: cx = 0, z: cz = 0, seed = 1, accent = 0xffffff } =
       return m;
     },
 
+    // A second kit at the same place with its own group, for a part that builds later. Labels, lamp pools and holes are
+    // done by then, so it keeps none.
+
+    again(seed, rest) { const n = kit({ ...ctx, rest, points: null, places: [], lamps: [], holes: [] }, { x: cx, z: cz, seed, accent }); return Object.assign(n, { quality: K.quality, cut: K.cut }); },
+
     // A material of the landmark's own that takes the same sunlight (see lit above).
 
     lit: (mat, o) => lit(mat, ctx.light, o),
@@ -593,12 +637,15 @@ export function kit(ctx, { x: cx = 0, z: cz = 0, seed = 1, accent = 0xffffff } =
     beacon(p, color, o = {}) { L.beacon(p, color, o); return K; },
     crew(x, z, r, o = {}) { L.crew(x, z, r, o); return K; },
 
-    // Merges everything. Called once by colony.js. far: false keeps the landmark out of the far batches (far.js), glow
-    // scales its light there. A mesh with userData.far shows at any distance and comes back in stay.
+    // Merges everything. Called once by colony.js, which shows the group once the jobs in waits are done. far: false
+    // keeps the landmark out of the far batches (far.js), glow scales its light there. A mesh with userData.far shows at
+    // any distance and comes back in stay.
 
     async finish({ far = true, glow = 1 } = {}) {
-      const lod = far && ctx.far ? await ctx.far.add(ctx.slot, K.parts, standing, G.geos, glow, rest) : -1, stay = [];
-      for (const m of await K.packed()) group.add(m);
+      const lod = far && ctx.far ? ctx.slot : -1, stay = [], main = await K.packed(lod >= 0 ? { glow, copies: standing.map(distant) } : null);
+      if (lod >= 0) waits.push(ctx.far.add(ctx.slot, main.job, G.geos, glow));
+      if (main.length) group.add(...main);
+      for (const g of movers) waits.push((await solid.sendMerged(g, rest))?.done);
       for (const l of layers) if (l.shapes?.parts.length) {
         const ms = await l.shapes.packed();
         l.mesh = ms.length > 1 ? new THREE.Group().add(...ms) : ms[0];
@@ -607,7 +654,7 @@ export function kit(ctx, { x: cx = 0, z: cz = 0, seed = 1, accent = 0xffffff } =
       for (const n of below) for (const m of [...await n.packed(), ...n.signs.meshes(), n.lights.mesh()]) if (m) { m.userData.noShadow = true; n.group.add(m); }
       for (const m of [G.mesh(), ...T.meshes(), ctx.points ? null : L.mesh()]) if (m) group.add(m);
       if (lod >= 0) group.traverse(o => { if (o.userData.far) stay.push(o); });
-      return { group, stay, center: new V(cx, at(cx, cz), cz), layers: layers.filter(l => l.mesh), lod };
+      return { group, stay, center: new V(cx, at(cx, cz), cz), layers: layers.filter(l => l.mesh), lod, waits };
     },
   });
   return K;

@@ -3,10 +3,9 @@
 // foundations.js, seam.js and lavatube.js use, and STRATA, which land/loop.js uses.
 
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PLAN } from '../layout.js';
 import { ridePath } from '../ride-path.js';
-import { face, HUE } from '../kit.js';
+import { atOnce, face, HUE, joined, paced, stand } from '../kit.js';
 import { ico } from '../solid.js';
 
 const V = THREE.Vector3, { sin, cos, sqrt, max, min, abs, floor, PI, hypot } = Math, TAU = PI * 2;
@@ -103,8 +102,25 @@ function shade({ lamps, hoops, fog, haze, peep, glsl = '', lift = 0 }) {
     totalEmissiveRadiance = mix(${v3(fog)}, c, exp(-far * ${haze.toFixed(4)}));`;
 }
 
+function* surface(nu, nv, f, cut = null) {
+  const g = new THREE.BufferGeometry(), pos = [], idx = [];
+  for (let i = 0; i <= nu; i++) { for (let j = 0; j <= nv; j++) pos.push(...f(i / nu, j / nv)); if (i % 4 === 3) yield; }
+  for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) {
+    const p = i * (nv + 1) + j, q = p + nv + 1;
+    if (!cut?.([0, 1, 2].map(k => (pos[p * 3 + k] + pos[(q + 1) * 3 + k]) / 2))) idx.push(p, q, p + 1, p + 1, q, q + 1);
+  }
+  yield;
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+  yield;
+  return g;
+}
+
+// workings() makes the frame and the materials alone. open(K) then starts the hall in a kit. stands are its stand-ins
+// (kit.js).
+
 export function workings(K, a, o) {
-  const path = a.path ?? ridePath(PLAN, K.at), B = a.bore ?? BORE, D = K.deep(), { lift = 0 } = o, S0 = -90, N = 100, F = [];
+  const path = a.path ?? ridePath(PLAN, K.at), B = a.bore ?? BORE, { lift = 0 } = o, S0 = -90, N = 100, F = [];
+  let D = null;
   for (let i = 0; i < N; i++) {
     const p = path.sample(a.s + S0 + i * 2), d = new V(...p.dir), r = new V(-d.z, 0, d.x).normalize(), u = r.clone().cross(d);
     F.push([new V(p.x, p.y, p.z), d, u, r.multiplyScalar(a.side)]);
@@ -119,14 +135,16 @@ export function workings(K, a, o) {
 
   // Bends a merged geometry. On the left side the frame is mirrored, so its triangles turn round.
 
-  function place(g) {
+  function* place(g) {
     const p = g.attributes.position, n = g.attributes.normal, local = p.array.slice(), q = p.array, m = n.array;
     for (let i = 0; i < p.count; i++) {
       const j = i * 3;
+      if (i % 600 === 599) yield;
       if (!(m[j] * m[j] + m[j + 1] * m[j + 1] + m[j + 2] * m[j + 2] > .01)) { m[j] = m[j + 2] = 0; m[j + 1] = 1; }
       const w = spot(local[j], local[j + 1], local[j + 2]), t = turn(local[j], m[j], m[j + 1], m[j + 2]);
       q[j] = w.x - a.x; q[j + 1] = w.y - a.y; q[j + 2] = w.z - a.z; m[j] = t.x; m[j + 1] = t.y; m[j + 2] = t.z;
     }
+    yield;
     if (lift) for (let i = 1; i < local.length; i += 3) local[i] += lift;
     g.setAttribute('aP', new THREE.BufferAttribute(local, 3));
     if (a.side < 0) for (const t of Object.values(g.attributes)) { const e = t.array, z = t.itemSize; for (let i = 0; i < t.count; i += 3) for (let k = 0; k < z; k++) { const b = (i + 1) * z + k, c = (i + 2) * z + k, h = e[b]; e[b] = e[c]; e[c] = h; } }
@@ -163,7 +181,9 @@ export function workings(K, a, o) {
   const sprite = (p, c, k, w) => { const q = spot(...p); for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) { air.pos.push(q.x - a.x, q.y - a.y, q.z - a.z); air.uv.push(x, y); air.col.push(...c); air.k.push(k, w); } };
 
   const W = {
-    D, B, spot, turn, uniforms, mat,
+    B, spot, turn, uniforms, mat,
+    stands: [stand(mat, { position: 3, normal: 3, color: 3, aLook: 4, aP: 3 }), stand(airMat, { position: 3, aUv: 2, aCol: 3, aK: 2 })],
+    open(kit) { K = kit; D = W.D = K.deep(); return W; },
     halo: (p, c, r) => sprite(p, c, 1, r),
     mote: (p, c) => sprite(p, c, 2, K.rnd()),
 
@@ -180,13 +200,11 @@ export function workings(K, a, o) {
 
     // A bent sheet of nu by nv cells through f(u, v) = [x, y, z], u and v from 0 to 1, with smooth normals.
 
-    sheet(S, nu, nv, f, o = {}) {
-      const g = new THREE.BufferGeometry(), pos = [], idx = [];
-      for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) pos.push(...f(i / nu, j / nv));
-      for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) { const p = i * (nv + 1) + j, q = p + nv + 1; idx.push(p, q, p + 1, p + 1, q, q + 1); }
-      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
-      return S.add(g, o);
-    },
+    sheet: (S, nu, nv, f, o) => S.add(atOnce(surface(nu, nv, f)), o),
+
+    // The same for a large sheet, in short steps. cut([x, y, z]) leaves out the cells with their middle there.
+
+    async wide(S, nu, nv, f, o, cut) { S.add(await paced(surface(nu, nv, f, cut), K.rest), o); await K.rest(); },
 
     // An arch round the x axis at x, w wide, between the radii r0 and r1 and the angles t0 and t1. at(t, r) = [y, z].
 
@@ -195,11 +213,17 @@ export function workings(K, a, o) {
       f(-1, r0, 1, r0); f(-1, r0, -1, r1); f(1, r0, 1, r1);
     },
 
-    // Turns shapes into one mesh of the old workings. pivot is the local point the mesh moves about.
+    // Turns shapes into one mesh of the old workings. pivot is the local point the mesh moves about. flush() does the
+    // same in short steps.
 
-    mesh(S, pivot = null) {
-      const g = place(S.parts.length > 1 ? mergeGeometries(S.parts) : S.parts[0]);
-      S.parts.length = 0;
+    mesh: (S, pivot) => atOnce(W.steps(S, pivot)),
+    flush: S => paced(W.steps(S), K.rest),
+    * steps(S, pivot = null) {
+      const parts = S.parts.splice(0);
+      yield;
+      const g = yield* joined(parts);
+      yield;
+      yield* place(g);
       const m = new THREE.Mesh(g, mat);
       m.position.set(a.x, a.y, a.z);
       if (pivot) { const p = spot(...pivot); g.translate(a.x - p.x, a.y - p.y, a.z - p.z); m.position.copy(p); }
@@ -293,30 +317,33 @@ const SIGN = { x: 52, z: BACK(52) - 5, dx: -.42, dz: -.907 }, SIGN_LAMP = [SIGN.
 
 const BAYS = [[-12, 22, 3.2], [46, 30, 3.4]];
 
-export default async function build(K, a) {
-  const { rnd } = K, B = a.bore ?? BORE, bore = y => sqrt(max(B * B - (y + LIFT) ** 2, 0));
+const bore = y => sqrt(max(BORE * BORE - (y + LIFT) ** 2, 0));
 
-  // The cut's cross-section at x: an ellipse from the lintel over the top and down to the floor at the back.
+// The cut's cross-section at x: an ellipse from the lintel over the top and down to the floor at the back.
 
-  const zN = bore(TOP) + .1, hN = TOP - FLOOR;
-  const section = x => {
-    const k = ends(x), back = zN + (BACK(x) - zN) * k, hy = hN + .3 + (HIGH(x) - hN - .3) * k, q = sqrt(1 - (hN / hy) ** 2), A = max((back - zN) / (1 + q), .05);
-    return { A, hy, zc: back - A, t0: PI - Math.asin(hN / hy), back };
-  };
-  const roof = (x, z) => { const { A, hy, zc } = section(x); return FLOOR + hy * sqrt(max(0, 1 - ((z - zc) / A) ** 2)); };
-  const wallAt = (x, y) => { const { A, hy, zc } = section(x); return zc + A * sqrt(max(0, 1 - ((y - FLOOR) / hy) ** 2)); };
-  const bays = BAYS.map(([x, z, d]) => [x, roof(x, z) - d, z]);
-  const W = workings(K, a, {
-    key: 'sealed', lift: LIFT, hoops: [.5, .62, .75], fog: [.0055, .0075, .0105], haze: .005, peep: .45 * (END - 1) + axis(END - 1) - 1.6,
-    lamps: [
-      { p: P(0, 3.6, .9).toArray(), c: [3.6, .52, .36], r: 22, on: '(.62 + .38 * sin(uTime * 1.5))' },
-      { p: P(0, 9.4, 4).toArray(), c: [2.1, 1.85, 1.5], r: 20, dir: P(0, -1.5, -.5).sub(P(0, 9.4, 4)).toArray(), cone: .6 },
-      { p: [0, 7, axis(0) + .6], c: [1.1, 1.25, 1.2], r: 18, on: 'stutter()' },
-      { p: [POLE[0], FLOOR + 6.4, POLE[1]], c: [2.2, 1.25, .5], r: 22 },
-      { p: SIGN_LAMP, c: [1.25, 1.42, 1.5], r: 15, dir: [SIGN.x - SIGN_LAMP[0], FLOOR + 3 - SIGN_LAMP[1], SIGN.z - SIGN_LAMP[2]], cone: .55 },
-      ...bays.map((p, i) => ({ p, c: i ? [.5, .5, .47] : [.56, .5, .42], r: 42 })),
-    ],
-  });
+const zN = bore(TOP) + .1, hN = TOP - FLOOR;
+const section = x => {
+  const k = ends(x), back = zN + (BACK(x) - zN) * k, hy = hN + .3 + (HIGH(x) - hN - .3) * k, q = sqrt(1 - (hN / hy) ** 2), A = max((back - zN) / (1 + q), .05);
+  return { A, hy, zc: back - A, t0: PI - Math.asin(hN / hy), back };
+};
+const roof = (x, z) => { const { A, hy, zc } = section(x); return FLOOR + hy * sqrt(max(0, 1 - ((z - zc) / A) ** 2)); };
+const wallAt = (x, y) => { const { A, hy, zc } = section(x); return zc + A * sqrt(max(0, 1 - ((y - FLOOR) / hy) ** 2)); };
+const bays = BAYS.map(([x, z, d]) => [x, roof(x, z) - d, z]);
+export const prep = (K, a) => workings(K, a, {
+  key: 'sealed', lift: LIFT, hoops: [.5, .62, .75], fog: [.0055, .0075, .0105], haze: .005, peep: .45 * (END - 1) + axis(END - 1) - 1.6,
+  lamps: [
+    { p: P(0, 3.6, .9).toArray(), c: [3.6, .52, .36], r: 22, on: '(.62 + .38 * sin(uTime * 1.5))' },
+    { p: P(0, 9.4, 4).toArray(), c: [2.1, 1.85, 1.5], r: 20, dir: P(0, -1.5, -.5).sub(P(0, 9.4, 4)).toArray(), cone: .6 },
+    { p: [0, 7, axis(0) + .6], c: [1.1, 1.25, 1.2], r: 18, on: 'stutter()' },
+    { p: [POLE[0], FLOOR + 6.4, POLE[1]], c: [2.2, 1.25, .5], r: 22 },
+    { p: SIGN_LAMP, c: [1.25, 1.42, 1.5], r: 15, dir: [SIGN.x - SIGN_LAMP[0], FLOOR + 3 - SIGN_LAMP[1], SIGN.z - SIGN_LAMP[2]], cone: .55 },
+    ...bays.map((p, i) => ({ p, c: i ? [.5, .5, .47] : [.56, .5, .42], r: 42 })),
+  ],
+});
+
+export default async function build(K, a, W = prep(K, a)) {
+  const { rnd } = K, B = BORE;
+  W.open(K);
   const { D: S } = W, concrete = { color: 0x9a948a, kind: 22 }, rust = { color: 0x6a6866, kind: 23, gloss: .5 };
   const steel = { color: 0x565d60, kind: 23, gloss: .5 }, pale = { color: 0x7d8078, kind: 2, gloss: .4 }, hazard = { color: HUE.hazard, kind: 7 };
   const bump = (x, y, z) => .22 * sin(x * .9 + y * 1.3) + .16 * sin(x * 2.1 - z * 1.7 + 2) + .1 * sin(y * 3.7 + x * 3.1);
@@ -341,21 +368,18 @@ export default async function build(K, a) {
   // A sheet like W.sheet, cut along u into pieces that each bend in their own step. They share normals, so the cuts
   // do not show.
 
-  const grid = (nu, nv, f, cuts) => {
-    const g = new THREE.BufferGeometry(), pos = [], idx = [];
-    for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) pos.push(...f(i / nu, j / nv));
-    for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) { const p = i * (nv + 1) + j, q = p + nv + 1; idx.push(p, q, p + 1, p + 1, q, q + 1); }
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
-    return cuts.map(([a, b]) => { const h = new THREE.BufferGeometry(); h.setAttribute('position', g.attributes.position).setAttribute('normal', g.attributes.normal).setIndex(idx.slice(a * nv * 6, b * nv * 6)); return h; });
+  const grid = async (nu, nv, f, cuts) => {
+    const g = await paced(surface(nu, nv, f), K.rest), idx = g.index.array;
+    return cuts.map(([a, b]) => { const h = new THREE.BufferGeometry(); h.setAttribute('position', g.attributes.position).setAttribute('normal', g.attributes.normal).setIndex(new THREE.BufferAttribute(idx.slice(a * nv * 6, b * nv * 6), 1)); return h; });
   };
-  const flush = async () => { await K.rest(); W.mesh(S); await K.rest(); };
+  const flush = () => W.flush(S);
 
   // The cut: vault, floor, and the rock against the bore past both ends of the window.
 
-  const rock = { color: 0xffffff, kind: 20 }, halves = grid(88, 44, (u, v) => vault(C0 + (C1 - C0) * u, v), [[0, 44], [44, 88]]);
+  const rock = { color: 0xffffff, kind: 20 }, halves = await grid(88, 44, (u, v) => vault(C0 + (C1 - C0) * u, v), [[0, 44], [44, 88]]);
   S.add(halves[0], rock); await flush();
   S.add(halves[1], rock); await flush();
-  W.sheet(S, 80, 24, (u, v) => {
+  await W.wide(S, 80, 24, (u, v) => {
     const x = C0 + (C1 - C0) * u, lo = abs(x) < HALF - .6 ? bore(FLOOR) - .1 : bore(FLOOR) + .3, z = lo + (max(section(x).back + 1, lo + .05) - lo) * v ** 1.4;
     return [x, dust(x, z), z];
   }, { color: 0x8f8a82, kind: 24 });
@@ -584,8 +608,7 @@ export default async function build(K, a) {
 
   for (let i = 0; i < 42; i++) { const f = 40 - i * .92, b = .15 + .5 * sin(i * .17) + (i % 2 ? .17 : -.17) + (f < 13 ? 1.5 : 0), p = P(b, 0, f); if (f > 1.6) S.box(p.x, dust(p.x, p.z) - .02, p.z, .3, .03, .13, { yaw: Math.atan(SLANT), color: 0x5c5850, kind: 24 }); }
 
-  await K.rest();
-  W.mesh(S);
+  await W.flush(S);
 
   for (let i = 0; i < 220; i++) { const x = -60 + rnd() * 150; W.mote([x, FLOOR + .3 + rnd() * 9, 8 + rnd() * (section(x).back - 12)], [.10, .11, .12]); }
 

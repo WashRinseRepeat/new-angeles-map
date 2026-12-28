@@ -20,27 +20,30 @@ const FLOOR = -5, SHELF = -1, BENCH = 42, RAMP = -16, ROOF = 19, DRILL = [10, 2.
 const AX = new V(-.5, .06, -.86).normalize(), SW = [AX.z, -AX.x].map(n => n / Math.hypot(AX.x, AX.z));
 const f3 = n => n.toFixed(3);
 
-export default async function build(K, a) {
-  const { rnd } = K, W = workings(K, a, {
-    key: 'founds', hoops: [.62, .78, .95], fog: [.0085, .0095, .011], haze: .0058,
+export const prep = (K, a) => workings(K, a, {
+  key: 'founds', hoops: [.62, .78, .95], fog: [.0085, .0095, .011], haze: .0058,
 
-    // The survey's scanner draws a green line across the drill's face.
+  // The survey's scanner draws a green line across the drill's face.
 
-    glsl: `float sweep = vP.x * ${f3(SW[0])} + vP.z * ${f3(SW[1])} - ${f3(SW[0] * DRILL[0] + SW[1] * DRILL[2])} - 6. * sin(uTime * .5);
-      c += vec3(.12, 1.3, .55) * exp(-sweep * sweep * 10.) * smoothstep(9.8, 8., distance(vP, vec3(${DRILL.join(', ')})));`,
-    lamps: [
-      { p: [0, 3.1, 49], c: [4.3, 4, 3.5], r: 34, dir: [.67, -.02, .74], cone: .72 },
-      { p: [22, 3.1, 50], c: [2.6, 3.5, 4.3], r: 32, dir: [-.77, -.02, .64], cone: .72 },
-      { p: [-45, 10.5, 26], c: [3.2, 2.2, 1.15], r: 38 },
-      { p: [-10, 8, 15], c: [3, 2, 1], r: 22 },
-      { p: [30, 9.5, 24], c: [3, 2.1, 1.1], r: 32 },
-      { p: [37, 7, 54], c: [3.2, 2.2, 1.2], r: 34 },
-      { p: [-34, 11, 60], c: [2.6, 1.8, .95], r: 36 },
-      { p: [68, 7, 64], c: [2.6, 1.7, .8], r: 30, on: '(.85 + .15 * sin(uTime * 2.1) * sin(uTime * 5.3))' },
-      { p: [-79, 1.4, 11], c: [1.6, 1, .45], r: 7 },
-      { p: [79, 1.6, 12], c: [.5, 1.2, 1], r: 7, on: '(.75 + .25 * sin(uTime * 1.3))' },
-    ],
-  });
+  glsl: `float sweep = vP.x * ${f3(SW[0])} + vP.z * ${f3(SW[1])} - ${f3(SW[0] * DRILL[0] + SW[1] * DRILL[2])} - 6. * sin(uTime * .5);
+    c += vec3(.12, 1.3, .55) * exp(-sweep * sweep * 10.) * smoothstep(9.8, 8., distance(vP, vec3(${DRILL.join(', ')})));`,
+  lamps: [
+    { p: [0, 3.1, 49], c: [4.3, 4, 3.5], r: 34, dir: [.67, -.02, .74], cone: .72 },
+    { p: [22, 3.1, 50], c: [2.6, 3.5, 4.3], r: 32, dir: [-.77, -.02, .64], cone: .72 },
+    { p: [-45, 10.5, 26], c: [3.2, 2.2, 1.15], r: 38 },
+    { p: [-10, 8, 15], c: [3, 2, 1], r: 22 },
+    { p: [30, 9.5, 24], c: [3, 2.1, 1.1], r: 32 },
+    { p: [37, 7, 54], c: [3.2, 2.2, 1.2], r: 34 },
+    { p: [-34, 11, 60], c: [2.6, 1.8, .95], r: 36 },
+    { p: [68, 7, 64], c: [2.6, 1.7, .8], r: 30, on: '(.85 + .15 * sin(uTime * 2.1) * sin(uTime * 5.3))' },
+    { p: [-79, 1.4, 11], c: [1.6, 1, .45], r: 7 },
+    { p: [79, 1.6, 12], c: [.5, 1.2, 1], r: 7, on: '(.75 + .25 * sin(uTime * 1.3))' },
+  ],
+});
+
+export default async function build(K, a, W = prep(K, a)) {
+  const { rnd } = K;
+  W.open(K);
   const { D: S, B } = W, bore = y => sqrt(max(B * B - y * y, 0)), concrete = { color: 0x9c968c, kind: 22 }, rust = { color: 0x6a6866, kind: 23, gloss: .5 }, steel = { color: 0x4c5254, kind: 23, gloss: .5 }, rock = { color: 0xffffff, kind: 20 };
   const bump = (x, y, z) => .3 * sin(x * .7 + y * 1.1 + z * .3) + .22 * sin(x * 1.9 - z * 1.5 + 2) + .14 * sin(y * 3.1 + x * 2.7 + z * 2.2);
   const v = (x, y, z) => new V(x, y, z), clamp01 = t => min(1, max(0, t)), smooth = t => { t = clamp01(t); return t * t * (3 - 2 * t); };
@@ -51,7 +54,7 @@ export default async function build(K, a) {
 
   // The shapes merge into a mesh at the end of each part of the build, so no step runs long.
 
-  const flush = async () => { await K.rest(); W.mesh(S); await K.rest(); };
+  const flush = () => W.flush(S);
 
   // ---------- the bore ----------
 
@@ -91,6 +94,7 @@ export default async function build(K, a) {
   // flicker past at speed.
 
   for (const y of [LO + .15, HI]) run(X0, X1, (x0, x1) => S.beam(v(x0, y, bore(y) + .1), v(x1, y, bore(y) + .1), .3, .3, steel));
+  await K.rest();
   for (const h of [.55, 1.05]) run(X0, X1, (x0, x1) => S.bar(v(x0, LO + h, 5.75), v(x1, LO + h, 5.75), .03, { color: HUE.hazard, gloss: .4 }));
   for (let x = X0 + 1; x < X1; x += 6) S.bar(v(x, LO, 5.75), v(x, LO + 1.05, 5.75), .03, { color: HUE.hazard, gloss: .4 });
   await flush();
@@ -110,9 +114,9 @@ export default async function build(K, a) {
     + 2 * exp(-(((back(x) - z) / 6) ** 2));
   const roof = (x, z) => HI + (ROOF + 1.6 * bump(x * .4, 2, z * .4) - 4 * (abs(x) / SPAN) ** 4 - 3 * ((z - 46) / 40) ** 4 - HI) * smooth((z - bore(HI)) / 14);
 
-  W.sheet(S, 112, 48, (p, q) => { const x = -112 + 224 * p, z0 = front(x, bore(LO)), z = z0 + (back(x) + 2.5 - z0) * q; return [x, ground(x, z), z]; }, { color: 0x87817a, kind: 24 });
+  await W.wide(S, 112, 48, (p, q) => { const x = -112 + 224 * p, z0 = front(x, bore(LO)), z = z0 + (back(x) + 2.5 - z0) * q; return [x, ground(x, z), z]; }, { color: 0x87817a, kind: 24 });
   await flush();
-  W.sheet(S, 74, 30, (p, q) => { const x = -111 + 222 * p, z0 = front(x, bore(HI)), z = z0 + (back(x) + 2.5 - z0) * q; return [x, roof(x, z), z]; }, rock);
+  await W.wide(S, 74, 30, (p, q) => { const x = -111 + 222 * p, z0 = front(x, bore(HI)), z = z0 + (back(x) + 2.5 - z0) * q; return [x, roof(x, z), z]; }, rock);
   await flush();
 
   // The back and end walls round the plan, with holes for the older tunnels.
@@ -120,15 +124,15 @@ export default async function build(K, a) {
   const portals = [{ x: 42, r: 2.6 }, { x: 68, r: 2.4 }].map(o => ({ ...o, y: SHELF + 1.6 + o.r * .75, z: back(o.x) - 1.4 }));
   const outline = t => { const c = cos(t), s = sin(t); return [SPAN * Math.sign(c) * abs(c) ** (2 / N), FRONT + (DEEP - FRONT) * abs(s) ** (2 / N)]; };
   const warp = p => p < .25 ? p * 1.2 : p < .65 ? .3 + (p - .25) * .5 : .5 + (p - .65) / .7;
-  holed(S, 150, 24, (p, q) => {
+  await W.wide(S, 150, 24, (p, q) => {
     const [x, z] = outline(warp(p) * PI), y0 = ground(x, z) - 1.5, y1 = roof(x, z) + 2, y = y0 + (y1 - y0) * q, dx = x / SPAN, dz = (z - FRONT) / (DEEP - FRONT), l = Math.hypot(dx, dz) || 1, k = 1.3 * bump(x * .5, y * .6, z * .5) + .5;
     return [x + dx / l * k, y, z + dz / l * k];
-  }, ([x, y, z]) => portals.some(o => (x - o.x) ** 2 + (y - o.y) ** 2 < (o.r + .35) ** 2 && abs(z - o.z) < 4), rock);
+  }, rock, ([x, y, z]) => portals.some(o => (x - o.x) ** 2 + (y - o.y) ** 2 < (o.r + .35) ** 2 && abs(z - o.z) < 4));
   await flush();
 
   // Rock in front of the chamber past each end of the opening: a slanted jamb from the bore, then a straight wall.
 
-  for (const e of [-1, 1]) W.sheet(S, 30, 20, (p, q) => {
+  for (const e of [-1, 1]) await W.wide(S, 30, 20, (p, q) => {
     const yb = FLOOR - 1.5 + (ROOF + 3 - FLOOR) * q, z0 = yb > LO && yb < HI ? bore(yb) : bore(yb < 0 ? LO : HI), u = min(1, p / .3), w = max(0, (p - .3) / .7);
     const x = e * (X1 + 8 * u + (SPAN + 3 - X1 - 8) * w), z = z0 + (FRONT - z0) * u, y = max(ground(x, z) - 1.5, min(roof(x, z) + 2, yb));
     return [x + e * (.5 + .9 * bump(z, y, x)) * min(1, p * 20) * (1 - u * .6), y, z + (.6 + bump(x * .6, y * .7, 3)) * w];
@@ -136,7 +140,7 @@ export default async function build(K, a) {
 
   // The apron under the walkway, sliced concrete with its bars showing.
 
-  W.sheet(S, 70, 4, (p, q) => [X0 + (X1 - X0) * p, LO + .1 + (FLOOR - LO - .4) * q, bore(LO) + .15 + .5 * q], concrete);
+  await W.wide(S, 70, 4, (p, q) => [X0 + (X1 - X0) * p, LO + .1 + (FLOOR - LO - .4) * q, bore(LO) + .15 + .5 * q], concrete);
   await flush();
 
   // ---------- footings and pillars ----------
@@ -157,10 +161,12 @@ export default async function build(K, a) {
   for (const x of GX) for (const z of [20, 32]) column(x, z, (x === -38 && z === 20) || (x === -24 && z === 32));
   for (const [z, x0] of [[20, -77.5], [32, -66.6]]) { S.beam(v(x0, 8.6, z), v(-20, 8.6, z), .9, 1.2, concrete); bars(-20, 8.1, z, .1, .9, 8, -1); }
   for (const x of GX) S.beam(v(x, 8.6, x > -30 ? 19.4 : 7), v(x, 8.6, 32.6), 1.2, .9, concrete);
+  await K.rest();
   for (const [x, w] of [[-66, 2.4], [-52, 2.8], [-38, 3.2], [44, 3.6]]) {
     W.sheet(S, 1, 14, (p, q) => { const y = LO + (HI - LO) * q; return [x + (p - .5) * w, y, bore(y) + .02]; }, concrete);
     for (const e of [-.5, .5]) W.sheet(S, 1, 16, (p, q) => { const y = FLOOR + (roof(x, 9) + 1 - FLOOR) * q, z0 = bore(min(HI, max(LO, y))) + .02; return [x + e * w, y, z0 + (9 - z0) * p]; }, concrete);
     W.sheet(S, 1, 1, (p, q) => [x + (p - .5) * w, FLOOR + (roof(x, 9) + 1 - FLOOR) * q, 9], concrete);
+    await K.rest();
     for (let i = 0; i < 9; i++) { const y = LO + .5 + i * .84, z = bore(y); for (let k = 0; k < 5; k++) S.bar(v(x + (k - 2) * w * .21, y, z + .2), v(x + (k - 2) * w * .21, y, z - .035), .05, { color: 0x7a3a1c, gloss: .5, seg: 7, open: false }); if (i % 3 === 1) bars(x, y, z, w * .8, .4, 3); }
   }
 
@@ -173,6 +179,7 @@ export default async function build(K, a) {
 
   // Blocks fallen from the roof lie about the floor.
 
+  await K.rest();
   for (let i = 0, n = 0; i < 60 && n < 26; i++) {
     const x = -66 + rnd() * 136, z = 13 + rnd() * 27, r = .5 + rnd() ** 2 * 1.6;
     if (GX.some(c => abs(c - x) < 4) || abs(x - LIP[0]) < 6 || abs(x - 46) < 7 || abs(x - 44) < 4 && z < 15) continue;
@@ -215,6 +222,7 @@ export default async function build(K, a) {
   S.beam(cp(0, 0, 0), cp(1, 0, 0), 2.6, .12, ore);
   for (const e of [-1, 1]) { S.beam(cp(0, e * 1.3, .7), cp(1, e * 1.3, .7), .1, 1.5, ore).beam(cp(0, e * 1.36, 1.45), cp(1, e * 1.36, 1.45), .26, .14, steel); for (let i = 0; i <= 8; i++) S.beam(cp(i / 8, e * 1.4, 0), cp(i / 8, e * 1.4, 1.4), .14, .12, steel); }
   for (let i = 0; i <= 8; i++) S.beam(cp(i / 8, -1.4, -.12), cp(i / 8, 1.4, -.12), .14, .16, steel);
+  await K.rest();
   for (let i = 0; i < 90; i++) { const t = rnd(), q = cp(t, (rnd() - .5) * 2.2, .15); S.add(ico(.1 + rnd() * .24, 0), { color: [0x77736b, 0x8f7d66, 0x3c3c42][i % 3], kind: 22, at: q }); }
   for (const t of [.25, .55, .85]) for (const e of [-1, 1]) { const A = cp(t, e * 1.5, -.2), f = v(A.x + e * .5, ground(A.x + e * .5, A.z) - .3, A.z); S.beam(A, f, .26, .26, rust); if (e > 0) S.beam(cp(t, -1.5, -.4), v(f.x, f.y + 1.1, f.z), .1, .1, rust); }
   for (let i = 0; i < 48; i++) { const t = rnd() * TAU, r = sqrt(rnd()) * 4.2, x = LIP[0] + cos(t) * r, z = LIP[2] + 3 + sin(t) * r, s = .08 + rnd() ** 2 * .3; if (z > 7) S.add(ico(s, 0), { color: [0x8a857c, 0x9d8a70, 0x5c5c62][i % 3], kind: 22, at: [x, ground(x, z) + s * .1, z] }); }
@@ -258,9 +266,10 @@ export default async function build(K, a) {
   for (const [i, m] of mouths.entries()) {
     const z0 = bore(m.y), at = (t, r) => [m.x + r * cos(t), m.y + r * sin(t)];
     W.sheet(S, 40, 3, (p, q) => { const [x, y] = at(p * TAU, m.r + .75 - q * .75), z = bore(min(abs(y), 6)); return [x, y, z - (q > .9 ? .16 : q < .1 ? 0 : .16)]; }, concrete);
-    W.sheet(S, 26, 14, (p, q) => { const [x, y] = at(p * TAU, m.r * (1 + .1 * bump(p * 20, q * 9, i))), z = bore(min(abs(y), 6)); return [x + q * q * 3 * (i ? 1 : -1), max(y, m.y - 1.7), z - .15 + q * 12]; }, rock);
+    await W.wide(S, 26, 14, (p, q) => { const [x, y] = at(p * TAU, m.r * (1 + .1 * bump(p * 20, q * 9, i))), z = bore(min(abs(y), 6)); return [x + q * q * 3 * (i ? 1 : -1), max(y, m.y - 1.7), z - .15 + q * 12]; }, rock);
     for (const x of [-2, -1.5, -1, -.5, 0, .5, 1, 1.5, 2]) { const h = sqrt(m.r ** 2 - x * x); S.bar(v(m.x + x, m.y - h, bore(m.y - h) - .05), v(m.x + x, m.y + h, bore(m.y + h) - .05), .055, { ...rust, seg: 7 }); }
     for (const y of [-1.2, 0, 1.2]) { const h = sqrt(m.r ** 2 - y * y); S.beam(v(m.x - h, m.y + y, bore(m.y + y) - .02), v(m.x + h, m.y + y, bore(m.y + y) - .02), .06, .14, rust); }
+    await K.rest();
     for (const q of [2.5, 6, 9.5]) for (const e of [-1, 1]) { S.beam(v(m.x + e * 1.9 + (i ? .2 : -.2) * q * .3, m.y - 1.7, z0 + q), v(m.x + e * 1.6 + (i ? .2 : -.2) * q * .3, m.y + 1.6, z0 + q), .2, .2, rust); if (e > 0) S.beam(v(m.x - 1.8 + (i ? .06 : -.06) * q, m.y + 1.6, z0 + q), v(m.x + 1.8 + (i ? .06 : -.06) * q, m.y + 1.6, z0 + q), .2, .22, rust); }
     for (const e of [-.5, .5]) S.beam(v(m.x + e, m.y - 1.6, z0 + .3), v(m.x + e + (i ? 1.4 : -1.4), m.y - 1.6, z0 + 10), .08, .12, { ...rust, gloss: .8 });
     S.add(ico(.12, 1), { color: i ? 0x9affd8 : 0xffb561, glow: 2, at: [m.x, m.y + 1.3, z0 + 4.6] });
@@ -294,7 +303,8 @@ export default async function build(K, a) {
       for (let i = 0; i < 5; i++) S.add(ico(.35 + rnd() * .2, 0), { color: [0x8f7d66, 0x5c5c62][i % 2], kind: 22, at: q((rnd() - .5) * 1.1, 1.1, (rnd() - .5) * 2.6) });
       for (const a of [-1, 1]) for (const b of [-1.1, 1.1]) S.bar(q(a * .72, 0, b), q(a * .92, 0, b), .3, { color: 0x2a2a2c, seg: 10, open: false });
     };
-    car(o.x, 56, 0); car(o.x, 60.2, 0); car(o.x, 64.4, .03);
+    car(o.x, 56, 0); await K.rest(); car(o.x, 60.2, 0); await K.rest(); car(o.x, 64.4, .03);
+    await K.rest();
     car(o.x - 1.6, 50.2, .5, 1.25);
     for (let i = 0; i < 14; i++) { const x = o.x - 3 + rnd() * 2.6, z = 48 + rnd() * 3.4, r = .15 + rnd() * .3; S.add(ico(r, 0), { color: [0x8f7d66, 0x5c5c62, 0x77736b][i % 3], kind: 22, at: [x, ground(x, z) + r * .3, z] }); }
   }
@@ -311,6 +321,7 @@ export default async function build(K, a) {
     W.cone([x, y - .12, z], [0, -1, 0], 12, 6.5, w ? [.075, .048, .022] : [.03, .045, .06]);
   }
   for (const [p, q] of [[[-71, 12, 24], [-45, 11, 26]], [[-45, 11, 26], [-10, 8.6, 15]], [[-10, 8.6, 15], [30, 10.1, 24]], [[30, 10.1, 24], [37, 7.6, 54]], [[-45, 11, 26], [-34, 11.6, 60]], [[30, 10.1, 24], [62, 13, 26]], [[-34, 11.6, 60], [37, 7.6, 54]], [[37, 7.6, 54], [68, 7.6, 64]]]) S.sag(v(...p), v(...q), .035, .03, 14, { color: 0x1c1c1c });
+  await K.rest();
   for (const [x, z, dir] of [[0, 49, [.67, -.02, .74]], [22, 50, [-.77, -.02, .64]]]) {
     const s = v(x, ground(x, z), z), h = 4.1, d = v(...dir);
     for (let i = 0; i < 3; i++) S.bar(s.clone().add(v(cos(i * 2.1) * .9, 0, sin(i * 2.1) * .9)), s.clone().add(v(0, 1.6, 0)), .04, steel);
@@ -378,15 +389,3 @@ export default async function build(K, a) {
 }
 
 // A sheet like W.sheet, without the cells whose middle cut(point) takes.
-
-function holed(S, nu, nv, f, cut, o) {
-  const g = new THREE.BufferGeometry(), pos = [], idx = [];
-  for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) pos.push(...f(i / nu, j / nv));
-  for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) {
-    const p = i * (nv + 1) + j, q = p + nv + 1;
-    if (cut([0, 1, 2].map(k => (pos[p * 3 + k] + pos[(q + 1) * 3 + k]) / 2))) continue;
-    idx.push(p, q, p + 1, p + 1, q, q + 1);
-  }
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
-  return S.add(g, o);
-}

@@ -5,7 +5,8 @@
 
 import { bowl, crossing } from '../land/cinch.js';
 import { LINE, R } from '../land/city.js';
-import { LONG, deck } from './cinch-deck.js';
+import { stand } from '../kit.js';
+import { LONG, clear, deck } from './cinch-deck.js';
 
 const LAP = 5, SLEEVE = 14, FACE = 11, YOKE = 48;
 
@@ -18,7 +19,22 @@ export const OPEN = (a, at) => {
   return c ? { len: c.s1 - c.s0 + LAP * (c.ends[0] + c.ends[1]), mid: (c.s0 + c.s1 + LAP * (c.ends[1] - c.ends[0])) / 2 - a.s, sides: 'both', lo: -9, hi: 9, guide: false } : null;
 };
 
-export default async function build(K, a) {
+export function prep({ THREE }) {
+  const glass = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true,
+    vertexShader: 'attribute float aTurn; varying float vT; varying vec3 vP, vN; void main() { vT = aTurn; vP = position; vN = normal; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }',
+    fragmentShader: `varying float vT; varying vec3 vP, vN;
+      void main() {
+        float f = pow(clamp(1. - abs(dot(normalize(vN), normalize(cameraPosition - vP))), 0., 1.), 3.), px = max(fwidth(vT), 1e-5), e = abs(fract(vT * 6. + .5) - .5) / 6.;
+        float seam = (1. - smoothstep(.002, .002 + px, e)) * (1. - smoothstep(.004, .02, px));
+        gl_FragColor = vec4(mix(vec3(.10, .15, .18), vec3(.45, .5, .5), f), .02 + .2 * f + .2 * seam);
+      }`,
+  });
+  const panes = clear(THREE);
+  return { glass, panes, stands: [stand(glass, { position: 3, normal: 3, aTurn: 1 }), stand(panes, { position: 3, normal: 3, uv: 2 })] };
+}
+
+export default async function build(K, a, { glass, panes } = prep(K)) {
   const hit = mine(a, K.at);
   if (!hit) return null;
   const { THREE, V, TAU, face } = K, B = bowl(K.at), { X, Y, Z } = B, { s0, s1 } = hit, { path } = a, { cos, sin, hypot, ceil, max, min, round } = Math;
@@ -65,7 +81,8 @@ export default async function build(K, a) {
   yokes.sort((a, b) => a - b);
 
   let gates = null;
-  const main = await K.part(async S => {
+  const S = K.deep(), main = S.group;
+  {
 
     // The guideway is an open frame, so a rider sees the terraces and the garden between the rails.
     // A lit line on the crown shows the tube from afar, as on the lines above ground.
@@ -75,24 +92,34 @@ export default async function build(K, a) {
     for (const k of [-1, 1]) {
       sweep(S, slab(k * 1.95 - .6, k * 1.95 + .6, -3.2, -2.7), T0, T1, { color: STEEL });
       for (const e of [-.52, .52]) sweep(S, [[k * 1.95 + e - .05, -2.66], [k * 1.95 + e + .05, -2.66]], A, E, { color: LINE, glow: .8 });
+      await K.rest();
       sweep(S, slab(k * 3.6 - .12, k * 3.6 + .12, -3.1, -2.5), A, E, { color: PALE });
+      await K.rest();
     }
+    await K.rest();
     for (let s = T0 + 4; s < T1; s += 4) S.beam(q(s, -3.6, -2.95), q(s, 3.6, -2.95), .34, .22, { color: DARK });
     for (const [a, b] of airs) steps(a, b, 12).forEach((s, i, n) => { if (i) S.bar(q(n[i - 1], 0, R + .15), q(s, 0, R + .15), .2, { color: LINE, glow: 1.4, px: 1.15, seg: 3, open: true }); });
+
+    await K.rest();
 
     // A keel under the tube with a zigzag, and a string of lanterns along both edges.
 
     sweep(S, slab(-.3, .3, -6.6, -6.1), T0, T1, { color: STEEL });
     const zig = steps(T0, T1, 8);
     zig.forEach((s, i) => { if (i) for (const k of [-1, 1]) S.beam(q(zig[i - 1], i % 2 ? k * 3.6 : 0, i % 2 ? -3.1 : -6.2), q(s, i % 2 ? 0 : k * 3.6, i % 2 ? -6.2 : -3.1), .2, .2, { color: PALE }); });
+    await K.rest();
     zig.forEach((s, i) => { if (i % 2 === 0 && glazed(s)) for (const k of [-1, 1]) { const p = q(s, k * 5.1, -2.9); S.beam(q(s, k * 3.6, -2.8), q(s, k * 5.1, -2.5), .12, .12, { color: PALE }); S.drum(p.x, p.y - .5, p.z, .26, .26, .6, { seg: 6, color: AMBER, glow: 1.2 }); } });
     await K.rest();
 
     // Slim hoops every 24 m, and a yoke at each hanger. Two cables leave the yoke, pinch under a collar and go on as one
     // line to the roof's net. Under each second yoke a tie goes down to the street or the garden.
 
-    for (let s = s0 + 24; s < s1 - 16; s += 24) if (glazed(s) && !yokes.some(y => Math.abs(y - s) < 9)) { hoop(S, s, R + .02, R + .24, .5, { color: PALE }); hoop(S, s, R - .05, R + .01, .16, { color: LINE, glow: .9 }); }
-    yokes.forEach((s, i) => {
+    for (let s = s0 + 24; s < s1 - 16; s += 24) if (glazed(s) && !yokes.some(y => Math.abs(y - s) < 9)) {
+      await K.rest();
+      hoop(S, s, R + .02, R + .24, .5, { color: PALE }); hoop(S, s, R - .05, R + .01, .16, { color: LINE, glow: .9 });
+    }
+    for (const [i, s] of yokes.entries()) {
+      await K.rest();
       const f = at(s), rad = hypot(f.o.x - X, f.o.z - Z), pinch = q(s, 0, 30), roof = new V(f.o.x, Y + B.roof(rad), f.o.z);
       hoop(S, s, R + .02, R + .6, 1.6, { color: STEEL }); hoop(S, s, R - .06, R + .01, .4, { color: AMBER, glow: 1.2 });
       for (const k of [-1, 1]) {
@@ -107,7 +134,7 @@ export default async function build(K, a) {
         const low = q(s, 0, -20), foot = new V(f.o.x, Y + B.tread(rad), f.o.z);
         if (low.y - foot.y > 12) { for (const k of [-1, 1]) S.bar(q(s, k * 3.6, -3.1), low, .12, { color: 0xc8b890, glow: .25, seg: 5, px: .7 }); S.bar(low, foot, .2, { color: 0xc8b890, glow: .2, seg: 5, px: .7 }); S.drum(foot.x, foot.y, foot.z, 1.8, 1.4, 1.6, { seg: 8, color: CRETE }); }
       }
-    });
+    }
     await K.rest();
 
     // The mouths: a lined sleeve in the rock, a collar over the hole in the terrace wall, and a frame on two legs. Its
@@ -115,7 +142,10 @@ export default async function build(K, a) {
 
     for (const [s, d] of [[s0, 1], [s1, -1]].filter((_, i) => hit.ends[i])) {
       const inn = s - d * SLEEVE, out = s + d * FACE, lo = min(inn, out), hi = max(inn, out);
-      sweep(S, circle(6.2), lo, hi, { color: 0x6c7683 }, 5); sweep(S, circle(6.9), lo, hi, { color: STEEL }, 5);
+      sweep(S, circle(6.2), lo, hi, { color: 0x6c7683 }, 5);
+      await K.rest();
+      sweep(S, circle(6.9), lo, hi, { color: STEEL }, 5);
+      await K.rest();
       hoop(S, s, 6.8, 9, 11, { color: CRETE, kind: 4 });
       for (let k = 0; k < 6; k++) { hoop(S, inn + d * (2 + k * 4), 5.9, 6.25, .7, { color: PALE }); hoop(S, inn + d * (4 + k * 4), 6.05, 6.18, .24, { color: AMBER, glow: 1.6 }); }
       const W = 14.6, H = 8.6, plate = new THREE.Shape([[-W, -H + 2.6], [-W + 2.6, -H], [W - 2.6, -H], [W, -H + 2.6], [W, H - 2.6], [W - 2.6, H], [2.6 - W, H], [-W, H - 2.6]].map(p => new THREE.Vector2(...p)));
@@ -125,6 +155,7 @@ export default async function build(K, a) {
       put(S, new THREE.RingGeometry(6.15, 7, 40).translate(0, 0, .86), out, d, { color: HAZARD, kind: 7, glow: .4 });
       put(S, new THREE.TorusGeometry(6.1, .16, 6, 40).translate(0, 0, .95), out, d, { color: LINE, glow: 2.2 });
       for (const k of [-1, 1]) {
+        await K.rest();
         const half = new THREE.Shape();
         half.moveTo(0, -5.9); for (let i = 0; i <= 14; i++) { const a = -TAU / 4 + TAU / 2 * i / 14; half.lineTo(cos(a) * 5.9, sin(a) * 5.9); } half.closePath();
         const leaf = new THREE.ExtrudeGeometry(half, { depth: .9, bevelEnabled: false }).translate(0, 0, -.45);
@@ -137,10 +168,10 @@ export default async function build(K, a) {
         S.beam(new V(leg.x, leg.y - H + 1, leg.z), new V(leg.x, foot - .5, leg.z), 2.2, 2.2, { color: CRETE, kind: 4 });
       }
       box(0, H + 1.2, 0, 21, 2.4, 1.2, { color: DARK });
+      await K.rest();
     }
-    if (hall) { await K.rest(); gates = await deck({ K, S, signs, hit, all: crossing(K.at), B, q, at, sweep, slab, quads, steps, away }); }
-  }, { deep: true });
-  main.traverse(o => { o.frustumCulled = false; });
+    if (hall) { await K.rest(); gates = await deck({ K, S, signs, hit, all: crossing(K.at), B, q, at, sweep, slab, quads, steps, away, glass: panes }); }
+  }
 
   // Signs: the town's name where the sleeve starts, the next place on the ride over each mouth, and a number at each yoke.
 
@@ -164,16 +195,7 @@ export default async function build(K, a) {
     })); }
     const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)).setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)).setAttribute('aTurn', new THREE.Float32BufferAttribute(turn, 1));
     g.setIndex(idx);
-    const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true,
-      vertexShader: 'attribute float aTurn; varying float vT; varying vec3 vP, vN; void main() { vT = aTurn; vP = position; vN = normal; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }',
-      fragmentShader: `varying float vT; varying vec3 vP, vN;
-        void main() {
-          float f = pow(clamp(1. - abs(dot(normalize(vN), normalize(cameraPosition - vP))), 0., 1.), 3.), px = max(fwidth(vT), 1e-5), e = abs(fract(vT * 6. + .5) - .5) / 6.;
-          float seam = (1. - smoothstep(.002, .002 + px, e)) * (1. - smoothstep(.004, .02, px));
-          gl_FragColor = vec4(mix(vec3(.10, .15, .18), vec3(.45, .5, .5), f), .02 + .2 * f + .2 * seam);
-        }`,
-    }));
+    const m = new THREE.Mesh(g, glass);
     m.renderOrder = 4; m.frustumCulled = false; m.userData.noShadow = true;
     main.add(m);
   }

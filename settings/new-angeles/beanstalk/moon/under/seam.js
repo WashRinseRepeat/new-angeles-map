@@ -5,6 +5,7 @@
 // It stands in the local space of workings() (sealed.js): x along the ride, y up, z out to the hint's side.
 
 import * as THREE from 'three';
+import { stand } from '../kit.js';
 import { workings } from './sealed.js';
 import { ico } from '../solid.js';
 
@@ -58,8 +59,8 @@ const DUST_F = `varying vec2 vUv; varying vec4 vHow;
     gl_FragColor = vec4(vec3(1., .66, .36) * vHow.w * smoothstep(1., .2, r) * (.25 + .75 * n) * smoothstep(1., 0., r) * smoothstep(0., .12, vHow.x) * (1. - vHow.x), 1.);
   }`;
 
-export default async function build(K, a) {
-  const { rnd } = K, WARM = [4.6, 3, 1.45], FLOOD = [5.4, 3.5, 1.7], RZ = face(RX, bandAt(RX)) - 6.6 - 5.6 * RK;
+const WARM = [4.6, 3, 1.45], FLOOD = [5.4, 3.5, 1.7], RZ = face(RX, bandAt(RX)) - 6.6 - 5.6 * RK;
+export const prep = (K, a) => {
   const W = workings(K, a, {
     key: 'seam', hoops: [.5, .58, .7], fog: [.014, .0105, .0075], haze: .0072,
     lamps: [
@@ -87,6 +88,17 @@ export default async function build(K, a) {
         c = mix(c * 1.25, lit, in_);
       }`,
   });
+
+  // Dust from the drills.
+
+  W.dust = new THREE.ShaderMaterial({ uniforms: { uTime: K.light.uTime }, vertexShader: DUST_V, fragmentShader: DUST_F, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+  W.stands.push(stand(W.dust, { position: 3, aAt: 3, aHow: 4 }));
+  return W;
+};
+
+export default async function build(K, a, W = prep(K, a)) {
+  const { rnd } = K;
+  W.open(K);
   const { D: S, B } = W, v = (x, y, z) => new V(x, y, z), bore = y => sqrt(max(B * B - y * y, 0)), rust = { color: 0x6a6866, kind: 23, gloss: .4 }, ochre = { color: OCHRE, kind: 2, gloss: .5 };
   const rock = { color: 0xffffff, kind: 20 };
 
@@ -96,19 +108,16 @@ export default async function build(K, a) {
   // is a mesh of its own.
 
   for (const h of [0, 1]) {
-    W.sheet(S, 90, 40, (u, w) => { const x = along((h + u) / 2), y = FLOOR - .6 + w * (crown(x) + .4 - FLOOR + .6); return [x, y, face(x, y)]; }, rock);
-    W.mesh(S);
-    await K.rest();
+    await W.wide(S, 90, 40, (u, w) => { const x = along((h + u) / 2), y = FLOOR - .6 + w * (crown(x) + .4 - FLOOR + .6); return [x, y, face(x, y)]; }, rock);
+    await W.flush(S);
   }
 
   // The roof climbs from the window's head to the face, with more rows near the bore. Then the floor.
 
-  W.sheet(S, 110, 26, (u, w) => { const x = along(u), q = w * w, z = 2.7 + (rim(x) - 2.7) * q; return [x, roofY(x, q) + .6 * bump(x, 3, z) * min(1, q * 6), z]; }, rock);
-  W.mesh(S);
-  await K.rest();
-  W.sheet(S, 110, 28, (u, w) => { const x = along(u), z = 5.6 + w * (back(x) + 2 - 5.6); return [x, heap(x, z), z]; }, { color: 0x8a7660, kind: 24 });
-  W.mesh(S);
-  await K.rest();
+  await W.wide(S, 110, 26, (u, w) => { const x = along(u), q = w * w, z = 2.7 + (rim(x) - 2.7) * q; return [x, roofY(x, q) + .6 * bump(x, 3, z) * min(1, q * 6), z]; }, rock);
+  await W.flush(S);
+  await W.wide(S, 110, 28, (u, w) => { const x = along(u), z = 5.6 + w * (back(x) + 2 - 5.6); return [x, heap(x, z), z]; }, { color: 0x8a7660, kind: 24 });
+  await W.flush(S);
 
   // A vent duct hangs under the roof. A string of lamps lights the near floor.
 
@@ -156,8 +165,7 @@ export default async function build(K, a) {
   for (let i = r0; i < S.parts.length; i++) S.parts[i].applyMatrix4(M);
   for (const j of joints) for (const p of j) p.applyMatrix4(M);
   for (const [, , r] of joints) S.beam(v(r.x, r.y - .15, r.z - 2.4), v(r.x, r.y - .15, face(r.x, r.y) + 1.6), .45, .33, { color: 0x6c7276, kind: 23, gloss: .6 });
-  W.mesh(S);
-  await K.rest();
+  await W.flush(S);
 
   // ---------- the conveyor ----------
 
@@ -231,8 +239,7 @@ export default async function build(K, a) {
     if (i && i % 2 === 0) S.beam(v(x, LO, bore(LO) + .3), v(x, HI, bore(HI) + .2), .2, .26, { color: DARK, gloss: .6 });
   }
   for (const e of [-1, 1]) W.arch(S, e * HALF, 1, B - .3, B + 1.2, Math.asin(LO / B), Math.asin(HI / B), 16, (t, r) => [r * sin(t), r * cos(t)], { color: 0x9c968c, kind: 22 });
-  W.mesh(S);
-  await K.rest();
+  await W.flush(S);
 
   // ---------- what moves ----------
 
@@ -271,7 +278,7 @@ export default async function build(K, a) {
   for (const [x, y, z, ...h] of puffs) { const p = W.spot(x, y, z); for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) { pos.push(i, j, 0); where.push(p.x - a.x, p.y - a.y, p.z - a.z); how.push(...h); } }
   const g = new THREE.BufferGeometry();
   for (const [k, d, n] of [['position', pos, 3], ['aAt', where, 3], ['aHow', how, 4]]) g.setAttribute(k, new THREE.Float32BufferAttribute(d, n));
-  const dust = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: { uTime: K.light.uTime }, vertexShader: DUST_V, fragmentShader: DUST_F, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+  const dust = new THREE.Mesh(g, W.dust);
   dust.position.set(a.x, a.y, a.z); dust.frustumCulled = false; dust.renderOrder = 3;
   S.group.add(dust);
 

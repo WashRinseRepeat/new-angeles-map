@@ -8,11 +8,16 @@
 // pressure doors, and goes on as a bore through the rock. station.js builds each stop, and one model for the stops of an
 // interchange. Sights underground are modules in under/ (HEINLEIN.md). A line ends in a buffer behind its first and last stops.
 //
-// build() returns { rides, ride(id), inside(cam), under(on), guest(o), update }, and path, lane and portals of the ride "loop".
+// Harriman's cavern and the first MOUTH meters behind each hood build with the colony, because both show from above ground.
+// The rest of the underground builds later, in pieces: the bore in lengths of CHUNK meters, each sight and each stop.
+//
+// build() returns { rides, ride(id), inside(cam), under(on), guest(o), late, raise(piece, rest, seat), update }, and path,
+// lane and portals of the ride "loop".
 // Each ride is { id, name, color, closed, path, lane, portals, stops, music }. inside is true while the camera rides in a
 // bore behind closed doors, riding while it is anywhere in a tube. under(true) then hides what stands above ground.
 // guest({ id, s, dir, open }) shows the train that a rider waits for: its first car's middle, its way along the ride and how
-// far its doors stand open. guest(null) takes it away.
+// far its doors stand open. guest(null) takes it away. late lists the pieces to come as { name, spans: [{ ride, s0, len }] },
+// in the order in which they build. raise() builds one.
 
 import * as THREE from 'three';
 import { PLAN, SITES } from '../layout.js';
@@ -20,6 +25,7 @@ import { concourse } from '../floor.js';
 import { COVER, TAIL, interchanges, network, passes, rampOf, ridePaths, ridesOf, shallows, trackEnds } from '../ride-path.js';
 import { PACE, END_DWELL } from '../ride-time.js';
 import * as station from '../station.js';
+import { room } from '../under/service.js';
 import { STRATA } from '../under/sealed.js';
 import { CAR, DOORS, car, head, tail } from '../train.js';
 import { LINE, R, pylon, tubeGlass } from './city.js';
@@ -40,6 +46,10 @@ const BORE = 6.4, RAIL = -2.7, WALK = -2.3, EDGE = 3.9, FOOT = asin(WALK / BORE)
 // train's middle to the middle of its first car, and FREE the free track between two trains at a stop.
 
 const LANE = 1.95, SPEED = 70, CARS = 5, GAP = CAR, MID = GAP * (CARS - 1) / 2, FREE = 20;
+
+// How the bore is cut into pieces. A mouth ends behind its pressure doors, which stay shut until the bore near them stands.
+
+const MOUTH = 13, CHUNK = 800;
 
 // The trench's half width and its floor under the tube's center.
 
@@ -150,10 +160,10 @@ const leaf = (HUE, s) => n => {
 
 // ---------- cells ----------
 
-// A mesh along all the rides is cut into cells of CELL meters in plan, so that only the cells in view draw. The cells
+// A mesh along all the rides is cut into cells of size meters in plan, so that only the cells in view draw. The cells
 // share the mesh's vertices. Each keeps its sphere in reach.
 
-const CELL = 1000, cellOf = (x, z, d = CELL) => `${floor(x / d)},${floor(z / d)}`;
+const cellOf = (x, z, d) => `${floor(x / d)},${floor(z / d)}`;
 function cells(mesh, size) {
   const g = mesh.geometry, P = g.attributes.position.array, idx = g.index?.array, n = idx ? idx.length : P.length / 3, lists = new Map(), out = new THREE.Group();
   for (let i = 0; i < n; i += 3) {
@@ -182,11 +192,11 @@ function cells(mesh, size) {
 // Adds a ride's shapes to the kit and its glass, rock, hoops and pylons to all, which build() turns into one mesh each.
 
 async function lay(K, ride, path, index, all) {
-  const { HUE, P, at, group, quality } = K, low = quality === 'low', { len, closed } = path, { D, keep, glass, posts, wall, hoops, bigs, taken, below } = all, { name } = ride;
+  const { HUE, P, at, group, quality } = K, low = quality === 'low', { len, closed } = path, { D, keep, glass, posts, taken, below, late, line, primer } = all, { name } = ride;
 
   // s wraps on a loop and runs on on a line. ahead(a, b) is the way from a to b, below 0 only on a line.
 
-  const wrap = s => (closed ? ((s % len) + len) % len : s), ahead = (a, b) => wrap(b - a), signed = (a, b) => { const d = ahead(a, b); return closed && d > len / 2 ? d - len : d; }, apart = (a, b) => abs(signed(a, b)), has = (s0, n, s) => { const d = ahead(s0, s); return d >= 0 && d < n; };
+  const wrap = s => (closed ? ((s % len) + len) % len : s), ahead = (a, b) => { const d = wrap(b - a); return closed && len - d < 1e-3 ? 0 : d; }, signed = (a, b) => { const d = ahead(a, b); return closed && d > len / 2 ? d - len : d; }, apart = (a, b) => abs(signed(a, b)), has = (s0, n, s) => { const d = ahead(s0, s); return d >= 0 && d < n; };
 
   // A point of the ride with r, the level unit vector to the right of travel.
 
@@ -388,93 +398,138 @@ async function lay(K, ride, path, index, all) {
       if (!open) continue;
       const s0 = wrap(h.s + (open.mid ?? 0) - open.len / 2), right = open.sides === 'left' ? -h.side : h.side;
       if (gaps.some(o => o.hall && (has(s0, open.len, o.s0) || has(o.s0, o.len, s0)))) continue;
-      let api;
-      await below(async () => { api = await mod.default(K, a); });
-      if (api) { live.push({ ...api, at: { x: h.x, z: h.z } }); gaps.push({ s0, len: open.len, kind: h.kind, side: open.sides === 'both' ? 0 : right, lo: max(FOOT, asin(max(-1, open.lo / BORE))), hi: asin(min(1, open.hi / BORE)), sill: open.lo < WALK, guide: open.guide ?? h.kind !== 'harriman', walk: open.walk ?? h.kind === 'foundations' }); }
+      const soon = h.kind === 'harriman', kept = soon ? null : mod.prep?.(K, a), join = api => live.push({ ...api, at: { x: h.x, z: h.z } });
+      if (kept === null && !soon) continue;
+      let api = !soon;
+      if (soon) await below(async () => { api = await mod.default(K, a); if (api) join(api); });
+      else for (const o of kept?.stands ?? []) primer.add(o);
+      if (api) { gaps.push({ s0, len: open.len, kind: h.kind, side: open.sides === 'both' ? 0 : right, lo: max(FOOT, asin(max(-1, open.lo / BORE))), hi: asin(min(1, open.hi / BORE)), sill: open.lo < WALK, guide: open.guide ?? h.kind !== 'harriman', walk: open.walk ?? h.kind === 'foundations' });
+        if (!soon) late.push({ name: h.kind, spans: [{ ride: ride.id, s0, len: open.len }], gap: gaps.at(-1), make: async K => { const api = await mod.default(K, a, kept); return api && (() => join(api)); } });
+      }
     } catch (e) { console.error(`${name}: sight "${h.kind}"`, e); }
     await K.rest();
   }
 
-  // The stretches of the bore that skip() does not take, as [start, length].
-
-  const stretches = (t, skip) => split(t.s0, t.length, gaps.filter(skip));
-  const inGap = (s, f = () => true) => gaps.find(o => f(o) && has(o.s0, o.len, s));
-
   // ---------- the bore ----------
 
-  for (const t of spans) {
-    for (const [s0, length] of stretches(t, o => !o.side)) {
-      const sides = gaps.filter(o => o.side && has(s0, length, o.s0)), marks = new Set([0, length]);
-      for (let k = 4; k < length - 1; k += 4) marks.add(k);
-      for (const o of sides) { marks.add(ahead(s0, o.s0)); marks.add(min(length, ahead(s0, o.s0) + o.len)); }
-      const ks = [...marks].sort((a, b) => a - b), turns = [...new Set([...Array.from({ length: 25 }, (_, i) => FOOT + (PI - 2 * FOOT) * i / 24), ...sides.flatMap(o => (o.side > 0 ? [o.lo, o.hi] : [PI - o.lo, PI - o.hi]))])].sort((a, b) => a - b);
+  // Builds the bore from s0 on: its wall, the lights, pipes and walkways, the guideway and the hoops. D takes the shapes,
+  // group the wall and the hoops. A gap in shut gets closed instead, for a sight or a stop that did not build.
+
+  async function dig({ D, group, rest }, s0, length, shut = null) {
+    const cut = (skip = () => true) => split(s0, length, gaps.filter(o => o !== shut && skip(o))), inGap = s => gaps.find(o => o !== shut && has(o.s0, o.len, s)), part = shut?.side;
+    for (const [s1, n] of cut(o => !o.side)) {
+      const sides = gaps.filter(o => o.side && o !== shut && has(s1, n, o.s0)).concat(part ? shut : []), marks = new Set([0, n]);
+      for (let k = 4; k < n - 1; k += 4) marks.add(k);
+
+      // Every piece between the same two halls has the same points round its rings, so the pieces meet without a crack.
+
+      const run = spans.flatMap(t => split(t.s0, t.length, gaps.filter(o => !o.side))).find(([a, m]) => has(a, m, s1 + .01)), kin = run ? gaps.filter(o => o.side && has(...run, o.s0)) : sides;
+      for (const o of sides) { marks.add(ahead(s1, o.s0)); marks.add(min(n, ahead(s1, o.s0) + o.len)); }
+      const ks = [...marks].sort((a, b) => a - b), turns = [...new Set([...Array.from({ length: 25 }, (_, i) => FOOT + (PI - 2 * FOOT) * i / 24), ...kin.flatMap(o => (o.side > 0 ? [o.lo, o.hi] : [PI - o.lo, PI - o.hi]))])].sort((a, b) => a - b);
+      const wall = { pos: [], b: [], idx: [] };
       let base = -1;
-      ks.forEach((k, i) => {
-        const q = spot(s0 + k), start = wall.pos.length / 3;
+      for (const [i, k] of ks.entries()) {
+        const q = spot(s1 + k), start = wall.pos.length / 3;
         for (const a of turns) { const p = off(q, cos(a) * BORE, sin(a) * BORE); wall.pos.push(p.x, p.y, p.z); wall.b.push(wrap(q.s), a, q.r[0], q.r[1]); }
         if (base >= 0) for (let j = 0; j + 1 < turns.length; j++) {
           const mk = (ks[i - 1] + k) / 2, ma = (turns[j] + turns[j + 1]) / 2;
-          if (sides.some(o => { const d = mk - ahead(s0, o.s0), a = o.side > 0 ? ma : PI - ma; return d > 0 && d < o.len && a > o.lo && a < o.hi; })) continue;
+          const open = sides.find(o => { const d = mk - ahead(s1, o.s0), a = o.side > 0 ? ma : PI - ma; return d > 0 && d < o.len && a > o.lo && a < o.hi; });
+          if (part ? open !== shut : open) continue;
           const a = base + j, b = start + j; wall.idx.push(a, b, a + 1, a + 1, b, b + 1);
         }
         base = start;
-      });
-      await K.rest();
+        if (i % 8 === 7) await rest();
+      }
+      if (wall.idx.length) group.add(line.rock(wall));
+      await rest();
 
-      // The crown light, two pipes with their brackets, and a cable tray.
+      // The crown light.
 
-      const qs = steps(s0, length, 6);
+      if (part) continue;
+      const qs = steps(s1, n, 6);
       sweep(D, qs, [[-.45, 6.3], [-.3, 5.95], [.3, 5.95], [.45, 6.3]], { color: LINE, glow: 1.7 });
       sweep(D, qs, [[-.75, 6.33], [-.55, 5.85], [-.45, 5.85], [-.45, 6.3]], { color: 0x4b5054, gloss: .5 });
       sweep(D, qs, [[.75, 6.33], [.55, 5.85], [.45, 5.85], [.45, 6.3]], { color: 0x4b5054, gloss: .5 });
+      await rest();
     }
+
+    // Two pipes with their brackets, and a cable tray.
+
     const round_ = (u, h, r, n = 6) => Array.from({ length: n + 1 }, (_, i) => [u + cos(i / n * TAU) * r, h + sin(i / n * TAU) * r]);
-    for (const [s0, length] of stretches(t, () => true)) {
-      const qs = steps(s0, length, 6);
+    for (const [s1, n] of cut()) {
+      const qs = steps(s1, n, 6);
       sweep(D, qs, round_(-4.75, 3.7, .32), { color: 0x9c5a34, kind: 2, gloss: .5 });
+      await rest();
       sweep(D, qs, round_(-5.25, 2.9, .2), { color: 0x7f8b92, gloss: .6 });
+      await rest();
       sweep(D, qs, [[5.6, 2.6], [4.9, 2.5], [4.9, 2.8]], { color: 0x54585a, gloss: .4 });
       sweep(D, qs, round_(5.2, 2.72, .16, 4), { color: 0x23262a });
-      await K.rest();
+      await rest();
     }
 
     // Where the floor ends at an open bridge, a wall closes the space under it.
 
-    for (const o of gaps.filter(o => !o.guide && has(t.s0, t.length, o.s0))) for (const s of [o.s0, o.s0 + o.len]) {
+    if (!shut) for (const o of gaps.filter(o => !o.guide)) for (const s of [o.s0, o.s0 + o.len]) if (abs(signed(s0, s)) < .01 || has(s0, length - .01, s)) {
       const n = 24, low = -PI - FOOT, sill = new THREE.Shape([...Array.from({ length: n + 1 }, (_, i) => { const a = low + (FOOT - low) * i / n; return new THREE.Vector2(cos(a) * BORE, sin(a) * BORE); }), new THREE.Vector2(EDGE, WALK), new THREE.Vector2(EDGE, RAIL), new THREE.Vector2(-EDGE, RAIL), new THREE.Vector2(-EDGE, WALK)]);
       D.add(new THREE.ExtrudeGeometry(sill, { depth: .5, bevelEnabled: false }).translate(0, 0, -.25).applyMatrix4(turned(spot(s))), { color: 0x4b5054, kind: 2, gloss: .3 });
       for (const f of [-1, 1]) for (const u of [-1, 1]) D.add(new THREE.BoxGeometry(BORE * cos(FOOT) - EDGE, .3, .04).translate(u * (EDGE + BORE * cos(FOOT)) / 2, WALK - .2, f * .27).applyMatrix4(turned(spot(s))), { color: HUE.hazard, kind: 7, glow: .35 });
       for (const f of [-1, 1]) D.add(new THREE.BoxGeometry(EDGE * 2, .08, .04).translate(0, RAIL - .1, f * .27).applyMatrix4(turned(spot(s))), { color: HUE.amber, glow: 1.5 });
+      await rest();
     }
 
-    // The walkways with their lit edges and a handrail, and the channel for the guideway.
+    // The walkways with their lit edges and a handrail, and the channel for the guideway. Another piece has what a gap in
+    // shut never held back.
 
-    for (const [s0, length] of stretches(t, o => !o.side && !o.walk)) {
-      const qs = steps(s0, length, 6);
+    if (!shut || !part && !shut.walk) for (const [s1, n] of cut(o => !o.side && !o.walk)) {
+      const qs = steps(s1, n, 6);
       sweep(D, qs, [[-EDGE, WALK], [-EDGE, FLOOR + .3], [EDGE, FLOOR + .3], [EDGE, WALK]], { color: 0x4a4844, kind: 3, gloss: 0 });
       for (const s of [-1, 1]) {
         sweep(D, qs, [[s * EDGE, WALK], [s * 6.02, WALK]], { color: 0x8a857b, kind: 2, gloss: .2 });
         sweep(D, qs, [[s * EDGE, WALK + .02], [s * (EDGE + .28), WALK + .02]], { color: HUE.hazard, kind: 7, glow: .3 });
         sweep(D, qs, [[s * (EDGE - .02), WALK - .1], [s * (EDGE - .02), WALK - .25]], { color: HUE.amber, glow: 1.5 });
       }
-      await K.rest();
+      await rest();
     }
-    for (const [s0, length] of stretches(t, o => !o.guide)) {
-      const qs = steps(s0, length, 6);
-      sweep(D, qs, beam, { color: 0x63686c, gloss: .4 });
+    if (!shut || !shut.guide) for (const [s1, n] of cut(o => !o.guide)) {
+      const qs = steps(s1, n, 6);
+      for (let i = 0; i < qs.length - 1; i += 20) { sweep(D, qs.slice(i, i + 21), beam, { color: 0x63686c, gloss: .4 }); await rest(); }
       for (const [u, h] of strips) sweep(D, qs, [[u - .07, h], [u + .07, h]], { color: LINE, glow: u ? .7 : .35 });
-      await K.rest();
+      await rest();
     }
 
     // Hoops stand every 24 m of the loop, a big one every 72 m. Beside a window only the far half stays.
 
-    for (let s = Math.ceil(t.s0 / 24) * 24; s < t.s0 + t.length; s += 24) {
-      const o = inGap(s);
-      if (o && !o.side || [t.a, t.b].some(p => p && apart(p.door, s) < 2)) continue;
-      const m = round(wrap(s) / 24) % 3 ? hoops : bigs;
-      m[o ? (o.side > 0 ? 'left' : 'right') : 'all'].push(turned(spot(s)));
+    const sets = new Map();
+    for (let s = Math.ceil(s0 / 24 - 1e-6) * 24; s < s0 + length - 1e-6; s += 24) {
+      const o = inGap(s), half = o => (o.side > 0 ? 'left' : 'right');
+      if (o && !o.side || spans.some(t => [t.a, t.b].some(p => p && apart(p.door, s) < 2))) continue;
+      const key = `${round(wrap(s) / 24) % 3 ? 'small' : 'big'} ${part ? (part > 0 ? 'right' : 'left') : o ? half(o) : 'all'}`;
+      sets.has(key) ? sets.get(key).push(turned(spot(s))) : sets.set(key, [turned(spot(s))]);
+    }
+    for (const [key, list] of sets) { group.add(line.hoops(key, list)); await rest(); }
+  }
+
+  // The bore's pieces: the mouths now, and lengths that no gap crosses later. Each piece is { s0, len }.
+
+  const mouths = [], chunks = [];
+  for (const t of spans) {
+    const cuts = new Set([0, t.length]);
+    if (t.a) cuts.add(MOUTH);
+    if (t.b) cuts.add(t.length - MOUTH);
+    for (const o of gaps) if (has(t.s0, t.length, o.s0)) cuts.add(ahead(t.s0, o.s0));
+    const ks = [...cuts].sort((a, b) => a - b);
+    for (let i = 0; i + 1 < ks.length; i++) {
+      const a = ks[i], b = ks[i + 1], n = max(1, Math.ceil((b - a) / CHUNK - .25)), first = t.a && !i || t.b && i === ks.length - 2, o = gaps.find(o => abs(signed(o.s0, t.s0 + a)) < .01), head = o ? min(o.len, b - a) : 0;
+
+      // A gap stays whole, at the start of its piece.
+
+      const at = k => (k ? max(a + head, a + (b - a) * k / n) : a);
+      for (let k = 0; k < n; k++) if (at(k + 1) > at(k)) (first ? mouths : chunks).push({ s0: t.s0 + at(k), len: at(k + 1) - at(k) });
     }
   }
+  for (const m of mouths) await dig({ D, group: all.bore, rest: K.rest }, m.s0, m.len);
+  const chunk = ({ s0, len }, shut = null) => ({ name: 'bore', bore: true, spans: [{ ride: ride.id, s0: wrap(s0), len }], make: async K => { await dig({ D: K.deep(), group: K.group, rest: K.rest }, s0, len, shut); return () => {}; } });
+  late.push(...chunks.map(c => chunk(c)));
 
   // A door that opens for a train shows the surface as far along the bore as a straight line reaches in it.
 
@@ -485,7 +540,7 @@ async function lay(K, ride, path, index, all) {
 
   const { id, color, music } = ride;
   return {
-    ride, path, wrap, signed, spot, depth, portals, live, stands, trains, clock, gapH: gaps.find(o => o.kind === 'harriman'), has,
+    ride, path, wrap, signed, spot, depth, portals, live, stands, trains, clock, gaps, fill: o => chunk({ s0: o.s0, len: o.len }, o), gapH: gaps.find(o => o.kind === 'harriman'), has,
     api: { id, name, color, closed, path, lane: -LANE, stops, music: { ...music, key: music?.key ?? `moon-${id}` }, portals: portals.map(p => ({ s: wrap(p.s), hood: wrap(p.hood), door: wrap(p.door), sight: p.sight, into: p.into })) },
   };
 }
@@ -495,7 +550,10 @@ async function lay(K, ride, path, index, all) {
 export default async function build(K) {
   const { HUE, at, group, quality } = K, low = quality === 'low', zero = new M4().makeScale(0, 0, 0), net = network(PLAN, at), paths = ridePaths(PLAN, at, net.all);
   await K.rest();
-  const D = K.deep(), keep = new Set([D.group]), glass = { pos: [], nor: [], t: [], w: [], idx: [] }, posts = [], wall = { pos: [], b: [], idx: [] }, hoops = { all: [], left: [], right: [] }, bigs = { all: [], left: [], right: [] };
+  const D = K.deep(), keep = new Set([D.group]), glass = { pos: [], nor: [], t: [], w: [], idx: [] }, posts = [], primer = new THREE.Group(), late = [];
+  primer.name = 'primer';
+  group.add(primer);
+  keep.add(primer);
 
   // Whether another line, ride, belt or road passes within d meters of a point of the ride with this path.
 
@@ -506,19 +564,107 @@ export default async function build(K) {
   // The view of the group before and after tells which parts belong underground.
 
   async function below(make) { const was = new Set(group.children); try { await make(); } finally { for (const o of group.children) if (!was.has(o)) keep.add(o); } }
-  const rides = [];
-  for (const [i, ride] of ridesOf(PLAN).entries()) rides.push(await lay(K, ride, paths[i], i, { D, keep, glass, posts, wall, hoops, bigs, taken, below }));
+
+  // One hoop from angle a to b: a steel rib with a strip of light on its inner face. A big one has a collar and lamps.
+
+  const hoop = (a, b, big) => n => {
+    const r = big ? .5 : .3, w = big ? 1.1 : .42, arc = (r0, r1, w, o) => { const s = new THREE.Shape(), m = 14, q = (i, r) => { const t = a + (b - a) * i / m; return [cos(t) * r, sin(t) * r]; }; for (let i = 0; i <= m; i++) s[i ? 'lineTo' : 'moveTo'](...q(i, r1)); for (let i = m; i >= 0; i--) s.lineTo(...q(i, r0)); n.add(new THREE.ExtrudeGeometry(s, { depth: w, bevelEnabled: false }).translate(0, 0, -w / 2), o); };
+    arc(BORE - r, BORE + .02, w, { color: big ? 0x7e8386 : 0x5a5f63, kind: 2, gloss: .5 });
+    arc(BORE - r - .06, BORE - r + .02, w * .45, { color: LINE, glow: big ? 1.9 : 1.1 });
+    if (big) for (const s of [-1, 1]) if (s > 0 ? a < .1 : b > PI - .1) n.box(s * 5.5, -.6, 0, .5, 1.5, .9, { color: 0xc33b2a, gloss: .4 }).box(s * 5.2, -.1, 0, .1, .5, .5, { color: HUE.white, glow: 2 });
+  };
+  // Every length of the bore shares the rock's material and the hoops' shapes. A hoop's key names its size and which part of
+  // the ring stands. In a hoop's own frame x points to the left of travel.
+
+  const ARC = { all: [FOOT, PI - FOOT], right: [PI / 2, PI - FOOT], left: [FOOT, PI / 2] }, rings = new Map();
+  let rockMat = null;
+  const line = {
+    hoops(key, list) {
+      const [size, side] = key.split(' ');
+      if (!rings.has(key)) { const o = K.copies(hoop(...ARC[side], size === 'big'), [zero], { deep: true }); group.remove(o); rings.set(key, o); }
+      const m = new THREE.InstancedMesh(rings.get(key).geometry, rings.get(key).material, list.length);
+      list.forEach((q, i) => m.setMatrixAt(i, q));
+      K.whiten(m).computeBoundingSphere();
+      m.userData.noShadow = true;
+      return line.reach(m, m.boundingSphere);
+    },
+
+    // The rock: layers of gray dust, tan breccia and dark basalt that lie level while the bore cuts down through them,
+    // drill grooves, and the light of the hoops, the crown strip and the car's own lamps.
+
+    rock({ pos, b, idx }) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setAttribute('aB', new THREE.Float32BufferAttribute(b, 4));
+      g.setIndex(idx);
+      g.computeBoundingSphere();
+      rockMat ??= new THREE.ShaderMaterial({
+        side: THREE.DoubleSide, uniforms: { uHead: { value: 0 } },
+        vertexShader: 'attribute vec4 aB; varying vec4 vB; varying vec3 vP; void main() { vB = aB; vP = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }',
+        fragmentShader: `
+          varying vec4 vB; varying vec3 vP; uniform float uHead;
+          float cell(vec2 p) { vec3 q = fract(vec3(p.xyx) * vec3(.1031, .1030, .0973)); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+    ${STRATA}
+          void main() {
+            float s = vB.x, a = vB.y, px = max(length(fwidth(vP)), 1e-3);
+    
+            // The layers of the old workings (under/sealed.js), level in the world, with stones and fine drill grooves.
+    
+            vec3 col = strata(s, vP.y, vec2(s, a * ${BORE.toFixed(1)}), px) * 1.1;
+            float g = fract(s / .62 + a * .32), fade = 1. - smoothstep(.1, .5, px);
+            col *= 1. - .4 * fade * smoothstep(.12, .0, min(g, 1. - g)) + .22 * fade * (g - .5);
+    
+            // Light: from the hoops, from the crown, and from the car.
+    
+            float d = abs(fract(s / 24. + .5) - .5) * 24., D = abs(fract(s / 72. + .5) - .5) * 72.;
+            float hoop = exp(-d / 1.3) * .85 + .1, big = exp(-D / 4.) * 1.5, up = max(sin(a), 0.);
+            vec3 light = vec3(.55, .8, 1.) * (hoop + big) + vec3(.6, .82, 1.) * (.05 + .6 * up * up * up) + vec3(1., .7, .42) * .55 * exp(-max(sin(a) + .36, 0.) * 5.);
+            vec3 to = cameraPosition - vP; float far = length(to);
+            light += vec3(1., .93, .8) * uHead * 1.5 * exp(-far / 26.) * smoothstep(3., 14., far);
+            gl_FragColor = vec4(col * light * .5, 1.);
+          }`,
+      });
+      const m = new THREE.Mesh(g, rockMat);
+      m.userData.noShadow = true;
+      return line.reach(m, g.boundingSphere);
+    },
+    reach(m, ball) { m.userData.reach = ball; return m; },
+  };
+
+  // The hoops' shapes and the stand-ins for the underground stops link their programs now.
+
+  for (const side of ['all', 'left', 'right']) for (const size of ['small', 'big']) { line.hoops(`${size} ${side}`, [zero]); await K.rest(); }
+  if (paths.some(p => p.stops.some(o => p.sample(o.s).under))) for (const o of room(K, { ...paths[0].stops[0], ...paths[0].sample(paths[0].stops[0].s), path: paths[0] }, { side: 1, lights: Array(8).fill({ at: [0, 0, 0], c: [0, 0, 0], r: 1 }), amb: [[0, 0, 0], [0, 0, 0]], haze: [0, 0, 0], thick: 0 }).stands) primer.add(o);
+
+  // The parts of the bore, each with the sphere that holds it. Those of the mouths hang in tunnel.
+
+  const bore = [], tunnel = new THREE.Group(), rides = [];
+  tunnel.name = 'bore';
+  group.add(tunnel);
+  keep.add(tunnel);
+  for (const [i, ride] of ridesOf(PLAN).entries()) rides.push(await lay(K, ride, paths[i], i, { D, keep, glass, posts, taken, below, late, line, primer, bore: tunnel }));
+  bore.push(...tunnel.children);
 
   // ---------- the stations ----------
 
   // The stops of an interchange share one model. Its doors() takes the stop's index first, and below lists its groups
   // underground. Any other stop gets a station of its own.
 
+  // A model that lies underground whole builds later.
+
   const halls = [], placed = new Set(), frame = (L, o) => ({ ...L.spot(o.s), name: o.name, under: o.under, rideName: L.ride.name, rideColor: L.ride.color, path: L.path, at, bore: BORE, glass });
   async function stand(list, make) {
     const under = list.some(({ o }) => o.under), was = new Set(group.children);
+    if (list.every(({ o }) => o.under)) {
+      for (const { o } of list) placed.add(o);
+      late.push({ name: 'stop', spans: list.map(({ L, o }) => ({ ride: L.ride.id, s0: L.wrap(o.s - HALL.len / 2), len: HALL.len })), gap: list.map(({ L, o }) => [L, L.gaps.find(g => g.hall && L.has(g.s0, g.len, o.s))]), make: async K => {
+        const api = await make(K);
+        return api && (() => halls.push({ api, under, stops: list.map(({ L, o }, i) => ({ L, s: o.s, doors: (...a) => (list.length > 1 ? api.doors?.(i, ...a) : api.doors?.(...a)) })) }));
+      } });
+      return;
+    }
     try {
-      const api = await make();
+      const api = await make(K);
       if (api) halls.push({ api, under, stops: list.map(({ L, o }, i) => ({ L, s: o.s, doors: (...a) => (list.length > 1 ? api.doors?.(i, ...a) : api.doors?.(...a)) })) });
       if (under) for (const o of api?.below ?? group.children.filter(o => !was.has(o))) keep.add(o);
       for (const { o } of list) placed.add(o);
@@ -528,13 +674,17 @@ export default async function build(K) {
   if (station.interchange) for (const { kind, stops } of interchanges(rides.map(L => L.path))) {
     const list = stops.map(({ ride, s }) => ({ L: rides[ride], o: rides[ride].stands.find(o => o.s === s) }));
     if (list.some(({ o }) => o.hung)) continue;
-    await stand(list, () => station.interchange(K, { kind, stops: list.map(({ L, o }) => frame(L, o)) }));
+    await stand(list, K => station.interchange(K, { kind, stops: list.map(({ L, o }) => frame(L, o)) }));
   }
+
+  // The deck of a stop that hangs in the Cinch's bowl comes with the hint, later, and so do its gates.
+
+  for (const L of rides) for (const o of L.stands) if (o.hung) halls.push({ api: {}, under: true, stops: [{ L, s: o.s, doors: (...a) => L.live.find(l => l.doors)?.doors(...a) }] });
 
   // A stop in Starport Kaguya's terminal stands on the concourse, under the dome's own air, so it needs no roof.
 
   const indoors = (o, L) => { const q = o.under ? null : concourse(at, SITES, o.x, o.z); return q === null || L.spot(o.s).y < q ? null : Object.create(K, { at: { value: Object.assign((x, z) => concourse(at, SITES, x, z) ?? at(x, z), { land: at }) } }); };
-  for (const L of rides) for (const o of L.stands) if (o.hung) { const { doors } = L.live.find(l => l.doors) ?? {}; if (doors) halls.push({ api: {}, under: true, stops: [{ L, s: o.s, doors }] }); } else if (!placed.has(o)) await stand([{ L, o }], () => { const hall = indoors(o, L); return hall ? station.default(hall, { ...frame(L, o), roofless: true }) : station.default(K, frame(L, o)); });
+  for (const L of rides) for (const o of L.stands) if (!o.hung && !placed.has(o)) await stand([{ L, o }], K => { const hall = indoors(o, L); return hall ? station.default(hall, { ...frame(L, o), roofless: true }) : station.default(K, frame(L, o)); });
 
   const g = new THREE.BufferGeometry();
   for (const [name, list, size] of [['position', glass.pos, 3], ['normal', glass.nor, 3], ['aT', glass.t, 3], ['aW', glass.w, 2]]) g.setAttribute(name, new THREE.Float32BufferAttribute(list, size));
@@ -545,74 +695,6 @@ export default async function build(K) {
   group.add(tube);
   const q4 = new THREE.Quaternion();
   if (posts.length) K.copies(pylon, posts.map(([x, y, z, h, yaw]) => new M4().compose(new V(x, y, z), q4.setFromEuler(new THREE.Euler(0, yaw - PI / 2, 0)), new V(1, h - 3.2, 1))));
-
-  // One hoop from angle a to b: a steel rib with a strip of light on its inner face. A big one has a collar and lamps.
-
-  const hoop = (a, b, big) => n => {
-    const r = big ? .5 : .3, w = big ? 1.1 : .42, arc = (r0, r1, w, o) => { const s = new THREE.Shape(), m = 14, q = (i, r) => { const t = a + (b - a) * i / m; return [cos(t) * r, sin(t) * r]; }; for (let i = 0; i <= m; i++) s[i ? 'lineTo' : 'moveTo'](...q(i, r1)); for (let i = m; i >= 0; i--) s.lineTo(...q(i, r0)); n.add(new THREE.ExtrudeGeometry(s, { depth: w, bevelEnabled: false }).translate(0, 0, -w / 2), o); };
-    arc(BORE - r, BORE + .02, w, { color: big ? 0x7e8386 : 0x5a5f63, kind: 2, gloss: .5 });
-    arc(BORE - r - .06, BORE - r + .02, w * .45, { color: LINE, glow: big ? 1.9 : 1.1 });
-    if (big) for (const s of [-1, 1]) if (s > 0 ? a < .1 : b > PI - .1) n.box(s * 5.5, -.6, 0, .5, 1.5, .9, { color: 0xc33b2a, gloss: .4 }).box(s * 5.2, -.1, 0, .1, .5, .5, { color: HUE.white, glow: 2 });
-  };
-  const ribs = [];
-  for (const [set, big] of [[hoops, false], [bigs, true]]) for (const [k, a, b] of [['all', FOOT, PI - FOOT], ['right', FOOT, PI / 2], ['left', PI / 2, PI - FOOT]]) {
-    // In a hoop's own frame x points to the left of travel.
-    const [lo, hi] = k === 'all' ? [a, b] : k === 'right' ? [PI / 2, PI - FOOT] : [FOOT, PI / 2];
-    const lists = new Map();
-    for (const m of set[k]) { const key = cellOf(m.elements[12], m.elements[14]); lists.has(key) ? lists.get(key).push(m) : lists.set(key, [m]); }
-    for (const list of lists.values()) { const o = K.copies(hoop(lo, hi, big), list, { deep: true }); o.userData.reach = o.boundingSphere; ribs.push(o); }
-  }
-
-  for (const o of ribs) keep.add(o);
-
-  // The parts of the bore, each with the sphere that holds it.
-
-  const bore = [...ribs];
-  let rockMat = null;
-
-  // The rock: layers of gray dust, tan breccia and dark basalt that lie level while the bore cuts down through them,
-  // drill grooves, and the light of the hoops, the crown strip and the car's own lamps.
-
-  let rock = null;
-  if (wall.idx.length) {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(wall.pos, 3));
-    g.setAttribute('aB', new THREE.Float32BufferAttribute(wall.b, 4));
-    g.setIndex(wall.idx);
-    rock = new THREE.Mesh(g, new THREE.ShaderMaterial({
-      side: THREE.DoubleSide, uniforms: { uHead: { value: 0 } },
-      vertexShader: 'attribute vec4 aB; varying vec4 vB; varying vec3 vP; void main() { vB = aB; vP = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }',
-      fragmentShader: `
-        varying vec4 vB; varying vec3 vP; uniform float uHead;
-        float cell(vec2 p) { vec3 q = fract(vec3(p.xyx) * vec3(.1031, .1030, .0973)); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
-${STRATA}
-        void main() {
-          float s = vB.x, a = vB.y, px = max(length(fwidth(vP)), 1e-3);
-
-          // The layers of the old workings (under/sealed.js), level in the world, with stones and fine drill grooves.
-
-          vec3 col = strata(s, vP.y, vec2(s, a * ${BORE.toFixed(1)}), px) * 1.1;
-          float g = fract(s / .62 + a * .32), fade = 1. - smoothstep(.1, .5, px);
-          col *= 1. - .4 * fade * smoothstep(.12, .0, min(g, 1. - g)) + .22 * fade * (g - .5);
-
-          // Light: from the hoops, from the crown, and from the car.
-
-          float d = abs(fract(s / 24. + .5) - .5) * 24., D = abs(fract(s / 72. + .5) - .5) * 72.;
-          float hoop = exp(-d / 1.3) * .85 + .1, big = exp(-D / 4.) * 1.5, up = max(sin(a), 0.);
-          vec3 light = vec3(.55, .8, 1.) * (hoop + big) + vec3(.6, .82, 1.) * (.05 + .6 * up * up * up) + vec3(1., .7, .42) * .55 * exp(-max(sin(a) + .36, 0.) * 5.);
-          vec3 to = cameraPosition - vP; float far = length(to);
-          light += vec3(1., .93, .8) * uHead * 1.5 * exp(-far / 26.) * smoothstep(3., 14., far);
-          gl_FragColor = vec4(col * light * .5, 1.);
-        }`,
-    }));
-    rock.userData.noShadow = true;
-    rockMat = rock.material;
-    rock = cells(rock);
-    rock.name = 'bore';
-    bore.push(...rock.children);
-    group.add(rock);
-    keep.add(rock);
-  }
 
   // ---------- the trains ----------
 
@@ -653,17 +735,29 @@ ${STRATA}
 
   // The bore draws only for a camera inside, near a portal, or over a sight that is open to the sky.
 
-  const near = (c, list, far) => c.y < far && list.some(q => hypot(q.x - c.x, q.z - c.z) < far), sights = rides.flatMap(L => L.live);
+  const near = (c, list, far) => c.y < far && list.some(q => hypot(q.x - c.x, q.z - c.z) < far), sights = () => rides.flatMap(L => L.live);
 
   // The trains draw at no size in the first frames, so the first real one finds its shapes on the GPU.
 
   const m = new M4(), shift = new M4(), first = (rides.find(L => L.api.id === 'loop') ?? rides[0])?.api;
-  let warm = 3, hidden = false, guest = null;
+
+  // While a piece within 600 m of a door is still to come, a black disc closes the end of the mouth behind the door, since
+  // the ground shows no rock there. The trains run through it.
+
+  const bare = (L, p) => late.some(({ spans }) => spans.some(o => o.ride === L.ride.id && abs(L.signed(p.door, o.s0 + o.len / 2)) < o.len / 2 + 600));
+  const ends = rides.flatMap(L => L.portals.map(p => ({ L, p, home: turned(L.spot(p.hood + p.into * (MOUTH - .1))) })));
+  const black = many(n => n.add(new THREE.CircleGeometry(BORE + .05, 40), { color: 0x000000 }), ends.length, true);
+  let raised = 0, warm = 3, hidden = false, guest = null;
 
   // The guideways and stations above ground draw whole from over HIGH meters, where most of them are in view, and in
   // cells of PLOT meters from lower down. land holds [whole, cells].
 
   const HIGH = 1500, PLOT = 8000, land = [];
+
+  // The pieces come in the order in which the train meets them, ride by ride.
+
+  const turnOf = p => rides.findIndex(L => L.ride.id === p.spans[0].ride) * 1e6 + p.spans[0].s0;
+  late.sort((a, b) => turnOf(a) - turnOf(b));
 
   // The stops in Starport Kaguya's terminal, for its shuttles (calls()). A rider's own train counts in place of the ride's others.
 
@@ -673,6 +767,33 @@ ${STRATA}
     path: first?.path, lane: first?.lane, portals: first?.portals, inside, rides: rides.map(L => L.api), ride: id => rides.find(L => L.api.id === id)?.api,
     get riding() { return eye.d < TIGHT; },
     guest(o) { const L = o && rides.find(L => L.api.id === o.id); guest = L ? { L, c: o.s - o.dir * MID, way: o.dir, open: o.open, s: o.s, u: -LANE } : null; },
+    late,
+
+    // Builds one piece in a kit of its own. seat(group) puts its meshes on the graphics card before it shows. If a sight or
+    // a stop fails, plain bore closes its gap.
+
+    async raise(piece, rest = () => {}, seat = () => {}) {
+      const n = K.again(900 + raised++, rest);
+      let join = null;
+      try {
+        join = await piece.make(n);
+        if (join) {
+          const { group: g, waits } = await n.finish({ far: false });
+          await Promise.all(waits);
+          g.name = piece.name;
+          g.traverse(o => { o.userData.noShadow = true; });
+          if (piece.bore) g.traverse(o => { if (o.geometry) bore.push(line.reach(o, o.boundingSphere ?? o.geometry.boundingSphere)); });
+          await seat(g);
+          join();
+          group.add(g);
+          keep.add(g);
+        }
+      } catch (e) { console.error(`${piece.spans[0].ride}: ${piece.name}`, e); join = null; }
+      if (!join && piece.gap) late.push(...(piece.name === 'stop' ? piece.gap : [[rides.find(L => L.ride.id === piece.spans[0].ride), piece.gap]]).filter(([, o]) => o).map(([L, o]) => L.fill(o)));
+      late.splice(late.indexOf(piece), 1);
+      if (!late.length) group.remove(primer);
+    },
+
     // The ride with the visitor on board, or null: { id, cuts, times(stop, way) }. times gives the seconds since its train last
     // came to a stand at a stop on its way 1 or -1, and until it does again. cuts counts the jumps of its clock.
 
@@ -687,13 +808,14 @@ ${STRATA}
     })),
     packed() {
       const big = o => o.isMesh && !o.isInstancedMesh && o.geometry.attributes.position.count > 20000;
-      for (const o of D.group.children.filter(big)) { const g = cells(o); D.group.remove(o); D.group.add(g); bore.push(...g.children); }
       for (const o of group.children.filter(o => big(o) && o.material === K.mat)) { const g = cells(o, PLOT); group.add(g); land.push([o, g]); }
     },
     under(on) { hidden = on; for (const o of group.children) if (!keep.has(o)) o.visible = !on; },
     update(t, dt, cam) {
-      const c = cam.position, { in: d, s, d: away, L: mine } = look(cam), close = d || near(c, portals, 900) || K.cut?.a.w > 0 && near(c, sights.map(l => l.at), 1200);
-      if (rock) { rock.visible = D.group.visible = !!close; for (const o of bore) { const { center, radius } = o.userData.reach; o.visible = !!close && center.distanceTo(c) < radius + SEEN; } rockMat.uniforms.uHead.value = d ? 1 : 0; }
+      const c = cam.position, { in: d, s, d: away, L: mine } = look(cam), close = d || near(c, portals, 900) || K.cut?.a.w > 0 && near(c, sights().map(l => l.at), 1200);
+      D.group.visible = !!close;
+      for (const o of bore) { const { center, radius } = o.userData.reach; o.visible = !!close && center.distanceTo(c) < radius + SEEN; }
+      if (rockMat) rockMat.uniforms.uHead.value = d ? 1 : 0;
       for (const [whole, cut] of land) { whole.visible = !hidden && c.y >= HIGH; cut.visible = !hidden && c.y < HIGH; }
       for (const o of trains) Object.assign(o, o.L.clock.place(t + o.phase));
 
@@ -703,6 +825,7 @@ ${STRATA}
         p.k = max(p.train, away < TIGHT && mine === L ? parts(L.signed(s, p.door), 10) : 0);
       }
       for (const { m: o, s } of leaves) { portals.forEach((p, i) => o.setMatrixAt(i, m.copy(p.home).multiply(shift.makeTranslation(s * p.k * 6.5, 0, 0)))); o.instanceMatrix.needsUpdate = true; }
+      if (black.visible) { black.visible = late.length > 0; ends.forEach(({ L, p, home }, i) => black.setMatrixAt(i, bare(L, p) ? home : zero)); black.instanceMatrix.needsUpdate = true; }
       if (warm-- > 0) return;
       for (const F of sets) F.car.count = F.head.count = F.tail.count = 0;
       for (const { L, c: mid, way, u = LANE } of guest ? [...trains, guest] : trains) {
@@ -715,7 +838,7 @@ ${STRATA}
         }
       }
       for (const S of sets) for (const o of [S.car, S.head, S.tail]) o.instanceMatrix.needsUpdate = true;
-      for (const h of sights) h.update?.(t, dt, cam);
+      for (const h of sights()) h.update?.(t, dt, cam);
 
       // The gates of a lane open with the doors of the train behind them. The train a rider waits for stands with its
       // first car at the stop, so only the gates from its first door to its last open.

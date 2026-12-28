@@ -7,6 +7,7 @@
 // Local axes: x out from the track, y up, z along it. y 0 is the tube's center.
 
 import * as THREE from 'three';
+import { stand } from '../kit.js';
 import { pack, ico } from '../solid.js';
 import { PLAN } from '../layout.js';
 import { ridePath } from '../ride-path.js';
@@ -206,7 +207,10 @@ function slice(g) {
 
 const CROWDS = new WeakMap();
 
-export function stage(K, a, { side = a.side, slope = 1, lights, amb, haze, thick }) {
+// room() is the frame and the materials alone. open(K) then starts the hall in a kit. stands are its stand-ins (kit.js).
+
+export const stage = (K, a, o) => room(K, a, o).open(K);
+export function room(K, a, { side = a.side, slope = 1, lights, amb, haze, thick }) {
   const path = a.path ?? ridePath(PLAN, K.at), F = new V(a.dir[0], 0, a.dir[2]).normalize(), X = new V(-F.z, 0, F.x).multiplyScalar(side), UP = new V(0, 1, 0), Z = new V().crossVectors(X, UP), way = -side;
 
   // The bend and the slope as curves of the fourth degree through five points of the path.
@@ -214,18 +218,27 @@ export function stage(K, a, { side = a.side, slope = 1, lights, amb, haze, thick
   const off = z => { const q = path.sample(a.s + z * way), d = new V(q.x - a.x, 0, q.z - a.z); return [d.dot(X), q.y - a.y]; }, H = 40;
   const fit = i => { const f = z => off(z)[i], e1 = (f(H) + f(-H)) / 2, e2 = (f(2 * H) + f(-2 * H)) / 2, o1 = (f(H) - f(-H)) / 2, o2 = (f(2 * H) - f(-2 * H)) / 2; return [(8 * o1 - o2) / 6 / H, (16 * e1 - e2) / 12 / H ** 2, (o2 - 2 * o1) / 6 / H ** 3, (e2 - 4 * e1) / 12 / H ** 4]; };
   const bx = fit(0), by = fit(1), poly = (c, z) => z * (c[0] + z * (c[1] + z * (c[2] + z * c[3])));
-  const S = K.deep(), g = S.group, quads = { pos: [], uv: [], col: [], look: [], idx: [] }, C = new THREE.Color();
-  g.matrixAutoUpdate = false;
-  g.matrix.makeBasis(X, UP, Z).setPosition(a.x, a.y, a.z);
-  g.updateMatrixWorld(true);
+  let S = null, g = null;
+  const quads = { pos: [], uv: [], col: [], look: [], idx: [] }, C = new THREE.Color();
   const uniforms = { uTime: K.light.uTime, uBX: { value: new THREE.Vector4(...bx) }, uBY: { value: new THREE.Vector4(...by) }, uSlope: { value: slope }, uGlow: { value: 1 } };
   const LAMPS = SIZES.find(n => n >= lights.length) ?? lights.length, slots = f => Array.from({ length: LAMPS }, (_, i) => new THREE.Vector4(...f(lights[i] ?? { at: [0, 0, 0], c: [0, 0, 0], r: 1 })));
   const lamps = { ...uniforms, uSpot: { value: slots(l => [...l.at, l.every ?? 0]) }, uShine: { value: slots(l => [...l.c, l.r * l.r]) }, uAmbient: { value: amb.map(c => new V(...c)) }, uHaze: { value: new V(...haze) }, uThick: { value: thick } };
   const mat = defines => new THREE.ShaderMaterial({ uniforms: lamps, defines: { LAMPS, ...defines }, vertexShader: VERT, fragmentShader: FRAG, vertexColors: true, side: THREE.DoubleSide });
-  const still = mat({}), mover = mat({ MOVER: 1 });
+  const still = mat({}), mover = mat({ MOVER: 1 }), airy = new THREE.ShaderMaterial({ uniforms, vertexShader: AIR_V, fragmentShader: AIR_F, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+  const PACKED = { position: 3, normal: 4, color: 3, aLook: 4 };
   const show = m => { m.frustumCulled = false; m.userData.noShadow = true; g.add(m); return m; };
   const R = {
-    S, group: g, uniforms, show, way,
+    uniforms, show, way,
+    stands: [stand(still, PACKED), stand(mover, { ...PACKED, iA: 4, iB: 4, iC: 4, iD: 4 }), stand(airy, { position: 3, uv: 2, aCol: 3, aLook: 4 })],
+    open(kit) {
+      K = kit;
+      S = R.S = K.deep();
+      g = R.group = S.group;
+      g.matrixAutoUpdate = false;
+      g.matrix.makeBasis(X, UP, Z).setPosition(a.x, a.y, a.z);
+      g.updateMatrixWorld(true);
+      return R;
+    },
     dy: z => poly(by, z),
 
     // Where a point of the straight hall ends up, for signs and lamps that the bend does not reach.
@@ -263,12 +276,12 @@ export function stage(K, a, { side = a.side, slope = 1, lights, amb, haze, thick
 
     async done(tick) {
       const parts = S.parts.splice(0);
-      for (let i = 0; i < parts.length; i++) { parts[i] = slice(parts[i]); if (i % 50 === 0) await K.rest(); }
+      for (let i = 0; i < parts.length; i++) { parts[i] = slice(parts[i]); if (i % 10 === 0) await K.rest(); }
       show(new THREE.Mesh(await pack(parts, K.rest), still));
       const q = new THREE.BufferGeometry();
       for (const [k, v, n] of [['position', quads.pos, 3], ['uv', quads.uv, 2], ['aCol', quads.col, 3], ['aLook', quads.look, 4]]) q.setAttribute(k, new THREE.Float32BufferAttribute(v, n));
       q.setIndex(quads.idx);
-      show(new THREE.Mesh(q, new THREE.ShaderMaterial({ uniforms, vertexShader: AIR_V, fragmentShader: AIR_F, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }))).renderOrder = 3;
+      show(new THREE.Mesh(q, airy)).renderOrder = 3;
       return { update(t, dt, cam) {
         const c = cam?.position ?? cam;
         g.visible = !c || hypot(c.x - a.x, c.y - a.y, c.z - a.z) < 400 && c.y < K.at(c.x, c.z);
@@ -287,14 +300,16 @@ export const OPEN = { len: 2 * HALF, sides: 'right', lo: LO, hi: HI, glass: fals
 
 const STEEL = 0x7f8a90, DARK = 0x2c3236, PALE = 0xc9c6bb, RAIL = 0xe0a020, WARM = 0xffc27a, TEAL = 0x35d8e8, COLD = 0x9fe8ff;
 
-export default async function build(K, a) {
-  const R = stage(K, a, {
-    slope: 0, amb: [[.05, .06, .075], [.028, .034, .05]], haze: [.006, .01, .015], thick: .0052,
-    lights: [
-      { at: [26, -5, 0], c: [1.5, .4, 1.3], r: 10 }, { at: [14, 3, -64], c: [1.7, .95, .42], r: 13 }, { at: [48, -6, 0], c: [.22, .85, 1], r: 10, every: 35 }, { at: [30, 20, 12], c: [.95, 1, 1.05], r: 10, every: 24 },
-      { at: [52, 0, END - 10], c: [2.6, 1.3, .5], r: 19 }, { at: [40, 0, 104], c: [.4, 1.5, 1.9], r: 11 }, { at: [11, 1.5, 0], c: [1.25, .9, .55], r: 6, every: 12 }, { at: [34, -28, 10], c: [1.1, .6, .22], r: 11, every: 42 },
-    ],
-  });
+export const prep = (K, a) => room(K, a, {
+  slope: 0, amb: [[.05, .06, .075], [.028, .034, .05]], haze: [.006, .01, .015], thick: .0052,
+  lights: [
+    { at: [26, -5, 0], c: [1.5, .4, 1.3], r: 10 }, { at: [14, 3, -64], c: [1.7, .95, .42], r: 13 }, { at: [48, -6, 0], c: [.22, .85, 1], r: 10, every: 35 }, { at: [30, 20, 12], c: [.95, 1, 1.05], r: 10, every: 24 },
+    { at: [52, 0, END - 10], c: [2.6, 1.3, .5], r: 19 }, { at: [40, 0, 104], c: [.4, 1.5, 1.9], r: 11 }, { at: [11, 1.5, 0], c: [1.25, .9, .55], r: 6, every: 12 }, { at: [34, -28, 10], c: [1.1, .6, .22], r: 11, every: 42 },
+  ],
+});
+
+export default async function build(K, a, R = prep(K, a)) {
+  R.open(K);
   const { S } = R, { rnd, HUE } = K, p3 = (x, y, z) => new V(x, y, z), people = [], fans = [], drones = [], belt = [];
   const rail = (from, to, o = {}, gap = 2.2, last = true) => {
     const d = to.clone().sub(from), L = d.length(), n = max(1, Math.round(L / gap)), look = { color: RAIL, gloss: .4, seg: 5, ...o };

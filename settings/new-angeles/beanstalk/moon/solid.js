@@ -1,180 +1,51 @@
-// Fast builders for the kit's shapes (kit.js). The colony has 24 million vertices, so these write plain arrays where
-// three.js makes a geometry, an index and a copy per shape. The numbers match three's own BoxGeometry and
-// CylinderGeometry to the last bit: every step rounds to 32 bits where three's does.
+// Fast builders for the kit's shapes (kit.js). The colony has 24 million vertices, so a shape here is only a recipe: its
+// numbers, its paint and its later moves. Two workers make the arrays and merge them (shape.js). Code that reads a
+// shape's attributes gets the same arrays from the page, so it stays correct but costs the page time.
 
 import * as THREE from 'three';
+import * as shape from './shape.js';
 
-const _n = new THREE.Matrix3(), _c = new THREE.Color();
+const _c = new THREE.Color(), attr = (a, size) => new THREE.BufferAttribute(a, size);
 
-// The shape at hand: one entry per corner, before the triangles spread them out.
-
-let P = new Float32Array(3 * 512), N = new Float32Array(3 * 512), count = 0;
-
-function room(n) {
-  count = n;
-  if (P.length < n * 3) { P = new Float32Array(n * 3); N = new Float32Array(n * 3); }
-}
-
-// Turns and moves points and normals by a matrix without shear.
-
-function turn(P, N, n, m) {
-  const e = m.elements, k = _n.getNormalMatrix(m).elements;
-  for (let i = 0; i < n * 3; i += 3) {
-    const x = P[i], y = P[i + 1], z = P[i + 2], a = N[i], b = N[i + 1], c = N[i + 2];
-    P[i] = e[0] * x + e[4] * y + e[8] * z + e[12];
-    P[i + 1] = e[1] * x + e[5] * y + e[9] * z + e[13];
-    P[i + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
-    const u = k[0] * a + k[3] * b + k[6] * c, v = k[1] * a + k[4] * b + k[7] * c, w = k[2] * a + k[5] * b + k[8] * c, s = 1 / (Math.sqrt(u * u + v * v + w * w) || 1);
-    N[i] = u * s; N[i + 1] = v * s; N[i + 2] = w * s;
+class Shape extends THREE.BufferGeometry {
+  constructor(recipe = null) { super(); this.recipe = recipe; this.paint = null; this.moves = []; this.steps = 0; }
+  get attributes() { if (this.recipe) this.make(); return this.made; }
+  set attributes(a) { this.made = a; }
+  make() {
+    const { p, q } = shape.make(this.recipe), c = this.paint && Float32Array.from(this.paint), n = p.length / 3;
+    shape.carry(p, q, this.moves, 0, this.steps);
+    this.recipe = null;
+    this.made.position = attr(p, 3);
+    this.made.normal = attr(q, 3);
+    if (c) { this.made.aLook = attr(shape.look(n, c), 4); this.made.color = attr(shape.dye(n, c), 3); }
+  }
+  move(...step) { this.moves.push(...step); this.steps++; }
+  applyMatrix4(m) {
+    if (!this.recipe || this.boundingSphere || this.boundingBox) return super.applyMatrix4(m);
+    this.move(1, ...m.elements);
+    return this;
   }
 }
-
-function move(P, N, n, x, y, z) {
-  for (let i = 0; i < n * 3; i += 3) {
-    P[i] += x; P[i + 1] += y; P[i + 2] += z;
-    const a = N[i], b = N[i + 1], c = N[i + 2], s = 1 / (Math.sqrt(a * a + b * b + c * c) || 1);
-    N[i] = a * s; N[i + 1] = b * s; N[i + 2] = c * s;
-  }
-}
-
-// Small arrays share blocks. One buffer each would leave the browser hundreds of thousands to collect, in long stops.
-
-const BLOCK = 1 << 17;
-let block = null, used = BLOCK;
-function floats(n) {
-  if (n > 4096) return new Float32Array(n);
-  if (used + n > BLOCK) { block = new ArrayBuffer(BLOCK * 4); used = 0; }
-  used += n;
-  return new Float32Array(block, (used - n) * 4, n);
-}
-
-const attr = (a, size) => new THREE.BufferAttribute(a, size);
-
-// The shape at hand as triangles, along an index.
-
-function spread(idx) {
-  const n = idx.length, p = floats(n * 3), q = floats(n * 3), g = new THREE.BufferGeometry();
-  for (let i = 0, j = 0; i < n; i++, j += 3) {
-    const k = idx[i] * 3;
-    p[j] = P[k]; p[j + 1] = P[k + 1]; p[j + 2] = P[k + 2];
-    q[j] = N[k]; q[j + 1] = N[k + 1]; q[j + 2] = N[k + 2];
-  }
-  g.attributes.position = attr(p, 3);
-  g.attributes.normal = attr(q, 3);
-  return g;
-}
-
-const CUBE = new THREE.BoxGeometry(1, 1, 1), CP = CUBE.attributes.position.array.map(x => x * 2), CN = CUBE.attributes.normal.array, CI = new Uint16Array(CUBE.index.array);
 
 // A box: up lifts it before the matrix m turns it, and x, y, z moves it last.
 
-export function box(w, h, d, up, m, x, y, z) {
-  room(24);
-  w /= 2; h /= 2; d /= 2;
-  for (let i = 0; i < 72; i += 3) { P[i] = CP[i] * w; P[i + 1] = CP[i + 1] * h; P[i + 2] = CP[i + 2] * d; }
-  if (up) for (let i = 1; i < 72; i += 3) P[i] += up;
-  N.set(CN);
-
-  // three turns the normals of a side with a negative size.
-
-  if (w < 0 || h < 0 || d < 0) for (let i = 0; i < 72; i += 3) { if (w < 0) N[i] *= -1; if (h < 0) N[i + 1] *= -1; if (d < 0) N[i + 2] *= -1; }
-  if (m) turn(P, N, 24, m);
-  move(P, N, 24, x, y, z);
-  return spread(CI);
-}
+const turned = m => (m ? [1, ...m.elements] : [0]);
+export const box = (w, h, d, up, m, x, y, z) => new Shape([shape.BOX, w, h, d, up, x, y, z, ...turned(m)]);
 
 // A drum round the y axis, top radius first, with its caps unless open. up, m, x, y and z as in box().
 
-const RIMS = new Map(), RINGS = new Map();
-function rim(seg) {
-  let r = RIMS.get(seg);
-  if (!r) RIMS.set(seg, r = Array.from({ length: seg + 1 }, (_, i) => { const a = i / seg * (Math.PI * 2) + 0; return [Math.sin(a), Math.cos(a)]; }));
-  return r;
-}
-function ring(seg, top, foot) {
-  const key = seg * 4 + top * 2 + foot;
-  let a = RINGS.get(key);
-  if (a) return a;
-  a = [];
-  const n = seg + 1;
-  for (let i = 0; i < seg; i++) a.push(i, i + n, i + 1, i + n, i + n + 1, i + 1);
-  let c = 2 * n;
-  if (top) { for (let i = 0; i < seg; i++) a.push(c + seg + i, c + seg + i + 1, c + i); c += 2 * seg + 1; }
-  if (foot) for (let i = 0; i < seg; i++) a.push(c + seg + i + 1, c + seg + i, c + i);
-  RINGS.set(key, a = new Uint16Array(a));
-  return a;
-}
-export function drum(top, foot, h, seg, open, up, m, x, y, z) {
-  seg = Math.floor(seg);
-  const R = rim(seg), hasTop = !open && top > 0, hasFoot = !open && foot > 0, half = h / 2, slope = (foot - top) / h;
-  room(2 * (seg + 1) + (2 * seg + 1) * (hasTop + hasFoot));
-  let i = 0;
-  const put = (a, b, c, u, v, w) => { P[i] = a; P[i + 1] = b; P[i + 2] = c; N[i] = u; N[i + 1] = v; N[i + 2] = w; i += 3; };
-  for (let k = 0; k < 2; k++) {
-    const r = k * (foot - top) + top;
-    for (const [s, c] of R) { const l = 1 / (Math.sqrt(s * s + slope * slope + c * c) || 1); put(r * s, -k * h + half, r * c, s * l, slope * l, c * l); }
-  }
-  for (const [on, r, sign] of [[hasTop, top, 1], [hasFoot, foot, -1]]) if (on) {
-    for (let k = 0; k < seg; k++) put(0, half * sign, 0, 0, sign, 0);
-    for (const [s, c] of R) put(r * s, half * sign, r * c, 0, sign, 0);
-  }
-  if (up) move(P, N, count, 0, up, 0);
-  if (m) turn(P, N, count, m);
-  move(P, N, count, x, y, z);
-  return spread(ring(seg, hasTop, hasFoot));
-}
+export const drum = (top, foot, h, seg, open, up, m, x, y, z) => new Shape([shape.DRUM, top, foot, h, seg, +!!open, up, x, y, z, ...turned(m)]);
+
+// Balls of triangles, without uv.
+
+export const ico = (r = 1, detail = 0) => new Shape([shape.BALL, 0, detail, r]), oct = (r = 1, detail = 0) => new Shape([shape.BALL, 1, detail, r]);
 
 // Flat normals for loose triangles.
 
 export function facet(g) {
-  const p = g.attributes.position.array, n = p.length, q = floats(n);
-  for (let i = 0; i < n; i += 9) {
-    const x = p[i + 3], y = p[i + 4], z = p[i + 5], a = p[i + 6] - x, b = p[i + 7] - y, c = p[i + 8] - z, u = p[i] - x, v = p[i + 1] - y, w = p[i + 2] - z;
-    q[i] = b * w - c * v; q[i + 1] = c * u - a * w; q[i + 2] = a * v - b * u;
-    const d = q[i], e = q[i + 1], f = q[i + 2], s = 1 / (Math.sqrt(d * d + e * e + f * f) || 1);
-    q[i] = q[i + 3] = q[i + 6] = d * s; q[i + 1] = q[i + 4] = q[i + 7] = e * s; q[i + 2] = q[i + 5] = q[i + 8] = f * s;
-  }
-  g.attributes.normal = attr(q, 3);
+  g.attributes.normal = attr(shape.facets(g.attributes.position.array), 3);
   return g;
 }
-
-// A ball of triangles, as three's IcosahedronGeometry and OctahedronGeometry make it, without uv. The unit ball of each
-// detail is kept in 64 bits, because three rounds only after the radius.
-
-const T = (1 + Math.sqrt(5)) / 2, UNITS = new Map(), SOLIDS = {
-  ico: [[-1, T, 0, 1, T, 0, -1, -T, 0, 1, -T, 0, 0, -1, T, 0, 1, T, 0, -1, -T, 0, 1, -T, T, 0, -1, T, 0, 1, -T, 0, -1, -T, 0, 1],
-    [0, 11, 5, 0, 5, 1, 0, 1, 7, 0, 7, 10, 0, 10, 11, 1, 5, 9, 5, 11, 4, 11, 10, 2, 10, 7, 6, 7, 1, 8, 3, 9, 4, 3, 4, 2, 3, 2, 6, 3, 6, 8, 3, 8, 9, 4, 9, 5, 2, 4, 11, 6, 2, 10, 8, 6, 7, 9, 8, 1]],
-  oct: [[1, 0, 0, -1, 0, 0, 0, 1, 0, 0, -1, 0, 0, 0, 1, 0, 0, -1], [0, 2, 4, 0, 4, 3, 0, 3, 5, 0, 5, 2, 1, 2, 5, 1, 5, 3, 1, 3, 4, 1, 4, 2]],
-};
-function unit(kind, detail) {
-  const key = kind + detail;
-  if (UNITS.has(key)) return UNITS.get(key);
-  const [at, idx] = SOLIDS[kind], n = detail + 1, out = [], corner = i => new THREE.Vector3().fromArray(at, i * 3), put = v => { const u = v.clone().normalize(); out.push(u.x, u.y, u.z); };
-  for (let f = 0; f < idx.length; f += 3) {
-    const [a, b, c] = [0, 1, 2].map(k => corner(idx[f + k])), v = Array.from({ length: n + 1 }, (_, i) => {
-      const p = a.clone().lerp(c, i / n), q = b.clone().lerp(c, i / n);
-      return Array.from({ length: n - i + 1 }, (_, j) => (i === n ? p : p.clone().lerp(q, j / (n - i))));
-    });
-    for (let i = 0; i < n; i++) for (let j = 0; j < 2 * (n - i) - 1; j++) {
-      const k = j >> 1;
-      for (const p of j % 2 ? [v[i][k + 1], v[i + 1][k + 1], v[i + 1][k]] : [v[i][k + 1], v[i + 1][k], v[i][k]]) put(p);
-    }
-  }
-  const u = Float64Array.from(out);
-  UNITS.set(key, u);
-  return u;
-}
-function round(kind, r, detail) {
-  const u = unit(kind, detail), n = u.length, p = floats(n), g = new THREE.BufferGeometry();
-  for (let i = 0; i < n; i++) p[i] = u[i] * r;
-  g.attributes.position = attr(p, 3);
-  if (!detail) return facet(g);
-  const q = floats(n);
-  for (let i = 0; i < n; i += 3) { const x = p[i], y = p[i + 1], z = p[i + 2], s = 1 / (Math.sqrt(x * x + y * y + z * z) || 1); q[i] = x * s; q[i + 1] = y * s; q[i + 2] = z * s; }
-  g.attributes.normal = attr(q, 3);
-  return g;
-}
-export const ico = (r = 1, detail = 0) => round('ico', r, detail), oct = (r = 1, detail = 0) => round('oct', r, detail);
 
 // Any geometry as loose triangles, with only the attributes the kit reads.
 
@@ -184,7 +55,7 @@ export function flat(g) {
   for (const name of READ) {
     const from = g.attributes[name];
     if (!from) continue;
-    const s = from.itemSize, a = from.array, b = a instanceof Float32Array ? floats(n * s) : new a.constructor(n * s);
+    const s = from.itemSize, a = from.array, b = a instanceof Float32Array ? shape.floats(n * s) : new a.constructor(n * s);
     for (let i = 0, j = 0; i < n; i++) for (let k = 0, q = idx[i] * s; k < s; k++) b[j++] = a[q + k];
     out.attributes[name] = new THREE.BufferAttribute(b, s, from.normalized);
   }
@@ -192,79 +63,219 @@ export function flat(g) {
 }
 
 export function shift(g, x, y, z) {
-  const { position, normal } = g.attributes;
-  move(position.array, normal.array, position.count, x, y, z);
+  if (g.recipe) g.move(0, x, y, z);
+  else shape.shift(g.attributes.position.array, g.attributes.normal.array, x, y, z);
   g.boundingBox = g.boundingSphere = null;
 }
 
 // A shape's bounding sphere, round the middle of its box.
 
-export function sphere(g) {
-  const a = g.attributes.position.array, box = new THREE.Box3(), c = new THREE.Vector3();
-  let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity, far = 0;
-  for (let i = 0; i < a.length; i += 3) {
-    const x = a[i], y = a[i + 1], z = a[i + 2];
-    if (x < x0) x0 = x; if (x > x1) x1 = x;
-    if (y < y0) y0 = y; if (y > y1) y1 = y;
-    if (z < z0) z0 = z; if (z > z1) z1 = z;
-  }
-  box.min.set(x0, y0, z0); box.max.set(x1, y1, z1);
-  box.getCenter(c);
-  for (let i = 0; i < a.length; i += 3) { const x = c.x - a[i], y = c.y - a[i + 1], z = c.z - a[i + 2], d = x * x + y * y + z * z; if (d > far) far = d; }
-  g.boundingBox = box;
-  return g.boundingSphere = new THREE.Sphere(c, Math.sqrt(far));
-}
+const bound = (g, { min, max, center: c, radius }) => {
+  g.boundingBox = new THREE.Box3(new THREE.Vector3(...min), new THREE.Vector3(...max));
+  return g.boundingSphere = new THREE.Sphere(new THREE.Vector3(c.x, c.y, c.z), radius);
+};
+export const sphere = g => bound(g, shape.bounds(g.attributes.position.array));
 
-// Paints a shape in one color and one look.
+// Paints a shape in one color and one look. A color it already has stays.
 
 const HEX = new Map();
 export function paint(g, color, win, glow, gloss, kind) {
-  const n = g.attributes.position.count, look = floats(n * 4);
-  for (let i = 0; i < look.length; i += 4) { look[i] = win; look[i + 1] = glow; look[i + 2] = gloss; look[i + 3] = kind; }
-  g.attributes.aLook = attr(look, 4);
-  if (g.attributes.color) return;
   let rgb = HEX.get(color);
   if (!rgb) { _c.set(color); rgb = [_c.r, _c.g, _c.b]; if (typeof color === 'number') HEX.set(color, rgb); }
-  const c = floats(n * 3), [r, k, b] = rgb;
-  for (let i = 0; i < c.length; i += 3) { c[i] = r; c[i + 1] = k; c[i + 2] = b; }
-  g.attributes.color = attr(c, 3);
+  if (g.recipe) { g.paint = [...g.paint?.slice(0, 3) ?? rgb, win, glow, gloss, kind]; return; }
+  const n = g.attributes.position.count, c = [...rgb, win, glow, gloss, kind];
+  g.attributes.aLook = attr(shape.look(n, c), 4);
+  if (!g.attributes.color) g.attributes.color = attr(shape.dye(n, c), 3);
 }
 
-// Merges painted shapes into one geometry for the graphics card: normals in bytes, color and look as half floats in
-// one buffer, with the bounds. rest() lets the page draw between shapes. The page drops its copy once the card holds it, so nothing may read these shapes back.
+// ---------- jobs ----------
 
-const drop = function () { this.array = null; }, H = THREE.DataUtils.toHalfFloat;
-export async function pack(parts, rest, slim = null) {
-  let n = 0;
-  for (const g of parts) n += g.attributes.position.count;
-  const pos = new Float32Array(n * 3), small = new Int8Array(n * 4), half = new Uint16Array(n * 8), out = new THREE.BufferGeometry();
-  const was = new Float32Array(7).fill(NaN), now = new Uint16Array(7);
-  let at = 0;
+// Sends painted shapes away to be merged, as one job. out holds one geometry for the plain shapes and one for the thin
+// ones (px in kit.js), or 0 for none. They stay empty until done resolves. The page drops its copy once the graphics card
+// holds it, so nothing may read these shapes back. For far and loose see work() in shape.js. With whole set, thin shapes
+// count as plain ones.
+//
+// rest() lets the page draw between shapes. The shapes must not change until done resolves, because a job that a worker
+// loses builds again from them.
+
+export async function send(parts, rest, { far = null, loose = false, whole = false } = {}) {
+  const n = [0, 0];
+  for (const g of parts) n[g.slim && !whole ? 1 : 0] += count(g);
+  const job = { parts, rest, far, loose, whole, n }, out = n.map(k => k && !loose && new THREE.BufferGeometry());
+  wake();
+  if (!crew.length) return { out, done: Promise.resolve(fill(out, await build(job))) };
+  const coded = await encode(job), done = new Promise((ok, no) => { job.ok = ok; job.no = no; }).then(r => fill(out, r));
+
+  // A failure shows where done is awaited, which may be much later.
+
+  done.catch(() => {});
+  post(job, coded);
+  return { out, done };
+}
+
+// Merges shapes into one geometry for the graphics card.
+
+export async function pack(parts, rest) {
+  const { out, done } = await send(parts, rest, { whole: true });
+  await done;
+  return out[0];
+}
+
+// Several shapes as one geometry that keeps its arrays, for a moving part. join() merges on the page, if something reads
+// the geometry before its job (sendMerged) is done.
+
+export class Merged extends THREE.BufferGeometry {
+  constructor(parts = null, join = null) { super(); this.parts = parts; this.join = join; }
+  get attributes() { if (this.parts) { const { join } = this; this.parts = this.join = null; this.made = join().attributes; } return this.made; }
+  set attributes(a) { this.made = a; }
+}
+export async function sendMerged(g, rest) {
+  if (!g.parts) return;
+  const { done } = await send(g.parts, rest, { loose: true });
+  return { done: done.then(({ loose }) => {
+    if (!g.parts) return;
+    g.parts = g.join = null;
+    for (const [k, a] of Object.entries(loose)) g.setAttribute(k, attr(a, k === 'aLook' ? 4 : 3));
+  }) };
+}
+
+const count = g => (g.recipe ? shape.size(g.recipe) : g.attributes.position.count);
+const drop = function () { this.array = null; };
+
+// Puts an answer into the job's geometries. What it returns lives as long as the job's promise, so it leaves out the arrays
+// that only the graphics card needs.
+
+function fill(out, { sets, far, loose }) {
+  sets?.forEach((s, i) => {
+    if (!s) return;
+    const g = out[i], both = Object.assign(new THREE.InterleavedBuffer(s.both, 8), { isFloat16BufferAttribute: true });
+    g.setAttribute('position', attr(s.position, 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(s.normal, 4, true));
+    g.setAttribute('color', new THREE.InterleavedBufferAttribute(both, 3, 0));
+    g.setAttribute('aLook', new THREE.InterleavedBufferAttribute(both, 4, 4));
+    if (s.slim) g.setAttribute('aSlim', attr(s.slim, 3));
+    bound(g, s.ball);
+    for (const a of [g.attributes.position, g.attributes.normal, g.attributes.aSlim, both]) a?.onUpload(drop);
+  });
+  return { far, loose };
+}
+
+// Writes a job's shapes as numbers. list holds each shape's recipe, paint and moves, or RAW and its vertex count, then
+// its thin look and its bounding sphere if it has them. Both arrays belong to this job alone.
+
+async function encode({ parts, rest, far, loose, whole, n }) {
+  let size = 0, arrays = 0;
   for (const g of parts) {
-    await rest();
-    const { position, normal, color, aLook } = g.attributes, A = position.array, B = normal.array, C = color.array, L = aLook.array, m = position.count;
-    pos.set(A, at * 3);
-    for (let i = 0, j = 0, l = 0, s = at * 4, h = at * 8; i < m; i++, j += 3, l += 4, s += 4, h += 8) {
-      small[s] = Math.round(B[j] * 127); small[s + 1] = Math.round(B[j + 1] * 127); small[s + 2] = Math.round(B[j + 2] * 127);
-      if (C[j] !== was[0]) now[0] = H(was[0] = C[j]);
-      if (C[j + 1] !== was[1]) now[1] = H(was[1] = C[j + 1]);
-      if (C[j + 2] !== was[2]) now[2] = H(was[2] = C[j + 2]);
-      if (L[l] !== was[3]) now[3] = H(was[3] = L[l]);
-      if (L[l + 1] !== was[4]) now[4] = H(was[4] = L[l + 1]);
-      if (L[l + 2] !== was[5]) now[5] = H(was[5] = L[l + 2]);
-      if (L[l + 3] !== was[6]) now[6] = H(was[6] = L[l + 3]);
-      half[h] = now[0]; half[h + 1] = now[1]; half[h + 2] = now[2];
-      half[h + 4] = now[3]; half[h + 5] = now[4]; half[h + 6] = now[5]; half[h + 7] = now[6];
-    }
-    at += m;
+    size += (g.recipe ? g.recipe.length + 8 + g.moves.length : 2) + (g.slim && !whole ? 4 : 1) + (g.boundingSphere ? 5 : 1);
+    if (!g.recipe) arrays += count(g) * 13;
   }
-  const both = Object.assign(new THREE.InterleavedBuffer(half, 8), { isFloat16BufferAttribute: true });
-  out.setAttribute('position', attr(pos, 3));
-  out.setAttribute('normal', new THREE.BufferAttribute(small, 4, true));
-  out.setAttribute('color', new THREE.InterleavedBufferAttribute(both, 3, 0));
-  out.setAttribute('aLook', new THREE.InterleavedBufferAttribute(both, 4, 4));
-  if (slim) out.setAttribute('aSlim', attr(slim, 3));
-  sphere(out);
-  for (const a of [out.attributes.position, out.attributes.normal, out.attributes.aSlim, both]) a?.onUpload(drop);
-  return out;
+  await rest();
+  const list = new Float64Array(size), raw = lend(arrays);
+  let k = 0, at = 0;
+  await rest();
+  const write = a => { for (let i = 0; i < a.length; i++) list[k++] = a[i]; };
+  for (const g of parts) {
+    const wait = rest();
+    if (wait) await wait;
+    if (g.recipe) { write(g.recipe); write(g.paint); list[k++] = g.steps; write(g.moves); } else {
+      const { position, normal, color, aLook } = g.attributes;
+      list[k++] = shape.RAW; list[k++] = position.count;
+      for (const { array } of [position, normal, color, aLook]) { raw.set(array, at); at += array.length; }
+    }
+    if (g.slim && !whole) { list[k++] = 1; write(g.slim); } else list[k++] = 0;
+    const s = g.boundingSphere;
+    if (s) { list[k++] = 1; list[k++] = s.center.x; list[k++] = s.center.y; list[k++] = s.center.z; list[k++] = s.radius; } else list[k++] = 0;
+  }
+  if (k !== size || at !== arrays) throw new Error('A shape changed while its job was written.');
+  return { list, raw, n, far, loose };
 }
+
+// Buffers for raw arrays come back with each answer, and the four largest wait for another job.
+
+const pool = [];
+function lend(n) {
+  const i = pool.findIndex(b => b.byteLength >= n * 4);
+  return new Float32Array(i >= 0 ? pool.splice(i, 1)[0] : new ArrayBuffer(Math.max(n, 1 << 16) * 4), 0, n);
+}
+function keep(b) {
+  pool.push(b);
+  if (pool.length > 4) pool.splice(pool.indexOf(pool.reduce((a, b) => (a.byteLength < b.byteLength ? a : b))), 1);
+}
+
+// ---------- the workers ----------
+
+// crew holds the workers that still answer. A worker that fails to load or throws leaves it, and its open jobs build on
+// the page. With no worker left every job does. A job goes to the worker with the fewest vertices waiting.
+//
+// A worker has LOAD seconds for its first answer and PATIENCE for each later one. If one stays silent, all leave, so the
+// next job does not wait for another silent worker. After IDLE seconds without a job the workers end.
+
+const CREW = 2, LOAD = 6, PATIENCE = 3, IDLE = 10, due = new Map();
+let crew = null, clock = 0, idle = 0, next = 0, line = Promise.resolve();
+
+export function wake() {
+  if (crew) return;
+  crew = [];
+  try { for (let i = 0; i < CREW; i++) crew.push(hire()); } catch (e) { console.warn('shape worker', e); }
+
+  // The clock counts its own ticks, so neither a sleeping tab nor a long step of the page counts as silence.
+
+  idle = 0;
+  clock = setInterval(() => {
+    for (const w of crew) if (w.jobs) w.silent++;
+    if (crew.some(w => w.silent > (w.known ? PATIENCE : LOAD))) for (const w of [...crew]) lose(w, 'no answer');
+    if (crew.length && !due.size && ++idle > IDLE) endWorkers();
+  }, 1000);
+}
+
+// Ends the workers. A job still open builds on the page, and a later job starts new workers.
+
+export function endWorkers() {
+  if (!crew) return;
+  clearInterval(clock);
+  for (const w of [...crew]) lose(w);
+  crew = null;
+  pool.length = 0;
+}
+
+function hire() {
+  const w = Object.assign(new Worker(new URL('./shape.worker.js', import.meta.url), { type: 'module' }), { jobs: 0, load: 0, silent: 0 });
+  w.onerror = e => { e.preventDefault(); lose(w, e.message || 'did not load'); };
+  w.onmessageerror = () => lose(w, 'unreadable answer');
+  w.onmessage = ({ data: { id, out, raw, fail } }) => {
+    const job = due.get(id);
+    if (!job) return;
+    if (fail) return lose(w, fail);
+    due.delete(id);
+    w.jobs--; w.load -= job.n[0] + job.n[1]; w.silent = 0; w.known = true;
+    keep(raw);
+    job.ok(out);
+  };
+  return w;
+}
+
+function post(job, coded) {
+  wake();
+  idle = 0;
+  const w = crew.reduce((a, b) => (b.load < a.load ? b : a), crew[0]), id = next++;
+  if (!w) return again(job);
+  if (!w.jobs++) w.silent = 0;
+  w.load += job.n[0] + job.n[1];
+  job.worker = w;
+  due.set(id, job);
+  try { w.postMessage({ id, ...coded }, [coded.list.buffer, coded.raw.buffer]); } catch (e) { lose(w, e); }
+}
+
+function lose(w, why) {
+  const i = crew?.indexOf(w) ?? -1;
+  if (i < 0) return;
+  crew.splice(i, 1);
+  w.terminate();
+  if (why) console.warn('A shape worker ended, so its shapes build on the page.', why);
+  for (const [id, job] of due) if (job.worker === w) { due.delete(id); again(job); }
+}
+
+// Builds a job on the page. Lost jobs go one after another.
+
+const build = async job => shape.work(await encode(job), job.rest);
+function again(job) { line = line.then(() => build(job)).then(job.ok, job.no); }

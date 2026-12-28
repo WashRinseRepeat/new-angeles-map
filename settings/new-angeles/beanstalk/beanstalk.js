@@ -225,15 +225,16 @@ const mark = n => performance.mark('bs:' + n);
 // while it waits for a frame.
 //
 // While the full-screen panel covers the map, the map draws nothing, so a slice is longer and pauses only to let input
-// in. It waits for a frame every 90 ms, so the panel keeps moving.
+// in. It waits for a frame every 90 ms, so the panel keeps moving. veiled says the same of a dissolve that holds the old
+// picture (share).
 
 const SLICE = { free: 20, slow: 40, link: 60, ride: 6, hidden: 400 };
-let since = 0, framed = 0;
+let since = 0, framed = 0, veiled = false;
 const frameDone = () => new Promise(done => {
   const go = () => { since = performance.now(); done(); };
   const soon = () => { const c = new MessageChannel(); c.port1.onmessage = go; c.port2.postMessage(0); };
   if (document.hidden) return setTimeout(go);
-  if (OFFWORLD.covered && performance.now() - framed < 90) return soon();
+  if ((OFFWORLD.covered || veiled) && performance.now() - framed < 90) return soon();
   setTimeout(go, 300);
   requestAnimationFrame(() => { framed = performance.now(); soon(); });
 });
@@ -604,7 +605,7 @@ function moonTune(body) {
 // The Moon builds in three parts. Its ground and Starport Kaguya build while the Castle waits for its rock, and give way
 // once the Castle seats its districts. Then come the ferry and the globe, which are all the flight shows before it goes
 // dark behind the Moon, so the trip opens. buildColony() builds the rest, and the flight stays in the dark until the
-// colony stands (DARK).
+// colony stands (DARK). buildHalls() adds the rides' underground after that.
 
 async function moonPort() {
   const code = await Promise.all(['moon', 'flight', 'explorer', 'colony'].map(f => import(`./moon/${f}.js`)));
@@ -619,7 +620,7 @@ async function moonPort() {
 }
 
 async function buildMoon(port) {
-  if (!S.castle) return;
+  if (!S.castle) return port.then(freeWorkers, freeWorkers);
   try {
     const { body, warmUp, flight, roam } = await port, leg = flight(S.castle, body, S.far, camera.fov);
     await leg.globe.bake(renderer, calm);
@@ -637,8 +638,13 @@ async function buildMoon(port) {
   } catch (e) { noMoon(e); }
 }
 
+// Ends the workers that make the colony's shapes (moon/solid.js). A shape sent later starts new ones.
+
+const freeWorkers = () => import('./moon/solid.js').then(m => m.endWorkers(), () => {});
+
 function noMoon(e) {
   console.error('moon', e);
+  freeWorkers();
   moonFailed = true;
   delete S.legs.moon;
   ready();
@@ -664,8 +670,67 @@ async function buildColony(body, warmUp, roam) {
     S.ex.moon = ex;
     ready();
     mark('moon-done');
-  } catch (e) { noMoon(e); }
+  } catch (e) { return noMoon(e); }
+  buildHalls(body, warmUp);
 }
+
+// ---------- the underground of Heinlein's rides, after bs:moon-done ----------
+
+// The pieces that land/loop.js leaves for later. The Moon is open by now, so an error here must not close it. All their
+// shaders have linked before.
+
+async function buildHalls(body, warmUp) {
+  try {
+    await body.halls(quiet, async g => { await breath(); await warmUp(g, breath); await breath(); }, p => S.ex.moon.ride?.rank(p) ?? 0);
+  } catch (e) { console.error('halls', e); }
+  veiled = false;
+  mark('halls-done');
+  freeWorkers();
+}
+
+// How long the page may build before the next frame, in ms, or 0 for not now. covered: behind the full-screen panel, or
+// behind a dissolve that holds the old picture. ride: beside a moving train. calm: in the explorer, after STILL seconds
+// without a touch. wait: while a train waits for its tunnel, and look while its rider looks round. Where the
+// explorer's own frames take over SLOW ms, nothing builds in the open view but a train's wait. Everywhere else the build rests.
+
+const HALLS = { covered: 40, calm: 6, ride: 6, wait: 40, look: 6 }, STILL = .4, SLOW = 35;
+function share() {
+  const ex = S.ex.moon, { ride } = ex;
+  veiled = trip?.phase === 'moon' && !!ride?.blind;
+  if (document.hidden) return SLICE.hidden;
+  if (OFFWORLD.covered || veiled) return HALLS.covered;
+  if (trip?.phase !== 'moon') return 0;
+  if (ride?.held) return ride.looking ? HALLS.look : HALLS.wait;
+  if (own.slow !== false) return 0;
+  return ride?.on ? (ride.looking ? 0 : HALLS.ride) : ex.still > STILL ? HALLS.calm : 0;
+}
+
+// Waits for a frame in which the page may build. quiet() goes on without a wait while the frame's share lasts.
+
+let slice = 0, begun = 0;
+async function breath() {
+  own.spent += begun ? Math.min(performance.now() - begun, 2 * slice) : 0;
+  begun = 0;
+  await frameDone();
+  while (!(slice = share())) await (trip?.phase === 'moon' ? frameDone() : new Promise(done => setTimeout(done, 200)));
+  begun = performance.now();
+}
+const quiet = () => (begun && performance.now() - begun < slice ? undefined : breath());
+
+// The explorer's own frame time: the middle of its last 15 frames without the time that the build took. A wait for a worker
+// counts as at most two shares. slow is null
+// until 8 frames are in.
+
+const own = {
+  times: [], last: 0, spent: 0, slow: null,
+  frame() {
+    const now = performance.now();
+    if (this.last && now - this.last < 1000) this.times.push(now - this.last - this.spent);
+    if (this.times.length > 15) this.times.shift();
+    this.last = now; this.spent = 0;
+    if (this.times.length >= 8) this.slow = [...this.times].sort((a, b) => a - b)[this.times.length >> 1] > SLOW;
+  },
+};
 
 // Compiles and uploads parts of the Moon before they show, under the Moon's own lights, which the flight and the
 // explorer share. Every mesh draws once by itself, which uploads it. During a ride a frame passes between two new
@@ -1257,6 +1322,7 @@ const TUNE = { ride: 'beanstalk-ride', midway: 'midway-station', castle: 'castle
 
 const TUBE_RIDE = {
   cut: f => dissolve(f),
+  slow: () => own.slow === true,
   depart: o => S.ex.moon?.depart(o),
 
   // The hum's top speed is New Angeles' 41.6 m/s.
@@ -1557,6 +1623,11 @@ function frame(dt, now) {
   }
   const { composer, bloom } = S, ex = S.ex[trip.phase];
   if (ex) {
+    // The old picture stays until the tunnel round the rider stands, or until another switch, such as an exit. Such a frame
+    // says nothing about the explorer's own.
+
+    if (ex.ride?.blind && !RV.dry) { own.last = 0; trip.fade = 0; laySnapshot(1); settle(); return true; }
+    if (trip.phase === 'moon') own.frame();
     const view = ex.frame(dt, now);
     renderer.toneMappingExposure = ex.exposure(view);
     glow(ex.bloom?.(bloom) ?? Object.assign(bloom, BLOOM[trip.phase]));

@@ -24,7 +24,7 @@ export function explore(body, far, canvas, fov) {
   const hands = twoFingers(cam, ctl, canvas, () => !!chosen);
   trackpad(canvas, cam, ctl, { locked: () => !!chosen, groundAt: hands.groundAt, slide: hands.slide });
   const earth = EARTH.clone().multiplyScalar(384400), under = new THREE.Vector3(), v = new THREE.Vector3(), home = { pos: new THREE.Vector3(), quat: new THREE.Quaternion() };
-  let ride = null, fly = null, chosen = null, before = null, dragged = false, down = null, shift = 0;
+  let still = 0, moved = new THREE.Vector3(), aimed = new THREE.Vector3(), ride = null, fly = null, chosen = null, before = null, dragged = false, down = null, shift = 0;
 
   const homeView = () => { body.home(cam.aspect, home); const h = body.homeView(cam.aspect); return { C: home.pos.clone(), T: new THREE.Vector3(h.tx, 60, h.tz) }; };
   const now = () => ({ C: cam.position.clone(), T: ctl.target.clone() });
@@ -201,6 +201,10 @@ export function explore(body, far, canvas, fov) {
     get ride() { return ride; },
     home() { select(null); to(homeView()); },
 
+    // Seconds since the last touch, or since the view last moved.
+
+    get still() { return still; },
+
     // Where the camera stands, for the guided tour (engine/onboard.js).
 
     look: () => ({ t: ctl.target.clone(), d: cam.position.distanceTo(ctl.target), a: ctl.getAzimuthalAngle(), p: ctl.getPolarAngle() }),
@@ -262,6 +266,8 @@ export function explore(body, far, canvas, fov) {
           return view;
         }
       }
+      still = held.size || fly || moved.distanceToSquared(cam.position) + aimed.distanceToSquared(ctl.target) > 1e-4 ? 0 : still + dt;
+      moved.copy(cam.position); aimed.copy(ctl.target);
       if (fly) {
         fly.t = Math.min(1, fly.t + dt / fly.d);
         const k = smoother(fly.t, 0, 1), hop = (fly.hop ?? 1) * Math.sin(Math.PI * k) * Math.min(500, fly.from.C.distanceTo(fly.C) * .12);

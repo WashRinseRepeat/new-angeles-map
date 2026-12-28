@@ -53,46 +53,50 @@ function side(s, e, y) {
   return wall(s, e > 0 ? lo : PI - lo);
 }
 
-export default async function build(K, a) {
-  const { rnd } = K, HOT = [4.4, 2.7, 1.2], COOL = [1.5, 2.1, 2.8], GREEN = [.15, 1, .5];
-  const lamp = (s, x, y, c, r) => ({ p: cave(s, x + bend(s), y), c, r });
-  const W = workings(K, a, {
-    key: 'lavatube', hoops: [.5, .6, .74], fog: [.010, .0085, .0075], haze: .0045,
-    lamps: [
-      lamp(CAMP, -18, FLOOR(CAMP, -18) + 7, HOT.map(n => n * 1.6), 44), lamp(106, -32, FLOOR(106, -32) + 5, [5.4, 2.9, 1.1], 30),
-      lamp(42, -50, -9, HOT, 34), lamp(58, 48, -8, HOT, 34), lamp(160, 0, FLOOR(160, 0) + 10, COOL.map(n => n * 1.4), 52),
-      lamp(-46, 50, -9, HOT, 34), lamp(-78, -44, -12, [4.8, 2.8, 1.2], 34), lamp(-160, 8, FLOOR(-160, 8) + 10, COOL.map(n => n * 1.4), 52),
-      { p: [-30, -15, 0], c: COOL, r: 28 }, { p: [30, -15, 0], c: COOL, r: 28 }, { p: [0, 24, 0], c: [3.4, 3, 2.6], r: 42 },
-      { p: [-50, 8, 7], c: [2.6, 1.6, .7], r: 22 }, { p: [50, 8, -7], c: [2.6, 1.6, .7], r: 22 },
-    ],
-    glsl: `
-      if (k > 26.5) {
-        if (length(vP.yz) < 6.4 && abs(vP.x) < 70.) discard;
-        float along = vP.x * ${SL.toFixed(4)} + vP.z * ${CL.toFixed(4)}, run = vP.y * .9 + 1.2 * vn(vec2(along * .05, vP.y * .2)) + .3 * vn(vec2(along * .4, vP.y * 1.5)), id = floor(run), f = run - id, fine = 1. - smoothstep(.08, .5, px);
-        vec3 rock = mix(vec3(.105, .092, .088), vec3(.25, .135, .075), smoothstep(.35, .85, cell(vec2(id, 3.)) * .65 + .5 * vn(vec2(along * .1, vP.y * .35))));
-        rock = mix(rock, vec3(.33, .27, .2), .55 * smoothstep(.75, 1., cell(vec2(id, 9.))));
-        if (abs(n.y) > .7) { vec2 q = vec2(along, vP.x - vP.z); float rope = sin(q.x * 2.2 + 3. * vn(q * .25) + 1.4 * sin(q.y * .35)); rock = vec3(.13, .11, .1) * (.75 + .45 * rope * fine) + .05 * vn(q * 2.); }
-        rock *= (.7 + .6 * vn(wall * 1.1)) * (1. - .45 * fine * smoothstep(.16, 0., f)) * (1. + fine * (.35 * vn(wall * 9.) - .17));
+const HOT = [4.4, 2.7, 1.2], COOL = [1.5, 2.1, 2.8], GREEN = [.15, 1, .5];
+const lamp = (s, x, y, c, r) => ({ p: cave(s, x + bend(s), y), c, r });
 
-        // The lamp strings light a band along both walls, as far as they run.
+export const prep = (K, a) => workings(K, a, {
+  key: 'lavatube', hoops: [.5, .6, .74], fog: [.010, .0085, .0075], haze: .0045,
+  lamps: [
+    lamp(CAMP, -18, FLOOR(CAMP, -18) + 7, HOT.map(n => n * 1.6), 44), lamp(106, -32, FLOOR(106, -32) + 5, [5.4, 2.9, 1.1], 30),
+    lamp(42, -50, -9, HOT, 34), lamp(58, 48, -8, HOT, 34), lamp(160, 0, FLOOR(160, 0) + 10, COOL.map(n => n * 1.4), 52),
+    lamp(-46, 50, -9, HOT, 34), lamp(-78, -44, -12, [4.8, 2.8, 1.2], 34), lamp(-160, 8, FLOOR(-160, 8) + 10, COOL.map(n => n * 1.4), 52),
+    { p: [-30, -15, 0], c: COOL, r: 28 }, { p: [30, -15, 0], c: COOL, r: 28 }, { p: [0, 24, 0], c: [3.4, 3, 2.6], r: 42 },
+    { p: [-50, 8, 7], c: [2.6, 1.6, .7], r: 22 }, { p: [50, 8, -7], c: [2.6, 1.6, .7], r: 22 },
+  ],
+  glsl: `
+    if (k > 26.5) {
+      if (length(vP.yz) < 6.4 && abs(vP.x) < 70.) discard;
+      float along = vP.x * ${SL.toFixed(4)} + vP.z * ${CL.toFixed(4)}, run = vP.y * .9 + 1.2 * vn(vec2(along * .05, vP.y * .2)) + .3 * vn(vec2(along * .4, vP.y * 1.5)), id = floor(run), f = run - id, fine = 1. - smoothstep(.08, .5, px);
+      vec3 rock = mix(vec3(.105, .092, .088), vec3(.25, .135, .075), smoothstep(.35, .85, cell(vec2(id, 3.)) * .65 + .5 * vn(vec2(along * .1, vP.y * .35))));
+      rock = mix(rock, vec3(.33, .27, .2), .55 * smoothstep(.75, 1., cell(vec2(id, 9.))));
+      if (abs(n.y) > .7) { vec2 q = vec2(along, vP.x - vP.z); float rope = sin(q.x * 2.2 + 3. * vn(q * .25) + 1.4 * sin(q.y * .35)); rock = vec3(.13, .11, .1) * (.75 + .45 * rope * fine) + .05 * vn(q * 2.); }
+      rock *= (.7 + .6 * vn(wall * 1.1)) * (1. - .45 * fine * smoothstep(.16, 0., f)) * (1. + fine * (.35 * vn(wall * 9.) - .17));
 
-        float bd = -34. * sign(along) * smoothstep(70., 280., abs(along)), dr = -.05 * (along - clamp(along, -70., 70.));
-        vec2 sq = vec2(abs(vP.x * ${CL.toFixed(4)} - vP.z * ${SL.toFixed(4)} - bd) - 57.4, vP.y - dr + 8.5);
-        L += vec3(1., .62, .28) * .55 * smoothstep(18., 30., abs(along)) * (1. - smoothstep(240., 262., abs(along))) / (1. + dot(sq, sq) * .01);
-        float shine = pow(max(dot(n, normalize(eye + vec3(0., .55, 0.))), 0.), 14.);
-        c = rock * (L * 1.5 + vec3(.034, .029, .027) * 2.) + L * shine * .07;
+      // The lamp strings light a band along both walls, as far as they run.
 
-        // The scanner's rings run out both ways from the camp.
+      float bd = -34. * sign(along) * smoothstep(70., 280., abs(along)), dr = -.05 * (along - clamp(along, -70., 70.));
+      vec2 sq = vec2(abs(vP.x * ${CL.toFixed(4)} - vP.z * ${SL.toFixed(4)} - bd) - 57.4, vP.y - dr + 8.5);
+      L += vec3(1., .62, .28) * .55 * smoothstep(18., 30., abs(along)) * (1. - smoothstep(240., 262., abs(along))) / (1. + dot(sq, sq) * .01);
+      float shine = pow(max(dot(n, normalize(eye + vec3(0., .55, 0.))), 0.), 14.);
+      c = rock * (L * 1.5 + vec3(.034, .029, .027) * 2.) + L * shine * .07;
 
-        float sp = fract(uTime / 15.) * 15., w = max(.08, px * 1.2), r1 = (along - ${CAMP.toFixed(1)} - 17. * sp) / w, r2 = (along - ${CAMP.toFixed(1)} + 17. * sp) / w;
-        c += vec3(${GREEN.map(n => n.toFixed(2)).join(', ')}) * .6 * (exp(-r1 * r1) + exp(-r2 * r2)) * smoothstep(0., .6, sp) * (1. - smoothstep(11., 15., sp));
-      } else if (k > 20.5 && k < 21.5) {
-        float across = vP.x * ${CL.toFixed(4)} - vP.z * ${SL.toFixed(4)}, hy = vP.y - ${MID.toFixed(2)}, h = hy / (hy > 0. ? ${HIGH.toFixed(2)} : ${DEEP.toFixed(2)});
-        float e = across * across / ${(WIDE * WIDE).toFixed(2)} + h * h;
-        if (e < .985) discard;
-        c = mix(vec3(.9, .5, .2) * .16, c, smoothstep(.985, 1.04, e));
-      }`,
-  });
+      // The scanner's rings run out both ways from the camp.
+
+      float sp = fract(uTime / 15.) * 15., w = max(.08, px * 1.2), r1 = (along - ${CAMP.toFixed(1)} - 17. * sp) / w, r2 = (along - ${CAMP.toFixed(1)} + 17. * sp) / w;
+      c += vec3(${GREEN.map(n => n.toFixed(2)).join(', ')}) * .6 * (exp(-r1 * r1) + exp(-r2 * r2)) * smoothstep(0., .6, sp) * (1. - smoothstep(11., 15., sp));
+    } else if (k > 20.5 && k < 21.5) {
+      float across = vP.x * ${CL.toFixed(4)} - vP.z * ${SL.toFixed(4)}, hy = vP.y - ${MID.toFixed(2)}, h = hy / (hy > 0. ? ${HIGH.toFixed(2)} : ${DEEP.toFixed(2)});
+      float e = across * across / ${(WIDE * WIDE).toFixed(2)} + h * h;
+      if (e < .985) discard;
+      c = mix(vec3(.9, .5, .2) * .16, c, smoothstep(.985, 1.04, e));
+    }`,
+});
+
+export default async function build(K, a, W = prep(K, a)) {
+  const { rnd } = K;
+  W.open(K);
   const { D: S, B } = W, v = (x, y, z) => new V(x, y, z), at = (s, x, y) => v(...cave(s, x + bend(s), y));
 
   // ---------- the bore and the viaduct ----------
@@ -100,7 +104,7 @@ export default async function build(K, a) {
   // The bore stays whole from the cut to the window's ends, and the crown light runs on to meet the cut.
 
   for (const e of [-1, 1]) {
-    W.sheet(S, 9, 56, (u, w) => [e * (61 + 9 * u), B * sin(w * TAU), B * cos(w * TAU)], { color: 0xffffff, kind: 21 });
+    await W.wide(S, 9, 56, (u, w) => [e * (61 + 9 * u), B * sin(w * TAU), B * cos(w * TAU)], { color: 0xffffff, kind: 21 });
     S.box(e * 67.65, B - .32, 0, 4.7, .3, .7, { color: 0x3c4246, gloss: .4 }).box(e * 67.65, B - .4, 0, 4.7, .1, .3, { color: 0xc4e4ff, glow: 1.6 });
   }
 
@@ -131,22 +135,20 @@ export default async function build(K, a) {
       W.halo([x + e * 1.42, -8.1, 0], [.3, .4, .55], 1.6);
     }
   }
-  W.mesh(S);
-  await K.rest();
+  await W.flush(S);
 
   // ---------- the tube ----------
 
   // Four pieces along s, each its own mesh, so no step of the build runs long.
 
   for (const [u0, u1] of [[0, .25], [.25, .5], [.5, .75], [.75, 1]]) {
-    W.sheet(S, 30, 104, (u, w) => { const s = ALONG(u0 + (u1 - u0) * u); return cave(s, ...wall(s, ROUND(w))); }, { color: 0xffffff, kind: 27 });
-    W.mesh(S);
-    await K.rest();
+    await W.wide(S, 30, 104, (u, w) => { const s = ALONG(u0 + (u1 - u0) * u); return cave(s, ...wall(s, ROUND(w))); }, { color: 0xffffff, kind: 27 });
+    await W.flush(S);
   }
 
   // The ends close in a choke of fallen rock, far down both branches.
 
-  for (const e of [-1, 1]) W.sheet(S, 3, 104, (u, w) => { const s = e * FAR, p = wall(s, ROUND(w)), cx = bend(s), cy = MID - 6 + drop(s); return cave(e * (FAR + u * 3), cx + (p[0] - cx) * (1 - u), cy + (p[1] - cy) * (1 - u)); }, { color: 0xffffff, kind: 27 });
+  for (const e of [-1, 1]) await W.wide(S, 3, 104, (u, w) => { const s = e * FAR, p = wall(s, ROUND(w)), cx = bend(s), cy = MID - 6 + drop(s); return cave(e * (FAR + u * 3), cx + (p[0] - cx) * (1 - u), cy + (p[1] - cy) * (1 - u)); }, { color: 0xffffff, kind: 27 });
 
   // Blocks that fell from the roof lie about the floor, clear of the channel, the camp and the piers.
 
@@ -160,9 +162,9 @@ export default async function build(K, a) {
     if (abs(x - chan(s)) < 6 + r || abs(s - BS) < 9 || s > CAMP - 18 && s < CAMP + 22 && x < -6 && x > -38) continue;
     const lx = s * SL + x * CL; if (abs(s) < 40 && [-45, -15, 15, 45].some(p => abs(lx - p) < 4 + r)) continue;
     block(s, x, r); n++;
+    if (n % 8 === 0) await K.rest();
   }
-  W.mesh(S);
-  await K.rest();
+  await W.flush(S);
 
   // ---------- the lamps ----------
 
@@ -186,8 +188,7 @@ export default async function build(K, a) {
     for (let i = 0; i < 3; i++) S.bar(p, p.clone().add(v(cos(i * 2.1) * 1.1, -3.3, sin(i * 2.1) * 1.1)), .06, { color: 0xd8a020, seg: 4 });
     S.box(p.x, p.y - .1, p.z, .8, .55, .8, { color: 0xffe6bc, glow: 5 }); W.halo(p.toArray(), c.map(n => n * 5), 3.2); W.cone(p.toArray(), d.toArray(), 30, 9, c, 4);
   }
-  W.mesh(S);
-  await K.rest();
+  await W.flush(S);
 
   // ---------- the camp ----------
 
@@ -233,8 +234,7 @@ export default async function build(K, a) {
     const s = lx * SL + lz * CL, x = lx * CL - lz * SL; W.person(S, lx, FLOOR(s, x) - .05, lz, yaw, { suit, arm });
   }
   for (let i = 0; i < 130; i++) { const s = (rnd() - .5) * 90; W.mote(at(s, (rnd() - .5) * 80, -20 + rnd() * 30).toArray(), [.9, .62, .34]); }
-  W.mesh(S);
-  await K.rest();
+  await W.flush(S);
 
   // ---------- what moves ----------
 
@@ -248,13 +248,14 @@ export default async function build(K, a) {
     return [cave(s, e * (edge - .3) + bend(s), max(2.5, y1 + 4)), cave(s, e * (edge - .3) + bend(s), FLOOR(s, e * (edge - .3))), cave(s, e * (edge - .65) + bend(s), y0)];
   });
   for (const [top, foot] of ropes) S.bar(v(...top), v(...foot), .04, { color: 0xf0e2b8, seg: 4 }).box(top[0], top[1] - .1, top[2], .5, .3, .5, { color: 0x8d8f8e, gloss: .6 });
-  W.mesh(S);
-  climbs.forEach(([, e, y0, y1, suit, ph], i) => {
+  await W.flush(S);
+  for (const [i, [, e, y0, y1, suit, ph]] of climbs.entries()) {
+    await K.rest();
     const [top, , p] = ropes[i], yaw = atan2(-CL * e, -SL * e);
     W.person(S, p[0], p[1], p[2], yaw, { suit, bend: -.25, arm: 1.5, glow: 2.4 });
     S.bar(v(p[0], p[1] + .9, p[2]), v(top[0], p[1] + 1.7, top[2]), .03, { color: 0xe05a2a, seg: 4 }).add(ico(.12, 1), { color: 0xffffff, glow: 7, at: [p[0], p[1] + 2.02, p[2]] });
     moving.push([W.mesh(S, p), t => { const k = .5 - .5 * cos(t * .22 + ph), step = .16 * abs(sin(t * 1.5 + ph)); return [p[0] + .12 * sin(t * .9 + ph), y0 + (y1 - y0) * k + step, p[2]]; }]);
-  });
+  }
   await K.rest();
 
   // Two of the crew cross the rope bridge, one walks the camp and one walks the floor under the viaduct.

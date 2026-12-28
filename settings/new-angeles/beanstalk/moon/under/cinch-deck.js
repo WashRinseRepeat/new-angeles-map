@@ -16,7 +16,15 @@ import { CAR } from '../train.js';
 export const LONG = 74;
 const FLOOR = -1.9, EDGE = 3.5, NEAR = 6.9, FAR = 10.4, LOW = -10.2;
 
-export async function deck({ K, S, signs, hit, all, B, q, at, sweep, slab, quads, steps, away }) {
+// The glass of the floors and rails: nearly clear, brighter at a low angle.
+
+export const clear = THREE => new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true,
+  vertexShader: 'varying vec2 vU; varying vec3 vP, vN; void main() { vU = uv; vP = position; vN = normal; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }',
+  fragmentShader: 'varying vec2 vU; varying vec3 vP, vN; void main() { float f = pow(clamp(1. - abs(dot(normalize(vN), normalize(cameraPosition - vP))), 0., 1.), 4.); gl_FragColor = vec4(mix(vec3(.12, .2, .22), vec3(.6, .66, .62), f), .05 + .22 * f); }',
+});
+
+export async function deck({ K, S, signs, hit, all, B, q, at, sweep, slab, quads, steps, away, glass: clear }) {
   const { THREE, V, face } = K, { cos, sin, hypot, max, min, abs, round } = Math, { deck: hall } = hit, s0 = hall.s - LEN / 2, s1 = hall.s + LEN / 2, near = -away;
   const STEEL = 0x5c6878, PALE = 0x9fb0c4, DARK = 0x2c333e, AMBER = 0xffb561, WARM = 0xffd9a0, HAZARD = 0xffc21a, GREEN = 0x4fa35a, PAVE = 0x9a9080, glass = [];
   const pane = (a, b, c, d) => glass.push([a, b, c, d]), bar = (a, b, r, o) => S.bar(a, b, r, { seg: 4, ...o });
@@ -38,6 +46,8 @@ export async function deck({ K, S, signs, hit, all, B, q, at, sweep, slab, quads
   sweep(S, [[near * (NEAR + .09), FLOOR - .09], [near * (NEAR + .09), FLOOR - .01]], s0, s1, { color: AMBER, glow: 1.2 });
   rail(rows.filter((_, i) => i % 2 === 0).map(s => q(s, near * NEAR, FLOOR)), { slim: true });
 
+  await K.rest();
+
   // The platform: paving with a warning line, lamps under its rim, and the same rail behind it.
 
   const x = d => away * d;
@@ -48,6 +58,8 @@ export async function deck({ K, S, signs, hit, all, B, q, at, sweep, slab, quads
     S.beam(q(s, x(EDGE), FLOOR - .7), q(s, x(FAR), FLOOR - .6), .3, .4, { color: STEEL });
     bar(q(s, x(EDGE + .3), FLOOR - 1), q(s, x(1.2), -6.2), .12, { color: PALE }); bar(q(s, near * (EDGE + .1), FLOOR - .4), q(s, near * 1.2, -6.2), .1, { color: PALE });
   });
+
+  await K.rest();
 
   // Where the ride's own footbridges and stairs meet the rails, the rail stays open. gate(s, w) marks such a place.
 
@@ -60,6 +72,7 @@ export async function deck({ K, S, signs, hit, all, B, q, at, sweep, slab, quads
   // Low gate rails along both edges. The leaves slide in update().
 
   for (const k of [-1, 1]) {
+    await K.rest();
     const cuts = [-LEN / 2, ...GATES.flatMap(z => [z - .95, z + .95]), LEN / 2];
     for (let i = 0; i < cuts.length; i += 2) {
       const [a, b] = [cuts[i], cuts[i + 1]].map(z => q(hall.s + z, k * (EDGE + .3), FLOOR)), u = h => [a, b].map(p => p.clone().add(new V(0, h, 0)));
@@ -72,6 +85,7 @@ export async function deck({ K, S, signs, hit, all, B, q, at, sweep, slab, quads
   // Seats, planters and lamp posts along the platform, clear of the footbridge, and the town's name over them.
 
   for (let i = 0; i < 6; i++) {
+    await K.rest();
     const z = hall.s + [-27, -18, -9, 9, 18, 27][i], a = q(z - 1.6, x(8.8), FLOOR), b = q(z + 1.6, x(8.8), FLOOR), lift = (p, h) => p.clone().add(new V(0, h, 0));
     if (i % 2) S.beam(lift(a, .45), lift(b, .45), .6, .1, { color: 0x8a5a34 }).beam(lift(a, .2), lift(b, .2), .3, .4, { color: DARK });
     else { S.beam(lift(a, .3), lift(b, .3), .9, .6, { color: 0xcfc6b2, kind: 4 }); for (let j = 0; j < 4; j++) S.add(new THREE.IcosahedronGeometry(.55 + (j % 2) * .2, 0), { color: [0x3f7a35, 0x56913f][j % 2], glow: .1, at: a.clone().lerp(b, .14 + j * .24).add(new V(0, .95, 0)) }); }
@@ -79,6 +93,7 @@ export async function deck({ K, S, signs, hit, all, B, q, at, sweep, slab, quads
   }
   const say = (text, s, side, up, way, size, color, o = {}) => { const f = at(s); signs.letters(text, { at: q(s, side, up), yaw: way === 'track' ? face(-f.r.x * away, -f.r.z * away) : face(f.t.x * way, f.t.z * way), size, color, mode: 'lit', glow: 1.4, ...o }); };
   for (const z of [-22, 22]) {
+    await K.rest();
     const a = hall.s + z - 5, b = hall.s + z + 5;
     for (const s of [a, b]) bar(q(s, x(FAR - .1), FLOOR), q(s, x(FAR - .1), 2.4), .07, { color: DARK });
     S.beam(q(a, x(FAR - .1), 1.9), q(b, x(FAR - .1), 1.9), .2, 1.3, { color: 0x141b22 });
@@ -96,6 +111,7 @@ export async function deck({ K, S, signs, hit, all, B, q, at, sweep, slab, quads
   {
     const s = s0 + 5, end = s + 13, out = 1.5;
     for (const [k, w] of [[near, NEAR], [away, FAR]]) {
+      await K.rest();
       S.beam(q(s - 1.4, k * (w + out), FLOOR - .2), q(s + 1.4, k * (w + out), FLOOR - .2), out * 2, .4, { color: PAVE, kind: 4 });
       flight(q(s + 1.4, k * (w + out), FLOOR), q(end, k * (w + out), LOW), 2.4);
       S.beam(q(end, k * (w + out), LOW - .2), q(end + 3, k * (w + out), LOW - .2), 3, .4, { color: PAVE, kind: 4 });
@@ -118,6 +134,7 @@ export async function deck({ K, S, signs, hit, all, B, q, at, sweep, slab, quads
     return pts;
   };
   const { X, Y, Z } = B;
+  await K.rest();
   if (top) {
     const { a, r0, r1, y } = all.pier, from = q(hall.s, x(FAR), FLOOR), p = (r, h) => new V(X + cos(a) * r, Y + h, Z + sin(a) * r), pts = walk(from, p(r1, y), 4.4);
     for (const k of [.36, .72]) for (const e of [-2.4, 2.4]) { const i = round(k * (pts(0).length - 1)), o = pts(e)[i], r = r0 + (r1 - r0) * k; bar(o, new V(o.x, Y + B.roof(min(r, 740)), o.z), .14, { color: 0xc8b890, glow: .2, px: .7 }); }
@@ -132,18 +149,15 @@ export async function deck({ K, S, signs, hit, all, B, q, at, sweep, slab, quads
     if (other && other.n.dist < 60 && abs(other.n.s - other.c.deck.s) < LEN / 2) { const { p, n } = other, k = NEAR / n.dist; walk(from, new V(p.x + (from.x - p.x) * k, p.y + FLOOR, p.z + (from.z - p.z) * k), 3); }
   }
 
-  // The glass of the floors and rails: nearly clear, brighter at a low angle.
-
+  await K.rest();
   const pos = [], uv = [];
   for (const [a, b, c, d] of glass) { const w = a.distanceTo(b), h = b.distanceTo(c); for (const [p, u, v] of [[a, 0, 0], [b, w, 0], [c, w, h], [a, 0, 0], [c, w, h], [d, 0, h]]) { pos.push(p.x, p.y, p.z); uv.push(u, v); } }
   const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)).setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   g.computeVertexNormals();
-  const panes = new THREE.Mesh(g, new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true,
-    vertexShader: 'varying vec2 vU; varying vec3 vP, vN; void main() { vU = uv; vP = position; vN = normal; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }',
-    fragmentShader: 'varying vec2 vU; varying vec3 vP, vN; void main() { float f = pow(clamp(1. - abs(dot(normalize(vN), normalize(cameraPosition - vP))), 0., 1.), 4.); gl_FragColor = vec4(mix(vec3(.12, .2, .22), vec3(.6, .66, .62), f), .05 + .22 * f); }',
-  }));
+  const panes = new THREE.Mesh(g, clear);
   panes.renderOrder = 5; panes.frustumCulled = false; panes.userData.noShadow = true;
+
+  await K.rest();
 
   // The gate leaves, two to a gate. held is what the loop asks for, and the two gates beside a standing cab open too.
 
