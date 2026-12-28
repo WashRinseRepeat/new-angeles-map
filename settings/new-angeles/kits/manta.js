@@ -913,7 +913,7 @@ export function blocks(H) {
 }
 
 export function landmarks(H) {
-  const { THREE, GLOWS, SKINS, beacon, beam, bld, glow, helipad, lerp, pool, prop, put, puff, stringLights, textSign } = H;
+  const { THREE, GLOWS, SKINS, beacon, beam, bld, glow, helipad, lerp, pool, prop, put, puff, skip, stringLights, textSign } = H;
   const { palm, shore, toW, toL, pal, dim, look, pick, ryOf, yacht, lasers, sea, snap, raw } = M;
   const add = (geo, mat, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); H.decor.add(m); return m; };
   const now = () => performance.now() / 1000;
@@ -1165,7 +1165,6 @@ export function landmarks(H) {
         }
         lasers(0, E + 1, 0, { u: 0, v: 1 }, 5, st, r);
         const fr = { x: 0, z: 1 };
-        for (let k = 0; k < 14; k++) glow((r() - .5) * 20, .9, E / 2 + 4 + r() * 8, .5, 1.8, .5, k % 3 ? [.2, .2, .25] : dim(c1, .4));
         stringLights([-12, 3, E / 2 + 3], [12, 3, E / 2 + 3], .2, 10, dim(c2, .7));
         pool(0, 0, 45, dim(c1, .1));
         pool(fr.x, E / 2 + 8, 16, [.12, .12, .14]);
@@ -1368,7 +1367,7 @@ export function landmarks(H) {
           }
         });
 
-        // A matte sand ribbon runs out over the water from the smoothed edge, with the crowd on it.
+        // A matte sand ribbon runs out over the water from the smoothed edge, with blue posts along it.
         // Each edge takes the widest of its neighbours, then their average, so the ribbon runs straight.
 
         // Seaward directions are averaged over close neighbours too, so the ribbons bend round corners instead of folding.
@@ -1384,10 +1383,7 @@ export function landmarks(H) {
         const wide = shore.map((_, i) => Math.max(...shore.slice(Math.max(0, i - 1), i + 2).map(q => q[5])));
         shore.forEach((q, i) => { const n = wide.slice(Math.max(0, i - 2), i + 3); q[5] = n.reduce((a, b) => a + b) / n.length; });
         shore.forEach(([lx, lz, su, sv, , edge], i) => {
-          if (r() < .5) for (let k = 0; k < 3; k++) {
-            const a = (r() - .5) * 14, b = edge + 3 + r() * (SAND - 6);
-            glow(lx + su * b - sv * a, .95, lz + sv * b + su * a, .35, 1.7, .35, dim(pick(r, P), .5));
-          }
+          if (r() < .5) skip(r, 9);
           if (i % 5 === 0) glow(lx + su * (edge + 2), .95, lz + sv * (edge + 2), .3, 1.8, .3, [.6, .8, 1.7]);
 
           // Beach umbrellas in loose rows, each with a lounger or two beside it.
@@ -1426,7 +1422,7 @@ export function landmarks(H) {
 
         // Sand: the top from the edge outward, then a front face down to the water.
 
-        // On a relief the group stands at the block's ground. The beach, the surf and the surfer keep the sea's level.
+        // On a relief the group stands at the block's ground. The beach and the surf keep the sea's level.
 
         const sea = SURF.sea = -H.decor.position.y;
         const sand = ribbon(3), sp = sand.attributes.position.array;
@@ -1453,20 +1449,6 @@ export function landmarks(H) {
           return m;
         });
 
-        // A lone night surfer rides the first wave in on a board edged in neon. update() moves them with it.
-
-        const surfer = new THREE.Group(), body = new THREE.MeshStandardMaterial({ color: new THREE.Color(.05, .05, .06), roughness: .6 });
-        const board = new THREE.Mesh(new THREE.BoxGeometry(.6, .1, 2.3), new THREE.MeshStandardMaterial({ color: new THREE.Color(.8, .8, .78), roughness: .4 }));
-        const rim = new THREE.Mesh(new THREE.BoxGeometry(.7, .04, 2.4), new THREE.MeshBasicMaterial({ color: new THREE.Color(.5, 1.8, 1.9) }));
-        const legs = new THREE.Mesh(new THREE.BoxGeometry(.25, .8, .7).translate(0, .45, 0), body);
-        const torso = new THREE.Mesh(new THREE.BoxGeometry(.3, .7, .4).translate(0, 1.15, .1), body);
-        const head = new THREE.Mesh(new THREE.BoxGeometry(.22, .24, .22).translate(0, 1.65, .15), body);
-        rim.position.y = -.04;
-        surfer.add(board, rim, legs, torso, head);
-        surfer.traverse(o => { o.userData.noTile = true; o.frustumCulled = false; });
-        H.decor.add(surfer);
-        SURF.surfer = { g: surfer, i: Math.floor(shore.length * .45) };
-
         // The name stands at the shore nearest the block and reads from the land. The camera looks from the land side.
 
         const S = seaward(cx, cz, 0), sx = S.x - S.u * 5, sz = S.z - S.v * 5;
@@ -1485,12 +1467,6 @@ export function landmarks(H) {
           });
           p.needsUpdate = true;
         });
-        if (SURF.surfer) {
-          const { g, i } = SURF.surfer, ph = (t * .11) % 1, out = 22 - ph * 24 - 1.2, [lx, lz, su, sv, , edge] = SURF.shore[i], al = (ph - .5) * 40;
-          g.position.set(lx + su * (edge + out) - sv * al, SURF.sea - 1.6 + Math.sin(t * 1.9) * .12, lz + sv * (edge + out) + su * al);
-          g.rotation.set(Math.sin(t * 1.3) * .08, Math.atan2(-sv, su), Math.sin(t * 1.9) * .1);
-          g.visible = ph > .05 && ph < .8;
-        }
       },
     },
   };

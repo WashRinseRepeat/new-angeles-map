@@ -23,7 +23,7 @@ export function kits(H) { return lotKits(H).kits; }
 // Shared pieces for lots, blocks and landmarks.
 
 function lotKits(H) {
-  const { GLOWS, SKINS, beacon, beam, bld, glow, lerp, pool, prop, puff, put, textSign } = H;
+  const { GLOWS, SKINS, beacon, beam, bld, glow, lerp, pool, prop, puff, put, skip, textSign } = H;
 
   // A local point to world, through the current frame.
 
@@ -93,10 +93,6 @@ function lotKits(H) {
     glow(x - sx * 6.3, 1, z - sz * 6.3, 2.2, .2, .2, [1.3, .06, .03]);
     glow(x + sx * 8.95, 1.2, z + sz * 8.95, 2, .25, .2, [1.3, 1.2, .9]);
   };
-
-  // A standing figure. Bioroids read pale, workers dark.
-
-  const fig = (x, z, rgb = [.06, .055, .05]) => prop('box', x, .85, z, .5, 1.7, .45, rgb);
 
   // A thin line with clothes hung on it.
 
@@ -195,10 +191,9 @@ function lotKits(H) {
       const [px, pz] = T.P(s * (T.U / 2 - 1.5), T.V / 2 - 2);
       mast(px, pz, 12 + r() * 4, FLOOD, r);
     }
-    if (r() < .5) for (let k = 0; k < 4; k++) fig(...T.P((r() - .5) * su * .5, v + sv / 2 + 2 + r() * 3), [.16, .15, .15]);
   };
 
-  // Hardtech plant: steel-blue sawtooth shed with a cold clerestory, HVAC boxes and bioroids at the door.
+  // Hardtech plant: steel-blue sawtooth shed with a cold clerestory, and HVAC boxes.
 
   const hardworks = (x, z, s, st, b, r) => {
     const [W, D] = dims(s), T = uvFrame(x, z, W, D), fl = AREAS['Golem Grove'];
@@ -216,7 +211,6 @@ function lotKits(H) {
     for (let k = 0; k < 2; k++) T.box((r() - .5) * su * .6, .9, T.V / 2 - 3, 3, 1.8, 2, [.08, .09, .11]);
     const [mx, mz] = T.P(su / 2 - 1, T.V / 2 - 1.5);
     mast(mx, mz, 13 + r() * 5, COLD, r);
-    for (let k = 0; k < 3 + Math.floor(r() * 4); k++) fig(...T.P((r() - .5) * su * .4, v + sv / 2 + 1.5 + r() * 4), [.42, .46, .52]);
   };
 
   // Small factory lot: two or three sheds, a yard of crates, one stack and a floodlight.
@@ -480,7 +474,7 @@ function lotKits(H) {
         T.box(bu, dh + (4.2 - dh) / 2, fv + .12, bw * .72, 4.2 - dh, .14, [.13, .13, .12]);
         T.pool(bu, fv + 3, 4.5, dim(fl.win ?? WARM, .08));
         for (let i = Math.floor(r() * 3); i > 0; i--) T.box(bu + (r() - .5) * bw * .6, .5, fv + 1.2 + r() * 2, .9 + r(), 1, .9, pick(r, CONT));
-        if (r() < .5) fig(...T.P(bu + (r() - .5) * bw * .5, fv + 1 + r() * 2));
+        if (r() < .5) skip(r, 2);
         if (r() < .3) { const [px, pz] = T.P(bu + (r() - .5) * bw * .4, fv + .6); H.flickerGlow(px, .9, pz, .35, .35, .35, [1.4, 1.7, 2.4], r); pool(px, pz, 3.5, [.06, .08, .14]); }
       } else T.box(bu, 2.1, fv + .12, bw * .72, 4.2, .14, state < .85 ? [.15, .15, .14] : pick(r, TIN));
       const tin = pick(r, TIN), [ax, az] = T.P(bu, fv + 1.1);
@@ -545,11 +539,11 @@ function lotKits(H) {
       if (r() < .3) { const [px, pz] = T.P(uc, v); prop('dish', px, hu + .9, pz, 1.6, 1.6, 1.6, [.3, .3, .3], T.ry, -.8); }
     }
 
-    // String lights between the awnings, street life, and a Humanity Labor board on the tallest roof.
+    // String lights between the awnings, and a Humanity Labor board on the tallest roof.
 
     const a = T.P(-T.U / 2 + 1.5, fv + 2.2), c = T.P(T.U / 2 - 1.5, fv + 2.2);
     if (r() < .7) H.stringLights([a[0], 4.6, a[1]], [c[0], 4.6, c[1]], .5, Math.round(T.U / 2.2), dim(pick(r, [WARM, [1.4, .9, .4], [1.3, .5, .4]]), .75));
-    for (let k = 2 + Math.floor(r() * 5); k > 0; k--) fig(...T.P((r() - .5) * (T.U - 4), fv + 1.6 + r() * 1.6));
+    skip(r, 2 * (2 + Math.floor(r() * 5)));
     if (r() < .5) {
       const cu = (r() - .5) * (T.U - 8);
       T.box(cu, .55, fv + 2.4, 1.8, 1.1, 1, [.2, .2, .2]);
@@ -567,7 +561,7 @@ function lotKits(H) {
   };
 
   return {
-    toWorld, flavor, look, dims, uvFrame, mast, pipe, stack, truck, fig, laundry, shed, ctower,
+    toWorld, flavor, look, dims, uvFrame, mast, pipe, stack, truck, laundry, shed, ctower,
     kits: {
       qui_smallworks: smallworks,
       qui_cleanshed: cleanshed,
@@ -578,7 +572,7 @@ function lotKits(H) {
       qui_sawtooth: sawtooth,
       qui_cantina: cantina,
 
-      // Labour hall: bare concrete warehouse, one lit doorway and a queue of the jobless outside.
+      // Labour hall: bare concrete warehouse, one lit doorway.
 
       qui_laborhall(x, z, s, st, b, r) {
         const [W, D] = dims(s), T = uvFrame(x, z, W, D), fl = flavor(x, z);
@@ -589,12 +583,6 @@ function lotKits(H) {
         T.gl(0, 4.6, v + sv / 2 + .4, 4, .2, .8, dim(HAZARD, .5));
         T.sign(`LABOR HALL ${1 + Math.floor(r() * 12)}`, 0, 5.8, v + sv / 2 + .12, 9, 1.6, [1.2, 1, .6]);
         T.pool(0, v + sv / 2 + 4, 7, dim(WARM, .1));
-        let u = 1.5, w = v + sv / 2 + 1.2;
-        for (let k = 8 + Math.floor(r() * 12); k > 0; k--) {
-          fig(...T.P(u, w));
-          u += .8 + r() * .4;
-          if (u > su / 2 - 1) { u = su / 2 - 1; w += 1.2; }
-        }
         const [lx, lz] = T.P(-su / 2 + 1, T.V / 2 - 1);
         prop('box', lx, 4, lz, .3, 8, .3, DARK);
         glow(lx, 8, lz, .9, .35, .9, SODIUM);
@@ -719,7 +707,7 @@ export const tiers = {
 
 function blockBuilders(H) {
   const L = lotKits(H), { GLOWS, SKINS, beacon, beam, bld, glow, pool, prop, puff, put, textSign } = H;
-  const { uvFrame, mast, pipe, stack, truck, fig, flavor } = L;
+  const { uvFrame, mast, pipe, stack, truck, flavor } = L;
 
   // Ground slab, fence with a light every 22 m, and corner masts.
 
@@ -834,7 +822,6 @@ function blockBuilders(H) {
       T.gl(s * 5, 4.3, T.V / 2 - 3, .6, .5, .6, RED);
       T.gl(s * 4, 1, T.V / 2 - 2.6, 1.6, .25, .1, HAZARD);
     }
-    for (let k = 0; k < 8; k++) fig(...T.P((r() - .5) * 4, hr + 4 + r() * (T.V / 2 - hr - 8)), [.44, .48, .54]);
     if (big) textSign('STAHLARME', x, hh + 6, z, 30, 7, T.ry, [.6, .9, 1.5]);
     return hh;
   };
@@ -881,8 +868,8 @@ export function blocks(H) {
 // Landmarks: JQ Station, The Foundry, Quinde Plaza, Shinchoku.
 
 export function landmarks(H) {
-  const B = blockBuilders(H), { L } = B, { GLOWS, SKINS, beacon, beam, bld, glow, helipad, holo, lerp, pool, prop, puff, put, textSign, flickerGlow } = H;
-  const { uvFrame, mast, pipe, stack, truck, fig, ctower, laundry } = L;
+  const B = blockBuilders(H), { L } = B, { GLOWS, SKINS, beacon, beam, bld, glow, helipad, holo, lerp, pool, prop, puff, put, skip, textSign, flickerGlow } = H;
+  const { uvFrame, mast, pipe, stack, truck, ctower, laundry } = L;
 
   // The block's local axis nearest world north (map up).
 
@@ -1019,7 +1006,7 @@ export function landmarks(H) {
       }
       for (let k = 0; k < 3; k++) T.box(-su / 2 + 3 + k * 2.2, 11, v + sv / 2 + 1.2, .3, 22, .3, DARK);
 
-      // Front: the Dignity Hall doors, union banners and a crowd under the work lights.
+      // Front: the Dignity Hall doors, union banners and work lights.
 
       const fv = v + sv / 2 + .08;
       T.gl(0, 5, fv, 10, 10, .1, [1.25, .95, .6]);
@@ -1028,7 +1015,7 @@ export function landmarks(H) {
       T.sign('LOCAL 509', -su * .3, 17, fv + .15, 14, 3.4, [1.4, .5, .12]);
       T.sign('PLANT No 4', su * .3, h - 8, fv + .15, 14, 3, [.7, .6, .45]);
       for (const s of [-1, 1]) T.box(s * 9, 9, fv + .2, 3, 14, .1, [.35, .07, .04]);
-      for (let k = 0; k < 30; k++) fig(...T.P((r() - .5) * 26, fv + 3 + r() * 12));
+      skip(r, 60);
       T.pool(0, fv + 9, 18, dim(WARM, .11));
       for (let k = 0; k < 2; k++) truck(...T.P(su * .3 + k * 4, fv + 14), T.ry + Math.PI / 2, r);
 
@@ -1087,11 +1074,7 @@ export function landmarks(H) {
         }
       }
       T.pool(0, 0, P * .45, dim(WARM, .12));
-      for (let k = 0; k < 40; k++) {
-        const rr = P * (.12 + r() * .36), a = r() * 6.3, [px, pz] = T.P(Math.sin(a) * rr, Math.cos(a) * rr);
-        const tier = Math.max(0, Math.floor((Math.max(Math.abs(Math.sin(a) * rr), Math.abs(Math.cos(a) * rr)) * 2 / P - .42) / .58 * steps) + 1);
-        prop('box', px, tier * 1.1 + .85, pz, .5, 1.7, .45, [.06, .055, .05]);
-      }
+      skip(r, 80);
 
       // The screen at the north end: frame, lit face, holo flare and notice text.
 

@@ -232,7 +232,7 @@ The camera flies to the docked pod and boards it. The climb up to about 8 km is 
 | `textSign(text, x, y, z, w, h, ry, rgb)` | neon text plane from a shared atlas (512 slots, about 4:1). Tint above 1 blooms. Prefer this to `panel()` in kits |
 | `decor` | `THREE.Group` for custom meshes. Standard and basic materials get scene fog |
 | `instanced(mesh)` | register a kit's own `InstancedMesh` so `generate()` resets and uploads it |
-| `THREE`, `mixStyle`, `rng`, `hash`, `lerp`, `smooth`, `grey`, `FACES`, `PROPS` | basics |
+| `THREE`, `mixStyle`, `rng`, `skip` (draws numbers and drops them), `hash`, `lerp`, `smooth`, `grey`, `FACES`, `PROPS` | basics |
 | `CENTRE`, `CENTRE_R`, `AXIS`, `SETTING`, `mapToWorld([u, v])` | the centre point and plaza radius, the style axis ends, the pack, map px to world metres |
 | `BDC`, `RUT` | New Angeles' style axis ends, added by the pack's `styles.helpers` |
 

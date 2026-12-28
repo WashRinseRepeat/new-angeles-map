@@ -74,7 +74,7 @@ function freeRect(H, p, W, D) {
 }
 
 export function build(H, p, cx, cz) {
-  const { BDC, GLOWS, THREE, bld, canvasTexture, decor, glow, grey, hash, mixStyle, neonTexture, panel, prop, put, rng, stringLights } = H;
+  const { BDC, GLOWS, THREE, bld, canvasTexture, decor, glow, grey, hash, mixStyle, neonTexture, panel, prop, put, rng, skip, stringLights } = H;
   const st = mixStyle(0), r = rng(hash(9100, 1174));
   const X = x => cx + x, Z = z => cz + z, pick = a => a[Math.floor(r() * a.length)];
 
@@ -94,7 +94,7 @@ export function build(H, p, cx, cz) {
   cutaway(THREE, decor, X(PX0), Z(HZ0), X(PX1), Z(HZ1));
   for (const s of stairs) cutaway(THREE, decor, X(s.x - s.rx), Z(HZ1 - .01), X(s.x + s.rx), Z(RZ));
 
-  // The pit: section walls, two storeys of shopfronts, stall rows, crowds, light strings.
+  // The pit: section walls, two storeys of shopfronts, stall rows, light strings.
 
   const pit = batch(THREE), lit = batch(THREE);
   const rock = [.06, .045, .035], conc = [.17, .16, .15], fy = -DEP;
@@ -143,14 +143,9 @@ export function build(H, p, cx, cz) {
     lit.box(X(sx), fy + 2.9, Z(z + .4), .3, .3, .3, lamp, 0, 0, false);
     if (r() < .25) pit.box(X(sx), fy + 1.4, Z(z - .5), 2.2, .8, .6, pick([[.2, .14, .08], [.1, .14, .1], [.16, .1, .12]]));
   }
-  const inAisle = (x, z) => mainAisle(z) || nearStair(x, 0) || (z - HZ0 - 5.5 + 3.25) % 6.5 < 1.6;
-  for (let k = 0, area = (PX1 - PX0) * (HZ1 - HZ0); k < area / 9; k++) {
-    const x = PX0 + 1.5 + r() * (PX1 - PX0 - 3), z = HZ0 + 2 + r() * (HZ1 - HZ0 - 3);
-    if (!inAisle(x, z) && r() < .7) continue;
-    pit.cyl(X(x), fy + .85, Z(z), .28, 1.7, grey(r, .1 + r() * .1).map((v, i) => v * [1.2, 1, .9][i]), 5);
-  }
+  skip(r, 6431);
 
-  // Stairs down from the street, with glowing handrails and people on the steps.
+  // Stairs down from the street, with glowing handrails.
 
   const steps = 12, run = (RZ - HZ1) / steps, slope = Math.atan2(DEP + .3, RZ - HZ1);
   for (const s of stairs) {
@@ -159,10 +154,7 @@ export function build(H, p, cx, cz) {
       pit.box(X(s.x), (top + fy) / 2, Z(z), s.rx * 2, top - fy + .01, run, [.12, .11, .1]);
       lit.box(X(s.x), top + .03, Z(z + run / 2 - .1), s.rx * 2 - .4, .05, .12, [.9, .6, .2], 0, 0, false);
     }
-    for (let k = 0; k < 4 * s.rx; k++) {
-      const z = HZ1 + r() * (RZ - HZ1), y = .3 - Math.ceil((RZ - z) / run) * (DEP + .3) / steps;
-      pit.cyl(X(s.x + (r() - .5) * (s.rx * 2 - 2)), y + .85, Z(z), .28, 1.7, grey(r, .14), 5);
-    }
+    skip(r, 3 * Math.ceil(4 * s.rx));
     for (const sx of [-1, 1]) lit.box(X(s.x + sx * (s.rx - .25)), -DEP / 2 + .5, Z((HZ1 + RZ) / 2), .12, .12, Math.hypot(DEP, RZ - HZ1), [2.2, 1.2, .3], 0, -slope, false);
   }
 
@@ -225,7 +217,7 @@ export function build(H, p, cx, cz) {
   for (const x of bridges) {
     prop('box', X(x), .5, Z(ZM), 3, .3, HZ1 - HZ0, [.13, .12, .11]);
     for (const sx of [-1, 1]) glow(X(x + sx * 1.45), .75, Z(ZM), .06, .06, HZ1 - HZ0, [1.6, .9, .3]);
-    for (let k = 0; k < (HZ1 - HZ0) / 6; k++) prop('cyl', X(x + (r() - .5) * 2), 1.5, Z(HZ0 + r() * (HZ1 - HZ0)), .55, 1.7, .55, grey(r, .12));
+    skip(r, 3 * Math.ceil((HZ1 - HZ0) / 6));
   }
   prop('box', X(M), .55, Z(ZM), PX1 - PX0, .4, .4, [.12, .11, .1]);
 
@@ -260,7 +252,7 @@ export function build(H, p, cx, cz) {
   const ms = stairs.find(s => s.main);
   panel(neonTexture(['低', '市', '场'], '#4ff0ff', { w: 128, h: 384, font: 'bold 96px sans-serif' }), X(ms.x - ms.rx - 4.4), 9, gz + .2, 2.6, 7.8, Math.PI / 2, 1.5).userData.place = p;
 
-  // Vendor carts and crowds on the street apron.
+  // Vendor carts on the street apron.
 
   const cart = (x, z, ry, k) => {
     prop('box', X(x), .9, Z(z), 3, 1.2, 1.8, [.1, .08, .06], ry);
@@ -272,11 +264,7 @@ export function build(H, p, cx, cz) {
   let ck = 0;
   for (let x = L + 6; x < R - 4; x += 9 + r() * 6) if (!nearStair(x, 5)) cart(x, T - 4 - r() * 3, 0, ck++);
   for (const z of [HZ1 + 4, (HZ1 + T) / 2 + 1]) for (let x = PX0 + 4 + r() * 4; x < PX1 - 4; x += 8 + r() * 6) if (!nearStair(x, 4)) cart(x, z, 0, ck++);
-  for (let k = 0, area = (R - L) * (T - HZ1); k < area / 12; k++) {
-    const x = L + 1 + r() * (R - L - 2), z = HZ1 + 1.5 + r() * (T - HZ1 - 2);
-    if (nearStair(x, 1) && z < RZ) continue;
-    prop('cyl', X(x), .85, Z(z), .55, 1.7, .55, grey(r, .12));
-  }
+  skip(r, 1455);
 
   // Market halls at the ends, tenements along the back.
 

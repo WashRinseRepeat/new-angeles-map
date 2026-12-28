@@ -10,7 +10,7 @@ const CONC = [.055, .055, .05], STAIN = [.03, .032, .028], WHITE = [.42, .43, .4
 const dim = (c, f) => c.map(v => v * f);
 
 export function landmarks(H) {
-  const { SKINS, GLOWS } = H;
+  const { SKINS, GLOWS, skip } = H;
 
   // Builds draw in a front frame with +z toward the street. turn() faces the side away from the nearest street,
   // which on these blocks is road B and the east, and the helpers below turn every part into the site frame.
@@ -34,12 +34,6 @@ export function landmarks(H) {
   const puff = (x, y, z, rad, rgb) => { const [px, pz] = at(x, z); H.puff(px, y, pz, rad, rgb); };
   const helipad = (x, z, sz, y, r) => H.helipad(...at(x, z), sz, y, r);
   const size = (w, d) => T.odd ? [d, w] : [w, d];
-
-  // A knot of people round a point.
-
-  const people = (x, z, n, spread, r, rgb) => {
-    for (let k = 0; k < n; k++) prop('cyl', x + (r() - .5) * spread, 1.05, z + (r() - .5) * spread * .4, .5, 1.7, .5, rgb ?? [.06 + .1 * r(), .06, .055]);
-  };
 
   function hospital(x, z, w0, d0, st0, r) {
     const face = turn(), [w, d] = size(w0, d0), W = Math.min(w, 84), D = Math.min(d, 58);
@@ -145,7 +139,7 @@ export function landmarks(H) {
     }
     glow(cx - cw / 2 + 16.5, 1.7, cz - 4.8, 2, 2, .1, dim(WARD, 1.1));
 
-    // Entrance: lit doors, a red cross over them, rex triage units and a queue on the apron.
+    // Entrance: lit doors, and a red cross over them.
 
     glow(cx, 1.7, pf + .15, 8, 3, .1, dim(WARD, 1));
     glow(x + W / 2 - 8, 1.7, pf + .15, 6, 3, .1, dim(WARD, .8));
@@ -154,9 +148,7 @@ export function landmarks(H) {
     glow(rx2, 10.5, rz2, 1.4, 5, .1, RED);
     textSign('QUINDE GENERAL', x, PH - 2.2, pf + .3, 26, 3, 0, [.55, .8, .7]);
     pool(rx2, pf + 4, 9, [.1, .12, .11]);
-    for (let k = 0; k < 4; k++) prop('cyl', cx - 6 + k * 3, 1.15, pf + 3.2, .55, 1.9, .55, [.3, .3, .33]);
-    people(rx2, pf + 6, 12, 12, r);
-    people(cx, cz + 7, 5, 10, r, [.3, .3, .33]);
+    skip(r, 46);
 
     // A loading dock and a waste skip at the back corner, where the grey market trucks call.
 
@@ -237,7 +229,7 @@ export function landmarks(H) {
       for (const s of [-1, 1]) prop('box', x - BW / 2 + 11 + s * 6, 9.7, bz2 + 2.8, .3, 2, .3, [.2, .2, .2]);
     }
 
-    // Yards: rows of small clipped trees, benches, white lamps along the paths and a few children out late with a minder.
+    // Yards: rows of small clipped trees, benches, and white lamps along the paths.
 
     for (let u = -W / 2 + 8; u < W / 2 - 6; u += 6) {
       if (Math.abs(u) < 9) continue;
@@ -250,8 +242,6 @@ export function landmarks(H) {
       pool(x + u, z + 12, 8, [.11, .12, .14]);
       prop('box', x + u + 3, .65, z + 10, 2, .4, .6, [.3, .3, .3]);
     }
-    for (let k = 0; k < 6; k++) prop('cyl', x - 4 + (r() - .5) * 10, .75, kz + (r() - .5) * 6, .4, 1.1, .4, [.4, .38, .3]);
-    prop('cyl', x + 6, 1.05, kz + 4, .5, 1.7, .5, [.4, .05, .04]);
 
     return { face, span: 120 };
   }

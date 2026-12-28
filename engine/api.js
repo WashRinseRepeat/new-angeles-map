@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { S, H } from './state.js';
-import { AXIS_HI, AXIS_LO, BLOCK, CENTRE, CENTRE_PLACE, CENTRE_R, CITY, PLACES, STANDALONE, STYLES, hash, lerp, loadMsg, mapToWorld, mixStyle, rng, sdPoly, smooth, styleAt } from './core.js';
+import { AXIS_HI, AXIS_LO, BLOCK, CENTRE, CENTRE_PLACE, CENTRE_R, CITY, PLACES, STANDALONE, STYLES, hash, lerp, loadMsg, mapToWorld, mixStyle, rng, sdPoly, skip, smooth, styleAt } from './core.js';
 import { SETTING, atRoot, inPack } from './setting.js';
 import { FOG_GLSL, SURFACE, U, WATER_GLSL, WATER_MAT, camera, compileScene, oneByOne, warm, controls, renderer, scene, addHole, holed, label, outerGround, relevelSlabs, slab, surface, warmScene, water } from './render.js';
 import { clearWalls, groundAt, levelUnder, terrainAt } from './relief.js';
@@ -33,7 +33,7 @@ Object.defineProperties(H, Object.getOwnPropertyDescriptors({
   THREE, CITY, CENTRE, CENTRE_R, SETTING, U, FOG_GLSL, WATER_GLSL, BLOCK, AXIS: [AXIS_LO, AXIS_HI], SKINS, FACES, PROPS, GLOWS,
   ...SETTING.styles.helpers, get decor() { return S.DECOR; },
   mapToWorld,
-  mixStyle, rng, hash, lerp, smooth, grey,
+  mixStyle, rng, skip, hash, lerp, smooth, grey,
   put, prop, glow, pool, soil, beam, laser, puff, soften, textSign, beacon, bld, roof, kibble, sign, neon, holo, helipad, crownOf, grammarTowerBody,
   panel, neonTexture, stringLights, plate, canvasTexture,
   frame: () => S.FRAME, clearOfTrains,

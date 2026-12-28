@@ -1483,7 +1483,7 @@ export function landmarks(H) {
         const mw = F * .92, mh = Math.min(h - 70, mw * 2.6);
         panel(tex, bx + fr.x * ((fr.x ? sw : sd) / 2 + .6), h - 45 - mh / 2, bz + fr.z * ((fr.x ? sw : sd) / 2 + .6), mw, mh, Math.atan2(fr.x, fr.z), .85);
 
-        // Uplights, a crowd round fires and tags at the foot of the wall.
+        // Uplights, fires and tags at the foot of the wall.
 
         for (const u of [-.35, 0, .35]) {
           const px = x + fr.x * ((fr.x ? sw : sd) / 2 + 4) - fr.z * u * F, pz = z + fr.z * ((fr.x ? sw : sd) / 2 + 4) + fr.x * u * F;

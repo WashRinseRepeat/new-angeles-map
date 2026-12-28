@@ -16,7 +16,7 @@ const dim = (rgb, f) => rgb.map(c => c * f);
 const tone = (rgb, r, k = .18) => { const v = 1 - k + 2 * k * r(); return rgb.map(c => c * v); };
 
 export function landmarks(H) {
-  const { GLOWS, SKINS } = H;
+  const { GLOWS, SKINS, skip } = H;
 
   // Builds draw in a front frame: u runs along the street front, v points to the street. F() reads the site's
   // front, and every helper below turns its part into the site frame.
@@ -42,15 +42,12 @@ export function landmarks(H) {
   const sign = (txt, u, y, v, w, h, rgb, ry = 0) => { const [x, z] = P(u, v); H.textSign(txt, x, y, z, w, h, Q.yaw + ry, rgb); };
   const span = (w, d) => Q.odd ? [d, w] : [w, d];
 
-  // Small shared pieces: a fire with its smoke and ground light, a knot of people, laundry, a squatter's tarp.
+  // Small shared pieces: a fire with its smoke and ground light, laundry, a squatter's tarp.
 
   const fire = (u, y, v, r, s = 1) => {
     fl(u, y, v, .9 * s, 1.1 * s, .9 * s, dim(FIRE, .7 + .4 * r()), r, .7);
     if (y < 2) pool(u, v, 6 * s, [.13, .055, .012]);
     if (r() < .5) puff(u, y + 3 * s, v, 2 + 2 * s, SMOG);
-  };
-  const people = (u, v, n, sp, r, y = 0) => {
-    for (let k = 0; k < n; k++) pr('cyl', u + (r() - .5) * sp, y + 1.05, v + (r() - .5) * sp * .6, .5, 1.7, .5, [.06 + .1 * r(), .06, .055]);
   };
   const laundry = (a, b, r) => {
     beam(a, b, .05, [.06, .06, .06]);
@@ -147,7 +144,7 @@ export function landmarks(H) {
       pool(s * 2.5, gv + 3, 9, [.14, .085, .035]);
     }
 
-    // Outside the gate: a paved forecourt, candle and flower sellers under tarps, a Virgin in a lit niche, mourners.
+    // Outside the gate: a paved forecourt, candle and flower sellers under tarps, a Virgin in a lit niche.
 
     box(0, .1, hs + 7, 64, .2, 14, [.14, .135, .125]);
     for (let k = 0; k < 4; k++) {
@@ -157,13 +154,13 @@ export function landmarks(H) {
       for (const c of [-1.3, -.4, .5, 1.3]) gl(u + c, 1.25, v + .3, .14, .3, .14, dim(CANDLE, .8 + .4 * r()));
       for (const c of [-1.1, 0, 1.1]) box(u + c, 1.3, v - .4, .8, .4, .5, pick(r, FLOWER));
       pool(u, v + 1, 5, [.11, .07, .03]);
-      people(u, v + 2.2, 3, 4, r);
+      skip(r, 9);
     }
     box(GW / 2 + 1.4, 3.2, gv + WT / 2 + .25, 2, 2.8, .35, GREY);
     gl(GW / 2 + 1.4, 3.2, gv + WT / 2 + .5, 1.2, 1.9, .1, [.28, .38, .7]);
     for (let k = 0; k < 7; k++) gl(GW / 2 - .2 + k * .55, .9, gv + WT / 2 + .9, .12, .25, .12, CANDLE);
     pool(GW / 2 + 1.4, gv + WT / 2 + 3, 6, [.08, .09, .14]);
-    people(0, gv + WT / 2 + 6, 6, 10, r);
+    skip(r, 18);
 
     // The chapel at the crossing: a round drum on a stepped plinth, a ring of columns, a pale dome, a lantern
     // with a cross. Candlelight shows in its windows, and banks of candles burn on its steps.
@@ -291,7 +288,7 @@ export function landmarks(H) {
       }
     }
 
-    // Squatter camps: tarps strung between tombs, bedrolls, a cooking fire, laundry and people. Some live on the
+    // Squatter camps: tarps strung between tombs, bedrolls, a cooking fire and laundry. Some live on the
     // vault roofs in plank shacks, and their lamps show from the avenues.
 
     for (const c of camps) {
@@ -308,7 +305,7 @@ export function landmarks(H) {
       tarp(u, 2.3, v, wid, 3 + r() * 2, r);
       for (let k = 0; k < 2; k++) box(u + (r() - .5) * wid * .6, .5, v + (r() - .5) * 2, 1.8, .2, .8, pick(r, TARP));
       fire(u + (r() - .5) * 2, .85, v + (kind === 'lane' ? 3 : 1.2), r, .8);
-      people(u, v + 1.5, 2 + Math.floor(r() * 3), 3, r);
+      skip(r, 3 * (2 + Math.floor(r() * 3)));
       if (r() < .6) laundry([u - wid / 2 + .3, 2.1, v - 1.4], [u + wid / 2 - .3, 2, v - 1.6], r);
       if (r() < .4) box(u + wid / 2 - 1, .6, v + 1, 1.2, 1.2, 1.2, pick(r, JUNK));
     }
@@ -404,7 +401,7 @@ export function landmarks(H) {
     }
     fire(-4.5, .9, hs + 6.5, r, 1.2);
     fire(4.5, .9, hs + 6.5, r, 1.2);
-    people(0, hs + 8, 5, 8, r);
+    skip(r, 15);
 
     // Podium: sealed and black. Boarded bays, one breach into a lit hall, graffiti in fading paint.
 
@@ -491,7 +488,7 @@ export function landmarks(H) {
       fire(u, VY + 1.5, v, r, 1.3);
       if (k < 5) { box(u + 3, VY + 1.9, v + 1, 3.4, 2.4, 2.6, pick(r, JUNK)); tarp(u + 3, VY + 3.3, v + 1, 4, 3.2, r); }
     }
-    people(B[0], B[1] + B[3] / 2 - 2, 4, 14, r, VY + .6);
+    skip(r, 12);
     puff(B[0], VY + VH + 6, B[1], 16, SMOG);
 
     // Tier three: the holdouts' slab. Its right corner has fallen away above 228 m and its floors stand open.

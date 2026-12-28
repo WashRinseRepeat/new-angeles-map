@@ -6,7 +6,7 @@ import * as THREE from '../vendor/three/build/three.module.js';
 import { S } from './state.js';
 import { SETTING, WORKER, atRoot, inPack } from './setting.js';
 import { giveCity } from './landjob.js';
-import { hash, lerp, rng, smooth, smoother } from './maths.js';
+import { hash, lerp, rng, skip, smooth, smoother } from './maths.js';
 
 // ---------- layout: streets, lots and districts come from city.json (gen/gen.ts) ----------
 
@@ -80,7 +80,7 @@ export const mapToWorld = ([u, v]) => [(u - MX) * MS, (v - MY) * MS];
 
 // smooth, smoother, lerp, hash and rng live in maths.js, which a worker can import.
 
-export { smooth, smoother, lerp, hash, rng };
+export { smooth, smoother, lerp, hash, rng, skip };
 
 // Signed distance to a polygon, positive inside. An edge whose box lies farther off than the nearest edge so far
 // cannot be nearer, so it only counts for the side. With a cap, a distance past the cap returns as the cap.

@@ -14,7 +14,7 @@ const JUNK = [[.1, .06, .04], [.07, .07, .08], [.12, .09, .05], [.05, .06, .05],
 export const kits = () => ({});
 
 export function landmarks(H) {
-  const { GLOWS, prop, glow, put, puff, pool, beam, textSign, flickerGlow, stringLights } = H;
+  const { GLOWS, skip, prop, glow, put, puff, pool, beam, textSign, flickerGlow, stringLights } = H;
 
   // Barrel or room fire: a flickering ember and a smoke puff. On the ground it also lights a pool.
 
@@ -385,22 +385,9 @@ export function landmarks(H) {
           }
         });
 
-        // People: strollers along the rail, a knot at the foot of the tower, queues at the carts, kids on the pier.
+        // Fires and string lights.
 
-        const SHIRT = [[.25, .08, .06], [.08, .12, .2], [.22, .2, .16], [.06, .06, .06], [.3, .24, .08], [.12, .18, .12]];
-        const person = (X, Z, y = DECK) => {
-          const [lx, lz] = L(X, Z), h = 1.5 + r() * .3;
-          prop('box', lx, y + h * .35, lz, .4, h * .7, .3, [.05, .05, .06], r() * 3);
-          prop('box', lx, y + h * .78, lz, .46, h * .34, .32, pick(r, SHIRT), r() * 3);
-        };
-        for (let k = 0; k < 46; k++) {
-          const q = pick(r, rows);
-          if (q.zc > CUT[0] - 2 && q.zc < CUT[1] + 2) continue;
-          const t = k < 12 ? .2 + .55 * r() : r() < .6 ? .82 + .1 * r() : .35 + .5 * r();
-          const X = k < 12 ? TX + (r() - .5) * 16 : q.xl + 4 + (q.xw - q.xl - 5) * t, Z = k < 12 ? TZ + (r() - .5) * 16 : q.zc + (r() - .5) * 3;
-          if (Math.abs(X - TX) < 7 && Math.abs(Z - TZ) < 7) continue;
-          person(X, Z);
-        }
+        skip(r, 274);
         for (const k of [.2, .85]) {
           const q = rows[Math.floor(rows.length * k)], [lx, lz] = L(q.xl + (q.xw - q.xl) * .3, q.zc);
           fire(lx, DECK + .9, lz, r, .8);

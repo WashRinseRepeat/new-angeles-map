@@ -1,5 +1,5 @@
 // Easter eggs on the sea, in the jungle and on the mountain. None has a label or a card.
-// A bioroid fishes off an old pier at Manta, a Beanstalk car lies half sunk off Nihongai, a hopper has crashed in the
+// A fishing rod stands on an old pier at Manta, a Beanstalk car lies half sunk off Nihongai, a hopper has crashed in the
 // jungle, jaguar eyes watch from the trees, a camp glows near Cayambe's snowline, and something lives in the Estero
 // Salado. The city's own eggs are in kits/eggs.js.
 
@@ -75,15 +75,13 @@ export function eggs(H, land, SEA) {
   const jungle = (lo, hi) => (x, z) => { const d = land.cityDist(x, z); return d > lo && d < hi && land.real(x, z) > 4; };
   const wx = (u, v) => H.mapToWorld([u, v]);
 
-  // ---------- the fishing bioroid: an old pier off southern Manta, half its planks gone ----------
+  // ---------- an old pier off southern Manta, half its planks gone, with a fishing rod left out ----------
 
   {
     const s = shore(...wx(455, 1200)), ry = Math.atan2(s.nx, s.nz), L = 70, P = [];
     for (let k = 0; k < L; k += 3) if (k < 40 || r() > .2) P.push(['box', 3, .3, 2.7, 0, 1.2, k + 1.5, [.16, .12, .08], 0, 0, (r() - .5) * .04]);
     for (let k = 0; k <= L; k += 6) for (const s2 of [-1.3, 1.3]) P.push(['cyl', .35, 5, .35, s2, -1.3, k, [.1, .08, .06]]);
-    P.push(['box', .5, .6, .4, 0, 1.7, L - .6, [.3, .32, .34]], ['box', .35, .38, .35, 0, 2.25, L - .5, [.5, .5, .52]],
-      ['box', .45, .2, .9, 0, 1.25, L + .3, [.28, .3, .32]], ['box', .4, .9, .2, 0, .8, L + .75, [.28, .3, .32]],
-      ['box', .05, .04, .02, -.08, 2.28, L - .32, [.4, 1.6, 1.8], 1], ['box', .05, .04, .02, .08, 2.28, L - .32, [.4, 1.6, 1.8], 1],
+    P.push(['box', .16, 1, .16, 0, 1.75, L - .3, [.16, .12, .08]],
       ['box', .06, .06, 5.2, 0, 3.4, L + 1.9, [.1, .1, .1], 1, -.55], ['box', .02, 5.4, .02, 0, .9, L + 4.2, [.5, .5, .5]],
       ['box', .3, .3, .3, 0, -1.9, L + 4.2, [1.6, .25, .1], 1], ['box', .4, .5, .4, .9, 1.6, L - 1.4, [1.5, .9, .4], 1]);
     model(P, s.x - s.nx * 4, 0, s.z - s.nz * 4, ry);

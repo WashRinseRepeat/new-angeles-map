@@ -4,7 +4,7 @@
 export const kits = () => ({});
 
 export function landmarks(H) {
-  const { THREE, SKINS, GLOWS, beacon, beam, bld, glow, holo, pool, prop, puff, put, textSign } = H;
+  const { THREE, SKINS, GLOWS, beacon, beam, bld, glow, holo, pool, prop, puff, put, skip, textSign } = H;
 
   const dim = (c, k) => c.map(v => v * k);
   const GOLD = [1.8, 1.35, .25], CYAN = [.3, 1.4, 1.8], WHITE = [1.3, 1.35, 1.45], AMBER = [1.6, .8, .15], RED = [1.6, .1, .1];
@@ -188,7 +188,7 @@ export function landmarks(H) {
     } },
 
     // Central Plaza: a broad raised deck on columns with a soft white floor. One grand stair climbs the front (+z)
-    // to a giant screen on the back edge. Holo pillars line the rim, a crowd fills the deck, and NAPD drones
+    // to a giant screen on the back edge. Holo pillars line the rim, protest banners stand on the deck, and NAPD drones
     // hover over a protest corner.
 
     fb_plaza: { at: [472, 500], label: 'Central Plaza', labelY: 72, minSide: 40, reach: 450, face: [-1, 0], build(x, z, w, d, st, r) {
@@ -249,16 +249,16 @@ export function landmarks(H) {
         put(GLOWS.sphere, px, dh + 17.5, pz, 2.4, 2.4, 2.4, 0, 0, HOT[(k + 1) % 4]);
       });
 
-      // Protest corner on the east side: a packed crowd, glowing banners and placards.
-      // Strollers spread over the rest of the open deck.
+      // Protest corner on the east side: glowing banners and placards on poles.
 
       const cx = x + hw * .55, cz = z - hd * .1;
-      for (let k = 0; k < 70; k++) prop('box', cx + (r() - .5) * 24, dh + .85, cz + (r() - .5) * 24, .5, 1.7, .45, [.05, .05, .055]);
-      for (let k = 0; k < 6; k++) glow(cx + (r() - .5) * 20, dh + 3.2, cz + (r() - .5) * 20, 3.5, 1.2, .1, k % 2 ? [1.6, .2, .1] : [1.5, 1.4, 1.2], r() * 6.3);
-      for (let k = 0; k < 100; k++) {
-        const px = x + (r() - .5) * W * .85, pz = z + (r() - .5) * D * .85;
-        if (!inNotch(px, pz)) prop('box', px, dh + .85, pz, .5, 1.7, .45, [.06, .06, .065]);
+      skip(r, 140);
+      for (let k = 0; k < 6; k++) {
+        const px = cx + (r() - .5) * 20, pz = cz + (r() - .5) * 20;
+        prop('box', px, dh + 1.35, pz, .12, 2.7, .12, [.08, .08, .09]);
+        glow(px, dh + 3.2, pz, 3.5, 1.2, .1, k % 2 ? [1.6, .2, .1] : [1.5, 1.4, 1.2], r() * 6.3);
       }
+      skip(r, 200);
 
       // NAPD drones: blue-white lights over the deck.
 
@@ -652,13 +652,12 @@ export function landmarks(H) {
       A.tickUp = orbit(70, R * 1.02 + 2.2, 4 + bh * 2.5, [.2, 1.7, .4], 0, r);
       A.tickDn = orbit(50, R * 1.02 + 2.4, 4 + bh * 2.5 - 1.6, [1.7, .15, .1], 0, r);
 
-      // Front: a broad stair up to a gold portal, the name above it, and visitors queueing for the galleries.
+      // Front: a broad stair up to a gold portal, and the name above it.
 
       const fz = z + R * .84;
       for (let k = 0; k < 4; k++) prop('box', x, (k + 1) * .5, fz + 6 - k * 1.5, R * .9 - k * 2, (k + 1), 1.6, [.08, .08, .09]);
       glow(x, 7, fz + .3, R * .5, 9, .3, dim(GOLD, .7));
       textSign('NEW ANGELES STOCK EXCHANGE', x, 15, fz + .8, 34, 3.4, 0, GOLD);
-      for (let k = 0; k < 24; k++) prop('box', x + (r() - .5) * R * .9, 2.85, fz + 7 + r() * 8, .5, 1.7, .45, [.06, .06, .065]);
       pool(x, fz + 10, R * .7, dim(GOLD, .1));
     }, update(t) {
       if (A.tickUp) A.tickUp.rotation.y = t * .1;
@@ -742,18 +741,6 @@ export function landmarks(H) {
           prop('box', hx, h + 3, hz, 3, 1.4, 6, [.75, .72, .66], RY);
           glow(hx, h + 2.35, hz, 3.2, .2, 6.2, dim(WHITE, .5), RY);
         }
-      }
-
-      // Shoppers along both street faces, and bioroid couriers with bags in a line toward the entrance.
-
-      for (let k = 0; k < 50; k++) {
-        const [px, pz] = P((r() - .5) * L, (r() < .5 ? -1 : 1) * (Dd / 2 + 2 + r() * 4));
-        prop('box', px, .85, pz, .5, 1.7, .45, [.07, .065, .06]);
-      }
-      for (let k = 0; k < 6; k++) {
-        const [px, pz] = P(L / 2 + 8 + k * 3, -2);
-        prop('box', px, .9, pz, .55, 1.8, .45, [.55, .58, .62]);
-        glow(px, 1.6, pz, .6, .12, .5, dim(CYAN, .8));
       }
     } },
   };

@@ -151,8 +151,7 @@ export function landmarks(H) {
       }
     } },
 
-    // Humanity Labor Main Offices: a plain stone-grey slab with warm windows, a clasped-hands banner,
-    // and a queue of job-seekers at the doors.
+    // Humanity Labor Main Offices: a plain stone-grey slab with warm windows, and a clasped-hands banner.
 
     fd_humanity: { at: [482, 588], label: 'Humanity Labor Main Offices', labelY: 192, minSide: 36, reach: 500, build(x, z, w, d, st, r) {
       const T = front(w, d), U = Math.min(T.U, 56), V = Math.min(T.V, 40);
@@ -178,13 +177,9 @@ export function landmarks(H) {
       T.text('HUMANITY LABOR', 0, 113, fv + .4, bw * .9, bw * .14, [1.5, 1.2, .8]);
       T.text('JOBS FOR PEOPLE', 0, 30, V / 2 + .3, U * .6, 3.6, [1.3, 1, .7]);
 
-      // Doors and the queue.
+      // Doors.
 
       T.gl(0, 4, V / 2 + .1, 12, 8, .2, [1.3, 1, .7]);
-      for (let k = 0; k < 22; k++) {
-        const u = -7 - k * 1.4 + (r() - .5) * .4;
-        T.box(u, .85, V / 2 + 3 + (r() - .5), .55, 1.7, .5, dim([.4, .3, .25], .6 + .6 * r()));
-      }
       T.gl(-22, 2.6, V / 2 + 3.5, 30, .25, .25, dim(WARM, .6));
       pool(...T.P(-14, V / 2 + 4), 12, dim(WARM, .12));
       return { face: T.fwd };

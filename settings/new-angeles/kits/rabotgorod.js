@@ -1025,7 +1025,7 @@ export function blocks(H) {
 // Landmarks: the lone Atsuzawa supertall, Saint Olesya's gold domes, the Big Hole and the Workers' Wall.
 
 export function landmarks(H) {
-  const { THREE, SKINS, beacon, beam, bld, glow, pool, prop, puff, put, GLOWS, textSign } = H;
+  const { THREE, SKINS, beacon, beam, bld, glow, pool, prop, puff, put, skip, GLOWS, textSign } = H;
   const { look, ramp, MERC, WARM, BLUE, PALE } = common(H);
 
   // Atsuzawa Arcology: three tapering octagonal shafts in a triangle, sky bridges, halo rings and a spire.
@@ -1255,7 +1255,7 @@ export function landmarks(H) {
     }
   };
 
-  // Workers' Wall: a scarred factory wall with a lit hopper pickup pad and a crowd of day labourers.
+  // Workers' Wall: a scarred factory wall and a lit hopper pickup pad.
 
   const workerswall = (x, z, w, d, st, r) => {
     const L = Math.min(w - 6, 90), fz = z + d / 2 - 14;
@@ -1274,7 +1274,7 @@ export function landmarks(H) {
     }
     for (let k = 0; k < 3; k++) { const ch = 34 + r() * 10, px = x + (k - 1) * L * .3; bld(px, hz - hd / 2 + 4, 3, 3, ch, { ...st, base: [.1, .06, .04], lit: 0 }, r, { shape: 'cyl', roof: false }); }
 
-    // Pickup pad, a parked hopper and the waiting crowd.
+    // Pickup pad and a parked hopper.
 
     const pz = fz + 8;
     prop('box', x, .12, pz, L * .6, .25, 10, [.07, .07, .075]);
@@ -1282,7 +1282,6 @@ export function landmarks(H) {
     pool(x, pz, 22, MERC.map(c => c * .12));
     prop('box', x + L * .2, 1.6, pz, 7, 2.2, 3.6, [.12, .12, .13]);
     glow(x + L * .2 + 3.6, 1.6, pz, .1, .6, 2.6, [1.4, 1.3, 1.1]);
-    for (let k = 0; k < 36; k++) prop('cyl', x - L * .25 + r() * L * .35, .85, fz + 3 + r() * 4, .55, 1.7, .55, [.08 + .1 * r(), .07, .06]);
   };
 
   // Brutalist landmarks share one raw-concrete look and the district's mercury and faded red lights.
@@ -1640,7 +1639,7 @@ export function landmarks(H) {
     ramp([x + Dw / 2 - 9, 0, z + Dd / 2 + 9], [x + Dw / 2 - 9, DY, z + Dd / 2], 6, .6, CON);
     ['ПИВО', 'КВАС', '24/7'].forEach((t, k) => textSign(t, x - 12 + k * 6, DY - .6, z + Dd / 2 + .05, 4, 1, 0, ADS[k + 1].map(v => v * .8)));
 
-    // Night market on the deck: stalls with lit awnings and a crowd, clear of the stair and the lift.
+    // Night market on the deck: stalls with lit awnings, clear of the stair and the lift.
 
     for (let k = 0; k < 12; k++) {
       const u = (r() * 2 - 1) * (Dw / 2 - 4), v = (r() * 2 - 1) * (Dd / 2 - 4);
@@ -1650,16 +1649,12 @@ export function landmarks(H) {
       glow(x + u, DY + 2.1, z + v, 2.8, .12, 2.2, c.map(q => q * .5));
       pool(x + u, z + v, 4, c.map(q => q * .05));
     }
-    for (let k = 0; k < 30; k++) {
-      const a = r() * Math.PI * 2, rad = 10 + r() * Math.min(Dw, Dd) * .3;
-      prop('cyl', ...at(a, rad, DY + .85), .55, 1.7, .55, [.08 + .1 * r(), .07, .06]);
-    }
+    skip(r, 90);
 
-    // Pivnaya under the deck round the stem's foot, with its queue on the street.
+    // Pivnaya under the deck round the stem's foot.
 
     bld(x, z, 20, 20, 5, { ...raw, base: [.12, .05, .04], win: WARM, lit: .5 }, r, { shape: 'cyl', roof: false, kibble: false, skin: SKINS.bands });
     textSign('ПИВО 24', x, 3.6, z + 10.3, 6, 1.4, 0, AMBER);
-    for (let k = 0; k < 14; k++) prop('cyl', x - 6 + r() * 12, .85, z + 12 + r() * 4, .55, 1.7, .55, [.08 + .1 * r(), .07, .06]);
     pool(x, z, 34, AMBER.map(v => v * .07));
   };
 

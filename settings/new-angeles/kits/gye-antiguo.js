@@ -2,7 +2,7 @@
 
 export function sights(G) {
   const { H, T, facing, W2, dim, pick, NOK, PAL } = G;
-  const { THREE, SKINS, FACES, GLOWS, bld, glow, prop, put, puff, pool, roof, textSign, flickerGlow, stringLights, panel, canvasTexture, lerp } = H;
+  const { THREE, SKINS, FACES, GLOWS, bld, glow, prop, put, puff, pool, roof, textSign, flickerGlow, stringLights, panel, canvasTexture, lerp, skip } = H;
   const { FIRE, TUNG, SMOG, CONC, JUNK, TARP, PASTEL, WOOD } = PAL;
   const { fire, facePatch } = T;
 
@@ -502,14 +502,14 @@ export function sights(G) {
     },
 
     // Welcoming Hands Shelter: a long low hall of bunks and cots in rows, plainly lit, with a clerestory down the
-    // ridge. A queue waits under the door lamp, and an unmarked van stands by the side.
+    // ridge. Bundles lie under the door lamp, and an unmarked van stands by the side.
 
     gye_shelter: {
       at: [990, 1400], label: 'Welcoming Hands Shelter', minSide: 30, reach: 300, labelY: 22,
       build(x, z, w, d, st, r) {
         const F = facing(x, z), { at, sz, yaw, fr } = F;
         const SP = Math.min(F.span(w, d) - 6, 54), DP = Math.min(F.deep(w, d) - 12, 16);
-        const S = T.tone(st, .2, 1), PLAIN = [.85, .9, .95], CLOTH = [[.06, .05, .05], [.08, .07, .06], [.05, .06, .08], [.1, .06, .04]];
+        const S = T.tone(st, .2, 1), PLAIN = [.85, .9, .95];
         const ha = F.deep(w, d) / 2 - DP / 2 - 8, front = ha + DP / 2;
         const [hx, hz] = at(ha, 0);
         bld(hx, hz, ...sz(DP, SP), 6, { ...S, base: [.14, .135, .12], lit: .02, grime: .6 }, r, { roof: false, skin: SKINS.sparse, ry: NOK });
@@ -527,11 +527,11 @@ export function sights(G) {
         { const [px, pz] = at(front + 1.2, 0); put(GLOWS.sphere, px, 3.4, pz, .45, .45, .45, 0, 0, [1.3, 1.3, 1.2]); pool(px, pz, 7, [.1, .1, .09]); }
         { const [px, pz] = at(front + .12, 0); textSign('WELCOMING HANDS', px, 4.8, pz, 7, 1.2, yaw, dim(PLAIN, .55)); }
 
-        // The queue along the front wall, a few with bundles, and a barrel fire at its tail.
+        // Bundles left along the front wall, and a barrel fire at the far end.
 
         for (let k = 0; k < 14; k++) {
-          const b = -1.8 - k * .85, a = front + 1.4 + (r() - .5) * .4, [px, pz] = at(a, b), h = 1.5 + r() * .3;
-          prop('cyl', px, h / 2, pz, .5, h, .5, pick(r, CLOTH));
+          const b = -1.8 - k * .85, a = front + 1.4 + (r() - .5) * .4, [px, pz] = at(a, b);
+          skip(r, 2);
           if (r() < .3) prop('box', px, .35, pz, .5, .5, .5, pick(r, TARP), r() * 3);
         }
         { const [px, pz] = at(front + 3, -15); fire(px, .8, pz, r, .6); }

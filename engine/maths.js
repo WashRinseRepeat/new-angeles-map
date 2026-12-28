@@ -15,6 +15,11 @@ export function hash(a, b) {
   h = Math.imul(h ^ (h >>> 15), 0x85ebca6b);
   return (h ^ (h >>> 13)) >>> 0;
 }
+
+// skip draws n numbers and drops them, so taking a part out of a build leaves the parts after it unchanged.
+
+export const skip = (r, n) => { while (n-- > 0) r(); };
+
 export function rng(seed) {
   let s = seed || 1;
   return () => {

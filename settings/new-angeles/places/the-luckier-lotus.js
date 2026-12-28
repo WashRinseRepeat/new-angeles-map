@@ -1,18 +1,13 @@
-// The Luckier Lotus: corrugated two-tier noodle kiosk with a lotus neon, red stools and a market crowd on the Mercado Baja strip.
+// The Luckier Lotus: corrugated two-tier noodle kiosk with a lotus neon, red stools and market stalls on the Mercado Baja strip.
 
 export const meta = { title: 'The Luckier Lotus', district: 'Base de Cayambe', type: 'Noodle shop',
   summary: "A noodle shop reborn on the Mercado Baja market strip, with the same 'quality' of noodles and Shotgun Blasters on tap.", color: [3, .3, 1.6] };
 
 export function build(H, p, cx, cz) {
-  const { BDC, GLOWS, THREE, bld, canvasTexture, decor, flickerGlow, glow, grey, hash, holo, mixStyle, neonTexture, panel, plate, prop, put, rng, roof, sign, stringLights } = H;
+  const { BDC, GLOWS, THREE, bld, canvasTexture, decor, flickerGlow, glow, grey, hash, holo, mixStyle, neonTexture, panel, plate, prop, put, rng, roof, sign, skip, stringLights } = H;
   const st = mixStyle(0), r = rng(hash(9003, 3)), PI = Math.PI;
   plate(cx, cz, [.03, .028, .035]);
 
-  const person = (x, z, rgb) => {
-    prop('cyl', x, .5, z, .45, 1, .45, [.04, .04, .05]);
-    prop('box', x, 1.3, z, .55, .65, .35, rgb);
-    prop('box', x, 1.8, z, .28, .3, .28, [.2, .14, .1]);
-  };
   const soft = (tex, x, y, z, w, h, ry, gain) => {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex, color: new THREE.Color().setScalar(gain),
       transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
@@ -114,14 +109,13 @@ export function build(H, p, cx, cz) {
     prop('cyl', x, 1.4, z, .1, 1.3, .1, grey(r, .5));
     prop('cyl', x, 2.1, z, .8, .22, .8, [.5, .04, .05]);
   }
-  for (const x of [cx - 6.4, cx - 3.2, cx + 1.2]) person(x, fr + 2.9, [.12 + .1 * r(), .1, .12]);
-  person(cx - .5, fz + 2.5, [.35, .3, .26]);
+  skip(r, 3);
   panel(neonTexture(['SHOTGUN BLASTER', 'ON TAP'], '#ffd040', { w: 512, h: 192, font: 'bold 58px "Avenir Next Condensed", sans-serif' }),
     cx - w / 2 - .7, h1 + 3.3, fz + 1, 6, 2.2, -PI / 2, 1.5);
   holo(cx, fz, w + 1.3, d, h1 + 3.3, r, 0, 5);
   for (let k = 0; k < 4; k++) soft(puff, cx + 3 + (k % 2), h1 + h2 + 3 + k * 2.5, fz + .5, 5 + k * 1.6, 5 + k * 1.6, k * .8, .6);
 
-  // Market around the kiosk: awninged stalls, umbrellas, crowd, cables with lights.
+  // Market around the kiosk: awninged stalls, umbrellas on poles, cables with lights.
 
   const AWN = [[.45, .14, .05], [.4, .2, .06], [.1, .25, .3]];
   for (const [x, z, ry] of [[cx - 25, cz + 10, PI / 2], [cx - 25, cz + 22, PI / 2], [cx + 25, cz + 12, -PI / 2], [cx + 25, cz + 24, -PI / 2]]) {
@@ -136,13 +130,9 @@ export function build(H, p, cx, cz) {
   for (let k = 0; k < 10; k++) {
     const x = cx - 20 + r() * 40, z = cz + 4 + r() * 28;
     if (Math.abs(x - cx) < w / 2 + 5 && z < fr + 4) continue;
-    person(x, z, [.08 + .15 * r(), .08 + .08 * r(), .12 + .1 * r()]);
+    skip(r, 3);
+    prop('cyl', x, 1.3, z, .1, 2.6, .1, [.12, .12, .13]);
     prop('dish', x, 2.6, z, 2.6, 1.3, 2.6, [.38, .44, .5], 0, PI);
-  }
-  for (let k = 0; k < 18; k++) {
-    const x = cx - 22 + r() * 44, z = cz + 4 + r() * 29;
-    if (Math.abs(x - cx) < w / 2 + 5 && z > fz - d / 2 - 1 && z < fr + 4) continue;
-    person(x, z, [.08 + .2 * r(), .07 + .1 * r(), .1 + .15 * r()]);
   }
   for (const [ax, bx, bz] of [[-16, -25, 10], [16, 25, 12], [-6, -25, 24], [6, 25, 24]])
     stringLights([cx + ax, 14, cz + 1], [cx + bx, 3.6, cz + bz], 2, 12, [1.5, .6, 1.2]);

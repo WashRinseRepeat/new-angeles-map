@@ -20,7 +20,7 @@ const dim = (c, f) => c.map(v => v * f);
 const CW = 2.44, CH = 2.59, LONG = 12.19, SHORT = 6.06;
 
 export function landmarks(H) {
-  const { THREE, SKINS, GLOWS, lerp, beacon, bld, glow, pool, prop, put, puff, stringLights, textSign, flickerGlow, beam } = H;
+  const { THREE, SKINS, GLOWS, lerp, beacon, bld, glow, pool, prop, put, puff, skip, stringLights, textSign, flickerGlow, beam } = H;
 
   // Ribbed steel: the lower part of the texture holds the corrugation, the top part is plain for beams and frames.
 
@@ -180,7 +180,7 @@ export function landmarks(H) {
       stringLights([a.cx - a.L * .3, y, a.cz], [b.cx + b.L * .3, y, b.cz], .8, 10, dim(WARM, 1.3));
     }
 
-    // Lanes: galleries on the faces, stairs up to them, bridges across, string lights, laundry, fires and people.
+    // Lanes: galleries on the faces, stairs up to them, bridges across, string lights, laundry and fires.
 
     const LIGHTS = [WARM, WARM, WARM, PINK, AQUA, GOLD];
     const at = (cols, px) => cols.find(c => px >= c.x0 && px <= c.x1);
@@ -237,13 +237,13 @@ export function landmarks(H) {
         for (let t = 0; t < 4; t++) prop('box', px + t * .12, y - .35, za + 1.4 + t * (zbk - za - 2.8) / 4 + .3, .05, .6, .5, pick(r, TARP).map(v => v * 2));
       }
 
-      // A barrel fire and people.
+      // A barrel fire.
 
       const fx = sx0 + 3 + r() * (sx1 - sx0 - 6);
       prop('cyl', fx, .7, zm, .7, 1, .7, [.1, .045, .02]);
       flickerGlow(fx, 1.35, zm, .5, .35, .5, [1.5, .55, .12], r, .7);
       pool(fx, zm, 4, [.14, .05, .01]);
-      for (let k = 0; k < 7; k++) prop('cyl', sx0 + 2 + r() * (sx1 - sx0 - 4), 1.05, zm + (r() - .5) * 1.6, .5, 1.7, .5, [.06 + .1 * r(), .06, .055]);
+      skip(r, 21);
     }
 
     // Gangplanks from the slab's windows down to the back row's tops.
@@ -262,7 +262,7 @@ export function landmarks(H) {
       prop('box', c.cx, 2.45, fz + .9, c.L - 1, .1, 1.8, pick(r, TARP));
       if (r() < .8) textSign(pick(r, SHOPS), c.cx, 2.85, fz + .2, Math.min(c.L - 2, 5), 1, 0, dim(pick(r, [RED, GOLD, AQUA, PALE]), .9));
       pool(c.cx, fz + 3, 4, dim(WARM, .1));
-      for (let k = 0; k < 2; k++) prop('cyl', c.cx + (r() - .5) * c.L, 1.05, fz + 2 + r() * 2, .5, 1.7, .5, [.06 + .1 * r(), .06, .055]);
+      skip(r, 6);
     }
 
     // Logistics yard: a bay of stacks along z under a rubber-tyred gantry, a truck lane at the front.
@@ -380,7 +380,7 @@ export function landmarks(H) {
       if (r() < .5) prop('box', px, .2 + .45 * (1 + (k % 3)), pz, 1.2, .9 * (1 + (k % 3)), 1.2, [.14, .09, .05]);
       else for (let t = 0; t < 3; t++) prop('cyl', px + t * .7, .65, pz, .6, .9, .6, pick(r, [[.25, .05, .03], [.05, .1, .2], [.2, .2, .2]]));
     }
-    for (let k = 0; k < 4; k++) prop('cyl', yx0 + 3 + r() * (yx1 - yx0 - 6), 1.05, bz1 + 1.5 + r() * 4, .55, 1.7, .55, [.4, .14, .02]);
+    skip(r, 8);
 
     // A cargo drone hangs over the yard with a box slung under it.
 

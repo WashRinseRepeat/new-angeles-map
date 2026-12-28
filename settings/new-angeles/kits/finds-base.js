@@ -525,13 +525,12 @@ export function landmarks(H) {
       prop('box', fx, h + 1.5, z + 4 + sd / 2 - 1, .4, 3, .4, DARK);
       textSign('FAMOUS FACES', fx, h - 1.6, z + 4 + sd / 2 + .3, sw * .9, 2.4, 0, TEAL);
 
-      // Lane: string lights, a queue glow, a wet pool.
+      // Lane: string lights and a wet pool.
 
       for (let k = 0; k < 3; k++) {
         const lz = z - 4 + k * 8;
         stringLights([x - 3.8, 8.5, lz], [x + 3.8, 8.5, lz], .8, 6, k % 2 ? dim(PINK, .6) : dim(TEAL, .6));
       }
-      for (let k = 0; k < 5; k++) prop('box', x - 1 + (r() - .5) * 2, .9, z + sd / 2 + 2 - k * 1.4, .6, 1.8, .6, [.12, .1, .1]);
       pool(x, z + sd / 2 + 4, 10, dim(VIOLET, .12));
     } },
 

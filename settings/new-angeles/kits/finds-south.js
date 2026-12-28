@@ -15,7 +15,7 @@ const MAG = [1.5, .2, 1.1], VIOLET = [.8, .3, 1.5], LIME = [.5, 1.5, .35];
 const ASH = [.03, .027, .024], DARK = [.04, .04, .045];
 
 export function landmarks(H) {
-  const { THREE, GLOWS, PROPS, SKINS, beam, bld, flickerGlow, glow, pool, prop, puff, put, textSign } = H;
+  const { THREE, GLOWS, PROPS, SKINS, beam, bld, flickerGlow, glow, pool, prop, puff, put, skip, textSign } = H;
 
   // A u-v frame on the block. v points at the block's street front (or the given axis), u runs along it.
   // Fronts are axis-aligned, so sizes swap instead of rotating. dir turns a u-v direction into a local one.
@@ -39,10 +39,6 @@ export function landmarks(H) {
       sign: (text, u, y, v, sw, sh, rgb, du = 0, dv = 1) => { const [px, pz] = P(u, v); textSign(text, px, y, pz, sw, sh, face(du, dv), rgb); },
     };
   };
-
-  // Standing figure.
-
-  const fig = (T, u, v, r) => T.box(u, .85, v, .55, 1.7, .55, [.06 + .08 * r(), .06, .055], 'cyl');
 
   // Nearest coast point from a world spot: distance and unit direction toward it (seaward from land).
 
@@ -91,7 +87,7 @@ export function landmarks(H) {
     for (let k = 0; k < 14; k++) T.gl(mu - .25, 6 + r() * 26, -2 + (r() - .5) * V * .65, .2, .7, .7, r() < .5 ? CYAN : GOLD);
     T.pool(mu - open * .5, -2, 20, dim(CYAN, .08));
 
-    // Rubble, trash fires, smoke and the crowd under the wall.
+    // Rubble, trash fires and smoke under the wall.
 
     for (let k = 10 + Math.floor(r() * 6); k > 0; k--) T.box(-U / 2 + 2 + r() * Math.max(2, open - 4), .6, (r() - .5) * V * .7, 1.5 + r() * 4, 1.2 + r() * 1.2, 1.5 + r() * 3, [.05 + .03 * r(), .045, .04]);
     for (let k = 0; k < 2; k++) {
@@ -100,7 +96,7 @@ export function landmarks(H) {
       T.fl(u, 1.3, v, .8, FIRE, r);
       T.pool(u, v, 6, [.14, .06, .01]);
       for (let j = 0; j < 3; j++) T.puff(u + j * .8, 4 + j * 3, v, 1.5 + j, [.07, .07, .075]);
-      for (let j = 0; j < 7; j++) { const a = r() * 6.3; fig(T, u + Math.cos(a) * 3, v + Math.sin(a) * 3, r); }
+      skip(r, 14);
     }
     T.sign('SCRAPPER’S SQUARE', mu - open * .5, 4, V / 2 - .5, 12, 2.6, dim(GOLD, .4));
     return { face: T.dir(-1, 0) };
@@ -196,10 +192,10 @@ export function landmarks(H) {
     for (const u of [-4, 4]) T.box(u, 9.5, bv - .2, .3, 2.4, .3, DARK);
     T.sign('ARMS AND HAMMERS', 0, 7.4, fv + .4, 12, 1.2, ORANGE);
 
-    // Regulars on the pavement.
+    // The door's light on the pavement.
 
     T.pool(0, fv + 5, 10, dim(ORANGE, .12));
-    for (let k = 0; k < 9; k++) fig(T, (r() - .5) * 14, fv + 2 + r() * 4, r);
+    skip(r, 27);
 
     // Sheds behind.
 
@@ -248,11 +244,11 @@ export function landmarks(H) {
       T.sign(NAMES[k % NAMES.length], u, h + .9, lv + 3.25, lw * .7, 1.1, pick(r, [dim(COLD, .9), dim(ORANGE, .8), [1.4, .3, .25]]));
     }
 
-    // String lights down the alley, the street-side shacks and a few bioroids waiting.
+    // String lights down the alley, and the street-side shacks.
 
     const av = lv + 7;
     T.beam([-L / 2, 5.4, av], [L / 2, 5.4, av], .12, dim(COLD, .6), 'glow');
-    for (let k = 0; k < 8; k++) T.box((r() - .5) * L * .8, 1, av + (r() - .5) * 3, .5, 2, .5, [.18, .2, .24], 'cyl');
+    skip(r, 16);
     const sv = T.V / 2 - 6;
     for (let u = -L / 2 + 5; u < L / 2 - 4; u += 10) T.vol(u, sv, 8, 8, 4 + r() * 3, tin, r, { skin: SKINS.sparse });
 

@@ -65,48 +65,17 @@ export function build(H, group) {
 
   // Root silhouette: a concave carbosteel spire, buttressed by eight fins, crowned by Plaza del Cielo.
 
-  // RISE stretches the spire's height. Terminals keep their deck heights and meet the body through bodyR.
+  // RISE stretches the spire's height.
 
   const RISE = 2.25, BODY = 150 * RISE, FIN = 168 * RISE;
   const CROWN = 154 * RISE, bodyR = y => 26 + 70 * Math.pow(1 - Math.min(y, BODY) / BODY, 1.5);
   const finR = y => 30 + 88 * Math.pow(Math.max(0, 1 - y / FIN), 1.7);
 
-  // ---------- transport arrivals ----------
-  // Collect open polylines from CITY whose ends land near the Root, and put a terminal where each meets the plaza.
+  // Eight fins with a gap to each compass point. The south, southwest and west gaps stay free. Freight and power take the
+  // north, northeast and east gaps.
 
-  const lines = [];
-  const toXYZ = p => Array.isArray(p) ? (p.length >= 3 ? [p[0], p[1], p[2]] : [p[0], null, p[1]]) : [p.x, p.z !== undefined ? p.y : null, p.z ?? p.y];
-  const isPt = p => (Array.isArray(p) && typeof p[0] === 'number') || (p && typeof p.x === 'number');
-  const take = (pts, kind, y) => { if (Array.isArray(pts) && pts.length >= 2 && pts.every(isPt)) lines.push({ pts: pts.map(toXYZ), kind, y }); };
-  for (const [key, v] of Object.entries(H.CITY)) {
-    if (!Array.isArray(v) || !/spur|highway|maglev|rail|road|line|transit/i.test(key) || key === 'maglev') continue;
-    const tag = e => `${key} ${e?.kind ?? ''} ${e?.type ?? ''}`;
-    const kindOf = e => /highway|road/i.test(tag(e)) ? 'road' : /mag|rail|train|metro|spur/i.test(tag(e)) ? 'maglev' : 'road';
-    if (v.every(isPt)) take(v, kindOf(), null);
-    else for (const e of v) {
-      if (Array.isArray(e)) take(e, kindOf(), null);
-      else if (e) take(e.pts ?? e.points ?? e.path, kindOf(e), e.y ?? e.h ?? null);
-    }
-  }
-  const terminals = [];
-  for (const l of lines) for (const p of [l.pts[0], l.pts[l.pts.length - 1]]) {
-    const dx = p[0] - H.CENTRE.x, dz = p[2] - H.CENTRE.y, d = Math.hypot(dx, dz);
-    if (d > 260) continue;
-    const a = Math.atan2(dz, dx);
-    if (terminals.some(t => t.kind === l.kind && Math.abs(Math.atan2(Math.sin(t.a - a), Math.cos(t.a - a))) < .3)) continue;
-    terminals.push({ a, kind: l.kind, y: p[1] ?? l.y ?? (l.kind === 'maglev' ? 40 : 0) });
-  }
-  if (!terminals.length) terminals.push({ a: Math.PI, kind: 'maglev', y: 40 }, { a: Math.PI * .5, kind: 'road', y: 0 }, { a: Math.PI * .75, kind: 'maglev', y: 40 });
-  const angDist = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
-  const nearTerminal = (a, w) => terminals.some(t => angDist(t.a, a) < w);
-
-  // Fins turn to keep clear of the terminals. Freight and power take the three gaps nearest the northeast.
-
-  const FINS = 8, finClear = o => Math.min(...terminals.map(t => Math.min(...[...Array(FINS).keys()].map(k => angDist(t.a, o + k * TAU / FINS)))));
-  const FIN0 = [...Array(45).keys()].map(i => i / 45 * TAU / FINS).reduce((b, o) => finClear(o) > finClear(b) ? o : b, 0);
-  const finA = k => FIN0 + k * TAU / FINS, gapA = k => FIN0 + (k + .5) * TAU / FINS;
-  const FREIGHT = [...Array(FINS).keys()].filter(k => !nearTerminal(gapA(k), .4))
-    .sort((p, q) => angDist(gapA(p), -Math.PI / 4) - angDist(gapA(q), -Math.PI / 4)).slice(0, 3);
+  const FINS = 8, FIN0 = TAU / 16, finA = k => FIN0 + k * TAU / FINS, gapA = k => FIN0 + (k + .5) * TAU / FINS;
+  const OPEN = [1, 2, 3], FREIGHT = [6, 7, 5];
 
   // ---------- plaza deck ----------
 
@@ -127,13 +96,8 @@ export function build(H, group) {
     }
     if (!lit) return;
 
-    // Guidance lanes from each terminal to the Root, and hazard rings at the security line.
+    // Hazard rings at the security line.
 
-    for (const t of terminals) for (const s of [-1, 1]) {
-      g.strokeStyle = 'rgba(255,200,120,.9)'; g.lineWidth = 4; g.setLineDash([18, 14]);
-      const c = Math.cos(t.a), sn = Math.sin(t.a), ox = -sn * 9 * s, oz = c * 9 * s;
-      g.beginPath(); g.moveTo(px(c * 118 + ox), px(sn * 118 + oz)); g.lineTo(px(c * 146 + ox), px(sn * 146 + oz)); g.stroke();
-    }
     g.setLineDash([22, 22]); g.strokeStyle = 'rgba(255,190,20,.9)'; g.lineWidth = 7;
     g.beginPath(); g.arc(px(0), px(0), 136 / (2 * R) * S, 0, TAU); g.stroke();
     g.setLineDash([]); g.strokeStyle = 'rgba(80,200,255,.9)'; g.lineWidth = 4;
@@ -240,7 +204,7 @@ export function build(H, group) {
     add('red', box(1.6, 1.6, 1.6, 0, 0, 0).translate(...polar(DR, a, DOCK + 17.5).toArray()));
   }
 
-  // ---------- ground: terminal halls and freight bays between the fins ----------
+  // ---------- ground: passenger halls and freight bays between the fins ----------
 
   for (let k = 0; k < FINS; k++) {
     const a = gapA(k);
@@ -262,7 +226,7 @@ export function build(H, group) {
       }
       continue;
     }
-    if (FREIGHT[2] === k || nearTerminal(a, .3)) continue;
+    if (FREIGHT[2] === k || OPEN.includes(k)) continue;
 
     // Passenger hall: a low terminal block with a lit concourse and canopy.
 
@@ -300,12 +264,11 @@ export function build(H, group) {
     }
   }
 
-  // ---------- security ring: SEA wall, towers, gate booths, sensor masts ----------
+  // ---------- security ring: SEA wall, towers, sensor masts ----------
 
   const WALL = 141, NSEG = 72;
   for (let i = 0; i < NSEG; i++) {
     const a = (i + .5) / NSEG * TAU;
-    if (nearTerminal(a, .17)) continue;
     const len = TAU * WALL / NSEG + .3;
     add('dark', at(box(1.8, 5, len, WALL, 2.5, 0), a));
     if (i % 2) add('glow', at(box(.3, .4, len * .6, WALL + .95, 4.2, 0), a), SEA);
@@ -320,66 +283,6 @@ export function build(H, group) {
       add('red', at(box(1.4, 1.4, 1.4, WALL - 3, 35, 0), a));
     }
   }
-  for (const t of terminals) for (const s of [-1, 1]) {
-    const a = t.a + s * .19;
-    add('dark', at(box(5, 5, 5, WALL, 2.5, 0), a));
-    add('glow', at(box(5.3, .5, 5.3, WALL, 5.2, 0), a), SEA);
-    add('glow', at(box(.3, 1.2, 3.5, WALL + 2.6, 3, 0), a), WARM);
-    for (let j = 0; j < 4; j++) add('dark', at(box(.7, 1.2, .7, WALL + 6, .6, s * (3 + j * 3)), t.a));
-  }
-
-  // ---------- transport terminals at the plaza edge ----------
-
-  for (const t of terminals) {
-    const a = t.a, yd = Math.max(0, t.y);
-    if (t.kind === 'maglev') {
-      const y = Math.max(yd, 6);
-      add('steel', at(box(44, 2, 28, 150, y - 1, 0), a));
-      add('dark', at(box(44, 1, 7, 150, y + .5, 0), a));
-      add('glow', at(box(44, .2, .5, 150, y + 1.1, 0), a), CYAN);
-      for (const z of [-8.5, 8.5]) {
-        add('steel', at(box(44, 1.2, 7, 150, y + .6, z), a));
-        add('glow', at(box(44, .25, .4, 150, y + 1.3, z - Math.sign(z) * 3.4), a), WARM);
-      }
-      for (const x of [134, 150, 166]) for (const z of [-10, 10]) add('dark', at(box(2.6, y, 2.6, x, y / 2 - 1, z), a));
-      add('glass', at(new THREE.CylinderGeometry(14, 14, 44, 16, 1, true, Math.PI, Math.PI).rotateZ(-Math.PI / 2).translate(150, y + 1, 0), a));
-      for (let x = 130; x <= 170; x += 8)
-        add('glow', at(new THREE.TorusGeometry(14.1, .3, 4, 16, Math.PI).rotateY(Math.PI / 2).translate(x, y + 1, 0), a), x % 16 === 2 ? CYAN : DIM);
-      add('steel', at(box(12, y + 10, 32, 122, (y + 10) / 2, 0), a));
-      add('glow', at(box(.3, 2, 28, 116, y + 4, 0), a), WARM);
-      add('glow', at(box(.3, 1, 28, 128.1, y + 7, 0), a), WARM);
-      add('steel', beam(polar(116, a, y + 5), polar(bodyR(y + 5) + 1, a, y + 5), 6, 5));
-      add('glow', beam(polar(116, a, y + 3.2).add(polar(3.1, a + Math.PI / 2)), polar(bodyR(y + 3) + 2, a, y + 3.2).add(polar(3.1, a + Math.PI / 2)), .2, 1), WARM);
-      add('dark', at(box(2, y + 26, 2, 131, (y + 26) / 2, 17), a));
-      add('glow', at(box(.4, 8, 3.6, 131, y + 20, 17), a), CYAN);
-      add('red', at(box(1.2, 1.2, 1.2, 131, y + 26.6, 17), a));
-    } else {
-      // Road terminal: drop-off deck, turnaround and a security toll gantry.
-
-      const y = yd;
-      add('dark', at(box(48, 1.5, 30, 148, y - .5, 0), a));
-      add('dark', at(cyl(17, 17, 1.6, 32, 128, y - .4, 0), a));
-      add('glow', at(new THREE.TorusGeometry(17, .25, 4, 48).rotateX(Math.PI / 2).translate(128, y + .5, 0), a), WARM);
-      for (let x = 136; x < 172; x += 6) add('glow', at(box(3, .12, .35, x, y + .35, 0), a), WHITE);
-      for (const z of [-14.6, 14.6]) add('glow', at(box(48, .3, .3, 148, y + .6, z), a), WARM);
-      if (y > 3) {
-        for (const x of [140, 155, 168]) add('dark', at(box(3, y, 6, x, y / 2 - 1, 0), a));
-        add('dark', at(cyl(5, 6, y, 16, 128, y / 2 - 1, 0), a));
-      }
-      const above = terminals.find(o => o.kind === 'maglev' && angDist(o.a, a) < .25 && o.y > y);
-      const gh = above ? Math.min(10, above.y - y - 4) : 10;
-      for (const z of [-15.5, 15.5]) add('steel', at(box(1.6, gh, 1.6, 160, y + gh / 2, z), a));
-      add('steel', at(box(2.5, 2.5, 33, 160, y + gh, 0), a));
-      for (let j = -3; j <= 3; j++) add('glow', at(box(.4, 1.2, 1.6, 158.6, y + gh - 1.6, j * 4), a), j % 2 ? SEA : GREEN);
-      add('steel', at(box(10, y + 12, 34, 116, (y + 12) / 2, 0), a));
-      add('glow', at(box(.3, 1.6, 30, 121.1, y + 4, 0), a), WARM);
-      if (!above) {
-        add('steel', at(box(14, .8, 34, 125, y + 9.5, 0), a));
-        add('glow', at(box(13, .2, 32, 125, y + 9, 0), a), DIM);
-      }
-    }
-  }
-
   // ---------- materials and meshes ----------
 
   const winTex = H.canvasTexture(512, 1024, (g, w, h) => {
