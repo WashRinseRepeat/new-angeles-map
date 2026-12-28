@@ -211,7 +211,7 @@
       "name": "Melange Loop",
       "closed": true,
       "color": "#ff80ab",
-      "music": {"key": "moon-ride-2", "mood": "Eerie, synth, slightly industrial, slow beat"},
+      "music": {"key": "moon-ride-2", "mood": "Eerie, synth, with wonder, slow beat"},
       "pts": [
         [4375, -6637, 36],
         [4988, -5830, 36],
@@ -259,7 +259,8 @@
         {"name": "Melange Mining", "at": [4635, -6372]},
         {"name": "Mons Wolff Observatory", "at": [-456, -8058]},
         {"name": "Clarke Tower", "at": [-5628, -4358]},
-        {"name": "Outer Docklands", "at": [-2911, -1363]}
+        {"name": "Outer Docklands", "at": [-2911, -1363]},
+        {"name": "The Cinch", "at": [3220, 8914]}
       ],
       "sights": [
         {"name": "Club Luna", "at": [8972, 8356]},
@@ -283,6 +284,78 @@
         {"kind": "lavatube", "at": [-682, 8341], "side": -1},
         {"kind": "cistern", "at": [-1516, 7216], "side": -1},
         {"kind": "crossbore", "at": [-2659, -1047], "side": 1}
+      ]
+    },
+    {
+      "id": "ride-3",
+      "name": "Starport Line",
+      "closed": false,
+      "color": "#ffd54f",
+      "music": {"key": "moon-ride-3", "mood": "synth, electro, wonderous, spacey"},
+      "pts": [
+        [-459, -8048, 11],
+        [-359, -8040, 11],
+        [-180, -8012, 13],
+        [40, -7925, 20],
+        [261, -7800, 24],
+        [993, -7397, 11],
+        [2133, -7173, 11],
+        [3064, -6737, 24],
+        [3500, -6622, 37],
+        [3900, -6590, 38],
+        [4205, -6592, 38],
+        [4376, -6558, 37],
+        [4520, -6460, 36],
+        [4618, -6358, 36],
+        [4680, -6282, 36],
+        [4759, -6132, 37],
+        [4786, -5974, 38],
+        [4759, -5812, 38],
+        [4670, -5658, 38],
+        [4497, -5521, 38],
+        [704, -4034, 27],
+        [489, -1894, 36],
+        [1485, -716, 24],
+        [1942, -466, 20],
+        [2150, -448, 20],
+        [2321, -445, 18],
+        [2560, -370, 2],
+        [3001, 139, -45],
+        [2148, 2469, 61],
+        [3231, 4994, -80],
+        [4982, 6690, -62],
+        [5753, 7717, -37],
+        [5808, 7937, -24],
+        [5765, 8090, -7],
+        [5642, 8219, 5],
+        [5476, 8289, 11],
+        [5372, 8304, 12],
+        [5272, 8313, 11],
+        [5125, 8327, -1],
+        [4686, 8424, -31],
+        [4450, 8518, -47],
+        [4200, 8650, -52],
+        [3950, 8777, -54],
+        [3705, 8863, -54],
+        [3213, 8952, -66]
+      ],
+      "stops": [
+        {"name": "Melange Subsidiary Station", "at": [5372, 8304]},
+        {"name": "Angel Arena", "at": [468, -2008]},
+        {"name": "Starport Kaguya", "at": [2149, 2385], "dwell": 6},
+        {"name": "Haas Research", "at": [925, -4239]},
+        {"name": "Melange Mining", "at": [4618, -6358]},
+        {"name": "Mons Wolff Observatory", "at": [-459, -8048]},
+        {"name": "Outer Lunacent", "at": [2321, -445]},
+        {"name": "The Cinch", "at": [3213, 8952]}
+      ],
+      "sights": [
+        {"name": "Shuttle Pad 4", "at": [2290, 1838]},
+        {"name": "The First Ferry", "at": [2148, 2469]},
+        {"name": "Shuttle Pad 2", "at": [2278, 3180]}
+      ],
+      "hints": [
+        {"kind": "cinch", "at": [3213, 8952], "side": -1}
       ]
     }
   ]

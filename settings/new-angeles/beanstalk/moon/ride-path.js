@@ -308,6 +308,11 @@ export function rampOf({ sample }, { s, down, out }) {
 
 const LEVEL = 55;
 
+// A line's track runs TAIL meters past its first and last stops. trackEnds() gives both ends of the track along the route.
+
+export const TAIL = 63;
+export const trackEnds = ({ closed, len, stops }) => (closed ? [0, len] : [Math.min(0, (stops[0]?.s ?? TAIL) - TAIL), Math.max(len, (stops.at(-1)?.s ?? 0) + TAIL)]);
+
 export function routePath(ride, at, lines) {
   const { pts, closed = true, stops = [], sights = [], hints = [] } = ride;
   return keep(at, `route ${listKey(lines)} ${JSON.stringify({ pts, closed, stops, sights, hints })}`, () => makeRoute(ride, at, lines));

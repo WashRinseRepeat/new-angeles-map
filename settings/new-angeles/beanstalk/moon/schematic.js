@@ -13,6 +13,7 @@ export const PINS = {
   'Tsuki-no-Miyako': [2, 10, 'w'], 'Outer Lunacent': [11, 10, 'e'], 'Jinteki Development Complex': [4, 12, 'se'],
   'Blue Sun Fusion Plant': [9, 12, 's'], 'Armstrong base': [2, 14, 'w'], 'Tranquility Home': [2, 17, 'w'],
   'Club Luna': [16, 17, 'e'], "L'Hôtel Tycho": [8, 20, 's'], 'Melange Subsidiary Station': [13, 20, 's'],
+  'Angel Arena': [8, 7, 'w'], 'Starport Kaguya': [11, 14, 'w'],
 };
 
 const SPAN = 22, GAP = 2, BULGE = .6, SIDES = ['e', 'se', 's', 'sw', 'w', 'nw', 'n', 'ne'];

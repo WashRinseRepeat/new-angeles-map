@@ -7,7 +7,9 @@
 //
 // Berth frame: u to the right, h up, v toward the arriving ferry. Heights in a berth count from the ground at its center.
 
-import { SITES } from '../layout.js';
+import { PLAN, SITES } from '../layout.js';
+import { CONCOURSE } from '../floor.js';
+import { ridePaths } from '../ride-path.js';
 import { ferryShip } from '../ferry.js';
 import { ico, oct } from '../solid.js';
 
@@ -195,7 +197,54 @@ export default async function build(K) {
 
   // ---------- the terminal ----------
 
-  const Y0 = at(X, Z), DR = 206, DH = 128, DY = Y0 + 24;
+  // The tube-lev rides that cross the terminal, as points of their tubes every 3 m.
+
+  const tubes = ridePaths(PLAN, at).map(p => { const { s, dist } = p.near(X, Z), l = []; if (dist < 200) for (let q = s - 270; q <= s + 270; q += 3) { const o = p.sample(q); if (!o.under && Math.hypot(o.x - X, o.z - Z) < 250) l.push(o); } return l; }).filter(l => l.length);
+
+  // Cuts a round way for each tube through the dome's wall, the galleries and what hangs in between: triangles near a tube
+  // are split small, and those within WAY meters of its center go. A lined collar covers the cut in the wall.
+
+  async function pierce() {
+    const WAY = 8.3, line = tubes.flat(), hit = (x, y, z, far) => line.some(o => (o.x - x) ** 2 + (o.y - y) ** 2 + (o.z - z) ** 2 < far * far);
+    if (!line.length) return;
+    const lo = Math.min(...line.map(o => o.y)) - WAY, hi = Math.max(...line.map(o => o.y)) + WAY, names = g => Object.keys(g.attributes);
+    const cut = g => {
+      const P = g.attributes.position.array, all = names(g).map(k => ({ k, n: g.attributes[k].itemSize, a: g.attributes[k].array })), size = all.reduce((n, o) => n + o.n, 0), at0 = all.findIndex(o => o.k === 'position'), p0 = all.slice(0, at0).reduce((n, o) => n + o.n, 0), out = [];
+      let changed = false;
+      const read = i => { const v = new Float32Array(size); let o = 0; for (const { n, a } of all) for (let k = 0; k < n; k++) v[o++] = a[i * n + k]; return v; }, half = (a, b) => a.map((v, i) => (v + b[i]) / 2), gone = (a, b) => Math.hypot(a[p0] - b[p0], a[p0 + 1] - b[p0 + 1], a[p0 + 2] - b[p0 + 2]);
+      const split = (a, b, c) => {
+        const e = [gone(a, b), gone(b, c), gone(c, a)], m = Math.max(...e), x = (a[p0] + b[p0] + c[p0]) / 3, y = (a[p0 + 1] + b[p0 + 1] + c[p0 + 1]) / 3, z = (a[p0 + 2] + b[p0 + 2] + c[p0 + 2]) / 3;
+        if (!hit(x, y, z, WAY + m * .6)) return void out.push(a, b, c);
+        if (m < 1.6) { if (hit(x, y, z, WAY)) changed = true; else out.push(a, b, c); return; }
+        if (e[0] === m) { const q = half(a, b); split(a, q, c); split(q, b, c); } else if (e[1] === m) { const q = half(b, c); split(a, b, q); split(a, q, c); } else { const q = half(c, a); split(a, b, q); split(q, b, c); }
+      };
+      for (let i = 0; i < P.length / 3; i += 3) {
+        const y = [P[i * 3 + 1], P[i * 3 + 4], P[i * 3 + 7]], [a, b, c] = [0, 1, 2].map(k => read(i + k));
+        if (Math.max(...y) < lo || Math.min(...y) > hi) out.push(a, b, c); else split(a, b, c);
+      }
+      if (!changed) return;
+      let o = 0;
+      for (const { k, n } of all) { const v = new Float32Array(out.length * n); out.forEach((p, i) => { for (let j = 0; j < n; j++) v[i * n + j] = p[o + j]; }); g.setAttribute(k, new THREE.BufferAttribute(v, n)); o += n; }
+    };
+    let k = 0;
+    for (const [list, from] of [[K.parts, solid0], [near.parts, near0], [panes, panes0]]) for (const g of list.slice(from)) {
+      g.computeBoundingBox();
+      const b = g.boundingBox;
+      if (!g.index && b.min.y < hi && b.max.y > lo && line.some(o => o.x > b.min.x - WAY && o.x < b.max.x + WAY && o.z > b.min.z - WAY && o.z < b.max.z + WAY)) { cut(g); if (++k % 8 === 0) await K.rest(); }
+      g.boundingBox = null;
+    }
+    const m = new THREE.Matrix4();
+    for (const list of tubes) for (const way of [-1, 1]) {
+      const near = r => list.filter(o => way * ((o.x - X) * o.dir[0] + (o.z - Z) * o.dir[2]) > 0).reduce((a, b) => (Math.abs(Math.hypot(a.x - X, a.z - Z) - r) < Math.abs(Math.hypot(b.x - X, b.z - Z) - r) ? a : b)), a = near(172), b = near(214);
+      const p = v3(a.x, a.y, a.z), q = v3(b.x, b.y, b.z), t = q.clone().sub(p), l = t.length(); t.normalize();
+      const x = v3(0, 1, 0).cross(t).normalize(), put = (g, o, k) => K.add(g.applyMatrix4(m.makeBasis(x, t.clone().cross(x), t).setPosition(p.clone().addScaledVector(t, k))), o);
+      for (const [r, look] of [[7.3, { color: 0x3a3532, glow: .12 }], [8.6, { color: CRETE, kind: 4 }]]) { const g = new THREE.CylinderGeometry(r, r, l, 40, 1, true).rotateX(Math.PI / 2); put(r < 8 ? g.toNonIndexed().scale(1, 1, 1) : g, look, l / 2); }
+      for (const k of [0, l]) put(new THREE.RingGeometry(7.2, 9.6, 40), { color: 0x6b665e, kind: 2, gloss: .3 }, k).add(new THREE.TorusGeometry(9.6, .7, 6, 40).applyMatrix4(m), { color: 0x6b665e, kind: 2, gloss: .3 }), K.add(new THREE.TorusGeometry(8.4, .22, 5, 40).applyMatrix4(m), { color: ORANGE, glow: 1.5 });
+      for (let k = 4; k < l; k += 6) put(new THREE.TorusGeometry(7.15, .14, 5, 40), { color: WARM, glow: 1.3 }, k);
+    }
+  }
+
+  const Y0 = at(X, Z), DR = 206, DH = 128, DY = Y0 + 24, solid0 = K.parts.length, near0 = near.parts.length, panes0 = panes.length;
   {
     // The apron, the flared skirt with its lit gates, two terraces and the dome.
 
@@ -326,7 +375,7 @@ export default async function build(K) {
     // A round floor with a garden in the middle, three galleries of shops, moving walkways and the first ferry that
     // flew the route, hung from the crown. INVENTED.
 
-    const F = Y0 + 30, warm = g => ({ color: WARM, glow: g }), spoke = (b, r, h = 0) => v3(X + Math.sin(b * D) * r, F + h, Z - Math.cos(b * D) * r);
+    const F = Y0 + CONCOURSE.up, warm = g => ({ color: WARM, glow: g }), spoke = (b, r, h = 0) => v3(X + Math.sin(b * D) * r, F + h, Z - Math.cos(b * D) * r);
     [[0, 0x5a4a34, .1], [46, 0x8d8170, .13], [92, 0x3a3532, .12], [104, 0x9a8d7a, .13], [156, 0x3a3532, .12], [166, 0x6f6455, .12], [208, 0, 0]].forEach(([r0, color, glow], i, all) => { if (i < 6) K.add(new THREE.RingGeometry(Math.max(r0, .1), all[i + 1][0], 72).rotateX(-Math.PI / 2), { color, glow, gloss: .5, at: [X, F, Z] }); });
     for (const r of [46, 92, 104, 156]) K.add(new THREE.RingGeometry(r - .7, r + .7, 72).rotateX(-Math.PI / 2), { ...warm(.7), at: [X, F + .15, Z] });
     for (const [h, r0, r1] of [[13, 164, 204], [26, 174, 199], [39, 182, 194]]) {
@@ -350,7 +399,7 @@ export default async function build(K) {
       for (const e of [-5, 5]) K.beam(q(50, e, .5), q(150, e, .5), 4, .5, { color: 0x2f2d2c, gloss: .5 }).beam(q(50, e - 2.4, 1.3), q(150, e - 2.4, 1.3), .5, 1.2, { color: ORANGE, glow: .8 }).beam(q(50, e + 2.4, 1.3), q(150, e + 2.4, 1.3), .5, 1.2, warm(.7));
       for (const e of [-13, 13]) K.beam(q(152, e, 0), q(152, e, 17), 1.8, 1.8, { color: ORANGE, glow: .5 });
       screen(q(152, 0, 14).setY(F + 14), 25, 7.5, yaw);
-      K.letters(`GATES ${i * 3 + 1}-${i * 3 + 3}`, { at: q(150.6, 0, 20.5), yaw, size: 3.4, color: 0xffffff, mode: 'lit', glow: 2.2 });
+      K.letters(`GATES ${i * 3 + 1}-${i * 3 + 3}`, { at: q(150.6, 0, 20.5), yaw, size: 3.4, color: 0xffffff, mode: 'lit', glow: 1.3 });
       for (let j = 0; j < 9; j++) { const e = (j % 2 ? 1 : -1) * 5; walks.push({ a: q(52, e, .8), b: q(148, e, .8), sp: 2.4 + rnd(), ph: rnd() * 2, k: 1.3 }); }
       for (let j = 0; j < 7; j++) { const w = 72 + j * 13, e = 17 + (j % 3) * 7, k = q(w, e, 0); K.box(k.x, F, k.z, 5, 3.4, 4, { yaw: b * D, color: [0x4a3a30, 0x35506e, 0x6e3a30][j % 3], glow: .1 }).box(k.x, F + 3.4, k.z, 6, .6, 5, { yaw: b * D, color: [0x8a3a5a, 0x9a6a2c, 0x2f7a70, 0x5a6a8a][(i + j) % 4], glow: .35 }).box(k.x, F + 2.4, k.z, 5.3, .7, 4.3, { yaw: b * D, ...warm(1.3) }); }
     }
@@ -369,13 +418,15 @@ export default async function build(K) {
       K.beam(v3(x, F + 2, z), v3(x, F + 2 + h, z), .7, .7, { color: 0x5a4030 });
       for (let j = 0; j < 6; j++) K.add(ico(1.8 + rnd() * 1.5, 0), { color: i % 3 ? 0xf0a0b8 : 0x5f9a4a, glow: .32, at: [x + (rnd() - .5) * 6, F + 1 + h + j * .9, z + (rnd() - .5) * 6] });
     }
-    for (const b of [20, 110, 200, 290]) K.letters('DEPARTURES', { at: spoke(b, 58, 28), yaw: face(Math.sin(b * D), -Math.cos(b * D)), size: 7, color: 0xffc27a, mode: 'holo', glow: .8, around: 58, track: .16 });
+    for (const b of [88, 268]) K.letters('DEPARTURES', { at: spoke(b, 58, 28), yaw: face(Math.sin(b * D), -Math.cos(b * D)), size: 7, color: 0xffc27a, mode: 'holo', glow: .8, around: 58, track: .16 });
     for (const h of [22.6, 33.4]) K.add(new THREE.TorusGeometry(57.4, .4, 4, 72).rotateX(Math.PI / 2), { color: ORANGE, glow: 1.8, at: [X, F + h, Z] });
     const ship = new THREE.Matrix4().makeRotationY(-.6).multiply(new THREE.Matrix4().makeRotationX(-.22)).scale(v3(3, 3, 3)).setPosition(X, F + 52, Z), from = K.parts.length;
     shuttle(K);
     for (const e of [-1, 1]) K.box(e * 5.4, 7.6, 1.5, .5, .5, 16, { color: ORANGE, glow: 1.8 });
     for (const g of K.parts.slice(from)) { flood(g, [[0, 30, 14, .5, 30], [18, -14, 0, .5, 24], [-18, -14, 0, .5, 24]]); g.applyMatrix4(ship); }
     for (const [x, z] of [[-6, 9], [6, 9], [-6, -8], [6, -8]]) { const p = v3(x, 8, z).applyMatrix4(ship); K.beam(p, v3(lerp(X, p.x, .5), Y0 + 38 + DH - 5, lerp(Z, p.z, .5)), .5, .5, { color: 0xb8ad9c, glow: .5 }); }
+
+    await pierce();
 
     // Lamp light on the apron and the dust round it.
 
@@ -1139,12 +1190,12 @@ export default async function build(K) {
 
   // ---------- public pads and the freight raft ----------
 
-  const PADS = [[168, 640, 46, 'emerald'], [158, 760, 40, 'white'], [186, 780, 40, 'white'], [8, 640, 46, 'emerald'], [354, 760, 38, 'white'], [342, 640, 44, 'white'], [40, 660, 42, 'white'], [64, 760, 36, 'emerald']];
+  const PADS = [[181, 630, 46, 'emerald'], [158, 760, 40, 'white'], [186, 780, 40, 'white'], [24, 702, 46, 'emerald'], [354, 760, 38, 'white'], [342, 640, 44, 'white'], [40, 660, 42, 'white'], [64, 760, 36, 'emerald']];
   PADS.forEach(([b, r, q, light], i) => {
     const [x, z] = G(b, r), y = K.pad(x, z, q, { light, h: 1.6, mark: i % 3 ? 'ring' : 'cross', color: 0x6b6862, paint: 0xf0b92a });
     K.letters(`0${i + 1}`, { at: v3(x, y + .16, z), yaw: 0, size: q * .34, color: 0xf0b92a, flat: true });
     K.pool(x, z, q * 1.9, .5, [1, .88, .68]);
-    if (i !== 0 && i !== 3 && i !== 6) stand(x, y, z, i * 1.3);
+    if (![0, 1, 3, 4, 6].includes(i)) stand(x, y, z, i * 1.3);
     const [ex, ez] = G(b, r - q - 14), e = v3(ex, 0, ez);
     K.box(e.x, at(e.x, e.z) - .5, e.z, 13, 8, 9, { yaw: b * D, color: CRETE, kind: 4, win: 1.2 }).box(e.x, at(e.x, e.z) + 7.4, e.z, 14, .7, 10, { yaw: b * D, color: ORANGE });
     if (r < 700) road([G(b, r - q - 22), G(b, 350)], 14);
@@ -1539,8 +1590,17 @@ export default async function build(K) {
 
   // Shuttles that come and go. Each lifts off a pad, leans away and climbs, then returns the same way later.
 
-  const FLIGHTS = [[0, 62, 200], [3, 70, 330], [6, 56, 60]].map(([p, T, head], i) => { const [b, r] = PADS[p], [x, z] = G(b, r); return { x, z, y: at(x, z) + 1.4, T, go: head * D, off: i * 23, wide: 62 }; });
+  const FLIGHTS = [[0, 62, 200], [4, 70, 330], [6, 56, 60]].map(([p, T, head], i) => { const [b, r] = PADS[p], [x, z] = G(b, r); return { x, z, y: at(x, z) + 1.4, T, go: head * D, off: i * 23, wide: 62 }; });
   FLIGHTS.push(...moving.map((b, i) => ({ x: b.x, z: b.z, y: b.y + 7, T: 74 + i * 6, go: (b.b + 11) * D, off: 9 + i * 21, bud: i, wide: 48 })));
+
+  // The shuttles on pads 2 and 4 greet the trains in the terminal. The one ahead of a train lifts off lead seconds before the
+  // train stands. The galleries hide the pads from the stop, so lead brings it into the rider's window by then: over the
+  // galleries from pad 4, over the control tower's shoulder from pad 2. out is how far it goes while it climbs 1500 m, and
+  // size its scale against the other shuttles.
+
+  const SHOWS = [[1, 330, 920, 7], [3, 216, 1050, 4.4]].map(([p, head, out, lead]) => { const [b, r] = PADS[p], [x, z] = G(b, r); return { x, z, y: at(x, z) + 1.4, go: head * D, out, lead, size: 1.6, wide: 58, ago: 1e6, to: 1e6, u: 0, want: 0 }; });
+  const ahead = (x, z, dx, dz) => SHOWS.reduce((a, f) => { const k = ((f.x - x) * dx + (f.z - z) * dz) / Math.hypot(f.x - x, f.z - z); return k > a.k ? { f, k } : a; }, { f: null, k: .3 }).f;
+  FLIGHTS.push(...SHOWS);
   const fly = FLIGHTS.map(() => new THREE.Vector4()), ground = new Float32Array(FLIGHTS.length), buds = BUDS.map(b => new THREE.Vector4(b.x, b.y + 9.4, b.z, b.open));
   const fliers = K.copies(S => shuttle(S, HUE.bluesun), FLIGHTS.map(() => new THREE.Matrix4()), { moving: true });
 
@@ -1637,14 +1697,14 @@ export default async function build(K) {
 
   // ---------- glass, screens and the pits' heat ----------
 
-  const heat = { value: 0 }, jet = { value: 0 }, dust = { value: 0 }, warn = { value: 0 };
+  const heat = { value: 0 }, jet = { value: 0 }, dust = { value: 0 }, warn = { value: 0 }, inHall = { value: 1 };
   {
     const count = panes.reduce((n, g) => n + g.attributes.position.count, 0), g = new THREE.BufferGeometry();
     for (const [name, size] of [['position', 3], ['normal', 3], ['aPane', 4]]) { const all = new Float32Array(count * size); let o = 0; for (const p of panes) { all.set(p.attributes[name].array, o); o += p.attributes[name].array.length; } g.setAttribute(name, new THREE.BufferAttribute(all, size)); }
     const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
-      uniforms: { uTime: K.light.uTime, uNight: K.light.uNight, uHolo: { value: HOLO } }, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+      uniforms: { uTime: K.light.uTime, uNight: K.light.uNight, uHolo: { value: HOLO }, uIn: inHall }, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
       vertexShader: 'attribute vec4 aPane; varying vec4 vF; varying vec3 vN, vP; uniform vec3 uHolo; uniform float uTime; void main() { vF = aPane; vN = mat3(modelMatrix) * normal; vP = (modelMatrix * vec4(position, 1.)).xyz; if (aPane.x > 8.5) { float a = uTime * .35, c = cos(a), s = sin(a); mat2 r = mat2(c, -s, s, c); vP.xz = uHolo.xz + r * (vP.xz - uHolo.xz); vP.y += 1.2 * sin(uTime * .9); vN.xz = r * vN.xz; } gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.); }',
-      fragmentShader: `varying vec4 vF; varying vec3 vN, vP; uniform float uTime, uNight;
+      fragmentShader: `varying vec4 vF; varying vec3 vN, vP; uniform float uTime, uNight, uIn;
         float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * vec3(.1031, .1030, .0973)); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 
         // NBN's programs, a new one every few seconds: the logo bars, the Moon over a skyline, a drink, a dancer.
@@ -1682,12 +1742,17 @@ export default async function build(K) {
         // Returns where the sight line meets the room, w is 0 back wall, 1 side, 2 floor, 3 ceiling.
 
         vec4 meet(vec2 p, vec3 e, float W, float H, float Z) {
-          float tx = W > 0. ? ((e.x > 0. ? W - p.x : -p.x) / (abs(e.x) < 1e-4 ? 1e-4 : e.x)) : 1e4, ty = (e.y > 0. ? H - p.y : -p.y) / (abs(e.y) < 1e-4 ? 1e-4 : e.y), tz = Z / max(e.z, 1e-3), t = min(tx, min(ty, tz));
+          float tx = W > 0. ? ((e.x > 0. ? W - p.x : -p.x) / (abs(e.x) < 1e-4 ? 1e-4 : e.x)) : 1e4, ty = (e.y > 0. ? H - p.y : -p.y) / (abs(e.y) < 1e-4 ? 1e-4 : e.y), tz = Z / max(e.z, 1e-3), t = max(min(tx, min(ty, tz)), 0.);
           return vec4(vec3(p, 0.) + e * t, t == tz ? 0. : t == tx ? 1. : e.y > 0. ? 3. : 2.);
         }
+        const float FLOOR = 3.8;
         vec3 shop(vec2 p, vec3 e, float W, float id) {
           float h = hash(vec2(id, 3.1)); vec3 hue = mix(vec3(1., .74, .44), pick(h), .55 * step(.35, h)), c;
-          vec4 r = meet(p, e, W, 3.7, 4.5);
+
+          // A tall pane shows one shop above another, FLOOR meters each.
+
+          id += .5 * floor(p.y / FLOOR); p.y = mod(p.y, FLOOR);
+          vec4 r = meet(p, e, W, FLOOR, 4.5);
           vec2 q = r.w < .5 ? r.xy : r.w < 1.5 ? r.zy : r.xz, g = q / vec2(.62, .78), k = floor(g), f = fract(g);
           float goods = step(.16, f.x) * step(f.x, .84) * step(.1, f.y) * step(f.y, .3 + .6 * hash(k + id)) * step(.22, hash(k * 1.7 + id));
           if (r.w < 1.5) c = hue * .22 + mix(vec3(0.), pick(hash(k + id * .7)) * .8, goods) + hue * .7 * smoothstep(.12, 0., abs(f.y - .97)) + hue * step(3.1, q.y) * .5;
@@ -1775,7 +1840,7 @@ export default async function build(K) {
             float led = mix(1. - 1.5 * dot(g, g), .8, smoothstep(150., 500., d));
             c = show(vF.yz, vF.w) * led * mix(.95, .8, uNight) * smoothstep(0., .35, dot(n, eye));
           }
-          gl_FragColor = vec4(c, 1.);
+          gl_FragColor = vec4(c * uIn, 1.);
         }`,
     }));
     m.userData.noShadow = true;
@@ -1820,7 +1885,8 @@ export default async function build(K) {
 
     const add = (g, fn) => { const p = g.attributes.position, uv = g.attributes.uv, a = new Float32Array(p.count * 4); for (let i = 0; i < p.count; i++) a.set(fn(p.getX(i), p.getY(i), p.getZ(i), uv.getX(i), uv.getY(i)), i * 4); g.setAttribute('aFx', new THREE.BufferAttribute(a, 4)); fx.push(g.index ? g.toNonIndexed() : g); return g; };
     FLIGHTS.forEach((f, i) => {
-      for (const a of [-1, 1]) for (const q of [0, 1]) add(new THREE.PlaneGeometry(4.4, 34, 4, 6).translate(0, -17, 0).rotateY(q * Math.PI / 2).translate(a * 6, 0, 0).rotateY(Math.PI - f.go), (x, y, z, u, v) => [4, 1 - v, u * 2 - 1, i]);
+      const k = f.size ?? 1;
+      for (const a of [-1, 1]) for (const q of [0, 1]) add(new THREE.PlaneGeometry(4.4 * k, 34 * k, 4, 6).translate(0, -17 * k, 0).rotateY(q * Math.PI / 2).translate(a * 6 * k, 0, 0).rotateY(Math.PI - f.go), (x, y, z, u, v) => [4, 1 - v, u * 2 - 1, i]);
       add(new THREE.PlaneGeometry(1, 1), (x, y) => [5, x * 2, y * 2, i]);
       add(new THREE.CircleGeometry(f.wide, 40).rotateX(-Math.PI / 2), (x, y, z) => [6, x / f.wide, z / f.wide, i]);
       fx.at(-1).translate(f.x, f.y + .5, f.z);
@@ -1920,6 +1986,13 @@ export default async function build(K) {
     'Six landing domes stand round the terminal like flower buds. Each has seven petals that fold back for a shuttle and close behind it. The Challenger ferry uses the three open pits to the southwest, where pairs of leaning masts hold a cradle on cables. The ship settles into the cradle in midair, and winches lower it to the dock.',
     'The old port was wrecked in the Battle of Kaguya, and this one was built bigger on the same ground. Guides give the date of the reopening and tend to skip the battle. Passengers with a long layover usually go to StarScape, a short walk from the terminal.',
   ], 1);
+  card('The First Ferry', 'Museum ship', v3(X, Y0 + CONCOURSE.up + 66, Z), { dist: 330, az: -20, pol: 60 }, [
+    'The first shuttle that flew between Kaguya and the Challenger Planetoid hangs from the crown of the terminal dome. It is a stubby lander on four legs, three times the size of the ones on the pads outside. The tube-lev stops under its nose, so it is the first ship most arrivals see, and it has not flown in decades.',
+  ]);
+  for (const [i, text] of [[3, 'Shuttles to the outlying domes load here, a short walk from the terminal. The tube-lev from Lunacent passes less than a hundred meters from the pad, close enough to read the numbers on the landing legs.'], [1, 'This pad takes the overflow from the landing domes. A shuttle usually waits here with its lamps on while the crew argues with traffic control about a slot.']]) {
+    const [b, r] = PADS[i], [x, z] = G(b, r);
+    card(`Shuttle Pad ${i + 1}`, 'Landing pad', v3(x, at(x, z) + 14, z), { dist: 260, az: -20, pol: 72 }, [text], 3);
+  }
   card('StarScape Shopping', 'Retail levels', v3(SX, SY + 50, SZ), { dist: 540, az: -4, pol: 79 }, [
     'StarScape is the duty-free mall of Starport Kaguya, with dozens of retail levels wound round a glass atrium like the turns of a shell. Lit shopfronts and awnings line the promenades behind the pressure glass. On the roof a dancer made of light turns slowly and holds up a star.',
     'The lower levels sell regolith gems, perfume, luggage and watches adjusted for lunar gravity, and showrooms display the season\'s clones and bioroids. Farther up are liquid bars, where drinks are served as floating drops, and studios that tattoo in low gravity. NBN owns a large share of the Moon\'s tourist trade, and its screens cover the shoulders of the building and the pylons on the plaza. Travelers bound for Lunacent catch the tube-lev on the lowest level. The sign is easy to miss, so ask at the luggage store.',
@@ -1979,13 +2052,29 @@ export default async function build(K) {
 
   // A flight's share of its way up, 0 on the pad: it leaves in the first part of its period and is back near the end.
 
-  const climb = (f, t) => { const w = ((t + f.off) % f.T + f.T) % f.T / f.T; return w < .4 ? smooth(.12, .4, w) * (w > .12 ? 1 : 0) : w < .62 ? 1 : 1 - smooth(.62, .9, w); };
+  // A greeting shuttle at u of its way, 0 on the pad and 1 at the top. It climbs at 45 m/s past the terminal and
+  // speeds up again from 14 s on. It is at the top after FLY seconds, stays away until AWAY seconds after its start, and is
+  // back on the pad 6 s or more before the next one.
+
+  const FLY = 21.5, AWAY = 85, rise = a => (a < 4 ? 5.625 * a * a : 45 * a - 90 + 11 * Math.max(0, a - 14) ** 2);
+  function greet(f, dt = 0) {
+    const gap = f.ago + f.to, a = (f.ago + f.lead + dt) % gap, back = Math.min(AWAY, gap - FLY - 6);
+    return Math.max(0, Math.min(1, a / FLY, 1 - (a - back) / FLY));
+  }
+  const placed = (f, u, out) => { const [h, d] = f.out ? [rise(u * FLY), f.out * rise(u * FLY) / 1500] : [1500 * u ** 1.6, 3800 * u ** 2.6]; return out.set(f.x + Math.sin(f.go) * d, f.y + h, f.z - Math.cos(f.go) * d); }, _w = new THREE.Vector3();
+  let calls = [], cuts = null, shown = -1e9;
+
+  const climb = (f, t) => { if (f.out) return greet(f, t - now); const w = ((t + f.off) % f.T + f.T) % f.T / f.T; return w < .4 ? smooth(.12, .4, w) * (w > .12 ? 1 : 0) : w < .62 ? 1 : 1 - smooth(.62, .9, w); };
 
   return {
     // t seconds, dt since the last frame, cam the camera, d its distance from the center.
 
     update(t, dt, cam, d) {
       now = t;
+
+      // The shops ring a rider in the terminal, so they shine less there than they do through the dome from outside.
+
+      { const c = cam.position, r = Math.hypot(c.x - X, c.z - Z); inHall.value = c.y < Y0 + 38 + DH ? lerp(.2 + .24 * K.light.uNight.value, 1, smooth(DR - 10, DR + 20, r)) : 1; }
       let a = Math.min(RESTING, t - landed);
       if (since !== null) { a = since; landed = a < 0 ? -1e3 : t - a; since = null; } else { jet.value = 0; ferries[1].visible = true; }
 
@@ -2010,10 +2099,22 @@ export default async function build(K) {
       // Shuttles rise on their own jets, then lean and run for the rim. A landing dome opens while its
       // shuttle is close and shuts behind it.
 
+      // Another clock takes over when a visitor boards or leaves a train. A shuttle then flies on to its new place.
+
+      for (const f of SHOWS) {
+        const list = calls.filter(c => c.f === f), jump = t - shown > 1 || cuts !== list[0]?.cuts && list[0]?.cuts > 0;
+        f.ago = Math.min(5e5, ...list.map(c => c.ago)); f.to = Math.min(1e6, ...list.map(c => c.to));
+        const u = greet(f), most = Math.max(.12 * dt, Math.min(.6 * dt, 1.5 * Math.abs(u - f.want)));
+        f.u = jump ? u : f.u + Math.max(-most, Math.min(most, u - f.u));
+        f.want = u;
+      }
+      shown = t;
+      cuts = calls[0]?.cuts;
+
       for (let i = 0; i < FLIGHTS.length; i++) {
-        const f = FLIGHTS[i], u = climb(f, t), rise = u ** 1.6 * 1500, out = u ** 2.6 * 3800, size = u > .97 ? 0 : 1;
+        const f = FLIGHTS[i], u = f.out ? f.u : climb(f, t), rise = placed(f, u, _p).y - f.y, size = u > .97 ? 0 : f.size ?? 1;
         _e.set(.35 * Math.sin(Math.PI * u), Math.PI - f.go, 0, 'YXZ');
-        fliers.setMatrixAt(i, _m.compose(_p.set(f.x + Math.sin(f.go) * out, f.y + rise, f.z - Math.cos(f.go) * out), _q.setFromEuler(_e), _s.set(size, size, size)));
+        fliers.setMatrixAt(i, _m.compose(_p, _q.setFromEuler(_e), _s.set(size, size, size)));
         const push = size && u > 0 ? Math.min(1, u * 400) * (.4 + .6 * Math.max(Math.exp(-rise / 260), climb(f, t + .3) > u ? .8 : 0)) : 0;
         fly[i].set(_p.x, _p.y, _p.z, push);
         ground[i] = push * Math.max(0, 1 - rise / 95);
@@ -2032,6 +2133,14 @@ export default async function build(K) {
       wheel.matrix.copy(tilt).multiply(spin.makeRotationY(t * .5));
       wheel.matrixWorldNeedsUpdate = true;
     },
+
+    // The trains' arrivals in the terminal, each frame before update() (calls() in loop.js).
+
+    arrivals(list) { calls = list.map(c => ({ ...c, f: ahead(c.x, c.z, ...c.dir) })); },
+
+    // Where the shuttle ahead of a train at (x, z) is, which heads (dx, dz), or null.
+
+    watch(x, z, dx, dz) { const f = ahead(x, z, dx, dz); return f && placed(f, f.u, _w).setY(_w.y + 7); },
 
     // Empties the landing cradle before a flight's first frame here.
 

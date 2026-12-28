@@ -135,6 +135,7 @@ export async function colony({ at, light, quality = 'high', only = null, cut = n
         far.show(b.lod, away);
         if (away) continue;
         for (const l of b.layers) l.mesh.visible = d < l.dist;
+        b.api.arrivals?.(loop?.calls?.(t) ?? []);
         b.api.update?.(t, dt, cam, d);
       }
     },

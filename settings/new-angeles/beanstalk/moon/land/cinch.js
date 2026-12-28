@@ -8,7 +8,7 @@
 // or stands inside. A tube-lev ride may cross the open bowl (bowl() and crossing() below).
 
 import { PLAN, SITES } from '../layout.js';
-import { network, ridesOf, routePath } from '../ride-path.js';
+import { network, ridesOf, routePath, trackEnds } from '../ride-path.js';
 import * as solid from '../solid.js';
 
 export const site = { ...SITES.cinch, accent: 0x4fa35a };
@@ -57,10 +57,17 @@ export function bowl(at) {
   };
 }
 
-// Where a ride with a cinch hint runs through the bowl, or null when none does. s0 and s1 are the ride's meters at the
-// two mouths in the terrace walls, s the point nearest the center and off its distance from it. y is the tube's height
-// there over Y. mouths holds each mouth's point and heading. gap(x, z) is the distance in plan from the tube's center
-// line. The build leaves out the ties, trees and houses near the tube and opens the walls BORE meters round it.
+// Where the rides with a cinch hint run through the bowl, or null when none does. all holds one crossing for each: s0 and
+// s1 are the ride's meters at the two mouths in the terrace walls, s the point nearest the center and off its distance
+// from it, y the tube's height there over Y. A line may end in the bowl. Its last mouth is then the track's end, and
+// ends says which of the two are real mouths. deck is the stop that hangs in the bowl, DECK meters or more from a mouth.
+//
+// mouths holds the point and heading of every mouth, lo and hi the tubes' lowest and highest points over Y. pier is the
+// footbridge from the outermost deck to the street: its heading a from the center, its radii r0 and r1 and the street's
+// height y. gap(x, z) is the distance in plan from the nearest tube, deck or pier. The build leaves out the ties, trees
+// and houses near it and opens the walls BORE meters round each mouth.
+
+const DECK = 55, HALF = 34;
 
 let found = null;
 export function crossing(at) {
@@ -68,21 +75,32 @@ export function crossing(at) {
   found = { at, hit: null };
   if (!SITES.cinch) return null;
   const rides = ridesOf(PLAN).filter(r => r.hints?.some(h => h.kind === 'cinch')), b = rides.length && bowl(at);
-  for (const ride of rides) if (found.hit = cross(ride, at, b)) break;
-  return found.hit;
+  const all = rides.map(ride => cross(ride, at, b)).filter(Boolean);
+  if (!all.length) return null;
+  const lines = all.map(c => c.line), decks = all.filter(c => c.deck).map(c => ({ ...c.deck, r: Math.hypot(c.deck.x - b.X, c.deck.z - b.Z) })).sort((p, q) => q.r - p.r);
+  let pier = null;
+  if (decks.length) {
+    const { x, y, z, r } = decks[0], a = Math.atan2(z - b.Z, x - b.X), r1 = b.wall(y - b.Y - 2) - DEEP + 1.5;
+    if (r1 - r > 24) { pier = { a, r0: r + 10, r1, y: b.tread(r1 + 2) }; lines.push(Array.from({ length: 12 }, (_, i) => { const q = r + (r1 + 14 - r) * i / 11; return [b.X + Math.cos(a) * q, b.Z + Math.sin(a) * q]; })); }
+  }
+  const wide = decks.length ? (x, z) => Math.min(...decks.map(d => Math.hypot(d.x - x, d.z - z))) < HALF + 6 : () => false;
+  const gap = (x, z) => lines.flat().reduce((d, [a, c]) => Math.min(d, Math.hypot(a - x, c - z)), 1e9) - (wide(x, z) ? 8 : 0);
+  return found.hit = { all, mouths: all.flatMap(c => c.mouths), lo: Math.min(...all.map(c => c.lo)), hi: Math.max(...all.map(c => c.hi)), pier, gap };
 }
 
 function cross(ride, at, b) {
   const path = routePath(ride, at, network(PLAN, at).all), { s, dist } = path.near(b.X, b.Z);
   const open = q => { const p = path.sample(q), y = p.y - b.Y; return y > FLOOR + 30 && y < b.top && Math.hypot(p.x - b.X, p.z - b.Z) < b.wall(y); };
   if (dist < KEEP || !open(s)) return null;
+  const [from, to] = path.closed ? [-1e9, 1e9] : trackEnds(path);
   let s0 = s, s1 = s;
-  while (s - s0 < 900 && open(s0 - .5)) s0 -= .5;
-  while (s1 - s < 900 && open(s1 + .5)) s1 += .5;
+  while (s - s0 < 900 && s0 > from && open(s0 - .5)) s0 -= .5;
+  while (s1 - s < 900 && s1 < to && open(s1 + .5)) s1 += .5;
+  const ends = [s0 > from, s1 < to], halt = path.stops.find(o => o.s > (ends[0] ? s0 + DECK : from) && o.s < (ends[1] ? s1 - DECK : to));
   const line = [];
   for (let q = s0 - 12; q <= s1 + 12; q += 3) { const p = path.sample(q); line.push([p.x, p.z]); }
-  const gap = (x, z) => line.reduce((d, [a, c]) => Math.min(d, Math.hypot(a - x, c - z)), 1e9);
-  return { ride: ride.id, path, s, s0, s1, off: dist, y: path.sample(s).y - b.Y, mouths: [s0, s1].map(q => path.sample(q)), gap };
+  const ys = [s0, s, s1].map(q => path.sample(q).y - b.Y);
+  return { ride: ride.id, path, s, s0, s1, ends, line, off: dist, y: ys[1], lo: Math.min(...ys), hi: Math.max(...ys), mouths: [s0, s1].filter((_, i) => ends[i]).map(q => path.sample(q)), deck: halt ? { ...path.sample(halt.s), s: halt.s, name: halt.name } : null };
 }
 
 export default async function build(K) {
@@ -296,7 +314,7 @@ export default async function build(K) {
     // Trees stand in the garden's beds and along the edge of every street.
 
     const tree = (x, y, z, h, c) => {
-      if (hit && y + h > hit.y - 9 && y < hit.y + 6 && !clear(x, z, 10)) return;
+      if (hit && y + h > hit.lo - 9 && y < hit.hi + 6 && !clear(x, z, 10)) return;
       const g = new THREE.IcosahedronGeometry(1, 0), n = g.attributes.normal, q = g.attributes.position;
       for (let i = 0; i < q.count; i++) n.setXYZ(i, q.getX(i), q.getY(i), q.getZ(i));
       S.add(g.scale(h * .4, h * .46, h * .4).rotateY(rnd() * 3), { color: c, kind: LEAF, at: [x, y + h * .62, z] });
@@ -688,7 +706,7 @@ export default async function build(K) {
     for (let i = 0; i < BLOCKS; i++) {
       const k = here + i - BLOCKS / 2, a = k / n * TAU, odd = ((k * 7 + lvl * 3) % 5 + 5) % 5, near = turn(a, Math.round(a / (TAU / 8)) * TAU / 8) * r;
       m4.makeRotationY(Math.PI / 2 - a);
-      const taken = hit && Math.abs(FLOOR + STEP * lvl + 2 - hit.y) < 24 && !clear(Math.cos(a) * r, Math.sin(a) * r, 11);
+      const taken = hit && FLOOR + STEP * lvl > hit.lo - 26 && FLOOR + STEP * lvl < hit.hi + 22 && !clear(Math.cos(a) * r, Math.sin(a) * r, 11);
       crowd.setMatrixAt(i, m4.scale(one.setScalar(taken || near < (turn(a, NORTH) * r < 60 ? 42 : 22) ? 0 : .92 + odd * .04)).setPosition(Math.cos(a) * (r + odd * .2), FLOOR + STEP * lvl + .04, Math.sin(a) * (r + odd * .2)));
     }
     one.set(1, 1, 1);

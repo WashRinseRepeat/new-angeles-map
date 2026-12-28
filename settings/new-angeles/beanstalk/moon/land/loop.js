@@ -15,13 +15,15 @@
 // far its doors stand open. guest(null) takes it away.
 
 import * as THREE from 'three';
-import { PLAN } from '../layout.js';
-import { COVER, interchanges, network, passes, rampOf, ridePaths, ridesOf, shallows } from '../ride-path.js';
+import { PLAN, SITES } from '../layout.js';
+import { concourse } from '../floor.js';
+import { COVER, TAIL, interchanges, network, passes, rampOf, ridePaths, ridesOf, shallows, trackEnds } from '../ride-path.js';
 import { PACE, END_DWELL } from '../ride-time.js';
 import * as station from '../station.js';
 import { STRATA } from '../under/sealed.js';
 import { CAR, DOORS, car, head, tail } from '../train.js';
 import { LINE, R, pylon, tubeGlass } from './city.js';
+import { crossing } from './cinch.js';
 
 const { OPEN: HALL, SPAN } = station;
 
@@ -38,10 +40,6 @@ const BORE = 6.4, RAIL = -2.7, WALK = -2.3, EDGE = 3.9, FOOT = asin(WALK / BORE)
 // train's middle to the middle of its first car, and FREE the free track between two trains at a stop.
 
 const LANE = 1.95, SPEED = 70, CARS = 5, GAP = CAR, MID = GAP * (CARS - 1) / 2, FREE = 20;
-
-// A line's track runs TAIL meters past its first and last stops.
-
-const TAIL = SPAN / 2 + 24;
 
 // The trench's half width and its floor under the tube's center.
 
@@ -101,6 +99,10 @@ function timing({ len, closed, stops }, from, to) {
   const runs = legs.filter(l => l.D && l.way < 0);
   return {
     period, room: max(...halts.map(h => h.dwell ?? END_DWELL)) + 2 * sqrt(2 * (CARS * GAP + FREE) / ACC),
+
+    // When a train comes to a stand at s on its way there, 1 or -1, or null.
+
+    arrives: (s, way) => legs.find(l => !l.D && l.s === s && (l.turn ? -l.way : l.way) === way)?.at ?? null,
 
     // A shuttle turns in the middle of its wait.
 
@@ -228,7 +230,7 @@ async function lay(K, ride, path, index, all) {
     return !p;
   });
   path = { ...path, stops };
-  const from = closed ? 0 : min(0, (stops[0]?.s ?? TAIL) - TAIL), to = closed ? len : max(len, (stops.at(-1)?.s ?? 0) + TAIL);
+  const [from, to] = trackEnds(path);
 
   // A line may start or end underground, with no portal there.
 
@@ -240,8 +242,11 @@ async function lay(K, ride, path, index, all) {
 
   // ---------- the stops ----------
 
-  const stands = stops.map(o => ({ ...o, under: !!depth(o.s) }));
-  const decks = stands.filter(o => !o.under).map(o => ({ s0: wrap(o.s - SPAN / 2), len: SPAN })), gaps = stands.filter(o => o.under).map(o => ({ ...HALL, s0: wrap(o.s - HALL.len / 2), side: 0, hall: true })), live = [];
+  // A stop that hangs in the Cinch's bowl is part of that hint, which builds its deck and hands back its gates.
+
+  const hung = crossing(at)?.all.find(c => c.ride === ride.id)?.deck;
+  const stands = stops.map(o => ({ ...o, under: !!depth(o.s), hung: !!hung && abs(o.s - hung.s) < 1 }));
+  const decks = stands.filter(o => !o.under).map(o => ({ s0: wrap(o.s - SPAN / 2), len: SPAN })), gaps = stands.filter(o => o.under && !o.hung).map(o => ({ ...HALL, s0: wrap(o.s - HALL.len / 2), side: 0, hall: true })), live = [];
 
   // ---------- the trains ----------
 
@@ -522,9 +527,14 @@ export default async function build(K) {
   }
   if (station.interchange) for (const { kind, stops } of interchanges(rides.map(L => L.path))) {
     const list = stops.map(({ ride, s }) => ({ L: rides[ride], o: rides[ride].stands.find(o => o.s === s) }));
+    if (list.some(({ o }) => o.hung)) continue;
     await stand(list, () => station.interchange(K, { kind, stops: list.map(({ L, o }) => frame(L, o)) }));
   }
-  for (const L of rides) for (const o of L.stands) if (!placed.has(o)) await stand([{ L, o }], () => station.default(K, frame(L, o)));
+
+  // A stop in Starport Kaguya's terminal stands on the concourse, under the dome's own air, so it needs no roof.
+
+  const indoors = (o, L) => { const q = o.under ? null : concourse(at, SITES, o.x, o.z); return q === null || L.spot(o.s).y < q ? null : Object.create(K, { at: { value: Object.assign((x, z) => concourse(at, SITES, x, z) ?? at(x, z), { land: at }) } }); };
+  for (const L of rides) for (const o of L.stands) if (o.hung) { const { doors } = L.live.find(l => l.doors) ?? {}; if (doors) halls.push({ api: {}, under: true, stops: [{ L, s: o.s, doors }] }); } else if (!placed.has(o)) await stand([{ L, o }], () => { const hall = indoors(o, L); return hall ? station.default(hall, { ...frame(L, o), roofless: true }) : station.default(K, frame(L, o)); });
 
   const g = new THREE.BufferGeometry();
   for (const [name, list, size] of [['position', glass.pos, 3], ['normal', glass.nor, 3], ['aT', glass.t, 3], ['aW', glass.w, 2]]) g.setAttribute(name, new THREE.Float32BufferAttribute(list, size));
@@ -654,10 +664,27 @@ ${STRATA}
   // cells of PLOT meters from lower down. land holds [whole, cells].
 
   const HIGH = 1500, PLOT = 8000, land = [];
+
+  // The stops in Starport Kaguya's terminal, for its shuttles (calls()). A rider's own train counts in place of the ride's others.
+
+  const inPort = rides.flatMap(L => L.path.stops.filter(o => !o.under && concourse(at, SITES, o.x, o.z) !== null).map(o => ({ L, o, dir: L.path.sample(o.s).dir }))), past = (v, n) => ((v % n) + n) % n;
+  let aboard = null;
   return {
     path: first?.path, lane: first?.lane, portals: first?.portals, inside, rides: rides.map(L => L.api), ride: id => rides.find(L => L.api.id === id)?.api,
     get riding() { return eye.d < TIGHT; },
     guest(o) { const L = o && rides.find(L => L.api.id === o.id); guest = L ? { L, c: o.s - o.dir * MID, way: o.dir, open: o.open, s: o.s, u: -LANE } : null; },
+    // The ride with the visitor on board, or null: { id, cuts, times(stop, way) }. times gives the seconds since its train last
+    // came to a stand at a stop on its way 1 or -1, and until it does again. cuts counts the jumps of its clock.
+
+    aboard(o) { aboard = o; },
+
+    // The trains' arrivals at the terminal at t: [{ x, z, dir, ago, to, cuts }], one for each stop and way, dir the way in x and z.
+
+    calls: t => inPort.flatMap(({ L, o, dir: [x, , z] }) => [1, -1].flatMap(way => {
+      const own = aboard?.id === L.api.id, at = own ? null : L.clock.arrives?.(o.s, way) ?? null, n = L.clock.period;
+      const times = own ? aboard.times(o, way) : at === null ? null : [min(...L.trains.map(p => past(t + p - at, n))), min(...L.trains.map(p => n - past(t + p - at, n)))];
+      return times ? [{ x: o.x, z: o.z, dir: [x * way, z * way], ago: times[0], to: times[1], cuts: own ? aboard.cuts : -1 }] : [];
+    })),
     packed() {
       const big = o => o.isMesh && !o.isInstancedMesh && o.geometry.attributes.position.count > 20000;
       for (const o of D.group.children.filter(big)) { const g = cells(o); D.group.remove(o); D.group.add(g); bore.push(...g.children); }

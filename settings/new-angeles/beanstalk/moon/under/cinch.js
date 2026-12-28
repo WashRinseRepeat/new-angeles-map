@@ -1,20 +1,21 @@
 // The Cinch crossing: a tube-lev ride leaves the rock through a terrace wall, runs through the town's open bowl in a
-// glass tube and enters the far wall. The tube hangs from the roof's net on cables that pinch to one line above each
+// glass tube and enters the far wall, or ends in the bowl. The tube hangs from the roof's net on cables that pinch to one line above each
 // yoke, and a tie under each second yoke holds it down, as the town's own cables hold the roof. The bridge, its numbers
 // and the pressure doors at both mouths are INVENTED.
 
 import { bowl, crossing } from '../land/cinch.js';
 import { LINE, R } from '../land/city.js';
+import { LONG, deck } from './cinch-deck.js';
 
 const LAP = 5, SLEEVE = 14, FACE = 11, YOKE = 48;
 
-// The ride's own crossing. A plan has one, so a cinch hint on another ride opens nothing.
+// The ride's own crossing of the bowl.
 
-const mine = (a, at) => { const c = crossing(at), p = c?.path.sample(a.s); return p && Math.hypot(p.x - a.x, p.z - a.z) < 2 ? c : null; };
+const mine = (a, at) => crossing(at)?.all.find(c => { const p = c.path.sample(a.s); return Math.hypot(p.x - a.x, p.z - a.z) < 2 && Math.abs(p.y - a.y) < 2; }) ?? null;
 
 export const OPEN = (a, at) => {
   const c = at && mine(a, at);
-  return c ? { len: c.s1 - c.s0 + 2 * LAP, mid: (c.s0 + c.s1) / 2 - a.s, sides: 'both', lo: -9, hi: 9, guide: false } : null;
+  return c ? { len: c.s1 - c.s0 + LAP * (c.ends[0] + c.ends[1]), mid: (c.s0 + c.s1 + LAP * (c.ends[1] - c.ends[0])) / 2 - a.s, sides: 'both', lo: -9, hi: 9, guide: false } : null;
 };
 
 export default async function build(K, a) {
@@ -52,36 +53,45 @@ export default async function build(K, a) {
   const put = (S, g, s, way, o) => { const { o: c, r, t } = at(s), z = t.clone().multiplyScalar(way), x = r.clone().multiplyScalar(-way); return S.add(g.applyMatrix4(new THREE.Matrix4().makeBasis(x, new V().crossVectors(z, x), z).setPosition(c)), o); };
   const hoop = (S, s, r0, r1, d, o, n = 24) => { const g = new THREE.Shape(circle(r1, n).map(p => new THREE.Vector2(...p))); g.holes.push(new THREE.Path(circle(r0, n).map(p => new THREE.Vector2(...p)))); return put(S, new THREE.ExtrudeGeometry(g, { depth: d, bevelEnabled: false }).translate(0, 0, -d / 2), s, 1, o); };
 
-  const signs = K.deep(), yokes = [], away = Math.sign((X - at(hit.s).o.x) * at(hit.s).r.x + (Z - at(hit.s).o.z) * at(hit.s).r.z) * -1;
-  for (let s = s0 + 40, n = max(1, round((s1 - s0 - 80) / YOKE)), i = 0; i <= n; i++) yokes.push(s + (s1 - s0 - 80) * i / n);
+  const signs = K.deep(), away = Math.sign((X - at(hit.s).o.x) * at(hit.s).r.x + (Z - at(hit.s).o.z) * at(hit.s).r.z) * -1;
 
+  // tube(a, b) is the stretch between the sleeves, or up to the end of a line in the bowl. airs are the parts of it with
+  // glass: a stop's deck lies open to the town's air. Yokes stand along the glass and at both ends of a deck.
+
+  const hall = hit.deck, d0 = hall && hall.s - LONG / 2, d1 = hall && hall.s + LONG / 2, T0 = hit.ends[0] ? s0 + FACE : s0, T1 = hit.ends[1] ? s1 - FACE : s1;
+  const airs = hall ? [[T0, d0], [d1, T1]].filter(([a, b]) => b - a > 6) : [[T0, T1]], glazed = s => airs.some(([a, b]) => s >= a && s <= b);
+  const yokes = Array.from({ length: max(1, round((s1 - s0 - 80) / YOKE)) + 1 }, (_, i, n = max(1, round((s1 - s0 - 80) / YOKE))) => s0 + 40 + (s1 - s0 - 80) * i / n).filter(s => !hall || Math.abs(s - hall.s) > LONG / 2 + 20);
+  if (hall) yokes.push(d0 - 3, d1 + 3);
+  yokes.sort((a, b) => a - b);
+
+  let gates = null;
   const main = await K.part(async S => {
 
     // The guideway is an open frame, so a rider sees the terraces and the garden between the rails.
     // A lit line on the crown shows the tube from afar, as on the lines above ground.
 
-    const A = s0 - LAP, E = s1 + LAP;
-    for (const [a, b] of [[A, s0 + FACE], [s1 - FACE, E]]) sweep(S, [[-3.6, -2.7], [3.6, -2.7], [3.3, -3.1], [0, -3.9], [-3.3, -3.1], [-3.6, -2.7]], a, b, { color: STEEL });
+    const A = hit.ends[0] ? s0 - LAP : s0, E = hit.ends[1] ? s1 + LAP : s1;
+    for (const [a, b] of [[A, T0], [T1, E]]) if (b > a) sweep(S, [[-3.6, -2.7], [3.6, -2.7], [3.3, -3.1], [0, -3.9], [-3.3, -3.1], [-3.6, -2.7]], a, b, { color: STEEL });
     for (const k of [-1, 1]) {
-      sweep(S, slab(k * 1.95 - .6, k * 1.95 + .6, -3.2, -2.7), s0 + FACE, s1 - FACE, { color: STEEL });
+      sweep(S, slab(k * 1.95 - .6, k * 1.95 + .6, -3.2, -2.7), T0, T1, { color: STEEL });
       for (const e of [-.52, .52]) sweep(S, [[k * 1.95 + e - .05, -2.66], [k * 1.95 + e + .05, -2.66]], A, E, { color: LINE, glow: .8 });
       sweep(S, slab(k * 3.6 - .12, k * 3.6 + .12, -3.1, -2.5), A, E, { color: PALE });
     }
-    for (let s = s0 + FACE + 4; s < s1 - FACE; s += 4) S.beam(q(s, -3.6, -2.95), q(s, 3.6, -2.95), .34, .22, { color: DARK });
-    steps(s0 + FACE, s1 - FACE, 12).forEach((s, i, n) => { if (i) S.bar(q(n[i - 1], 0, R + .15), q(s, 0, R + .15), .2, { color: LINE, glow: 1.4, px: 1.15, seg: 3, open: true }); });
+    for (let s = T0 + 4; s < T1; s += 4) S.beam(q(s, -3.6, -2.95), q(s, 3.6, -2.95), .34, .22, { color: DARK });
+    for (const [a, b] of airs) steps(a, b, 12).forEach((s, i, n) => { if (i) S.bar(q(n[i - 1], 0, R + .15), q(s, 0, R + .15), .2, { color: LINE, glow: 1.4, px: 1.15, seg: 3, open: true }); });
 
     // A keel under the tube with a zigzag, and a string of lanterns along both edges.
 
-    sweep(S, slab(-.3, .3, -6.6, -6.1), s0 + FACE, s1 - FACE, { color: STEEL });
-    const zig = steps(s0 + FACE, s1 - FACE, 8);
+    sweep(S, slab(-.3, .3, -6.6, -6.1), T0, T1, { color: STEEL });
+    const zig = steps(T0, T1, 8);
     zig.forEach((s, i) => { if (i) for (const k of [-1, 1]) S.beam(q(zig[i - 1], i % 2 ? k * 3.6 : 0, i % 2 ? -3.1 : -6.2), q(s, i % 2 ? 0 : k * 3.6, i % 2 ? -6.2 : -3.1), .2, .2, { color: PALE }); });
-    zig.forEach((s, i) => { if (i % 2 === 0) for (const k of [-1, 1]) { const p = q(s, k * 5.1, -2.9); S.beam(q(s, k * 3.6, -2.8), q(s, k * 5.1, -2.5), .12, .12, { color: PALE }); S.drum(p.x, p.y - .5, p.z, .26, .26, .6, { seg: 6, color: AMBER, glow: 1.2 }); } });
+    zig.forEach((s, i) => { if (i % 2 === 0 && glazed(s)) for (const k of [-1, 1]) { const p = q(s, k * 5.1, -2.9); S.beam(q(s, k * 3.6, -2.8), q(s, k * 5.1, -2.5), .12, .12, { color: PALE }); S.drum(p.x, p.y - .5, p.z, .26, .26, .6, { seg: 6, color: AMBER, glow: 1.2 }); } });
     await K.rest();
 
     // Slim hoops every 24 m, and a yoke at each hanger. Two cables leave the yoke, pinch under a collar and go on as one
     // line to the roof's net. Under each second yoke a tie goes down to the street or the garden.
 
-    for (let s = s0 + 24; s < s1 - 16; s += 24) if (!yokes.some(y => Math.abs(y - s) < 9)) { hoop(S, s, R + .02, R + .24, .5, { color: PALE }); hoop(S, s, R - .05, R + .01, .16, { color: LINE, glow: .9 }); }
+    for (let s = s0 + 24; s < s1 - 16; s += 24) if (glazed(s) && !yokes.some(y => Math.abs(y - s) < 9)) { hoop(S, s, R + .02, R + .24, .5, { color: PALE }); hoop(S, s, R - .05, R + .01, .16, { color: LINE, glow: .9 }); }
     yokes.forEach((s, i) => {
       const f = at(s), rad = hypot(f.o.x - X, f.o.z - Z), pinch = q(s, 0, 30), roof = new V(f.o.x, Y + B.roof(rad), f.o.z);
       hoop(S, s, R + .02, R + .6, 1.6, { color: STEEL }); hoop(S, s, R - .06, R + .01, .4, { color: AMBER, glow: 1.2 });
@@ -103,7 +113,7 @@ export default async function build(K, a) {
     // The mouths: a lined sleeve in the rock, a collar over the hole in the terrace wall, and a frame on two legs. Its
     // pressure doors stand open on both sides of the tube.
 
-    for (const [s, d] of [[s0, 1], [s1, -1]]) {
+    for (const [s, d] of [[s0, 1], [s1, -1]].filter((_, i) => hit.ends[i])) {
       const inn = s - d * SLEEVE, out = s + d * FACE, lo = min(inn, out), hi = max(inn, out);
       sweep(S, circle(6.2), lo, hi, { color: 0x6c7683 }, 5); sweep(S, circle(6.9), lo, hi, { color: STEEL }, 5);
       hoop(S, s, 6.8, 9, 11, { color: CRETE, kind: 4 });
@@ -128,6 +138,7 @@ export default async function build(K, a) {
       }
       box(0, H + 1.2, 0, 21, 2.4, 1.2, { color: DARK });
     }
+    if (hall) { await K.rest(); gates = await deck({ K, S, signs, hit, all: crossing(K.at), B, q, at, sweep, slab, quads, steps, away }); }
   }, { deep: true });
   main.traverse(o => { o.frustumCulled = false; });
 
@@ -135,7 +146,7 @@ export default async function build(K, a) {
 
   const sign = (text, s, up, way, size, color, { side = 0, ...o } = {}) => { const f = at(s); signs.letters(text, { at: q(s, side, up), yaw: face(f.t.x * way, f.t.z * way), size, color, mode: 'lit', glow: 1.4, ...o }); };
   const wrap = s => (path.closed === false ? s : ((s % path.len) + path.len) % path.len), next = (s, d) => [...path.sights, ...path.stops].map(o => ({ name: o.name, k: path.closed === false ? d * (o.s - s) : wrap(d * (o.s - s)) })).filter(o => o.k > 60 && o.name !== 'The Cinch').sort((a, b) => a.k - b.k)[0]?.name;
-  for (const [s, d] of [[s0, 1], [s1, -1]]) {
+  for (const [s, d] of [[s0, 1], [s1, -1]].filter((_, i) => hit.ends[i])) {
     sign('THE CINCH', s - d * (SLEEVE - 1), 4.1, -d, .95, 0xffe2b0);
     const name = next(s, -d);
     if (name) sign(name.toUpperCase(), s + d * (FACE + 1.6), 9.8, d, min(1.4, 26 / name.length), 0xffe2b0);
@@ -145,12 +156,12 @@ export default async function build(K, a) {
   // The glass, clear enough that the town shows in its own colors.
 
   {
-    const pos = [], nor = [], turn = [], idx = [], N = 24, rows = steps(s0 + FACE, s1 - FACE, 6);
-    rows.forEach((s, i) => circle(1, N).forEach(([u, v], k) => {
+    const pos = [], nor = [], turn = [], idx = [], N = 24;
+    for (const [a, b] of airs) { const base = pos.length / 3; steps(a, b, 6).forEach((s, i) => circle(1, N).forEach(([u, v], k) => {
       const p = q(s, u * R, v * R), n = at(s).r;
       pos.push(p.x, p.y, p.z); nor.push(n.x * u, v, n.z * u); turn.push(k / N);
-      if (i && k) { const b = i * (N + 1) + k, a = b - N - 1; idx.push(a - 1, b - 1, a, a, b - 1, b); }
-    }));
+      if (i && k) { const b = base + i * (N + 1) + k, a = b - N - 1; idx.push(a - 1, b - 1, a, a, b - 1, b); }
+    })); }
     const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)).setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)).setAttribute('aTurn', new THREE.Float32BufferAttribute(turn, 1));
     g.setIndex(idx);
     const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
@@ -169,5 +180,6 @@ export default async function build(K, a) {
 
   // The bridge shows to a rider near the bowl, and from above ground while the camera is close enough to open the roof.
 
-  return { update(t, dt, cam) { const c = cam.position, flat = hypot(c.x - X, c.z - Z), h = c.y - Y; main.visible = flat < 900 && h < 100 || h > flat * .25 && hypot(flat, h) < 2100; } };
+  if (gates) main.add(...gates.parts);
+  return { doors: gates?.doors, update(t, dt, cam) { const c = cam.position, flat = hypot(c.x - X, c.z - Z), h = c.y - Y; main.visible = flat < 900 && h < 100 || h > flat * .25 && hypot(flat, h) < 2100; if (main.visible) gates?.update(dt, cam); } };
 }

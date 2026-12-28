@@ -5,6 +5,12 @@
 
 export const DOME = 700;
 
+// The concourse under Starport Kaguya's terminal dome: its radius, and its floor's height over the ground at the dome's
+// center. at(x, z) gives the ground there, and concourse() the floor for a tube that runs over it, or null elsewhere.
+
+export const CONCOURSE = { r: 196, up: 30 };
+export const concourse = (at, sites, x, z) => { const s = sites.kaguya; return s && Math.hypot(x - s.x, z - s.z) < CONCOURSE.r ? at(s.x, s.z) + CONCOURSE.up : null; };
+
 // Buildings in the dome that stay where they are when the Loop's route changes, from the dome's center: the Columbiad
 // Arcology, New Angeles Plaza (center, half sizes) and the subdomes (x, z, radius, kind).
 

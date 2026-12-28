@@ -10,6 +10,8 @@
 // doors opens the gates of one lane, side -1 left or 1 right of travel, k 0 to 1, only those from z = from to z = to.
 // The two gates beside the camera open by themselves while its train stands still. Only the cab draws there.
 //
+// With q.roofless a stop that stands indoors keeps a light trellis in place of the vault's glass.
+//
 // interchange(K, { kind, stops }) builds the stops of several rides that share a name as one model (see there).
 //
 // Local axes as in stage() (under/service.js): x to the left of travel, y up from the tube's center, z ahead.
@@ -350,7 +352,7 @@ async function surface(K, R, q, hue, holder, o) {
   // and the mast. It needs no
   // airlocks there, and has open porches in place of the pad.
 
-  const city = domed(K, q), { HUE } = K, trim = city ? HUE.amber : hue, PINK = 0xff5ac0, w3 = (x, y, z) => R.on(x, y, z).applyMatrix4(R.group.matrix), detail = new THREE.Group(), D = [];
+  const city = domed(K, q), { HUE } = K, trim = city ? HUE.amber : hue, PINK = q.roofless ? 0xf26a1b : 0xff5ac0, w3 = (x, y, z) => R.on(x, y, z).applyMatrix4(R.group.matrix), detail = new THREE.Group(), D = [];
   const detailed = fill => { const m = K.part(fill); K.group.remove(m); detail.add(m); };
   holder.add(detail);
 
@@ -363,7 +365,7 @@ async function surface(K, R, q, hue, holder, o) {
     if (j) for (let i = 0; i + 1 < row.length; i++) { const a = at - row.length + i, b = at + i; G.idx.push(a, b, a + 1, a + 1, b, b + 1); }
   });
   const zs = range(-END, END, 26), N = 16, arc = (z, n = N, d = 0) => range(0, PI, n).map(a => { const [x, y] = vault(z, a); return w3(x * (1 + d / 12), y + d * sin(a), z); });
-  sheet(zs.map(z => arc(z)), (j, i) => [zs[j] + 6, i / N * .5, 1]);
+  if (!q.roofless) sheet(zs.map(z => arc(z)), (j, i) => [zs[j] + 6, i / N * .5, 1]);
 
   // The hull under the platforms, with a line of the ride's color and a line of white light.
 
@@ -379,7 +381,7 @@ async function surface(K, R, q, hue, holder, o) {
   // Ribs every 6 m, a spine and two purlins.
 
   const rib = (S, z, r, look, d = 0, n = 12) => { const p = arc(z, n, d); for (let i = 0; i < n; i++) S.beam(p[i], p[i + 1], r, r * 1.3, look); };
-  for (let z = -36; z <= 36; z += 6) rib(K, z, z % 12 ? .3 : .5, { color: city ? HUE.rib : 0x868e94, gloss: .5 }, .12, 10);
+  for (let z = -36; z <= 36; z += q.roofless ? 24 : 6) rib(K, z, q.roofless ? .26 : z % 12 ? .3 : .5, { color: city ? HUE.rib : 0x868e94, gloss: .5 }, .12, 10);
   for (const [a, r, look] of [[PI / 2, .34, { color: trim, glow: .7, px: 1.2, sr: .34 }], ...[PI * .3, PI * .7].map((a, i) => [a, .14, city ? { color: i ? HUE.nbn : PINK, glow: .8, px: 1 } : { color: HUE.rib, gloss: .5 }])])
     for (let j = 0; j + 1 < zs.length; j++) { const p = [zs[j], zs[j + 1]].map(z => { const [x, y] = vault(z, a); return w3(x, y + .3, z); }); K.bar(p[0], p[1], r, { seg: 5, ...look }); }
 
@@ -399,7 +401,7 @@ async function surface(K, R, q, hue, holder, o) {
   const plate = new THREE.Shape([...range(0, PI, 18).map(a => { const [x, y] = vault(e * END, a); return [x, o.lean && abs(x) < TUBE + 1 ? max(y, TUBE + .5) : y]; }), ...foot(-1), ...foot(1).reverse()].map(p => new THREE.Vector2(...p)));
   plate.holes.push(new THREE.Path().absarc(0, 0, TUBE - .05, 0, TAU, true));
     const put = (g, look) => { const o = R.on(0, 0, e * END); K.add(g.translate(o.x, o.y, o.z).applyMatrix4(R.group.matrix), look); };
-    put(new THREE.ExtrudeGeometry(plate, { depth: .9, bevelEnabled: false, curveSegments: 24 }).translate(0, 0, -.45), { color: HUE.crete, kind: 4, gloss: .2 });
+    if (!q.roofless) put(new THREE.ExtrudeGeometry(plate, { depth: .9, bevelEnabled: false, curveSegments: 24 }).translate(0, 0, -.45), { color: HUE.crete, kind: 4, gloss: .2 });
     put(new THREE.TorusGeometry(TUBE + .32, .3, 6, 32).translate(0, 0, e * .5), { color: city ? HUE.nbn : hue, glow: .9 });
     put(new THREE.TorusGeometry(TUBE + .12, .3, 6, 32).translate(0, 0, -e * .5), { color: 0x8d8f8e, gloss: .6 });
   }
@@ -489,7 +491,7 @@ async function surface(K, R, q, hue, holder, o) {
 
   const pad = w3(X + 6, 0, 8), py = (o.bare || city || !open(1)) ? null : K.pad(pad.x, pad.z, 8.5, { mark: 'cross', light: 'emerald', n: 10, h: 1 }) ?? K.at(pad.x, pad.z) + 1;
   detailed(S => {
-    for (let z = -36; z <= 36; z += 6) rib(S, z, .12, { color: z % 12 ? WARM : city ? (z % 24 ? PINK : HUE.nbn) : hue, glow: .4 }, -.22);
+    for (let z = -36; z <= 36; z += q.roofless ? 24 : 6) rib(S, z, .12, { color: z % 12 ? WARM : city ? (z % 24 ? PINK : HUE.nbn) : hue, glow: .4 }, -.22);
 for (const [s, n, p, yaw] of D) { for (const y of [-.12, size + 1.1]) S.box(p.x, p.y + y, p.z, n, .12, .4, { color: hue, glow: 1.3, yaw }); for (const z of [-n * .32, n * .32]) S.beam(w3(s * 10.5, -2.7, s * SIGN + z), w3(s * 13.8, -2.7, s * SIGN + z), .3, .5, { color: 0x5a6064 }); }
 
     // Hull frames, pipes and handrails along the walkway for repair crews.

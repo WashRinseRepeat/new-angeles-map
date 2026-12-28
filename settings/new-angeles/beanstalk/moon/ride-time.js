@@ -101,10 +101,11 @@ export function timetable(path, windows, grid = 4) {
   }
 
   // when(s, dir) is the time in the round when the train reaches s, heading dir, and leaves(stop, dir) when it pulls out
-  // of one of the path's stops.
+  // of one of the path's stops. arrives(stop, dir) is when it comes to a stand there.
 
   const back = u => stay[0] + 2 * total + stay[1] - u;
   const when = (s, dir = 1) => { const u = clock.time(s); return closed ? u : dir > 0 ? stay[0] + clamp(u, 0, total) : back(clamp(u, 0, total)); };
+  const arrives = (stop, dir = 1) => { const i = cell(stop.s), u = T[i] - t0; return closed ? u + (dir > 0 ? 0 : wait[i]) : dir > 0 ? stay[0] + u : back(u + wait[i]); };
   const leaves = (stop, dir = 1) => { const i = cell(stop.s), u = T[i] - t0; return closed ? u + wait[i] : dir > 0 ? stay[0] + u + wait[i] : back(u); };
-  return { ...clock, round, state, when, leaves, flip: t => (closed ? t : wrap(stay[0] - t, round)) };
+  return { ...clock, round, state, when, arrives, leaves, flip: t => (closed ? t : wrap(stay[0] - t, round)) };
 }

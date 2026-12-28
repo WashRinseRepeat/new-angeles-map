@@ -196,6 +196,12 @@ Underground parts use `K.deep()`, `{ deep: true }` or `K.deepLit()` (see the hea
 
 ## Tube-lev rides
 
+| Ride (INVENTED) | Id | Route | Shares stops with |
+|---|---|---|---|
+| Tube-lev Loop | `loop` | Loop round Lunacent, the Docklands and Haas-Bioroid | Both others |
+| Melange Loop | `ride-2` | Loop round the outer places | Both others |
+| Starport Line | `ride-3` | Mons Wolff Observatory to the Cinch through Starport Kaguya, out and back | Loop at Haas Research and Outer Lunacent. Melange Loop at Mons Wolff Observatory, Melange Mining, Melange Subsidiary Station and the Cinch |
+
 A visitor rides in the front of a tube-lev, on any ride in `plan.json` (all INVENTED; tube-lev itself is canon). The Tube-lev tab takes the place of New Angeles' Maglev tab at the Moon and opens the same train map (`engine/trainmap.js`), drawn from the rides by `schematic.js`. It opens at Lunacent. A visitor picks a station, then a train by its next stop. The camera stays in the cab. A loop laps. A line runs to its last stop, waits and comes back.
 
 The cab shows place labels as New Angeles does, and hides them in a tunnel. The Labels button shares New Angeles' stored choice (`rideLabels`). A tapped label opens its card, docked to the ride's panel, and the view holds the place in the part of the screen they leave free until a drag or an arrow key.
@@ -218,6 +224,16 @@ The cab shows place labels as New Angeles does, and hides them in a tunnel. The 
 - A stop's hall takes the place of a hint that it cuts into.
 - The two gates beside the visitor's cab open when it stands, because only the cab draws. `doors(side, k, from, to)` opens them for the other trains, only between `from` and `to` along the stop. The train a visitor waits for opens only the gates from its first door to its last.
 - Stations carry no people, as in New Angeles. That covers platforms, stairs, lifts, interchange cores and footbridges, Lunacent's loop platforms and the city's junction halls.
+
+### Through Starport Kaguya
+
+- A stop inside the terminal dome stands on the concourse (`concourse()` in `floor.js`) without a roof, so a rider sees the first ferry that hangs from the crown.
+- `pierce()` in `land/kaguya.js` cuts a round way for every ride through the dome's wall and the galleries, and builds a collar there. It follows the plan.
+- The shuttles on pads 2 and 4 greet the trains (`SHOWS` in `land/kaguya.js`, INVENTED). The one ahead of a train lifts off as the train arrives and climbs past a dome window. The view turns to it (`SHOW` in `ride.js`). The stop waits 6 s for it (its `dwell`).
+- The galleries hide the pads from the stop. After a change to the stop, the pads or the control tower, ride both ways and check that the shuttle shows from about 2 s after the arrival.
+- `calls()` in `loop.js` gives Kaguya the arrivals: from the rider's own clock on board, from the timetable otherwise.
+- The left edge of the tube hides less of the ground than the right, because the ride keeps the left lane. A pad that a sight names stands 100 m or more to the left of a ride's own direction.
+- The shops' light drops while the camera is in the dome (`inHall`).
 
 ### Through Lunacent
 
@@ -263,7 +279,8 @@ A tunnel must lie 7.6 m deep within 700 m of each portal (`COVER` in `ride-path.
 - The hint draws its own frame and glass, and hides itself when the camera is far away or above ground.
 - `harriman` needs a pass within 40 m of its shaft's axis, and `vault` one 58 to 80 m from Haas-Bioroid's axis, which stands 60 m north of the site's center. If these limits change, change `shaftOf()` and `warnings()` in the planner too.
 - `cistern` takes a grade up to 3.5 %. `crossbore` needs 125 m of rock to each side.
-- `cinch` stands where the ride passes nearest to the Cinch's center, 150 m or more from it and 25 to 300 m under its rim. The planner checks this.
+- `cinch` stands where the ride passes nearest to the Cinch's center, 150 m or more from it and 25 to 300 m under its rim. The planner checks this. More than one ride may have it, and a line may end in the bowl.
+- A stop inside the bowl, 55 m or more from a terrace wall, hangs there on an open deck (`under/cinch-deck.js`): a balcony with a glass floor toward the center, the platform on the other side, and a footbridge from the outermost stop to the street. The view turns to the center there (`DECK` in `ride.js`). Keep two rides' stops side by side at about one height, so neither hides the garden from the other.
 - Behind closed doors only the bore, the hints and places with an `under(on)` hook draw. A place needs that hook only if a part of it shows from the tunnel.
 - Underground parts use `K.deep()`, `{ deep: true }` or `K.deepLit()` (see the header of `kit.js`). The ride turns exposure and bloom to one fixed setting there (`DEEP` in `ride.js`), so both light modes look the same.
 
