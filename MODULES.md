@@ -166,6 +166,7 @@ export function build(H, group) { /* ... */ return { top, update(t, dt) {} }; }
 The pack names these modules in `setting.js` (`centre.module`, `terrain`). New Angeles keeps them in `settings/new-angeles/landmarks/`.
 
 - `landmarks/beanstalk.js` gets a group at the centre (the Root). `top` sets the pin height.
+- `landmarks/root-shape.js` holds the Root's column curve and leg tables. The `spire` shader in `engine/rise.worker.js` repeats them by hand, so change both.
 - `landmarks/terrain.js` gets a group at the origin and replaces the flat ground, the slab and the water. The undercity view hides it.
 - Landmarks build their own meshes. The instanced helpers reset on every rebuild, so landmarks should not use them.
 

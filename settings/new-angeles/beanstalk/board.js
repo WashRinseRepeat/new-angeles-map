@@ -152,7 +152,7 @@ export function board(up) {
   const hornSet = new Float32Array(hornPts), core = samples(hall.roots.filter(o => o.userData.core), () => true);
 
   // The rider faces out from its face, turned to where the Root's parts round the throat lie farthest from the
-  // view's edges: through the gap between two fins. YAW is the turn off straight out.
+  // view's edges: through the gap between two legs. YAW is the turn off straight out.
 
   const eye = [IN.x, IN.z], ang = [];
   for (const P of [root, core]) for (let i = 0; i < P.length; i += 6) if (P[i + 1] < TOP + 30 && P[i + 1] > TOP - 120) ang.push(Math.atan2(-(P[i] - OX - eye[0]), -(P[i + 2] - OZ - eye[1])));

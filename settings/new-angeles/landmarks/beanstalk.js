@@ -6,6 +6,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { HALL } from '../../../engine/transport.js';
 import { camera } from '../../../engine/render.js';
 import { climber, hall } from './hall.js';
+import { BODY, CROWN, LEGS, columnR, legA, legOf, webHalf } from './root-shape.js';
 
 const TAU = Math.PI * 2;
 
@@ -36,7 +37,7 @@ export function build(H, group) {
   const bins = {};
   const add = (key, g, rgb) => {
     g = g.index ? g.toNonIndexed() : g;
-    for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k);
+    for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv', 'color'].includes(k)) g.deleteAttribute(k);
     if (!g.attributes.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
     if (rgb) {
       const n = g.attributes.position.count, c = new Float32Array(n * 3);
@@ -63,19 +64,13 @@ export function build(H, group) {
   const WARM = [1.7, 1.25, .8], WHITE = [2.4, 2.4, 2.6], CYAN = [.35, 1.4, 2.2], SEA = [2.4, 1.5, .15],
     GREEN = [.3, 2.2, .7], DIM = [.5, .42, .32];
 
-  // Root silhouette: a concave carbosteel spire, buttressed by eight fins, crowned by Plaza del Cielo.
+  // Root silhouette (root-shape.js): a concave carbosteel column held by four great legs and four slim ones, crowned by
+  // the Plaza del Cielo.
 
-  // RISE stretches the spire's height.
+  // Each gap between two legs faces a compass point. The south, southwest and west gaps stay free. Freight and power
+  // take the north, northeast and east gaps.
 
-  const RISE = 2.25, BODY = 150 * RISE, FIN = 168 * RISE;
-  const CROWN = 154 * RISE, bodyR = y => 26 + 70 * Math.pow(1 - Math.min(y, BODY) / BODY, 1.5);
-  const finR = y => 30 + 88 * Math.pow(Math.max(0, 1 - y / FIN), 1.7);
-
-  // Eight fins with a gap to each compass point. The south, southwest and west gaps stay free. Freight and power take the
-  // north, northeast and east gaps.
-
-  const FINS = 8, FIN0 = TAU / 16, finA = k => FIN0 + k * TAU / FINS, gapA = k => FIN0 + (k + .5) * TAU / FINS;
-  const OPEN = [1, 2, 3], FREIGHT = [6, 7, 5];
+  const gapA = k => (k + 1) * TAU / LEGS, OPEN = [1, 2, 3], FREIGHT = [6, 7, 5];
 
   // ---------- plaza deck ----------
 
@@ -116,13 +111,13 @@ export function build(H, group) {
   add('glow', cyl(124.3, 124.3, .5, 96, 0, 2.6, 0, true), CYAN);
   add('glow', cyl(108.3, 108.3, .4, 96, 0, 6.6, 0, true), WARM);
 
+  const RINGS = [117, 171, 225, 279, 322], WU = 1 / 345, WV = 1 / BODY;
   const prof = [];
-  for (let i = 0; i <= 15; i++) { const y = i * BODY / 15; prof.push(new THREE.Vector2(bodyR(y), y)); }
-  const body = new THREE.LatheGeometry(prof, 24);
-  for (const y of [28, 52, 76, 100, 124].map(y => y * RISE)) add('glow', cyl(bodyR(y) + .5, bodyR(y) + .5, .9, 48, 0, y, 0, true), CYAN);
+  for (let i = 0; i <= 28; i++) { const y = i * BODY / 28; prof.push(new THREE.Vector2(columnR(y), y)); }
+  add('body', new THREE.LatheGeometry(prof, 48));
 
-  // Fins: concave buttresses from the plinth to the crown. From CORE_Y up to the crown they stand inside the hall's
-  // horn, so that part belongs to the core (see the crown).
+  // From CORE_Y up to the crown the legs, ribs and rings stand inside the hall's horn, so that part belongs to the core
+  // (see the crown). split() sends each triangle to its bin.
 
   const CORE_Y = 220, split = (key, g) => {
     g = g.toNonIndexed();
@@ -139,22 +134,137 @@ export function build(H, group) {
       add(k, part);
     }
   };
-  for (let k = 0; k < FINS; k++) {
-    const sh = new THREE.Shape();
-    sh.moveTo(bodyR(0) - 4, 0);
-    for (let y = 0; y <= FIN; y += 8) sh.lineTo(finR(y), y + 3);
-    for (let y = FIN; y >= 0; y -= 12) sh.lineTo(bodyR(y) - 3, y);
-    const g = new THREE.ExtrudeGeometry(sh, { depth: 8, bevelEnabled: false, curveSegments: 1 }).translate(0, 0, -4);
-    split('steel', at(g, finA(k)));
-    for (let y = 6; y < BODY; y += 7) {
-      const p = polar(finR(y - 3) + .5, finA(k), y);
-      add(y > CORE_Y ? 'coreChaser' : 'chaser', box(1.6, 1.6, 2.2, 0, 0, 0).rotateY(-finA(k)).translate(p.x, p.y, p.z));
+
+  // loft() stacks n rows of a cross-section between two heights. sec(y) lists convex corners as [radius, sideways],
+  // from the inner corner on the -z side round the outside. uv follows the column's window grid.
+  // only(i) picks sides, counted from the inner corner; without it the ends close too.
+
+  const loft = (y0, y1, n, sec, only) => {
+    const P = [], T = [], I = [], m = sec(y0).length;
+    for (let j = 0; j <= n; j++) {
+      const y = y0 + (y1 - y0) * j / n, S = sec(y);
+      for (let i = 0, u = 0; i <= m; i++) {
+        const [x, z] = S[i % m], q = S[(i + m - 1) % m];
+        if (i) u += Math.hypot(x - q[0], z - q[1]);
+        P.push(x, y, z); T.push(u * WU, y * WV);
+      }
     }
-    add('red', at(box(2, 2, 2, finR(0) + 1, 5, 0), finA(k)));
-    add('red', at(box(2, 2, 2, finR(77) + 1, 80, 0), finA(k)));
+    for (let j = 0; j < n; j++) for (let i = 0; i < m; i++) if (!only || only(i)) { const a = j * (m + 1) + i, b = a + m + 1; I.push(a, b, a + 1, a + 1, b, b + 1); }
+    const top = n * (m + 1);
+    for (let i = 1; i < m - 1 && !only; i++) I.push(0, i, i + 1, top, top + i + 1, top + i);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(T, 2)); g.setIndex(I);
+    const flat = g.toNonIndexed(); flat.computeVertexNormals();
+
+    // Faces that lie flat take a dark spot of the window texture, which would smear across them.
+
+    const N = flat.attributes.normal, uv = flat.attributes.uv;
+    for (let i = 0; i < N.count; i++) if (Math.abs(N.getY(i)) > .55) uv.setXY(i, .1, 0);
+    return flat;
+  };
+  const slab = (y0, y1, n, ri, ro, w) => loft(y0, y1, n, y => [[ri(y), -w(y)], [ro(y), -w(y)], [ro(y), w(y)], [ri(y), w(y)]]);
+  const legSec = (L, grow = 0) => y => {
+    const w = L.half(y) + grow, o = L.out(y) + grow * .5, f = L.face(y) + grow, i = L.in(y) - grow;
+    return [[i, -w], [o, -w], [f, -w * .42], [f, w * .42], [o, w], [i, w]];
+  };
+
+  // ---------- legs ----------
+  // A web ties each leg to the column. A great leg's web opens between heights A and D under round arches, and the leg
+  // ends in a pointed shoulder above it. The leg's front and its bevels are plain steel, and dots run up it 7 m apart:
+  // along both edges of a great leg's front, and up the middle of a slim one's.
+
+  for (let k = 0; k < LEGS; k++) {
+    const L = legOf(k), a = legA(k), web = y => webHalf(L, y), col = y => columnR(y) - 2, back = y => L.in(y) + 1;
+    const n = L.great ? 44 : 20;
+    split('body', at(loft(0, L.top, n, legSec(L), i => i < 1 || i > 3), a));
+    split('steel', at(loft(0, L.top, n, legSec(L), i => i > 0 && i < 4), a));
+    if (L.great) {
+      const [A, B, C, D] = L.open, gap = y => L.in(y) - columnR(y), mid = y => columnR(y) + gap(y) / 2;
+      const low = y => gap(y) / 2 * Math.sqrt(Math.max(0, 1 - ((B - y) / (B - A)) ** 2)), high = y => gap(y) / 2 * Math.sqrt(Math.max(0, 1 - ((y - C) / (D - C)) ** 2));
+      split('body', at(slab(0, A, 14, col, back, web), a));
+      for (const [y0, y1, w] of [[A, B, low], [C, D, high]]) {
+        split('body', at(slab(y0, y1, 12, col, y => mid(y) - w(y), web), a));
+        split('body', at(slab(y0, y1, 12, y => mid(y) + w(y), back, web), a));
+      }
+
+      // Lamps in the opening wash the column's flank and the leg's inner face.
+
+      for (const [face, w, dir] of [[y => columnR(y) + 3.4, 11, 1], [y => L.in(y) - .3, 9, -1]]) {
+        const P = [], K = [], n = 18, m = 6, lamp = (y, u) => { const v = (y - A) / (D - A), g = (1 - u * u) * (.75 * Math.exp(-v * 3) + .3 * Math.exp(-(1 - v) * 6)) * Math.min(1, v * 12, (1 - v) * 12); return [g * .95, g * .6, g * .32]; };
+        for (let j = 0; j < n; j++) for (let i = 0; i < m; i++) {
+          const y = [A + (D - A) * j / n, A + (D - A) * (j + 1) / n], u = [i / m * 2 - 1, (i + 1) / m * 2 - 1];
+          for (const [f, g] of dir > 0 ? [[0, 0], [1, 0], [0, 1], [0, 1], [1, 0], [1, 1]] : [[0, 0], [0, 1], [1, 0], [0, 1], [1, 1], [1, 0]]) { P.push(face(y[f]), y[f], u[g] * w * L.half(y[f]) / 14); K.push(...lamp(y[f], u[g])); }
+        }
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(K, 3)); g.computeVertexNormals();
+        split('wash', at(g, a));
+      }
+      split('body', at(slab(D, D + 20, 6, col, back, web), a));
+      for (const [y, h, g] of [[56, 3, 1.4], [108, 3.4, 1.6], [168, 2.6, 1.3], [226, 3, 1.4]]) split('steel', at(loft(y, y + h, 1, legSec(L, g)), a));
+    } else split('body', at(slab(0, L.top - 3, 20, col, back, web), a));
+    for (let y = 6; y < L.top - 2; y += 7) for (const e of L.great ? [-1, 1] : [0]) {
+      const c = Math.cos(a), n = Math.sin(a), x = L.face(y) + .5, z = e * L.half(y) * .42;
+      const dot = add(y > CORE_Y ? 'coreChaser' : 'chaser', box(1.6, 1.6, 2.2, 0, 0, 0).rotateY(-a).translate(x * c - z * n, y, x * n + z * c));
+      dot.attributes.uv.array.fill(2);
+    }
+    split('red', at(box(1.8, 1.8, 1.8, L.out(L.top) - 1, L.top + 1.4, 0), a));
+    add('red', at(box(2, 2, 2, L.face(80) + 1.4, 80, 0), a));
   }
 
-  // ---------- crown: Plaza del Cielo, Earth Station dome, tensioners, climber dock ----------
+  // ---------- column: ribs, belts and rings ----------
+
+  for (let k = 0; k < 16; k++)
+    split('steel', at(slab(104, BODY, 24, y => columnR(y) - 1, y => columnR(y) + 2.6 + 2 * Math.max(0, (y - 250) / 90), () => 1.3), (k + .5) * TAU / 16));
+  for (const y of RINGS) {
+    const R0 = columnR(y) + 3.2, up = y > CORE_Y;
+    add(up ? 'coreSteel' : 'steel', cyl(R0, R0, 2.6, 48, 0, y, 0));
+    add(up ? 'coreGlow' : 'glow', cyl(R0 + .5, R0 + .5, .9, 64, 0, y, 0, true), CYAN);
+  }
+
+  // ---------- arches between the legs ----------
+  // Tall fluted windows: warm on the five public sides, dark machine halls on the three freight sides.
+
+  for (let k = 0; k < LEGS; k++) {
+    const a = gapA(k), pub = !FREIGHT.includes(k), Y0 = 7, Y1 = 90, N = 14, M = 22, edge = [[], []], P = [], K = [];
+    const half = y => { const v = (y - Y0) / (Y1 - Y0); return (columnR(y) * Math.sin(Math.PI / 8) - webHalf(legOf(0), y) - 1.5) * (v < .4 ? 1 : Math.sqrt(Math.max(0, 1 - ((v - .4) / .6) ** 2))); };
+    const spot = (u, y, out = 1.8) => polar(columnR(y) + out, u * half(y) / columnR(y), y);
+    for (let j = 0; j < M; j++) for (let i = 0; i < N; i++) {
+      const y0 = Y0 + (Y1 - Y0) * j / M, y1 = Y0 + (Y1 - Y0) * (j + 1) / M, u0 = i / N * 2 - 1, u1 = (i + 1) / N * 2 - 1;
+      const b = (pub ? .84 : .16) * (.34 + .66 * (1 - j / M) ** 1.6) * (i % 2 ? .72 : 1), c = pub ? [b, b * .7, b * .42] : [b * .8, b * 1.1, b * 1.5];
+      const q = [spot(u0, y0), spot(u0, y1), spot(u1, y0), spot(u1, y0), spot(u0, y1), spot(u1, y1)];
+      for (const p of q) { P.push(p.x, p.y, p.z); K.push(...c); }
+    }
+    const pane = new THREE.BufferGeometry();
+    pane.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); pane.setAttribute('color', new THREE.Float32BufferAttribute(K, 3)); pane.computeVertexNormals();
+    add('glow', at(pane, a));
+    for (let j = 0; j <= M; j++) { const y = Y0 + (Y1 - Y0) * j / M; edge[0].push(spot(-1, y)); if (j < M) edge[1].unshift(spot(1, y)); }
+    const curve = new THREE.CatmullRomCurve3(edge.flat());
+    add('steel', at(new THREE.TubeGeometry(curve, 72, 1.5, 6), a));
+    if (pub) add('glow', at(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(edge.flat().map(p => p.clone().multiply(V3(1.018, 1, 1.018)))), 72, .3, 4), a), CYAN);
+    for (const u of [-.72, -.43, -.14, .14, .43, .72]) {
+      const top = Y0 + (Y1 - Y0) * (.4 + .6 * Math.sqrt(1 - u * u)) - 1.5, pts = [];
+      for (let j = 0; j <= 10; j++) { const y = Y0 + (top - Y0) * j / 10; pts.push(polar(columnR(y) + 2, u * half(Y0) / columnR(y), y)); }
+      for (let j = 0; j < 10; j++) add('steel', at(beam(pts[j], pts[j + 1], .9, 1.2), a));
+    }
+    for (const y of [24, 42, 60]) {
+      const pts = [];
+      for (let j = 0; j <= 8; j++) pts.push(spot(j / 4 - 1, y, 2.2));
+      for (let j = 0; j < 8; j++) add('steel', at(beam(pts[j], pts[j + 1], 1, 1.2), a));
+    }
+  }
+
+  // ---------- foot of the great legs: a gate in each front ----------
+
+  for (let k = 0; k < LEGS; k += 2) {
+    const L = legOf(k), a = legA(k), x = L.face(6);
+    for (const s of [-1, 1]) add('steel', at(box(5, 15, 2, x + .5, 7.5, s * 6.2), a));
+    add('steel', at(box(6, 2.4, 14.6, x + .8, 15.6, 0), a));
+    add('glow', at(box(.4, 11, 9.6, x + 1, 6.6, 0), a), [.6, .42, .25]);
+    for (const z of [-2.4, 0, 2.4]) add('steel', at(box(.6, 11, .4, x + 1.2, 6.6, z), a));
+    add('glow', at(box(.4, .5, 12, x + 3.9, 14.6, 0), a), CYAN);
+  }
+
+  // ---------- crown: Plaza del Cielo, Earth Station dome, tensioners ----------
   // The core parts (coreSteel, coreGlow) close the hall's throat from above, or stand where the pod passes. A ride
   // that rises through the throat hides them (hall.js view).
 
@@ -187,32 +297,15 @@ export function build(H, group) {
   for (const f of [.35, .65, .88])
     add('glow', new THREE.TorusGeometry(domeR * Math.cos(f * Math.PI / 2) + .2, .2, 4, 64).rotateX(Math.PI / 2).translate(0, CROWN + 2 + domeR * Math.sin(f * Math.PI / 2), 0), DIM);
 
-  // Climber dock above the dome apex: two collars, struts, and four gantry arms down to the plaza deck. The collars
-  // stand DR out from the tether, clear of a passing climber's pod.
-
-  const DOCK = CROWN + domeR + 8, DR = 21;
-  for (const y of [DOCK, DOCK + 16]) {
-    add('steel', new THREE.TorusGeometry(DR, 1.3, 6, 48).rotateX(Math.PI / 2).translate(0, y, 0));
-    add('glow', new THREE.TorusGeometry(DR, .3, 4, 64).rotateX(Math.PI / 2).translate(0, y - 1.4, 0), SEA);
-  }
-  for (let k = 0; k < 8; k++) add('steel', at(box(1.4, 16, 1.4, DR, DOCK + 8, 0), k / 8 * TAU));
-  for (let k = 0; k < 4; k++) {
-    const a = k / 4 * TAU + Math.PI / 4;
-    add('steel', beam(polar(44, a, CROWN + 2), polar(DR + 1, a, DOCK + 8), 2.4, 2.4));
-    add('steel', beam(polar(36, a, CROWN + 2), polar(DR + 1, a, DOCK), 1.6, 1.6));
-    add('glow', box(1.2, 1.2, 1.2, 0, 0, 0).translate(...polar(30, a, CROWN + 2 + (DOCK + 8 - CROWN - 2) * .5).toArray()), SEA);
-    add('red', box(1.6, 1.6, 1.6, 0, 0, 0).translate(...polar(DR, a, DOCK + 17.5).toArray()));
-  }
-
   // ---------- ground: passenger halls and freight bays between the fins ----------
 
-  for (let k = 0; k < FINS; k++) {
+  for (let k = 0; k < LEGS; k++) {
     const a = gapA(k);
     if (FREIGHT.slice(0, 2).includes(k)) {
       // Freight bay: beanpods on cradles under a gantry, queued for the internal lift.
 
       add('steel', at(box(26, .8, 40, 106, .6, 0), a));
-      add('glow', at(box(.4, 12, 18, bodyR(6) - 1.5, 7, 0), a), CYAN);
+      add('glow', at(box(.4, 12, 18, columnR(6) + 2.4, 7, 0), a), CYAN);
       for (const z of [-11, 0, 11]) {
         add('steel', at(cyl(2.5, 2.5, 20, 14, 0, 0, 0).rotateZ(Math.PI / 2).translate(104, 4.2, z), a));
         add('glow', at(box(16, .5, .3, 104, 5.2, z + 2.55), a), WARM);
@@ -257,7 +350,7 @@ export function build(H, group) {
       for (const y of [4, 9]) add('glow', at(cyl(2.5, 2.5, .5, 14, 125, y, z, true), a), CYAN);
     }
     for (const z of [-2.5, 2.5]) {
-      const pts = [V3(126, 13, z), V3(120, 26, z), V3(104, 38, z * .8), V3(bodyR(42) + 2, 42, z * .6)].map(p => p.applyAxisAngle(V3(0, 1, 0), -a));
+      const pts = [V3(126, 13, z), V3(120, 26, z), V3(104, 38, z * .8), V3(columnR(42) + 2, 42, z * .6)].map(p => p.applyAxisAngle(V3(0, 1, 0), -a));
       const curve = new THREE.CatmullRomCurve3(pts);
       add('steel', new THREE.TubeGeometry(curve, 32, 1.4, 8));
       chaserRings(curve, 16, 1.7);
@@ -269,6 +362,10 @@ export function build(H, group) {
   const WALL = 141, NSEG = 72;
   for (let i = 0; i < NSEG; i++) {
     const a = (i + .5) / NSEG * TAU;
+
+    // The great legs stand across the ring, so it stops at their sides.
+
+    if ([0, 2, 4, 6].some(k => Math.abs(Math.sin((a - legA(k)) / 2)) * 2 * WALL < 17.5)) continue;
     const len = TAU * WALL / NSEG + .3;
     add('dark', at(box(1.8, 5, len, WALL, 2.5, 0), a));
     if (i % 2) add('glow', at(box(.3, .4, len * .6, WALL + .95, 4.2, 0), a), SEA);
@@ -302,22 +399,22 @@ export function build(H, group) {
   const bodyMat = new THREE.MeshStandardMaterial({ color: 0x232935, metalness: .65, roughness: .45, flatShading: true,
     emissive: 0xffffff, emissiveMap: winTex, emissiveIntensity: 1.25 });
   const glowMat = new THREE.MeshBasicMaterial({ vertexColors: true });
+  const washMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
   const redMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(3, .15, .1) });
 
-  // Chaser lights pulse inward toward the Root, so they climb the fins and run along the feeds.
+  // Chaser lights pulse inward toward the Root along the feeds. The leg dots carry uv 2, and their pulse climbs at an
+  // even 82 m/s.
 
   const chaserMat = new THREE.ShaderMaterial({
     uniforms: { ...U, uColor: { value: new THREE.Color(.4, 1.5, 2.4) } },
-    vertexShader: `varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
-    fragmentShader: `uniform vec3 uColor; uniform vec2 uCentre; uniform float uTime; varying vec3 vW; ${H.FOG_GLSL}
+    vertexShader: `varying vec3 vW; varying float vLeg; void main(){ vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; vLeg = uv.x; gl_Position = projectionMatrix * viewMatrix * w; }`,
+    fragmentShader: `uniform vec3 uColor; uniform vec2 uCentre; uniform float uTime; varying vec3 vW; varying float vLeg; ${H.FOG_GLSL}
       void main(){
         if (vW.y > uClipTop) discard;
-        float p = fract(length(vW.xz - uCentre) / 36. + uTime * .9);
+        float p = fract((vLeg > 1.5 ? -vW.y / 91. : length(vW.xz - uCentre) / 36.) + uTime * .9);
         gl_FragColor = vec4(fogged(uColor * (.3 + 2.4 * pow(p, 12.)), vW), 1.);
       }`,
   });
-
-  group.add(new THREE.Mesh(body, bodyMat));
 
   // ---------- the tether: a buckyweave ribbon between two edge cables ----------
 
@@ -412,7 +509,7 @@ export function build(H, group) {
 
   const beamParts = [];
   for (let k = 0; k < 6; k++) {
-    const a = k / 6 * TAU + .3;
+    const a = k / 6 * TAU + .21;
     const g = new THREE.CylinderGeometry(34, 1.2, 1600, 16, 1, true).translate(0, 800, 0).rotateZ(-.32 - (k % 2) * .12).rotateY(-a).translate(...polar(WALL - 6, a, 13).toArray());
     beamParts.push(g.toNonIndexed());
     add('dark', at(cyl(1.6, 2.2, 13, 10, WALL - 6, 6.5, 0), a));
@@ -435,7 +532,7 @@ export function build(H, group) {
   // A climber clamps one face of the ribbon with a beanpod hanging below it. Up climbers ride the +z face, down
   // climbers the -z face. Each way, a climber leaves every GAP seconds, and FLEET climbers take turns.
 
-  const mats = { steel: steelMat, dark: darkMat, glow: glowMat, red: redMat, chaser: chaserMat, glass, coreSteel: steelMat, coreGlow: glowMat, coreChaser: chaserMat };
+  const mats = { body: bodyMat, coreBody: bodyMat, coreRed: redMat, wash: washMat, coreWash: washMat, steel: steelMat, dark: darkMat, glow: glowMat, red: redMat, chaser: chaserMat, glass, coreSteel: steelMat, coreGlow: glowMat, coreChaser: chaserMat };
   for (const [k, list] of Object.entries(bins)) {
     const m = new THREE.Mesh(mergeGeometries(list), mats[k]);
     if (k.startsWith('core')) m.userData.core = true;
@@ -446,7 +543,7 @@ export function build(H, group) {
   const climBody = new THREE.InstancedMesh(CLIMB.body, steelMat, N);
   const climLit = new THREE.InstancedMesh(CLIMB.lit, podLitMat, N);
   for (const m of [climBody, climLit]) { m.frustumCulled = false; m.userData.climbers = true; group.add(m); }
-  const BASE = CROWN - 40, TOP = 9600, CLIMB_UP = kick(), TRIP = CLIMB_UP.at(TOP - BASE), GAP = 2 * TRIP / 7;
+  const BASE = CROWN - 100, TOP = 9600, CLIMB_UP = kick(), TRIP = CLIMB_UP.at(TOP - BASE), GAP = 2 * TRIP / 7;
   const climbers = Array.from({ length: MOVING }, (_, k) => ({ up: k % 2 === 0, t0: (k >> 1) * GAP + (k % 2) * .037 * TRIP }));
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = V3(0, 0, 0), SC = V3(1, 1, 1), Y = V3(0, 1, 0);
   const place = (i, y, up, s) => {
@@ -491,8 +588,11 @@ export function build(H, group) {
         fadeMat.depthWrite = h != null;
       },
     },
-    top: DOCK + 18,
-    dock: DOCK + 12,
+
+    // The heights where the audio tours start a pod above the dome.
+
+    top: CROWN + 52,
+    dock: CROWN + 46,
     grown,
     pod(y, s) { solo = y != null; place(TOUR, y ?? 0, true, solo ? s ?? grown(y) : 0); },
     update(t) {
