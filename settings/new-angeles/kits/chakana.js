@@ -1,6 +1,9 @@
 // Chakana block kits: the logistics and corporate ring round the Root. Signature: build(x, z, w, d, st, r) in the block frame.
 // Builders look good from all sides, because a block cannot know which way the Root lies.
 
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { beanpod, hullMaterial, litMaterial } from '../landmarks/pod.js';
+
 export function kits(H) { return {}; }
 
 // Shared parts for the block kits and the landmarks.
@@ -998,9 +1001,10 @@ export function landmarks(H) {
         glow(bx, top / 2 + 3, bz, .5, top, .5, dim(FROST, .9));
         prop('box', bx, top + 4, bz, 3, 2, 3, [.2, .2, .22]);
         textSign('BEANSTALK MODEL', bx, 7.5, bz + 4.8, 8, 2, 0, dim(FROST, 1.2));
-        const podMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.8, 1.4, .5) });
         POD.y0 = 7; POD.y1 = top;
-        POD.parts = [mesh(podMat, bx, 7, bz, 1.6, 2.4, 1.6)];
+        const toy = beanpod({ detail: 'far' });
+        POD.parts = [mesh(litMaterial(), bx, 7, bz, .14, .14, .14)];
+        POD.parts[0].geometry = mergeGeometries([toy.body, toy.lit]);
 
         for (let k = -w / 2 + 6; k < w / 2; k += 14) lamp(x + k, z + d / 2 - 2, 6, WARM);
         for (const s of [-1, 1]) lamp(x + s * (w / 2 - 2), fz, 6, WARM);
@@ -1093,12 +1097,15 @@ export function landmarks(H) {
 
         // The pod cradle on the front half: a down-Stalk cargo pod on its rails, under a gantry.
 
-        const pz = z + d * .22, pl = Math.min(30, w * .5);
+        const pz = z + d * .22, pl = 22;
         for (const s of [-1, 1]) prop('box', x, .4, pz + s * 3, w - 6, .4, .5, [.2, .2, .22]);
-        prop('box', x, 6, pz, pl, 10, 9, [.16, .17, .19]);
-        for (let k = -pl / 2 + 2; k < pl / 2; k += 4) prop('box', x + k, 6, pz, .8, 10.6, 9.6, CARBO);
-        for (const s of [-1, 1]) glow(x, 6, pz + s * 4.85, pl - 2, .3, .1, dim(FROST, .8));
-        glow(x + pl / 2 + .2, 9, pz, .1, 1.2, 1.2, [.3, 1.5, .4]);
+        const cargo = beanpod({ kind: 'cargo', detail: 'far' }), pod = new THREE.LOD(), at = new THREE.Group();
+        at.add(new THREE.Mesh(cargo.body, hullMaterial()), new THREE.Mesh(cargo.lit, litMaterial()));
+        at.rotation.z = -Math.PI / 2;
+        pod.addLevel(at, 0); pod.addLevel(new THREE.Object3D(), 1500);
+        pod.position.set(x, 5.4, pz);
+        H.decor.add(pod);
+        for (const s of [-1, 1]) prop('box', x + s * 6, .9, pz, 2, 1, 6, CARBO);
         textSign('SEA SEALED', x, 12.6, pz + 4.6, 9, 2.25, 0, [.4, 1.5, .5]);
         gantry(x, pz, 16, 18, r);
 

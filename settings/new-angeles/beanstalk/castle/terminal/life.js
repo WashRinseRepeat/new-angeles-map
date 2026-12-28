@@ -14,48 +14,8 @@
 // materials the terminal's cut clips.
 
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { F, cp } from './hull.js';
-
-// The Root's beanpod and climber shapes, copied from landmarks/hall.js, which would load the city's engine with
-// it. A beanpod is a capsule r in radius and 2 h tall with lit window bands, a cyan stripe and a beacon, its clamps
-// on -x. A climber is a drive frame on the ribbon's +z face with one pod hanging below it, scaled as the Root's.
-
-function beanpod(C, r = 6, h = 10.5) {
-  const part = (g, rgb) => {
-    g = g.index ? g.toNonIndexed() : g;
-    g.deleteAttribute('uv');
-    if (rgb) g.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: g.attributes.position.count }, () => rgb).flat(), 3));
-    return g;
-  };
-  const box = (w, bh, d, x, y, z) => new THREE.BoxGeometry(w, bh, d).translate(x, y, z);
-  const body = mergeGeometries([new THREE.CapsuleGeometry(r, 2 * (h - r), 8, 24), ...[-4, 4].map(y => box(1.6, 3, 2.4, -r - .6, y, 0))].map(g => part(g)));
-  const lit = mergeGeometries([
-    ...[-1.5, 3].map(y => part(new THREE.CylinderGeometry(r + .08, r + .08, 1.6, 32, 1, true).translate(0, y, 0), C.WARM)),
-    part(box(.3, 9, 1.6, r + .05, -1, 0), C.CYAN), part(box(1.4, 1.4, 1.4, 0, h + .6, 0), C.WHITE),
-  ]);
-  return { body, lit, r, h };
-}
-
-function climber(C) {
-  const S = .7, P = beanpod(C, 6 * 1.3, 10.5 * 1.3), PY = -6 * S - P.h, PZ = P.r + 2.3;
-  const box = (w, h, d, x, y, z, rgb) => {
-    const g = new THREE.BoxGeometry(w * S, h * S, d * S).translate(x * S, y * S, z).toNonIndexed();
-    g.deleteAttribute('uv');
-    if (rgb) g.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: g.attributes.position.count }, () => rgb).flat(), 3));
-    return g;
-  };
-  const hang = g => g.clone().rotateY(-Math.PI / 2).translate(0, PY, PZ);
-  const body = mergeGeometries([
-    box(22, 6, 3, 0, 0, 3.2), ...[-8.4, 8.4].map(x => box(5, 9, 6, x, 0, .8 * S)), box(18, 3, 7, 0, 4.4, 5),
-    box(4, 3, (PZ - 3) / S, 0, -4.5, (PZ + 3) / 2), hang(P.body),
-  ]);
-  const lit = mergeGeometries([
-    box(17, .6, .4, 0, 6, 5 + 3.5 * S + .15, C.WHITE), box(.8, .8, .8, -11.4, 0, 3.2, [3, .2, .1]), box(.8, .8, .8, 11.4, 0, 3.2, C.GREEN),
-    ...[-1, 1].map(s => box(.3, 7, 4, s * 10.95, 0, .8 * S, C.WARM)), hang(P.lit),
-  ]);
-  return { body, lit };
-}
+import { beanpod, climber, hullMaterial, litMaterial, lod } from '../../../landmarks/pod.js';
+import { BAY_POD, F, cp, inBay } from './hull.js';
 
 const D = Math.PI / 180;
 const ease = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
@@ -89,7 +49,7 @@ void main() {
   gl_FragColor = vec4(vTint * a * a, 1.);
 }`;
 
-export function life(ctx, { curve, sw, tips }) {
+export function life(ctx, { curve, sw, tips, stands }) {
   const { group } = ctx, R = ctx.rng;
   const std = (color, o = {}) => ctx.patch(new THREE.MeshStandardMaterial({ color, roughness: .55, metalness: .4, ...o }));
   const inst = (geo, mat, n) => {
@@ -115,14 +75,25 @@ export function life(ctx, { curve, sw, tips }) {
   // hatch while the doors open, comes down, waits and leaves. Each lane sends one every PERIOD. The doors open at
   // second OPEN of every 20, for the lifts on both faces at once.
 
-  const CL = climber({ WARM: [1.7, 1.25, .8], WHITE: [2.4, 2.4, 2.6], CYAN: [.35, 1.4, 2.2], GREEN: [.3, 2.2, .7] });
+  const CL = climber();
   const BERTH = F.Y0 - F.BERTH, HATCH = F.Y0 - F.HATCH, APPROACH = 22, WAIT = 9.5, LIFT = 5, PERIOD = 40, RUN = 7000, OPEN = 10, SWING = 1.5;
   const LANES = [
     { face: 1, inbound: true, t0: 0 }, { face: 1, inbound: true, t0: 20 },
     { face: -1, inbound: false, t0: 10 }, { face: -1, inbound: false, t0: 30 },
   ].map(l => ({ ...l, held: false, resumed: -Infinity, u: -1 }));
-  const climbBody = inst(CL.body, std(0x2a313e, { metalness: .7, roughness: .42, flatShading: true }), LANES.length);
-  const climbLit = inst(CL.lit, new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color().setScalar(1.6) }), LANES.length);
+  const climbBody = inst(CL.body, ctx.patch(hullMaterial()), LANES.length);
+  const climbLit = inst(CL.lit, litMaterial({ color: new THREE.Color().setScalar(1.6) }), LANES.length);
+  lod([climbBody, climbLit], CL, climber({ detail: 'far' }));
+
+  // Dims pod i at height y inside the dock bay, its paint by BAY_POD.hull and its lights by BAY_POD.lit.
+
+  const shade = ([body, lit], i, y, tint) => {
+    const k = inBay(y);
+    body.setColorAt(i, _c.setScalar(1 + (BAY_POD.hull - 1) * k));
+    lit.setColorAt(i, (tint ? _c.setRGB(...tint) : _c.setScalar(1)).multiplyScalar(1 + (BAY_POD.lit - 1) * k));
+    body.instanceColor.needsUpdate = lit.instanceColor.needsUpdate = true;
+  };
+  for (let i = 0; i < LANES.length; i++) shade([climbBody, climbLit], i, BERTH);
   let heldAt = -Infinity;
 
   // u runs along an inbound pod's day: approach, wait, lift, then it sits at the hatch until the doors shut. An
@@ -141,15 +112,37 @@ export function life(ctx, { curve, sw, tips }) {
     return BERTH + (HATCH - BERTH) * ease((u - UP0) / LIFT);
   }
 
-  // ---------- free pods: cargo, slingshot, crane loads ----------
-  // One beanpod shape. Cargo pods are 1.3 times larger. The lit parts take a tint per pod: cargo runs dim, a
-  // slingshot pod bright.
+  // ---------- free pods: cargo, slingshot, crane loads and the pods parked on the floors and in the yard ----------
+  // Two meshes of cargo pods and two of cabins. The lit parts take a tint per pod: parked pods run dim, a slingshot
+  // pod bright. The parked pods (hull.js stands) never move.
 
-  const BP = beanpod({ WARM: [1.7, 1.25, .8], WHITE: [2.4, 2.4, 2.6], CYAN: [.35, 1.4, 2.2] }, 7.8, 13.65);
-  const NC = F.CRANES.length, CARGO = 0, SLING = 1, CRANE = 2, NPOD = 2 + NC;
-  const podBody = inst(BP.body, std(0xaeb6c0, { metalness: .5, roughness: .45 }), NPOD);
-  const podLit = inst(BP.lit, new THREE.MeshBasicMaterial({ vertexColors: true }), NPOD);
-  for (let i = 0; i < NPOD; i++) podLit.setColorAt(i, _c.setRGB(...(i === CARGO ? [.45, .38, .3] : i === SLING ? [1.5, 1.6, 1.8] : [1, 1, 1])));
+  const NC = F.CRANES.length, SLING = 0, CARGO = 1, NCARGO = 2 + stands.cargo.length, SLING_TINT = [1.5, 1.6, 1.8];
+  const freeMat = [ctx.patch(hullMaterial()), litMaterial()], pair = (near, far, n, dist) => {
+    const p = [inst(far.body, freeMat[0], n), inst(far.lit, freeMat[1], n)];
+    lod(p, near, far, dist);
+    return p;
+  };
+  const cargo = pair(beanpod({ kind: 'cargo' }), beanpod({ kind: 'cargo', detail: 'far' }), NCARGO, 350);
+  const cabins = pair(beanpod({ detail: 'far' }), beanpod({ detail: 'rows' }), NC + stands.cabin.length, 200);
+  for (let i = 0; i < NCARGO; i++) shade(cargo, i, -Infinity, i === SLING ? SLING_TINT : [.45, .38, .3]);
+  for (let i = 0; i < cabins[1].count; i++) cabins[1].setColorAt(i, i < NC ? _c.setScalar(1) : _c.setRGB(.7, .52, .32));
+  const both = (list, i, p, φ) => { for (const o of list) pose(o, i, p, φ); };
+
+  // The angle that points a cargo pod's arms at rail k of the heavy track near the tether, and at the tether's axis
+  // farther out, where the ramp and the switch run.
+
+  const aim = (x, z, k) => { const n = 1 - ease((Math.hypot(x, z) - 24) / 18); return Math.atan2(z - F.RAIL.z[k] * n, x - F.RAIL.x * n) / D; };
+  stands.cargo.forEach(([r, φ, v], i) => both(cargo, 2 + i, cp(r, φ, v, _p), φ));
+  stands.cabin.forEach(([r, φ, v], i) => both(cabins, NC + i, cp(r, φ, v, _p), φ));
+
+  // The parked pods cast into the Castle's shadow map (light.js) through copies on a layer no camera draws.
+
+  for (const [kind, list] of Object.entries(stands)) {
+    const o = inst(beanpod({ kind, detail: 'rows' }).body, freeMat[0], list.length);
+    Object.assign(o.userData, { moves: false, static: true });
+    o.layers.set(31);
+    list.forEach(([r, φ, v], i) => pose(o, i, cp(r, φ, v, _p), φ));
+  }
 
   // The ramp and the switch, sampled once: castle x and z, and v.
 
@@ -270,6 +263,7 @@ export function life(ctx, { curve, sw, tips }) {
       _q.setFromAxisAngle(UP, l.face > 0 ? 0 : Math.PI);
       _m.compose(_p.set(0, y, 0), _q, _s.set(1, 1, 1));
       climbBody.setMatrixAt(i, _m); climbLit.setMatrixAt(i, _m);
+      shade([climbBody, climbLit], i, y);
     }
     climbBody.instanceMatrix.needsUpdate = climbLit.instanceMatrix.needsUpdate = true;
     if (held && t - heldAt < 32) arriving = true;
@@ -278,15 +272,14 @@ export function life(ctx, { curve, sw, tips }) {
     // speeds down the heavy track.
 
     const τc = fract((t + 5) / 60) * 60;
-    let cx, cv, cz, cs = 1.3;
+    let cx, cv, cz;
     if (τc < 30) {
       const k = τc < 8 ? 0 : ease((τc - 8) / 22) * NS, j = Math.min(NS - 1, k | 0), f = k - j;
       cx = ramp[j].x + (ramp[j + 1].x - ramp[j].x) * f; cv = ramp[j].y + (ramp[j + 1].y - ramp[j].y) * f; cz = ramp[j].z + (ramp[j + 1].z - ramp[j].z) * f;
     } else { cx = end.x; cz = end.z; cv = end.y + 6 * (τc - 30) ** 2; }
-    if (τc > 59.5) cs = 0;
-    _p.set(cx, F.Y0 - cv, cz);
-    pose(podBody, CARGO, _p, Math.atan2(cz, cx) / D, cs, cs, cs); pose(podLit, CARGO, _p, Math.atan2(cz, cx) / D, cs, cs, cs);
-    at(noseC, _p.set(cx, F.Y0 - cv - 18, cz));
+    if (τc > 59.5) for (const o of cargo) o.setMatrixAt(CARGO, HIDE);
+    else both(cargo, CARGO, _p.set(cx, F.Y0 - cv, cz), aim(cx, cz, 0));
+    at(noseC, _p.set(cx, F.Y0 - cv - 12.7, cz));
     const fade = τc < 30 ? 0 : 1 - ease((τc - 50) / 9);
     set(noseC, 1.6 * fade, 1.15 * fade, .7 * fade);
 
@@ -303,11 +296,12 @@ export function life(ctx, { curve, sw, tips }) {
         const k = d / SWL * NW, j = Math.min(NW - 1, k | 0), f = k - j, a = swp[j], b = swp[j + 1];
         _p.set(a.x + (b.x - a.x) * f, F.Y0 - a.y - (b.y - a.y) * f, a.z + (b.z - a.z) * f);
       }
-      pose(podBody, SLING, _p, F.LAUNCH_PHI); pose(podLit, SLING, _p, F.LAUNCH_PHI);
-      at(noseS, _p.setY(_p.y + 15));
+      both(cargo, SLING, _p, aim(_p.x, _p.z, 1));
+      shade(cargo, SLING, _p.y, SLING_TINT);
+      at(noseS, _p.setY(_p.y + 12.7));
       set(noseS, 1.6, 2.4, 3.2);
     } else {
-      podBody.setMatrixAt(SLING, HIDE); podLit.setMatrixAt(SLING, HIDE);
+      for (const o of cargo) o.setMatrixAt(SLING, HIDE);
       set(noseS, 0, 0, 0);
     }
 
@@ -325,11 +319,11 @@ export function life(ctx, { curve, sw, tips }) {
       else if (τ < 36) { lev = B; ρ = 520 + 46 * ease((τ - 32) / 4); }
       else if (τ < 44) { ρ = 566; lev = B + (A - B) * ease((τ - 36) / 8); }
       else ρ = 566 - 46 * ease((τ - 44) / 4);
-      const c = lev + 13.85, vb = c + 17;
-      pose(podBody, CRANE + k, cp(ρ, φc, c, _p), φc); pose(podLit, CRANE + k, _p, φc);
+      const c = lev + 11.2, vb = c + 14.4;
+      both(cabins, k, cp(ρ, φc, c, _p), φc);
       pose(boxes, k * 3, cp(558, φc, vb, _p), φc, 3, 3, 49);
       pose(boxes, k * 3 + 1, cp((558 + ρ) / 2, φc, vb, _p), φc, Math.abs(558 - ρ) + 4, 2, 2);
-      pose(boxes, k * 3 + 2, cp(ρ, φc, c + 15, _p), φc, 4, 3, 4);
+      pose(boxes, k * 3 + 2, cp(ρ, φc, c + 12.4, _p), φc, 4, 3, 4);
     }
 
     // Yard gantry: over the outgoing pod while it stands, off along the rows before it is hoisted, and back over
@@ -355,7 +349,7 @@ export function life(ctx, { curve, sw, tips }) {
 
     const τd = fract((t - OPEN) / 20) * 20, open = τd < SWING ? ease(τd / SWING) : τd < SWING + LIFT ? 1 : τd < SWING * 2 + LIFT ? 1 - ease((τd - SWING - LIFT) / SWING) : 0;
     for (const s of [1, -1]) pose(boxes, DOOR + (s > 0 ? 0 : 1), _p.set(-12.75, F.Y0 - F.DOORS, s * (F.WELL / 2 + .5 + open * (F.WELL + 1))), 0, F.WELL + 8.5, 1.2, F.WELL + 1);
-    boxes.instanceMatrix.needsUpdate = podBody.instanceMatrix.needsUpdate = podLit.instanceMatrix.needsUpdate = true;
+    for (const o of [boxes, ...cargo, ...cabins]) o.instanceMatrix.needsUpdate = true;
 
     // Windows.
 
@@ -427,6 +421,6 @@ export function life(ctx, { curve, sw, tips }) {
       for (const l of LANES) if (l.inbound) { if (l.held && !on) l.resumed = t; l.held = on; }
       if (on) heldAt = t;
     },
-    clip: [podBody.material, podLit.material, boxes.material, winMesh.material, pmat],
+    clip: [...freeMat, boxes.material, winMesh.material, pmat],
   };
 }

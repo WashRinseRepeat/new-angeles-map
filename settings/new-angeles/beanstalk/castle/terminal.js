@@ -1,7 +1,7 @@
 // Challenger Beanstalk Terminal: the stepped bulk round the anchor where the tether meets the rock, hanging toward
-// Earth. The terminal, its Maintenance Bay, its traffic control, the launch-line switch, the larger cargo
+// Earth. The terminal, its Maintenance Bay, its traffic control, the launch-line switch, the cargo
 // pods on their own heavier track and the escape pods come from Shadow of the Beanstalk (p. 204) and The Worlds of
-// Android (pp. 103-104). Every shape, size and placement is invented, and so are the tower, the yard, the ramp, the
+// Android (pp. 103-104). The book's cargo pods are larger; here they share the cabins' 22 by 9 m hull. Every shape, size and placement is invented, and so are the tower, the yard, the ramp, the
 // ceiling doors, the signs and all motion.
 //
 //   terminal/hull.js   the structure: tiers, dock bay and mouth, Maintenance Bay, cargo yard, tower, launch facility
@@ -24,7 +24,7 @@ const PLACES = {
   terminal: ['Challenger Beanstalk Terminal', 'Terminal', 'Where the Beanstalk ends. Arrival platforms, pod maintenance and traffic control, all of it plain.'],
   bay: ['Beanstalk Maintenance Bay', 'Maintenance Bay', 'Almost a quarter of the terminal. Cranes and crews, half of them bioroids, turn pods around day and night.'],
   tower: ['Traffic control tower', 'Traffic control', 'The terminal\'s traffic control. It times every pod on the last stretch of the thread.'],
-  yard: ['Cargo yard and heavy track', 'Cargo yard', 'Helium-3 bound for Earth leaves here in larger pods, on a heavier track of its own.'],
+  yard: ['Cargo yard and heavy track', 'Cargo yard', 'Helium-3 bound for Earth leaves here in windowless pods, on a heavier track of its own.'],
 };
 
 // The rider's screen-up at the berth points to castle φ 116, so every dock marking reads upright from the pod.

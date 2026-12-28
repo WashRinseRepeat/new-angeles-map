@@ -7,7 +7,7 @@
 // origin is the climber on the tether.
 
 import * as THREE from 'three';
-import { climber } from '../landmarks/hall.js';
+import { SEAT, climber, hullMaterial, litMaterial } from '../landmarks/pod.js';
 import { GEO, SUN } from './space.js';
 import { homeView } from './midway.js';
 
@@ -31,19 +31,16 @@ export const BEATS = [];
 
 export const RIDE_BLOOM = { strength: .55, radius: .3, threshold: .68 };
 
-// The climber's colours match the map's own climbers.
-
-const RGB = { WARM: [1.7, 1.25, .8], WHITE: [2.4, 2.4, 2.6], CYAN: [.35, 1.4, 2.2], GREEN: [.3, 2.2, .7] };
-const POD = climber(THREE, RGB);
+const POD = climber();
 
 // The rider sits inside the pod, on the side facing AIM, the middle of the city in meters east and south of the
 // Root. At the dock the rider looks due south, through the wide gap between the Root's fins, and turns to AIM
-// as the pod clears them. IN is the eye and PODC the pod's centre, both from the climber.
+// as the pod clears them. IN is the eye, at a window of the lower deck, and PODC the pod's centre (pod.js SEAT, HANG).
 
 export const AIM = new THREE.Vector3(-1300, 0, 2700);
 const PODC = new THREE.Vector3(...POD.pod);
 const AIM_H = new THREE.Vector3(AIM.x, 0, AIM.z).normalize();
-export const IN = PODC.clone().addScaledVector(AIM_H, 3.6).add(new THREE.Vector3(0, 1.6 - (POD.h - POD.r), 0));
+export const IN = PODC.clone().addScaledVector(AIM_H, SEAT.out).add(new THREE.Vector3(0, SEAT.y, 0));
 const YAW = Math.atan2(-(AIM.x - IN.x), -(AIM.z - IN.z)), AIM_D = Math.hypot(AIM.x - IN.x, AIM.z - IN.z), BACK = YAW - Math.PI;
 const GAP = Math.atan2(.052, -.9986);
 
@@ -227,8 +224,7 @@ export function climb(mw, far, dock, fov) {
   // bay from a few hundred meters.
 
   const pod = new THREE.Group(), shell = new THREE.Group();
-  const podBody = new THREE.MeshStandardMaterial({ color: 0x2a313e, metalness: .7, roughness: .42, flatShading: true });
-  const podLit = new THREE.MeshBasicMaterial({ vertexColors: true });
+  const podBody = hullMaterial(), podLit = litMaterial();
   shell.add(new THREE.Mesh(POD.body, podBody), new THREE.Mesh(POD.lit, podLit));
   pod.add(shell);
   scene.add(pod);
@@ -314,7 +310,7 @@ export function climb(mw, far, dock, fov) {
     aims.points = [eye.clone().addScaledVector(ahead, 20), podc, podc, new THREE.Vector3(0, dock + 40, 0), look.clone().lerp(new THREE.Vector3(0, dock + 40, 0), .35), look];
   }
 
-  // The shell fades in once the camera is a few meters outside the pod, so the glass never fills the view.
+  // The shell fades in once the camera is 7 m outside the pod, so the glass never fills the view.
 
   function glide(t, h) {
     if (!goalAspect || (!goal && goalAspect !== cam.aspect)) build();
@@ -324,7 +320,7 @@ export function climb(mw, far, dock, fov) {
     cam.position.copy(_p).setY(_p.y + HS - h);
     cam.quaternion.setFromEuler(euler.set(Math.atan2(_f.y, Math.hypot(_f.x, _f.z)), Math.atan2(-_f.x, -_f.z), 0));
     const off = Math.hypot(Math.hypot(cam.position.x - PODC.x, cam.position.z - PODC.z), Math.max(0, Math.abs(cam.position.y - PODC.y) - (POD.h - POD.r)));
-    const k = smooth(off, POD.r + 4, POD.r + 10);
+    const k = smooth(off, 11.8, 17.8);
     shell.visible = k > 0;
     for (const m of [podBody, podLit]) { m.transparent = k < 1; m.opacity = k; }
     return cam;

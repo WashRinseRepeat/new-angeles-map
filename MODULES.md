@@ -167,6 +167,7 @@ The pack names these modules in `setting.js` (`centre.module`, `terrain`). New A
 
 - `landmarks/beanstalk.js` gets a group at the centre (the Root). `top` sets the pin height.
 - `landmarks/root-shape.js` holds the Root's column curve and leg tables. The `spire` shader in `engine/rise.worker.js` repeats them by hand, so change both.
+- `landmarks/pod.js` holds the one beanpod shape (22 by 9 m, three decks; the cargo doors and the paint are invented). The hall, the outside climbers, the rides, Midway and the Castle all build from it, so change a pod there only. A cabin has a door for the hall and a port for the gangways at Midway and the Castle. `BAY_POD` in `castle/terminal/hull.js` dims the pods under the Castle's bay lamps.
 - `landmarks/terrain.js` gets a group at the origin and replaces the flat ground, the slab and the water. The undercity view hides it.
 - Landmarks build their own meshes. The instanced helpers reset on every rebuild, so landmarks should not use them.
 

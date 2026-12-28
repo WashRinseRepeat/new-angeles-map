@@ -1045,8 +1045,8 @@ await check('tether: no visible end', inPage(async () => {
 
 // A climber at 6000 m shows against the tether from 6 and 9 km out, on the +z side, from 40° below and 40° above.
 // From 9 km the tether's far end lies past the far plane. The probe draws the tour pod there at true size, then
-// hides it, in a 160 x 100 frame whose view keeps the pod one size, 4° at 6 km. At least 20 pixels change, so the
-// tether's depth never hides its own climbers.
+// hides it, in a 160 x 100 frame whose view keeps the pod one size, 4° at 6 km. A climber with the 22 by 9 m pod
+// changes 12 to 18 pixels. At least 10 must change, so the tether's depth never hides its own climbers.
 
 await check('tether: far climbers show in front of it', inPage(async () => {
   const { CENTRE_API } = await import(new URL('engine/api.js', location.href).href);
@@ -1071,7 +1071,7 @@ await check('tether: far climbers show in front of it', inPage(async () => {
       const on = draw(1), off = draw(0);
       let n = 0;
       for (let i = 0; i < W * H; i++) if (Math.abs(on[4 * i] - off[4 * i]) + Math.abs(on[4 * i + 1] - off[4 * i + 1]) + Math.abs(on[4 * i + 2] - off[4 * i + 2]) > 30) n++;
-      if (n < 20) bad.push(`${name}: ${n} pixels show the climber`);
+      if (n < 10) bad.push(`${name}: ${n} pixels show the climber`);
     }
   } finally {
     CENTRE_API.pod(null);

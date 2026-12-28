@@ -11,6 +11,7 @@ import { BUNDLES, HALL, ROUTES, STATIONS, STATION_LEN, UNDER } from '../../../en
 import { groundAt } from '../../../engine/relief.js';
 import { camera, labels, scene } from '../../../engine/render.js';
 import { billboards } from '../../../engine/instances.js';
+import { DOOR as DOOR_SIZE, lod } from './pod.js';
 
 const TAU = Math.PI * 2;
 
@@ -29,53 +30,6 @@ const WAYS = [
   [['THE BEANSTALK'], '#ffffff'], [['GRAND LOOP'], '#3ff2ff'], [['CENTER LOOP'], '#ffb43f'], [['CLIMBER DOCKS', 'UP AND DOWN'], '#7dff6a'],
   [['EARTH STATION', 'BY CLIMBER'], '#ffffff'], [['ROOT ANCHOR', 'TENSION PLANT'], '#ffb43f'], [['NO ENTRY', 'ANCHOR WORKS'], '#ff5f3f'],
 ];
-
-// A beanpod is a capsule r in radius and 2 h tall, with two lit window bands, a cyan stripe, a beacon and two
-// clamps on its tether side. Local +x faces out. Every climber carries one.
-
-export function beanpod(THREE, C, r = 6, h = 10.5) {
-  const part = (g, rgb) => {
-    g = g.index ? g.toNonIndexed() : g;
-    g.deleteAttribute('uv');
-    if (rgb) g.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: g.attributes.position.count }, () => rgb).flat(), 3));
-    return g;
-  };
-  const box = (w, bh, d, x, y, z) => new THREE.BoxGeometry(w, bh, d).translate(x, y, z);
-  const body = mergeGeometries([new THREE.CapsuleGeometry(r, 2 * (h - r), 8, 24), ...[-4, 4].map(y => box(1.6, 3, 2.4, -r - .6, y, 0))].map(g => part(g)));
-  const lit = mergeGeometries([
-    ...[-1.5, 3].map(y => part(new THREE.CylinderGeometry(r + .08, r + .08, 1.6, 32, 1, true).translate(0, y, 0), C.WARM)),
-    part(box(.3, 9, 1.6, r + .05, -1, 0), C.CYAN), part(box(1.4, 1.4, 1.4, 0, h + .6, 0), C.WHITE),
-  ]);
-  return { body, lit, r, h };
-}
-
-// A climber is a drive frame that clamps the ribbon, with one beanpod hanging below it. Its origin sits on the
-// ribbon's axis and its frame on the +z face. The frame scales with the ribbon by CLIMBER_SCALE, so the grips close
-// round the edge cables at x = ±5.88. The pod keeps its full size, 1.3 times the 6 m hall pod, and the frame's
-// depth offsets keep the old values, so the frame clears the ribs and reaches the pod. Lit strips run on the grips
-// and the frame, with a red light to port and a green one to starboard. pod is the beanpod's centre.
-// The hall's pods, the Root's climbers and the tour pod share it.
-
-export const CLIMBER_SCALE = .7;
-export function climber(THREE, C) {
-  const S = CLIMBER_SCALE, P = beanpod(THREE, C, 6 * 1.3, 10.5 * 1.3), PY = -6 * S - P.h, PZ = P.r + 2.3;
-  const box = (w, h, d, x, y, z, rgb) => {
-    const g = new THREE.BoxGeometry(w * S, h * S, d * S).translate(x * S, y * S, z).toNonIndexed();
-    g.deleteAttribute('uv');
-    if (rgb) g.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: g.attributes.position.count }, () => rgb).flat(), 3));
-    return g;
-  };
-  const hang = g => g.clone().rotateY(-Math.PI / 2).translate(0, PY, PZ);
-  const grips = [-8.4, 8.4].map(x => box(5, 9, 6, x, 0, .8 * S)), gripLit = [-1, 1].map(s => box(.3, 7, 4, s * 10.95, 0, .8 * S, C.WARM));
-  const frame = [box(18, 3, 7, 0, 4.4, 5), box(4, 3, (PZ - 3) / S, 0, -4.5, (PZ + 3) / 2), hang(P.body)], beam = box(22, 6, 3, 0, 0, 3.2);
-  const lamps = [box(17, .6, .4, 0, 6, 5 + 3.5 * S + .15, C.WHITE), box(.8, .8, .8, -11.4, 0, 3.2, [3, .2, .1]), box(.8, .8, .8, 11.4, 0, 3.2, C.GREEN)];
-  const body = mergeGeometries([beam, ...grips, ...frame]), lit = mergeGeometries([...lamps, ...gripLit, hang(P.lit)]);
-
-  // bare and bareLit leave out the grips, for a pod whose grips move (hall.js rider).
-
-  const bare = mergeGeometries([beam, ...frame]), bareLit = mergeGeometries([...lamps, hang(P.lit)]);
-  return { body, lit, bare, bareLit, pod: [0, PY, PZ], r: P.r, h: P.h };
-}
 
 export function hall(H, look) {
   const THREE = H.THREE, C = look.rgb, r = H.rng(5150);
@@ -270,10 +224,11 @@ export function hall(H, look) {
   // Two belts serve the ribbon. The up belt runs from a loading dock on the +z axis in to the +z face, the down
   // belt from the -z face out to an unloading dock on the -z axis. d is 1 on the up side and -1 on the down side.
   // A belt runs level through its dock, out of the door DOOR m from the axis, then climbs over the anchor to a level
-  // end below the face. A climber rides with its pod LIFT m above the deck and stops OPEN m short of the face.
+  // end YE below the face, which sets where a climber clamps on. It rides with the pod's middle LIFT m above the deck
+  // and stops OPEN m short of the face.
 
   const CL = look.climber, PY = CL.pod[1], PZ = CL.pod[2], PR = CL.r;
-  const DOOR = 95, DEPTH = 32, DW = 22, DH = 40, BW = 12, OPEN = 4, YD = FLOOR + 1.5, YE = FLOOR + 24, ZE = OPEN + PZ, LIFT = CL.h + .4;
+  const DOOR = 95, DEPTH = 32, DW = 22, DH = 40, BW = 12, OPEN = 4, YD = FLOOR + 1.5, LIFT = CL.h + .4, YE = FLOOR + 38.05 - LIFT, ZE = OPEN + PZ;
   const deckY = z => z >= DOOR ? YD : z <= ZE ? YE : YE + (YD - YE) * (z - ZE) / (DOOR - ZE);
   const deck = d => [DOOR + DEPTH - 1, DOOR, ZE, ZE - PR - 1].map(z => V3(0, deckY(z), d * z));
   const side = (p, x, y) => p.clone().add(V3(x, y, 0));
@@ -565,8 +520,9 @@ export function hall(H, look) {
   const merged = key => mergeGeometries(bins[key]);
   const group = new THREE.Group(), tunnel = new THREE.Group(), mouths = new THREE.Group();
   const inst = (geo, mat, n) => { const m = new THREE.InstancedMesh(geo, mat, n); m.frustumCulled = false; return m; };
-  const podBody = inst(CL.body, look.steel, 8), podLit = inst(CL.lit, look.podLit, 8), doors = inst(new THREE.BoxGeometry(DW, DH, .5), look.dark, 2);
+  const podBody = inst(CL.body, look.podHull, 8), podLit = inst(CL.lit, look.podLit, 8), doors = inst(new THREE.BoxGeometry(DW, DH, .5), look.dark, 2);
   const lights = inst(shineGeo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }), 2);
+  lod([podBody, podLit], CL, look.climberFar);
   DOCKS.forEach((m, k) => lights.setMatrixAt(k, m));
   const cables = mesh(cableGlow, look.glow);
   group.add(mesh(merged('shell'), shellMat), floor, mesh(merged('steel'), look.steel), podBody, podLit, doors, lights, cables,
@@ -745,9 +701,9 @@ export function hall(H, look) {
   // takes them away at once; let go, each comes back from its dock on its next turn. The jaws, the door and the
   // flash are INVENTED.
 
-  const HINGE = 7.63, JAW_Z = 1.62, DOOR_A = 10.3 * Math.PI / 180, DOOR_H = 4.5;
-  const riderMats = { steel: look.steel.clone(), lit: look.podLit.clone(), leaf: look.dark.clone(), jaw: new THREE.MeshBasicMaterial({ color: new THREE.Color(...C.WARM) }),
-    edge: new THREE.MeshBasicMaterial({ color: new THREE.Color(...C.WARM), side: THREE.DoubleSide }) };
+  const HINGE = 7.63, JAW_Z = 1.62, DOOR_A = DOOR_SIZE.half, DOOR_H = DOOR_SIZE.h, DOOR_Y = DOOR_SIZE.y;
+  const riderMats = { steel: look.podHull.clone(), lit: look.podLit.clone(), leaf: new THREE.MeshBasicMaterial({ color: new THREE.Color(.95, .82, .62) }), jaw: new THREE.MeshBasicMaterial({ color: new THREE.Color(...C.WARM) }),
+    edge: new THREE.MeshBasicMaterial({ color: 0x171b22, side: THREE.DoubleSide }) };
   riderMats.leaf.side = THREE.DoubleSide;
   riderMats.doorway = new THREE.MeshBasicMaterial({ color: new THREE.Color(...C.WARM).multiplyScalar(.2) });
 
@@ -777,9 +733,9 @@ export function hall(H, look) {
   }
 
   // The door: a lit doorway on the hull and two curved leaves that slide apart round it. Leaf k spans the door's
-  // half on side k when shut. The pod's +x faces out (beanpod), so the door at local angle a lies at -x.
+  // half on side k when shut. The door faces the climber's -x side (pod.js).
 
-  const DOOR_Y = -CL.h + CL.r - .1 + DOOR_H / 2, pivot = new THREE.Group();
+  const pivot = new THREE.Group();
   pivot.position.set(0, PY, PZ);
   rider.add(pivot);
   const panel = (rad, a0, len) => new THREE.CylinderGeometry(rad, rad, DOOR_H, 6, 1, true, a0, len).translate(0, DOOR_Y, 0);

@@ -31,14 +31,20 @@ const lp = (r, φ, v) => [r * Math.cos(φ * D), v, -r * Math.sin(φ * D)];
 
 // Paths as castle (r, φ, v).
 //   SPUR     a cargo pod's center: hoisted from its yard slot to the girder, then down the ramp past the tiers'
-//            corners onto the heavy track's downbound rail, where pods ride at castle (24.5, 8)
-//   GIRDER   the ramp's girder, 22 m rockward of the pods that hang under it, ending on the downbound rail
+//            corners onto the heavy track's downbound rail, where pods ride at castle (20.5, 8.5)
+//   GIRDER   the ramp's girder, 19 m rockward of the pods that hang under it, ending on the downbound rail
 //   SWITCH   a slingshot pod's center, from the upbound rail at castle (20.5, -10.5) out to the launch portal
 
-export const SPUR = [[568, 33, 268], [588, 33, 300], [586, 33, 334], [470, 30, 362], [340, 26, 416], [220, 22, 470], [110, 19, 518], [44, 18, 550], [25.8, 18, F.JUNCTION], [25.8, 18, F.JUNCTION + 60]];
+export const SPUR = [[568, 33, 264.7], [588, 33, 296.7], [586, 33, 330.7], [470, 30, 358.7], [340, 26, 412.7], [220, 22, 466.7], [110, 19, 514.7], [44, 18, 546.7], [29, 20, 560], [23.2, 22, 576], [22.2, 22.5, 590], [22.2, 22.5, 605], [22.2, 22.5, F.JUNCTION + 60]];
 const GIRDER = [[592, 33, 312], [470, 30, 340], [340, 26, 394], [220, 22, 448], [110, 19, 496], [44, 18, 528], [16, 28, F.JUNCTION - 20], [11.7, 31, F.JUNCTION + 30]];
 export const SWITCH = [[23, 333, 200], [23, 333, 150], [42, 333, 110], [78, 333, 72], [98, 333, 44], [100, 333, 15], [100, 333, -30]];
 export const curveOf = pts => new THREE.CatmullRomCurve3(pts.map(([r, φ, v]) => new THREE.Vector3(r * Math.cos(φ * D), v, r * Math.sin(φ * D))), false, 'centripetal');
+
+// The bay's lamps are strong enough for its walls and burn a pale pod out, so a pod's paint and its lights dim to
+// these shares inside. inBay(y) runs from 0, 110 m below the mouth, to 1 at the mouth and above.
+
+export const BAY_POD = { hull: .22, lit: .5 };
+export const inBay = y => { const x = Math.min(1, Math.max(0, (y - F.Y0 + F.V5 + 110) / 110)); return x * x * (3 - 2 * x); };
 
 // The shell: pale silver plate on the tier walls, roofs, dock face, funnel and shaft, with polar UVs so its seams
 // run round the tiers. wash is floodlight, 1 at a wall's foot and fading up it; roofs face the sun and take none.
@@ -204,8 +210,8 @@ export async function hull(P, m, quality, idle = async () => {}) {
 
   // ---------- the bay ----------
   // The funnel, the shaft and its ceiling in the shell, lit by the bay's lamps. Two berths, one on each face of the
-  // tether. An arm from the -x wall holds each climber's frame, a gangway reaches its pod's door, and a gallery looks
-  // in. The +x side stays clear for the heavy track. Pods rise through the ceiling doors (life.js) into the well.
+  // tether. An arm from the -x wall holds each climber's frame, a gangway with a boarding lip reaches the port
+  // on its pod's outer side, and a gallery looks in. The +x side stays clear for the heavy track. Pods rise through the ceiling doors (life.js) into the well.
 
   S.cone(F.MOUTH, F.V5, F.BAY - .3, F.FUNNEL, .06);
   S.wall(F.BAY - .3, F.V4, F.FUNNEL, 0, 360, { inward: true, prof: [.12, .14, .16, .18, .18] });
@@ -215,8 +221,9 @@ export async function hull(P, m, quality, idle = async () => {}) {
   for (const f of [1, -1]) {
     P.box(m, F.BAY - 7.9, 3, 3, -(F.BAY + 7.9) / 2, F.BERTH, f * 3.2, 'keel');
     P.box(m, F.BAY - 12, .6, .6, -(F.BAY + 12) / 2, F.BERTH - 1.9, f * 3.2, 'warm');
-    P.box(m, 4, 4, F.BAY - 18.3, 0, F.BERTH + 18.85, f * (F.BAY + 18.3) / 2, 'band');
-    P.box(m, 1, .6, F.BAY - 19, 0, F.BERTH + 21.15, f * (F.BAY + 19) / 2, 'warm');
+    P.box(m, 4, 4, F.BAY - 18.3, 0, F.BERTH + 21.65, f * (F.BAY + 18.3) / 2, 'band');
+    P.box(m, 1, .6, F.BAY - 19, 0, F.BERTH + 23.95, f * (F.BAY + 19) / 2, 'warm');
+    P.box(m, 2.4, .3, 4, 0, F.BERTH + 23.5, f * 16.6, 'keel');
   }
   ring(F.WELL, F.WELL + 4, F.V4, F.V4 + .9, 0, 360, 'hazard');
   for (const v of [250, 275, 300]) for (let φ = 15; φ < 360; φ += 30) rad(φ, F.WELL - .8, F.WELL + .4, v, 1.4, 1, 'warm');
@@ -245,9 +252,7 @@ export async function hull(P, m, quality, idle = async () => {}) {
   torus(18, 3, 10, 'keel'); torus(14, .8, 12.5, 'lamp');
   P.disc(m, 0, 12.8, 8.4, true, 'dark', lx, lz);
   for (let k = 0; k < 12; k++) { const a = k * TAU / 12; P.box(m, 1.4, 1.4, 1.4, lx + 19.4 * Math.cos(a), 10, lz + 19.4 * Math.sin(a), 'lamp'); }
-  const [px, , pz] = lp(140, F.LAUNCH_PHI + 9, 0);
-  m.put('hull', P.tri(new THREE.CapsuleGeometry(7.8, 11.7, 2, 10).translate(px, 52, pz), 'hull'));
-  m.put('dim', new THREE.CylinderGeometry(7.95, 7.95, 1.6, 10, 1, true).translate(px, 55, pz));
+  const stands = { cargo: [[138.8, F.LAUNCH_PHI + 9, 52]], cabin: [] };
   P.rod(m, lp(128, F.LAUNCH_PHI + 9, 20), lp(128, F.LAUNCH_PHI + 9, 110), 1.1, 'dark');
   P.rod(m, lp(128, F.LAUNCH_PHI + 9, 110), swp[12], 1.1, 'dark');
 
@@ -281,18 +286,13 @@ export async function hull(P, m, quality, idle = async () => {}) {
   }
 
   // Pods on the floors, standing toward Earth, in two rows, their cabins lit while crews work in them. Slots in
-  // front of each crane stay empty for its load. A few stand stripped to their frames.
+  // front of each crane stay empty for its load. A few stand stripped to their frames. life.js draws the pods.
 
-  const pod = new THREE.CapsuleGeometry(7.8, 11.7, 2, 10), band = new THREE.CylinderGeometry(7.95, 7.95, 1.6, 10, 1, true);
   const stand = (r, φ, v, key = 'plain') => {
-    const [x, , z] = lp(r, φ, 0), y = v + 13.85;
-    if (key === 'frame') {
-      for (const s of [-1, 1]) P.box(m, 1.2, 26, 1.2, x + s * 5, y, z, 'dark');
-      P.box(m, 11, 1.2, 1.2, x, y - 8, z, 'dark'); P.box(m, 11, 1.2, 1.2, x, y + 8, z, 'dark');
-      return;
-    }
-    m.put('hull', P.tri(pod.clone().translate(x, y, z), 'hull'));
-    m.put('dim', band.clone().translate(x, y + 3, z));
+    const [x, , z] = lp(r, φ, 0), y = v + 11.2;
+    if (key !== 'frame') { stands.cabin.push([r, φ, y]); return; }
+    for (const s of [-1, 1]) P.box(m, 1.2, 21, 1.2, x + s * 3.4, y, z, 'dark');
+    for (const dy of [-6.5, 6.5]) P.box(m, 8, 1.2, 1.2, x, y + dy, z, 'dark');
   };
   const rows = quality === 'low' ? [520] : [520, 432];
   for (const v of F.LEVELS) for (const r of rows) {
@@ -307,7 +307,7 @@ export async function hull(P, m, quality, idle = async () => {}) {
 
   // ---------- cargo yard (φ 12-56) ----------
   // A deck cantilevered off the concourse, struts down to T1's roof, gantry rails, and He-3 pods standing in rows.
-  // The slot at φ 33 on the outer row is the next pod out; life.js stands it there.
+  // The slot at φ 33 on the outer row is the next pod out. life.js draws them all.
 
   const [y0, y1] = F.YARD_PHI;
   ring(416, 612, F.V3 - 2, 250, y0, y1, 'keel', 'plain', 'keel');
@@ -318,13 +318,10 @@ export async function hull(P, m, quality, idle = async () => {}) {
     P.box(m, 2, 30, 2, ...lp(r, φ, 264), 'dark');
     P.box(m, 3, 3, 3, ...lp(r, φ, 280.5), 'lamp');
   }
-  const cargo = new THREE.CapsuleGeometry(10.1, 15.2, 2, 10), hoop = new THREE.CylinderGeometry(10.3, 10.3, 2.4, 10, 1, true);
   for (const r of [462, 515, 568]) for (let φ = y0 + 4; φ < y1 - 2; φ += 4.6) {
     if (r === 568 && Math.abs(φ - 33) < 2.4) continue;
     if (R() < .12) continue;
-    const [x, , z] = lp(r, φ, 0), y = 250 + 17.9;
-    m.put('plain', P.tri(cargo.clone().translate(x, y, z), 'plain'));
-    for (const dy of [-8, 0, 8]) m.put('copper', P.tri(hoop.clone().translate(x, y + dy, z), 'copper'));
+    stands.cargo.push([r, φ, 250 + 11.3]);
   }
 
   // The ramp: a box girder from the yard down past the tiers' corners to the heavy track, a rail under it for the
@@ -413,7 +410,7 @@ export async function hull(P, m, quality, idle = async () => {}) {
 
   // Tips become castle points for life.js's beacons, which the cut clips.
 
-  return { curve: curveOf(SPUR), sw, shell: S.geo(), tips: tips.map(([x, y, z, s]) => [x, F.Y0 - y, -z, s]) };
+  return { curve: curveOf(SPUR), sw, shell: S.geo(), stands, tips: tips.map(([x, y, z, s]) => [x, F.Y0 - y, -z, s]) };
 }
 
 // The interior, lit for the cut: warm floor slabs every 12 m with rooms in the terminal's own palette, lined walls

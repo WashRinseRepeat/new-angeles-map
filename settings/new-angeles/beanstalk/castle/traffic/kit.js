@@ -14,6 +14,7 @@
 // between parts.
 
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { pieces } from '../../../landmarks/pod.js';
 
 // Paint keys: base color (sRGB hex), glow (linear, added as light), window weight (the ribbon texture's share),
 // flood weight, and the plate texture's scale (deck plates run four times larger).
@@ -193,12 +194,11 @@ export function craft(THREE, parts) {
   box(m, 1.6, 4.8, 4.8, 0, 0, 0, 'hazard');
   out.can = m.bake();
 
-  // Slingshot pod: a cargo beanpod 20 m long, nose along +x.
+  // Slingshot pod: the shared cargo pod, nose along +x.
 
   m = painter(THREE);
-  m.capsule(3.3, 13, 0, 0, 0, 'plain', 12);
-  box(m, 3, 7, 7, -8, 0, 0, 'dark');
-  box(m, .2, 1.4, 1.4, -9.6, 0, 0, 'blue');
+  const PAINTS = { hull: 'white', steel: 'dark', dark: 'dark', post: 'hazard', leaf: 'white', cyan: 'blue', amber: 'warm' };
+  for (const { g, key } of pieces({ kind: 'cargo' })) m.put(PAINTS[key], m.uv(g.rotateZ(-Math.PI / 2)));
   out.pod = m.bake();
   return out;
 }

@@ -5,7 +5,8 @@
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { HALL } from '../../../engine/transport.js';
 import { camera } from '../../../engine/render.js';
-import { climber, hall } from './hall.js';
+import { hall } from './hall.js';
+import { beanpod, climber, hullMaterial, litMaterial, lod } from './pod.js';
 import { BODY, CROWN, LEGS, columnR, legA, legOf, webHalf } from './root-shape.js';
 
 const TAU = Math.PI * 2;
@@ -299,16 +300,16 @@ export function build(H, group) {
 
   // ---------- ground: passenger halls and freight bays between the fins ----------
 
+  const parked = [];
   for (let k = 0; k < LEGS; k++) {
     const a = gapA(k);
     if (FREIGHT.slice(0, 2).includes(k)) {
-      // Freight bay: beanpods on cradles under a gantry, queued for the internal lift.
+      // Freight bay: cargo pods on cradles under a gantry, queued for the internal lift.
 
       add('steel', at(box(26, .8, 40, 106, .6, 0), a));
       add('glow', at(box(.4, 12, 18, columnR(6) + 2.4, 7, 0), a), CYAN);
       for (const z of [-11, 0, 11]) {
-        add('steel', at(cyl(2.5, 2.5, 20, 14, 0, 0, 0).rotateZ(Math.PI / 2).translate(104, 4.2, z), a));
-        add('glow', at(box(16, .5, .3, 104, 5.2, z + 2.55), a), WARM);
+        parked.push(new THREE.Matrix4().makeRotationY(-a).multiply(new THREE.Matrix4().makeTranslation(106, 6.7, z)).multiply(new THREE.Matrix4().makeRotationZ(-Math.PI / 2)));
         add('steel', at(box(3, 1.6, 6, 97, 1.6, z), a)); add('steel', at(box(3, 1.6, 6, 111, 1.6, z), a));
         add('glow', at(box(24, .15, .4, 106, 1.1, z), a), CYAN);
       }
@@ -538,11 +539,19 @@ export function build(H, group) {
     if (k.startsWith('core')) m.userData.core = true;
     group.add(m);
   }
-  const CLIMB = climber(THREE, { WARM, CYAN, WHITE, GREEN }), podLitMat = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false });
+  const CLIMB = climber(), CLIMB_FAR = climber({ detail: 'far' }), podMat = hullMaterial(), podLitMat = litMaterial({ fog: false });
   const FLEET = 4, MOVING = 2 * FLEET, TOUR = MOVING, N = TOUR + 1;
-  const climBody = new THREE.InstancedMesh(CLIMB.body, steelMat, N);
+  const climBody = new THREE.InstancedMesh(CLIMB.body, podMat, N);
   const climLit = new THREE.InstancedMesh(CLIMB.lit, podLitMat, N);
+  lod([climBody, climLit], CLIMB, CLIMB_FAR);
   for (const m of [climBody, climLit]) { m.frustumCulled = false; m.userData.climbers = true; group.add(m); }
+
+  // The freight bays' cargo pods draw only within 1500 m, where they are more than a few pixels long.
+
+  const cargo = [podMat, podLitMat].map(m => new THREE.InstancedMesh(new THREE.BufferGeometry(), m, parked.length));
+  lod(cargo, beanpod({ kind: 'cargo' }), beanpod({ kind: 'cargo', detail: 'far' }), 200);
+  for (const m of cargo) { m.frustumCulled = false; parked.forEach((p, i) => m.setMatrixAt(i, p)); group.add(m); }
+
   const BASE = CROWN - 100, TOP = 9600, CLIMB_UP = kick(), TRIP = CLIMB_UP.at(TOP - BASE), GAP = 2 * TRIP / 7;
   const climbers = Array.from({ length: MOVING }, (_, k) => ({ up: k % 2 === 0, t0: (k >> 1) * GAP + (k % 2) * .037 * TRIP }));
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = V3(0, 0, 0), SC = V3(1, 1, 1), Y = V3(0, 1, 0);
@@ -565,7 +574,7 @@ export function build(H, group) {
 
   const keep = new Set([tether, tetherTop, halo]), root = group.children.filter(o => !keep.has(o));
   const below = HALL && hall(H, { steel: steelMat, dark: darkMat, body: bodyMat, glow: glowMat, chaser: chaserMat, deck: deckMat,
-    tether: tetherMat, ribbon, root, top: CROWN, kick, climber: CLIMB, podLit: podLitMat, rgb: { WARM, WHITE, CYAN, SEA, GREEN, DIM } });
+    tether: tetherMat, ribbon, root, top: CROWN, kick, climber: CLIMB, climberFar: CLIMB_FAR, podHull: podMat, podLit: podLitMat, rgb: { WARM, WHITE, CYAN, SEA, GREEN, DIM } });
   // The hall's parts sit at world heights, so they undo the lift of the centre group on a relief.
 
   if (below) for (const o of [below.group, below.tunnel, below.mouths]) { o.position.y = -group.position.y; group.add(o); }
@@ -596,6 +605,7 @@ export function build(H, group) {
     grown,
     pod(y, s) { solo = y != null; place(TOUR, y ?? 0, true, solo ? s ?? grown(y) : 0); },
     update(t) {
+      for (const m of cargo) m.count = camera.position.distanceTo(group.position) < 1500 ? parked.length : 0;
       below?.update(t, camera);
       climbers.forEach((c, i) => {
         const u = ((t - c.t0) % (FLEET * GAP) + FLEET * GAP) % (FLEET * GAP) / TRIP, e = c.up ? u : 1 - u;

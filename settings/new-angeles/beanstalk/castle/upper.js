@@ -12,7 +12,7 @@
 // its own, so it fades in and out and its massed lights stay under a cap.
 
 import * as THREE from 'three';
-import { beanpod, climber } from '../../landmarks/hall.js';
+import { beanpod, climber, hullMaterial, litMaterial } from '../../landmarks/pod.js';
 import * as SPACE from '../space.js';
 import { AIM, HS, IN, RIDE_BLOOM, marks, ribbon } from '../climb.js';
 import * as MW from '../midway.js';
@@ -50,15 +50,14 @@ const BLOOM = {
 // in one sweep to ZENITH and BACK, up the tether, and the Moon crosses the view on the way. In the terminal's bay
 // it comes down to DOCK and turns DOCK_SIDE, up to the lit window bands, the ceiling doors and the gallery.
 
-const RGB = { WARM: [1.7, 1.25, .8], WHITE: [2.4, 2.4, 2.6], CYAN: [.35, 1.4, 2.2], GREEN: [.3, 2.2, .7] };
-const POD = climber(THREE, RGB), PODC = new THREE.Vector3(...POD.pod);
+const POD = climber(), PODC = new THREE.Vector3(...POD.pod);
 const YAW = Math.atan2(-(AIM.x - IN.x), -(AIM.z - IN.z)), BACK = YAW - Math.PI;
 const SIDE = -50 * D, ZENITH = 80 * D, BAY = 14 * D, LOW = -76 * D, YD = YAW + 50 * D - 2 * Math.PI;
 const DOCK = 52 * D, DOCK_SIDE = -125 * D;
 
 // Pods on the heavy track, the terminal's two rails beside the ribbon's +x edge (terminal/hull.js F.RAIL). As in the
-// terminal, slingshot pods climb the up rail and Helium-3 cargo pods, 1.3 times larger, run down the other, each at
-// castle (x, z). Every pod runs the rider's way, slower than the rider, so the rider passes it and none overtakes
+// terminal, slingshot pods climb the up rail and Helium-3 cargo pods run down the other, each at castle (x, z)
+// with its arms on its rail. Every pod runs the rider's way, slower than the rider, so the rider passes it and none overtakes
 // the rider: on the ride up it is a slingshot, on the ride down a cargo pod. t is when it passes the eye and v its
 // speed past the rider in m/s. lamp is the width in meters of the white lamp on its nose; the red one on its tail
 // is 0.7 of that. The lamps shrink with distance, so a pod that falls behind fades to a point. Cargo pods run
@@ -66,8 +65,8 @@ const DOCK = 52 * D, DOCK_SIDE = -125 * D;
 
 const RAIL = HULL.F?.RAIL ?? { x: 10, w: 2.4, z: [6, -8] };
 const LOOK = {
-  up: { at: [20.5, -10.5], s: 1, tint: [1.5, 1.6, 1.8], lamps: true },
-  down: { at: [24.5, 8], s: 1.3, tint: [.2, .17, .13], lamps: false },
+  up: { at: [20.5, -10.5], rail: 1, tint: [1.5, 1.6, 1.8], lamps: true },
+  down: { at: [20.5, 8.5], rail: 0, tint: [.2, .17, .13], lamps: false },
 };
 const PASS = [
   { t: 6.6, v: 420, lamp: 4 },
@@ -388,8 +387,7 @@ export function upper(mw, body, far, fov) {
   // brighter once the camera is off, so the pod still reads in the bay from a few hundred meters.
 
   const pod = new THREE.Group(), shell = new THREE.Group();
-  const podBody = new THREE.MeshStandardMaterial({ color: 0x2a313e, metalness: .7, roughness: .42, flatShading: true });
-  const podLit = new THREE.MeshBasicMaterial({ vertexColors: true });
+  const podBody = hullMaterial(), podLit = litMaterial();
   shell.add(new THREE.Mesh(POD.body, podBody), new THREE.Mesh(POD.lit, podLit));
   pod.add(shell);
   scene.add(pod);
@@ -406,15 +404,15 @@ export function upper(mw, body, far, fov) {
 
   // ---------- pods on the heavy track ----------
 
-  // The terminal's beanpod, clamps toward the rails, its lit bands tinted for its rail, with lamps on its nose and
+  // The terminal's cargo pod, arms toward the rails, its lit bands tinted for its rail, with lamps on its nose and
   // tail a few meters wide. A soft trail follows it past the rider, as long as 1/60 s of that run and
   // never under 40 m from the eye. The two rails run from Station Up's mouth to the terminal's: slim, pale metal, so
   // they read as track.
 
-  const dotTex = dot(), BP = beanpod(THREE, RGB, 7.8, 13.65), passBody = new THREE.MeshStandardMaterial({ color: 0xaeb6c0, metalness: .5, roughness: .45 });
+  const dotTex = dot(), BP = beanpod({ kind: 'cargo' }), passBody = hullMaterial();
   const trailTex = trail(), TRAIL_GEO = new THREE.PlaneGeometry(1, 1);
   const passers = PASS.map(p => {
-    const g = new THREE.Group(), lit = new THREE.MeshBasicMaterial({ vertexColors: true });
+    const g = new THREE.Group(), lit = litMaterial();
     const lamp = (c, w) => {
       const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: dotTex, color: c, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
       s.scale.setScalar(w);
@@ -433,16 +431,15 @@ export function upper(mw, body, far, fov) {
 
   function dress(p, rail) {
     const k = LOOK[rail], up = rail === 'up' ? 1 : -1;
-    p.rail = rail; p.len = 2 * BP.h * k.s;
-    p.g.scale.setScalar(k.s);
-    p.g.rotation.y = -Math.atan2(k.at[1], k.at[0]);
+    p.rail = rail; p.len = 2 * BP.h;
+    p.g.rotation.y = -Math.atan2(k.at[1] - RAIL.z[k.rail], k.at[0] - RAIL.x);
     for (const o of [p.g, p.streak]) o.position.set(k.at[0], 0, k.at[1]);
     p.lit.color.setRGB(...k.tint);
     p.nose.material.color.setRGB(...k.tint).multiplyScalar(2.5);
     p.nose.visible = p.tail.visible = k.lamps;
     p.nose.position.y = up * (BP.h + 1.5); p.tail.position.y = -up * (BP.h + 1.5);
     p.streak.material.color.setRGB(...k.tint).multiplyScalar(.6);
-    p.streak.scale.x = 1.6 * BP.r * k.s;
+    p.streak.scale.x = 1.6 * BP.r;
   }
   // The rails glow enough that a shaded face reads as dark steel, not as a black line beside the other rail.
 
@@ -599,7 +596,7 @@ export function upper(mw, body, far, fov) {
     cam.quaternion.setFromRotationMatrix(_m.lookAt(_p, _a, UP));
     if (roll) cam.quaternion.multiply(_q.setFromAxisAngle(Z, roll * smooth(tau, .55, 1)));
     const off = Math.hypot(Math.hypot(cam.position.x - PODC.x, cam.position.z - PODC.z), Math.max(0, Math.abs(cam.position.y - PODC.y) - (POD.h - POD.r)));
-    const k = smooth(off, POD.r + 26, POD.r + 40);
+    const k = smooth(off, 33.8, 47.8);
     shell.visible = k > 0;
     for (const m of [podBody, podLit]) { m.transparent = k < 1; m.opacity = k; m.depthWrite = k === 1; }
     return cam;
@@ -714,7 +711,9 @@ export function upper(mw, body, far, fov) {
     rails.visible = y1 > y0 + 1;
     for (const m of rails.children) { m.position.y = (y0 + y1) / 2; m.scale.y = Math.max(1, y1 - y0); }
     if (out) { if (pod.parent !== C.body) C.body.add(pod); pod.position.set(0, body.dockY, 0); } else if (pod.parent !== scene) { scene.add(pod); pod.position.set(0, 0, 0); }
-    podLit.color.setScalar(1 + 1.6 * smooth(cam.position.distanceTo(PODC), 30, 200));
+    const bay = HULL.inBay(h - ALT), dim = HULL.BAY_POD;
+    podBody.color.setScalar(lerp(1, dim.hull, bay));
+    podLit.color.setScalar((1 + 1.6 * smooth(cam.position.distanceTo(PODC), 30, 200)) * lerp(1, dim.lit, bay));
 
     // Each passing pod on the rail that runs the rider's way, at its height, and its trail behind it, head on the pod,
     // turned to face the eye. Pods show only along the rails and fade into either mouth.

@@ -8,7 +8,7 @@
 
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { climber } from '../landmarks/hall.js';
+import { climber, hullMaterial, litMaterial, lod } from '../landmarks/pod.js';
 import { TAU, D, rand, seed, pause, spans, WIDE, windows, plates, ribbons, markers, mod, finish, std, glow, tri, arc, box, ball, cyl, trim, radial, polar, slot, outline, rod, disc, fin,
   beads, dome, funnel, at, room, floors, sphereFloors, boxFloors, geo, quads } from './parts.js';
 import { kick } from '../landmarks/beanstalk.js';
@@ -79,7 +79,8 @@ function down(m, y, up = false) {
   for (const [f, n, k] of [[.12, 20, 'warm'], [.88, 12, 'lamp']]) studs(n, MOUTH + (BAY - MOUTH) * f + nr * .6, 122 - 12 * f + nv * .6, .9, k);
 
   // The bay: dark plated walls, one gallery that looks in on the docked pods, two lit rings, and lamps under its
-  // roof. A berth on each face of the tether: two arms hold a climber's frame, and a gangway reaches its pod's door.
+  // roof. A berth on each face of the tether: two arms hold a climber's frame, and a gangway with a boarding lip
+  // reaches the port on its pod's outer side.
 
   for (const [a, b, k] of [[56, 84, 'keel'], [84, 90, 'band'], [90, 110, 'keel']]) ring(BAY, BAY + 2, a, b, k);
   for (const v of [66, 104]) trim(m, BAY, ...ys(v - .5, v + .5), 0, TAU, 'dim');
@@ -91,8 +92,9 @@ function down(m, y, up = false) {
       box(m, BAY - 7.9, 3, 3, sx * (BAY + 7.9) / 2, berth, f * 3.2, 'keel');
       box(m, BAY - 12, .6, .6, sx * (BAY + 12) / 2, berth + 1.9, f * 3.2, 'warm');
     }
-    box(m, 4, 4, BAY - 18.3, 0, berth - 18.85, f * (BAY + 18.3) / 2, 'band');
-    box(m, 1, .6, BAY - 19, 0, berth - 21.15, f * (BAY + 19) / 2, 'warm');
+    box(m, 4, 4, BAY - 18.3, 0, berth - 21.65, f * (BAY + 18.3) / 2, 'band');
+    box(m, 1, .6, BAY - 19, 0, berth - 23.95, f * (BAY + 19) / 2, 'warm');
+    box(m, 2.4, .3, 4, 0, berth - 23.5, f * 16.6, 'keel');
   }
   if (up) return;
 
@@ -509,15 +511,16 @@ export async function midway(wait = () => Promise.resolve()) {
   // held, and climbers that set out before it lets go stay hidden. Lanes: 0 up into Down, 1 down out of Down, 2 up
   // out of Up, 3 down into Up.
 
-  const CL = climber(THREE, { WARM: [1.7, 1.25, .8], WHITE: [2.4, 2.4, 2.6], CYAN: [.35, 1.4, 2.2], GREEN: [.3, 2.2, .7] });
+  const CL = climber();
   const GAP = 5.1, FLEET = 4, RUN = 7000, KICK = kick(), BRAKE = KICK.at(RUN), DWELL = 1.5, LIFT = 3, TRIP = BRAKE + DWELL + LIFT;
   const LANES = [
     { face: 1, inbound: true, ...plan.berths.down, t0: 0 }, { face: -1, inbound: false, ...plan.berths.down, t0: GAP * .5 },
     { face: 1, inbound: false, ...plan.berths.up, t0: GAP * .25 }, { face: -1, inbound: true, ...plan.berths.up, t0: GAP * .75 },
   ].map(l => ({ ...l, held: false, resumed: -Infinity }));
   const CN = LANES.length * FLEET;
-  const climbBody = new THREE.InstancedMesh(CL.body, std(0x2a313e, { metalness: .7, roughness: .42, flatShading: true }), CN);
-  const climbLit = new THREE.InstancedMesh(CL.lit, new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color().setScalar(1.6) }), CN);
+  const climbBody = new THREE.InstancedMesh(CL.body, hullMaterial(), CN);
+  const climbLit = new THREE.InstancedMesh(CL.lit, litMaterial({ color: new THREE.Color().setScalar(1.6) }), CN);
+  lod([climbBody, climbLit], CL, climber({ detail: 'far' }));
   for (const o of [climbBody, climbLit]) { o.frustumCulled = false; group.add(o); }
   const cq = new THREE.Quaternion(), cp = new THREE.Vector3(), cs = new THREE.Vector3(), cm = new THREE.Matrix4(), UP_AXIS = new THREE.Vector3(0, 1, 0);
 
