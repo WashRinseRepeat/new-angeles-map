@@ -1,9 +1,9 @@
 // L'Hôtel Tycho. A glass conservatory stands on the rim of its crater, with winged vaults to both sides and six tiers of
 // rooms that step down over the edge. An arboretum floats above the glass on a field that three needles
-// hold. Water and guests cross the open gap between the two gardens in a column of light. The hotel and its arboretum are canon; every shape is INVENTED.
+// hold. Below the tiers a lower house steps down the slope to the Melange Loop's stop, round a tall glass atrium. Water and guests cross the open gap between the two gardens in a column of light. The hotel and its arboretum are canon; every shape is INVENTED.
 // This file builds its own tube-lev halt. The city's line meets the platform's outer end at [1000, 13955], north.
 
-import { RELIEF, SITES } from '../layout.js';
+import { PLAN, RELIEF, SITES } from '../layout.js';
 import { person } from './tranquility.js';
 import { figure, hopper } from './arena.js';
 import { embers } from './melange.js';
@@ -313,6 +313,172 @@ export function strollers(K, paths, { s = 1.5, trim = 0xffe0a0, arms = 0, glow =
 
 // ---------- the hotel ----------
 
+// The lower house faces the tube-lev. Seven blocks of three floors step down the slope from the lowest tier to a lobby
+// level with the stop's platforms. A glass atrium leans against their middle between two inclined lifts, and a glazed
+// bridge runs to the station. Ribs and lit soffits carry the tiers that reach out past the house on both sides.
+// on(rho, s, y) gives points along the rim. halves, front and top describe the tiers, and edge(k, u) is a tier's front.
+
+const HOUSE = { blocks: 7, h: 18.4, step: 11.3, half: 60, taper: 3.6, atrium: 13.5, lobby: 13.6 };
+
+function lowerHouse(K, { on, rho0, halves, front, top, edge, glass, suites, G, N, WARM }) {
+  const { THREE, V, at, rnd, lerp } = K, { blocks: B, h: H, step, atrium: A } = HOUSE, STONE = { color: 0x8f8779, glow: .09 }, DECK = { color: 0x8d8475, gloss: .2, glow: .1 }, PALE = { color: 0x8f8e88, kind: 6, glow: .4, gloss: .5 };
+
+  // A curved slab from front a(u) to back b(u), between heights y0 and y1. faces names the sides to draw: top, bottom,
+  // front, ends.
+
+  const slab = (a, b, y0, y1, u0, u1, o, faces = 'tbfe', m = Math.max(2, Math.round((u1 - u0) / 4))) => {
+    const pos = [], q = (u, r, y) => { const p = on(r, u, y); return [p.x, p.y, p.z]; }, quad = (a, b, c, d) => pos.push(...a, ...b, ...c, ...a, ...c, ...d), has = c => faces.includes(c);
+    for (let i = 0; i < m; i++) {
+      const u = lerp(u0, u1, i / m), v = lerp(u0, u1, (i + 1) / m), a0 = a(u), a1 = a(v), b0 = Math.max(a0, b(u)), b1 = Math.max(a1, b(v));
+      if (has('t')) quad(q(u, a0, y1), q(v, a1, y1), q(v, b1, y1), q(u, b0, y1));
+      if (has('b')) quad(q(u, b0, y0), q(v, b1, y0), q(v, a1, y0), q(u, a0, y0));
+      if (has('f')) quad(q(u, a0, y0), q(v, a1, y0), q(v, a1, y1), q(u, a0, y1));
+    }
+    if (has('e')) for (const [u, e] of [[u0, 1], [u1, 0]]) { const c = [q(u, b(u), y0), q(u, a(u), y0), q(u, a(u), y1), q(u, b(u), y1)]; quad(...(e ? c : c.reverse())); }
+    K.add(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)), o);
+  };
+  const off = (f, d) => u => f(u) + d, line = (f, d, y, u0, u1, k = 1.5, w = .25, h = .4, faces = 'bf') => slab(off(f, d), off(f, d + w), y, y + h, u0, u1, { color: WARM, glow: k }, faces);
+
+  // A rib: a stone fin whose curved, lit edge runs from the front of a floor at height y down to the ground.
+
+  const rib = (u, tip, y, foot, w = 1.1) => {
+    const g = on(foot, u), end = at(g.x, g.z) - 2, n = 8, pos = [], a = u / rho0, side = new V(Math.cos(a) * w / 2, 0, Math.sin(a) * w / 2);
+    if (y - end < 7) return;
+    const c = t => { const r = (1 - t) ** 2 * tip + 2 * t * (1 - t) * (foot - 1) + t * t * foot, h = (1 - t) ** 2 * y + 2 * t * (1 - t) * lerp(y, end, .22) + t * t * end; return on(r, u, h); }, back = t => { const p = c(t), q = c(Math.min(1, t + .02)), o = c(Math.max(0, t - .02)), d = q.sub(o).normalize(), k = lerp(2.2, 3.6, t); return t === 0 ? on(tip + 5, u, y) : p.add(new V(0, -d.z * k, d.y * k)); }, push = (...p) => { for (const v of p) pos.push(v.x, v.y, v.z); };
+    for (let i = 0; i < n; i++) {
+      const p = c(i / n), q = c((i + 1) / n), P = back(i / n), Q = back((i + 1) / n);
+      for (const e of [-1, 1]) { const m = v => v.clone().addScaledVector(side, e), f = [m(p), m(q), m(Q), m(P)]; if (e < 0) f.reverse(); push(f[0], f[1], f[2], f[0], f[2], f[3]); }
+      K.beam(p, q, w * 1.5, .7, { color: 0xa9a598, gloss: .3, glow: .12 });
+      if (i < 5) K.beam(p.clone().add(new V(0, -.5, .3)), q.clone().add(new V(0, -.5, .3)), .3, .25, { color: WARM, glow: 1.9 - i * .25, kind: 6 });
+    }
+    K.add(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)), { ...STONE, glow: .14 });
+  };
+
+  // ---------- under the tiers ----------
+
+  halves.forEach((s, k) => {
+    const y = top(k) - 7.7, f = u => edge(k, u), back = () => front(k) + 24.5, inner = k < 5 ? halves[k + 1] - 6 : 0;
+    slab(off(f, 1.6), back, y - .1, y, -s, s, { color: 0xa08a6c, glow: .2 }, 'b');
+    for (const [d, g] of [[4.5, 1.2], [9.5, .7]]) line(f, d, y - .35, -s + 4, s - 4, g, .4, .2);
+    if (k < 5) for (const e of [-1, 1]) { const n = Math.max(2, Math.round((s - 7 - inner) / 9)); for (let i = 0; i < n; i++) { const u = e * lerp(inner + 3, s - 7, i / (n - 1)); rib(u, f(u) + 2.4, y, front(k) + 15); }
+
+      // A gallery of suites hangs behind the ribs, and lamps light the ground at their feet.
+
+      const a = e * (inner + 8), b = e * (s - 5), [u0, u1] = e > 0 ? [a, b] : [b, a], m = Math.round((u1 - u0) / 6), R = front(k) + 19.5, g = on(R, (u0 + u1) / 2), deep = y - at(g.x, g.z) > 17 ? 2 : 1;
+      for (let i = 0; i < m; i++) suites.pane(on(R, lerp(u0, u1, i / m)), on(R, lerp(u0, u1, (i + 1) / m)), y - 5.8 * deep, y - .4, { floors: deep, tint: i % 2 ? 0xffc890 : 0xffb478, k: .9 });
+      slab(() => R - 1.6, () => R + 8, y - 5.8 * deep - .8, y - 5.8 * deep, u0 - 1, u1 + 1, DECK, 'tbfe'); line(() => R - 1.8, 0, y - 5.8 * deep - .7, u0 - 1, u1 + 1, 1.2);
+      const l = on(front(k) + 8, (u0 + u1) / 2); K.pool(l.x, l.z, 30, .45, [1, .78, .48]);
+    }
+  });
+
+  // ---------- blocks ----------
+
+  const TOP = top(5) - 7.6, F = j => front(5) + 7 - step * j, half = j => HOUSE.half - HOUSE.taper * j, smooth = THREE.MathUtils.smoothstep;
+  const wave = j => u => { const s = half(j), e = Math.min(1, Math.max(0, (Math.abs(u) - s + 16) / 16)); return F(j) - 6 * Math.abs(Math.sin(Math.PI * (u / 34 + j / 2))) ** .8 * smooth(Math.abs(u), A, A + 12) * (1 - e) + 8 * (1 - Math.sqrt(1 - e * e)); };
+  for (let j = 0; j < B; j++) {
+    const s = half(j), f = wave(j), y1 = TOP - H * j, y0 = y1 - H, back = () => F(j) + 32, n = Math.round(s * 2 / 6);
+    slab(off(f, 1.7), back, y0, y1, -s, s, STONE, 'fbe');
+    for (let i = 0; i < n; i++) {
+      const u = -s + 2 * s * i / n, v = u + 2 * s / n;
+      suites.pane(on(f(u) + 1.5, u), on(f(v) + 1.5, v), y0 + .3, y1 - 1.2, { floors: 3, tint: [0xffc890, 0xffb478, 0xffe0bc, 0xffa890][(i * 7 + j * 3) % 4], k: 1.05 });
+      if (i && Math.abs(u) > A) K.beam(on(f(u) + .7, u, y0), on(f(u) + .7, u, y1 - .9), .45, 2, { color: 0xb9b3a6 });
+    }
+    for (const g of [1, 2]) { const y = y0 + g * (H - .9) / 3; slab(off(f, -.7), off(f, 1.7), y - .35, y + .15, -s + 1, s - 1, DECK); line(f, -.85, y - .3, -s + 1, s - 1, 1, .15, .25, 'f'); }
+
+    // The ends have rooms and balconies too, back to where the slope cuts them off.
+
+    for (const e of [-1, 1]) {
+      const a = f(s) + 1.5, q = d => on(a + d, e * (s + .15)), out = (d, y) => on(a + d, e * (s + .8), y);
+      for (let i = 0; i < 4; i++) suites.pane(q((e > 0 ? i : i + 1) * 6), q((e > 0 ? i + 1 : i) * 6), y0 + .3, y1 - 1.2, { floors: 3, tint: i % 2 ? 0xffc890 : 0xffe0bc, k: 1 });
+      for (const g of [0, 1, 2]) { const y = y0 + g * (H - .9) / 3 - .1; K.beam(out(-1, y), out(25, y), 1.7, .5, DECK); K.beam(on(a - 1, e * (s + 1.75), y), on(a + 25, e * (s + 1.75), y), .15, .25, { color: WARM, glow: 1, kind: 6 }); }
+    }
+
+    // The terrace in front of a block roofs the block below it.
+
+    const low = j < B - 1 ? wave(j + 1) : () => F(B), w = j < B - 1 ? half(j + 1) + .2 : half(j) - 2;
+    slab(off(low, -2.2), back, y0 - .9, y0, -w, w, DECK); line(low, -2.5, y0 - .7, -w, w); line(low, .9, y0 - 1.2, -w + 1, w - 1, 1.3);
+    slab(off(low, -2.1), off(low, -2), y0 + .1, y0 + 1.2, -w, w, { color: 0x9fd0ea, glow: .5, kind: 6, gloss: .8 }, 'f');
+    for (const e of [-1, 1]) {
+      const u0 = Math.min(e * (A + 4), e * (w - 9)), u1 = Math.max(e * (A + 4), e * (w - 9));
+      slab(off(low, .2), off(low, 2.6), y0, y0 + 1, u0, u1, { color: 0x4f5a44 }, 'tfe');
+      for (let i = 0; i < 4; i++) { const u = lerp(u0, u1, (i + rnd()) / 4), p = on(low(u) + 1.4, u); N.lunar(p.x, y0 + .9, p.z, 2.8 + rnd() * 1.6); }
+      for (const g of [.3, .8]) { const p = on(low(lerp(u0, u1, g)) + 5, lerp(u0, u1, g)); K.drum(p.x, y0, p.z, .12, .12, 2.6, { seg: 5, color: 0x6a665c }); K.drum(p.x, y0 + 2.6, p.z, .55, .35, .6, { seg: 6, color: WARM, glow: 2.4, kind: 6 }); }
+    }
+    if (j < B - 1) for (const u of [-8, 0, 8]) { const p = on(F(j + 1) + 3 + rnd() * 3, u + rnd() * 2); if (u) G.palm(p.x, y0, p.z, 9 + rnd() * 3); else G.bush(p.x, y0, p.z, 3); }
+  }
+
+  // ---------- atrium ----------
+
+  const FOOT = TOP - H * B, face = y => F(0) - 3.5 - step * (TOP - y) / H, hull = (v, y, g = 0) => on(face(y) - 5 * Math.cos(v * Math.PI / 2) - g, v * (A + g * .4), y), rows = B * 3;
+  glass.grid(12, rows, (u, v) => hull(u * 2 - 1, lerp(TOP, FOOT, v)), WARM, 1.8);
+  for (let i = 0; i <= 6; i++) for (let j = 0; j < B; j++) K.beam(hull(i / 3 - 1, TOP - H * j), hull(i / 3 - 1, TOP - H * (j + 1)), i % 6 ? .4 : 1, i % 6 ? .6 : 1.4, { ...PALE, color: 0xd9c8a4, glow: .8 });
+  for (let r = 3; r < rows; r += 3) { const y = lerp(TOP, FOOT, r / rows); for (let i = 0; i < 6; i++) K.beam(hull(i / 3 - 1, y, .3), hull((i + 1) / 3 - 1, y, .3), .6, .7, { color: WARM, glow: 1.5, kind: 6 }); }
+
+  // A chandelier of glass drops hangs through the atrium.
+
+  for (let i = 0; i < 56; i++) { const y = lerp(TOP - 6, FOOT + 4, i / 55), a = i * 2.4, r = 1.2 + 1.6 * rnd(), p = on(face(y) - 1.5, 0, y); K.add(ico(.55 + rnd() * .35, 0), { color: i % 4 ? 0xffd8a0 : 0xd8fbff, glow: 2.2, kind: 6, at: [p.x + Math.cos(a) * r, y, p.z + Math.sin(a) * r * .6] }); }
+
+  // Inclined lifts climb both sides of the glass.
+
+  const rail = (e, y) => on(face(y) - 1.6, e * (A + 2.6), y);
+  for (const e of [-1, 1]) for (const d of [-1.3, 1.3]) { const x = new V(d, 0, 0); K.beam(rail(e, TOP).add(x), rail(e, FOOT - 11).add(x), .4, .6, { color: 0x8f8e88, gloss: .5 }); K.beam(rail(e, TOP).add(x).add(new V(0, 0, .4)), rail(e, FOOT - 11).add(x).add(new V(0, 0, .4)), .14, .14, { color: 0xd8fbff, glow: 1.3, kind: 6 }); }
+  const cars = K.copies(S => { S.box(0, 0, 0, 3.6, .5, 3.4, { color: 0x8f8e88 }).box(0, .5, 0, 3.3, 3.1, 3.1, { color: 0xffd090, glow: .75, kind: 6 }).box(0, 3.6, 0, 3.7, .5, 3.5, { color: 0x8f8e88 }); for (const x of [-1.65, 0, 1.65]) S.box(x, .5, 1.6, .18, 3.1, .18, { color: 0x4a4640 }); }, Array.from({ length: 4 }, () => new THREE.Matrix4()), { moving: true });
+
+  // ---------- lobby ----------
+
+  const L = FOOT - HOUSE.lobby, W = half(B - 1) - 4, door = u => F(B) + 1 + 9 * Math.max(0, (Math.abs(u) - W + 12) / 12) ** 2, apron = u => F(B) - 9 + 14 * smooth(Math.abs(u), 12, W + 3);
+  slab(apron, () => F(B) + 34, L - 1.4, L, -W - 3, W + 3, { color: 0xb0a48c, gloss: .5, glow: .12 }); line(apron, -.25, L - 1, -W - 3, W + 3, 1.8, .25, .5); slab(off(apron, .2), off(apron, .3), L, L + 1.1, -W - 3, -5.5, { color: 0x9fd0ea, glow: .4, kind: 6 }, 'f'); slab(off(apron, .2), off(apron, .3), L, L + 1.1, 5.5, W + 3, { color: 0x9fd0ea, glow: .4, kind: 6 }, 'f');
+  slab(() => F(B) + 14, () => F(B) + 34, L, FOOT - .9, -W, W, { color: 0x9a7448, glow: .26 }, 'f'); slab(() => F(B) + 13, () => F(B) + 34, L, FOOT - .9, -W - .2, W + .2, STONE, 'e');
+  for (let i = 0; i < 10; i++) suites.pane(on(F(B) + 13.7, lerp(-W, W, i / 10)), on(F(B) + 13.7, lerp(-W, W, (i + 1) / 10)), L + 7, FOOT - 1.4, { tint: i % 2 ? 0xffc890 : 0xffe0bc });
+  slab(() => F(B) + 10.5, () => F(B) + 14, L + 6.2, L + 6.8, -W, W, DECK); line(() => F(B) + 10.3, 0, L + 6.3, -W, W, 1.6);
+  glass.grid(22, 3, (u, v) => { const a = lerp(-W, W, u); return on(door(a), a, lerp(L, FOOT - .9, v)); }, WARM, 1.2);
+  for (let i = 0; i <= 12; i++) { const u = lerp(-W, W, i / 12); if (i !== 6) K.beam(on(door(u), u, L), on(door(u), u, FOOT - .9), .5, 1, PALE); if (i % 2) { K.beam(on(F(B) + 13.6, u, L), on(F(B) + 13.6, u, L + 6), 2.6, .5, { color: 0xffd9a0, glow: .8 }); } else { const p = on(F(B) + 9, u); K.drum(p.x, L, p.z, .8, .8, FOOT - L - .9, { seg: 10, color: 0xd9d2c2, glow: .15 }); K.drum(p.x, FOOT - 3, p.z, 2.4, .9, 2, { seg: 10, color: WARM, glow: .9 }); } }
+  for (const u of [-25, -16, 16, 25]) { const p = on(F(B) + 6, u); K.drum(p.x, L, p.z, 2.4, 2, 1, { seg: 12, color: 0xd9d2c2, glow: .12 }); G.palm(p.x, L + 1, p.z, 9.5); G.bush(p.x, L + 1, p.z, 2); }
+
+  // The canopy over the doors carries the name.
+
+  const lip = u => F(B) - 10.5 + 9 * (Math.abs(u) / 18) ** 2;
+  slab(lip, () => F(B) + 2, FOOT - 1.3, FOOT - .4, -18, 18, { color: 0xb0aa9c, glow: .12 }); line(lip, -.3, FOOT - 1.1, -18, 18, 2); for (const d of [2.5, 5.5]) line(lip, d, FOOT - 1.45, -15, 15, 1.2, .35, .2);
+  K.letters('TYCHO', { at: on(F(B) - 11, 0, FOOT + 2.4), yaw: 0, size: 4.2, mode: 'lit', color: 0xfff0d0 });
+  for (const u of [-W, -W * .6, -W * .2, W * .2, W * .6, W]) rib(u, apron(u) + 1.5, L - 1.4, F(B) + 5, 1.4);
+
+  // The glazed bridge ends at the platform's edge. It follows the plan, and a stop too far off gets none.
+
+  const spot = PLAN.rides?.flatMap(r => r.stops.filter(o => o.name === "L'Hôtel Tycho").map(o => [o.at, r.pts.reduce((a, b) => (Math.hypot(b[0] - o.at[0], b[1] - o.at[1]) < Math.hypot(a[0] - o.at[0], a[1] - o.at[1]) ? b : a))]))[0];
+  if (spot) {
+    const [[x, z], p] = spot, y = at(p[0], p[1]) + p[2] - 1.9, a = on(F(B) - 8, 0, L), c = new V(x, y, z - 4), d = c.clone().sub(a).setY(0), run = d.length() - 14.5;
+    if (run > 4 && run < 60 && Math.abs(y - L) < 8) {
+      d.normalize(); const r = new V(-d.z, 0, d.x), q = (t, b, h) => a.clone().addScaledVector(d, run * t).addScaledVector(r, Math.cos(b) * 3.8).add(new V(0, lerp(0, y - L, t) + h + Math.sin(b) * 4.6, 0)), n = Math.max(2, Math.round(run / 4));
+      K.beam(q(0, Math.PI / 2, -5.3), q(1, Math.PI / 2, -5.3), 8, 1.2, { color: 0xb0a48c, glow: .12 }); glass.grid(n, 8, (u, v) => q(u, v * Math.PI, 0), WARM, 1);
+      for (let i = 0; i <= n; i++) for (let k = 0; k < 6; k++) K.beam(q(i / n, k / 6 * Math.PI, 0), q(i / n, (k + 1) / 6 * Math.PI, 0), .3, .4, PALE);
+      for (const b of [0, Math.PI]) K.beam(q(0, b, .2), q(1, b, .2), .3, .4, { color: WARM, glow: 1.8, kind: 6 });
+    }
+  }
+
+  // ---------- slope gardens ----------
+
+  // Planted ledges run on from the terraces along the slope, each at the height where it leaves the house.
+
+  const contour = (u, y) => { let a = 940, b = 1130; for (let i = 0; i < 14; i++) { const m = (a + b) / 2, p = on(m, u); if (at(p.x, p.z) < y) a = m; else b = m; } return a; };
+  for (let j = 1; j < 5; j++) for (const e of [-1, 1]) {
+    const y = TOP - H * j, a = half(j) + 1, b = a + 62 - j * 7 + (j % 2) * 9, [u0, u1] = e > 0 ? [a, b] : [-b, -a], n = 12, rim = Array.from({ length: n + 1 }, (_, i) => contour(lerp(u0, u1, i / n), y)), c = u => { const t = Math.min(n - .001, Math.max(0, (u - u0) / (u1 - u0) * n)), i = Math.floor(t); return lerp(rim[i], rim[i + 1], t - i); }, lip = u => c(u) - 5 + 4 * smooth(Math.abs(u), b - 14, b);
+    slab(lip, off(c, 3), y - 9, y - .1, u0, u1, { color: 0x857c6c, glow: .07 }, 'tfe', n); slab(off(lip, -.5), off(lip, .8), y - .5, y + .5, u0, u1, DECK, 'tbfe', n); slab(off(lip, -.4), off(lip, -.1), y - 1, y - .7, u0, u1, { color: WARM, glow: 1.5 }, 'bf', n);
+    for (let i = 0; i < 7; i++) { const u = lerp(u0 + 3, u1 - 6, (i + rnd() * .7) / 7), p = on(c(u) - 2 + rnd() * 1.5, u); N.lunar(p.x, y - .2, p.z, 3 + rnd() * 2.4); }
+    for (const g of [.2, .7]) { const u = lerp(u0, u1, g), p = on(c(u) - 3.4, u); K.drum(p.x, y, p.z, .12, .12, 2.4, { seg: 5, color: 0x6a665c }); K.drum(p.x, y + 2.4, p.z, .55, .35, .6, { seg: 6, color: WARM, glow: 2.4, kind: 6 }); }
+  }
+
+  for (const [u, rho, r, k] of [[0, F(B), 46, .8], [-48, F(4), 44, .35], [50, F(4), 44, .35]]) { const p = on(rho, u); K.pool(p.x, p.z, r, k, [1, .78, .48]); }
+
+  const m4 = new THREE.Matrix4();
+  return {
+    update(t, d) {
+      cars.visible = d < 1600; if (!cars.visible) return;
+      for (let i = 0; i < 4; i++) { const p = (t / 46 + (i >> 1) * .5 + (i % 2) * .23) % 1, u = THREE.MathUtils.smootherstep(p < .5 ? p * 2 : 2 - p * 2, .04, .96), c = rail(i % 2 ? 1 : -1, lerp(FOOT - 11, TOP - 6, u)); cars.setMatrixAt(i, m4.makeTranslation(c.x, c.y, c.z + 1.2)); }
+      cars.instanceMatrix.needsUpdate = true;
+    },
+  };
+}
+
 export default async function build(K) {
   const { THREE, V, HUE, P, at, rnd, ring, TAU, lerp } = K, [X, Z] = K.center, [rim] = RELIEF.craters, near = K.near(1000), glass = panes(K), G = garden(K), N = garden(K), suites = rooms(K), field = haze(K), pond = water(K);
   const cz = Z + 150, Y = at(X, cz), R = 88, LEVEL = Y + 126, WARM = 0xffc27a, GREEN = 0xc8ff9a, WHITE = { color: 0x8f8c84, kind: 4 };
@@ -376,8 +542,9 @@ export default async function build(K) {
   // Its front swells in bays, which shift by half a bay from tier to tier, and both ends round off.
 
   const HALF = [172, 156, 138, 116, 90, 60], BAY = 54, front = k => rim.z - (Z + 274) - 22 * k, top = k => Y + 4.5 - 7.6 * k;
+  const edgeOf = (k, u) => { const s = HALF[k], e = Math.min(1, Math.max(0, (Math.abs(u) - s + 20) / 20)); return front(k) - 8.5 * Math.abs(Math.sin(Math.PI * (u / BAY + k / 2))) ** .8 * (1 - e) + 21 * (1 - Math.sqrt(1 - e * e)); };
   HALF.forEach((s, k) => {
-    const F = front(k), T = top(k), n = Math.round(s * 2 / 6), edge = u => { const e = Math.min(1, Math.max(0, (Math.abs(u) - s + 20) / 20)); return F - 8.5 * Math.abs(Math.sin(Math.PI * (u / BAY + k / 2))) ** .8 * (1 - e) + 21 * (1 - Math.sqrt(1 - e * e)); };
+    const F = front(k), T = top(k), n = Math.round(s * 2 / 6), edge = u => edgeOf(k, u);
     const strip = (d0, d1, y0, y1, o, from = -s, to = s, m = Math.round((to - from) / 4)) => {
       const pos = [], q = (i, r, y) => { const p = on(r, lerp(from, to, i / m), y); return [p.x, p.y, p.z]; }, quad = (a, b, c, d) => pos.push(...a, ...b, ...c, ...a, ...c, ...d);
       for (let i = 0; i < m; i++) { const f = [i, i + 1].map(v => edge(lerp(from, to, v / m))), b = d1 === null ? [F + 24.5, F + 24.5] : f.map(v => v + d1), a = f.map(v => v + d0); quad(q(i, a[0], y1), q(i + 1, a[1], y1), q(i + 1, b[1], y1), q(i, b[0], y1)); quad(q(i, a[0], y0), q(i + 1, a[1], y0), q(i + 1, a[1], y1), q(i, a[0], y1)); if (d1 !== null) quad(q(i + 1, b[1], y0), q(i, b[0], y0), q(i, b[0], y1), q(i + 1, b[1], y1)); else quad(q(i, b[0], y0), q(i + 1, b[1], y0), q(i + 1, a[1], y0), q(i, a[0], y0)); }
@@ -415,19 +582,19 @@ const e0 = on(edge(u - s / n) + 1.4, u - s / n), e1 = on(edge(u + s / n) + 1.4, 
   // The slope below: boulders left by the impact, silver shrubs in their lee, and a lamp-lit path down to the floor.
 
   for (let i = 0; i < 90; i++) {
-    const u = lerp(-190, 190, rnd()), p = on(front(5) - 14 - rnd() * 95 - Math.max(0, Math.abs(u) - 60) * -.7, u), w = 1.4 + rnd() ** 3 * 8, g = new THREE.IcosahedronGeometry(w, 1), v = g.attributes.position;
+    const u = lerp(-190, 190, rnd()), p = on(front(5) - 14 - rnd() * 95 - Math.max(0, Math.abs(u) - 60) * -.7, u), rho = Math.hypot(p.x - rim.x, p.z - rim.z), under = Math.abs(u) < 130 && rho > front(5) - (Math.abs(u) < HOUSE.half + 6 ? 90 : 16), w = 1.4 + rnd() ** 3 * 8, g = new THREE.IcosahedronGeometry(w, 1), v = g.attributes.position;
     for (let k = 0; k < v.count; k++) { const d = .78 + .4 * Math.abs(Math.sin(v.getX(k) * 2.1 / w + v.getY(k) * 3.3 / w + v.getZ(k) * 2.7 / w + i)); v.setXYZ(k, v.getX(k) * d, v.getY(k) * d * .7, v.getZ(k) * d); }
-    g.computeVertexNormals(); K.add(g, { color: K.HUE.soil, kind: 10, at: [p.x, at(p.x, p.z) + w * .15, p.z] });
-    if (i % 2) for (let k = 0; k < 3; k++) { const x = p.x + (k - 1) * 2.4, z = p.z + w * .8 + 1 + rnd(); N.lunar(x, at(x, z), z, 1.8 + rnd() * 2.4); }
+    g.computeVertexNormals(); if (!under) K.add(g, { color: K.HUE.soil, kind: 10, at: [p.x, at(p.x, p.z) + w * .15, p.z] });
+    if (i % 2 && !under) for (let k = 0; k < 3; k++) { const x = p.x + (k - 1) * 2.4, z = p.z + w * .8 + 1 + rnd(); N.lunar(x, at(x, z), z, 1.8 + rnd() * 2.4); }
   }
-  { const way = i => { const p = on(front(5) - 14 - i * 4.4, 44 * Math.sin(i * .62) + 20); return new V(p.x, at(p.x, p.z) + .25, p.z); };
+  { const way = i => { const p = on(front(5) - 24 - i * 4, 20 * Math.sin(i * .62) + lerp(46, 100, Math.min(1, i / 4))); return new V(p.x, at(p.x, p.z) + .25, p.z); };
     await K.rest();
     for (let i = 0; i < 24; i++) { K.beam(way(i), way(i + 1), 2.6, .5, { color: 0x8b8375 }); const p = way(i), q = way(i + 1), e = i % 2 ? 1 : -1, x = p.x - (q.z - p.z) * .4 * e, z = p.z + (q.x - p.x) * .4 * e; near.bar(new V(x, p.y - .5, z), new V(x, p.y + 1.6, z), .1, { color: 0x6a665c }); K.beacon(new V(x, p.y + 1.8, z), 0xffc27a, { size: .55 }); if (i % 3 === 0) K.pool(x, z, 15, .7, [1, .76, .44]); } }
 
   // The glass pier: a round bar at its end, over the drop.
 
   { const T = top(5) - .6, a = on(front(5) + 4, 0, T), b = on(front(5) - 58, 0, T), foot = on(front(5) - 14, 0); foot.y = at(foot.x, foot.z) - 2;
-    K.beam(a, b, 7, 1.4, { color: 0xa9a598, gloss: .4 }); for (const e of [-1, 1]) { K.beam(a.clone().add(new V(e * 3.7, .2, 0)), b.clone().add(new V(e * 3.7, .2, 0)), .3, .5, { color: WARM, glow: 2, kind: 6 }); K.beam(foot.clone().add(new V(e * 9, 0, 0)), b.clone().add(new V(e * 3, -1, -6)), 1.6, 2.4, { color: 0xaab0ae, gloss: .4 }); }
+    K.beam(a, b, 7, 1.4, { color: 0xa9a598, gloss: .4 }); for (const e of [-1, 1]) { K.beam(a.clone().add(new V(e * 3.7, .2, 0)), b.clone().add(new V(e * 3.7, .2, 0)), .3, .5, { color: WARM, glow: 2, kind: 6 }); K.beam(foot.clone().add(new V(e * 21, 0, 0)), b.clone().add(new V(e * 3, -1, -6)), 1.6, 2.4, { color: 0xaab0ae, gloss: .4 }); }
     K.drum(b.x, T - 5, b.z, 5, 15.4, 5.6, { seg: 28, color: 0xa9a598, gloss: .4 }); K.drum(b.x, T - 2.2, b.z, 13.6, 15.7, .5, { seg: 28, open: true, color: WARM, glow: 2, kind: 6 });
     K.glass(b.x, b.z, 15, { y: T + .5, h: .55, ribs: 12, rings: 1, collar: 1, tint: WARM, glow: 1.8 }); K.drum(b.x, T + .6, b.z, 4.4, 4.4, 1.5, { seg: 18, color: 0xffb060, glow: 1.4, kind: 6 });
     ring(8, t => figure(near, K, b.x + Math.cos(t) * 8, T + .7, b.z + Math.sin(t) * 8, rnd() * TAU, { color: [0x1d2430, 0xf0e6d6][rnd() < .5 ? 0 : 1], trim: WARM })); }
@@ -541,6 +708,9 @@ const e0 = on(edge(u - s / n) + 1.4, u - s / n), e1 = on(edge(u + s / n) + 1.4, 
   for (const [x, z, r, light] of [[X - 128, Z - 40, 24, 'emerald'], [X + 128, Z - 46, 24, 'emerald'], [X + 196, Z + 14, 15, 'white']]) { const T = K.pad(x, z, r, { light, mark: 'h' }); K.pool(x, z, r * 1.8, 1, [.85, 1, .85]); if (x > X) hopper(K, K, x, T + .25, z, 1.2 + r * .1, { s: r / 16, color: 0xf4f1e8, trim: WARM }); }
   for (const e of [-1, 1]) K.tube([[X + e * 104, Z - 32], [X + e * 66, Z + 66], [X + e * 60, cz - 66]], 2.4, { windows: true, bandColor: WARM });
 
+  await K.rest();
+  const house = lowerHouse(K, { on, rho0, halves: HALF, front, top, edge: edgeOf, glass, suites, G, N, WARM });
+
   G.into(K); N.into(K, { glow: .6, gloss: .2 });
   await K.rest();
   glass.mesh(); suites.mesh(); field.mesh(); pond.mesh();
@@ -556,7 +726,7 @@ const e0 = on(edge(u - s / n) + 1.4, u - s / n), e1 = on(edge(u + s / n) + 1.4, 
     update(t, dt, cam, d) {
       const lift = 1.8 * Math.sin(t * TAU / 14), HEAD = CROWN + lift;
       air.position.y = LEVEL + lift; air.rotation.y = t * .012;
-      people(t, d);
+      people(t, d); house.update(t, d);
       const on = d < 3500; drops.visible = car.visible = on; if (!on) spray.visible = wing.visible = false;
       if (!on) return;
       beads.forEach((b, i) => { const u = (t / fall + b.u) % 1, w = b.s * (1.25 - .4 * u), r = b.r * (.4 + .6 * u); drops.setMatrixAt(i, m4.makeScale(w, b.s * (1.2 + 1.8 * u), w).setPosition(X + Math.cos(b.a) * r, HEAD - (HEAD - FOOT) * u * u, cz + Math.sin(b.a) * r)); });

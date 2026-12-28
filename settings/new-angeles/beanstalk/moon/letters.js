@@ -4,7 +4,8 @@
 import * as THREE from 'three';
 import { lit } from './kit.js';
 
-// 12 x 12 cells of 128 px. The block is a solid cell for holo panels. Latin text is set in capitals.
+// 12 x 12 cells of 128 px. The block is a solid cell for holo panels. Latin text is set in capitals. Any other character,
+// such as an accented capital, takes a spare cell on its first use (glyph).
 
 const GLYPHS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-.:'&/+!#@,?\u25a0\u6708\u306e\u90fd\u795e\u793e\u5929"
   + "АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ"
@@ -14,22 +15,35 @@ let sheet = null;
 
 function atlas() {
   if (sheet) return sheet;
-  const cv = document.createElement('canvas'), g = cv.getContext('2d'), adv = {};
+  const cv = document.createElement('canvas'), g = cv.getContext('2d'), adv = {}, cell = {};
   cv.width = cv.height = N * C;
   g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
-  [...GLYPHS].forEach((ch, i) => {
-    const x0 = (i % N) * C, y0 = Math.floor(i / N) * C;
+  const draw = ch => {
+    const i = Object.keys(cell).length, x0 = (i % N) * C, y0 = Math.floor(i / N) * C;
+    cell[ch] = [(i % N) / N, 1 - (Math.floor(i / N) + 1) / N];
     if (ch === '\u25a0') { g.fillRect(x0 + 6, y0 + 6, C - 12, C - 12); adv[ch] = 1; return; }
     const cjk = ch.charCodeAt(0) > 0x3000;
     g.font = cjk ? '600 84px "Hiragino Sans", "Noto Sans CJK JP", "Yu Gothic", "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif' : '700 100px "Arial Narrow", "Helvetica Neue", Arial, sans-serif';
     adv[ch] = Math.min(g.measureText(ch).width, 120) / CAP;
     g.fillText(ch, x0 + C / 2, y0 + BASE, 120);
-  });
+  };
+  [...GLYPHS].forEach(draw);
   const tex = new THREE.CanvasTexture(cv);
   tex.anisotropy = 8;
   tex.colorSpace = THREE.SRGBColorSpace;
-  sheet = { tex, adv, cell: Object.fromEntries([...GLYPHS].map((ch, i) => [ch, [(i % N) / N, 1 - (Math.floor(i / N) + 1) / N]])) };
+  sheet = { tex, adv, cell, draw };
   return sheet;
+}
+
+// The atlas character for ch. A new one is drawn into a spare cell. On a full atlas an accented letter falls back to its plain one.
+
+function glyph(ch) {
+  const A = atlas();
+  if (A.cell[ch] || !ch.trim()) return ch;
+  if (Object.keys(A.cell).length < N * N) { A.draw(ch); A.tex.needsUpdate = true; return ch; }
+  const plain = ch.normalize('NFD')[0];
+  console.warn(`letters: the atlas is full, "${ch}" shows as "${A.cell[plain] ? plain : ' '}"`);
+  return plain;
 }
 
 const HOLO_V = `
@@ -78,7 +92,7 @@ export function signSet(light) {
     add(K, text, o = {}) {
       const A = atlas(), { at: p, yaw = 0, size = 2, color = 0xffffff, mode = 'plain', glow = mode === 'lit' ? 2.4 : mode === 'holo' ? 1 : 0, flat = false, align = 'center', back = null, front = false, track = .06, around = 0, lift = .15 } = o;
       const f = new THREE.Vector3(-Math.sin(yaw), 0, Math.cos(yaw)), right = new THREE.Vector3().crossVectors(UP, f), up = flat ? f.clone().negate() : UP.clone(), nrm = flat ? UP : f;
-      const chars = [...text].map(ch => ch.charCodeAt(0) > 0x3000 ? ch : ch.toUpperCase()), ws = chars.map(ch => ((A.adv[ch] ?? .32) + track) * size), W = ws.reduce((s, w) => s + w, 0) - track * size;
+      const chars = [...text.normalize('NFC').toUpperCase()].map(glyph), ws = chars.map(ch => ((A.adv[ch] ?? .32) + track) * size), W = ws.reduce((s, w) => s + w, 0) - track * size;
       const Q = size * C / CAP, bottom = -size / 2 - (C - BASE) / C * Q, s0 = align === 'center' ? -W / 2 : align === 'right' ? -W : 0;
       const h = mode === 'holo', set = h ? holo : paint, id = ++seed, plate = back !== null && !flat && !h ? .12 : 0;
       _c.set(color);

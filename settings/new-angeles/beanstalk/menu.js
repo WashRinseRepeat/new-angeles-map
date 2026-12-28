@@ -12,7 +12,7 @@
 
 export const RIDE = {
   root: { midway: 50, castle: 104, moon: 182 }, midway: { root: 54, castle: 65, moon: 143 },
-  castle: { root: 104, midway: 46, moon: 90 }, moon: { root: 213, castle: 116, midway: 154 },
+  castle: { root: 104, midway: 46, moon: 90 }, moon: { root: 206, castle: 109, midway: 147 },
 };
 
 export const esc = t => String(t ?? '').replace(/[&<>"]/g, c => `&${{ '&': 'amp', '<': 'lt', '>': 'gt', '"': 'quot' }[c]};`);

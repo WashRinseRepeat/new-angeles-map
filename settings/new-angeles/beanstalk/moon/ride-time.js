@@ -68,7 +68,7 @@ export function timetable(path, windows, grid = 4) {
 
     // When the car reaches s. At a stop that is its arrival.
 
-    time(s) { const p = along(s), i = min(n - 1, Math.floor(p)), a = v[i], b = v[at(i + 1)], d = (p - i) * ds; return T[i] - t0 + (d ? wait[i] + 2 * d / max(a + sqrt(a * a + (b * b - a * a) * d / ds), 1e-6) : 0); },
+    time(s) { const p = along(s), i = min(n - 1, Math.floor(p)), a = v[i], b = v[at(i + 1)], d = min(1, p - i) * ds; return T[i] - t0 + (d ? wait[i] + 2 * d / max(a + sqrt(a * a + (b * b - a * a) * d / ds), 1e-6) : 0); },
 
     // Within a step the car speeds up evenly, so its speed has no corners either.
 

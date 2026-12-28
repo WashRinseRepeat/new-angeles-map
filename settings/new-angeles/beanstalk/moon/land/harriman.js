@@ -943,7 +943,7 @@ export default async function build(K) {
     for (const [r, h, c] of [[44.5, 5, 0xffc060], [47, 9, 0x7ae0a0]]) { S.add(new THREE.TorusGeometry(r, .7, 6, 72).rotateX(Math.PI / 2), { color: c, glow: .8, at: [X, Y + y + h, Z] }); ring(12, a => S.bar(pol(a, r, y), pol(a, r, y + h), .35, { color: PALE, seg: 5 })); }
 
     for (const [r, h, sp, c] of [[44.5, 6.3, .09, 0xffe2a0], [47, 10.3, -.07, 0xa8ffc8], [44.5, 6.3, .09, 0xffe2a0]]) for (let i = 0; i < 4; i++) { const a = i * .085 + h, p = pol(a, r, y + h); S.box(p.x, p.y, p.z, 1.7, 1.9, 3.4, { color: 0xd8dce4, kind: 10, win: sp, yaw: PHI + a }); S.box(p.x, p.y + .8, p.z, 1.85, .7, 3, { color: c, glow: 1.6, kind: 10, win: sp, yaw: PHI + a }); }
-    for (let i = 0; i < 6; i++) { const a = i / 6 * TAU + (hit?.turn ?? 0), c = pol(a, 11.4, -240); S.box(c.x, c.y, c.z, 2.8, 4, 2.8, { color: 0x4a5462, kind: 12, win: 205, gloss: i * .29 % 1, yaw: PHI + a }); S.box(c.x, c.y + .7, c.z, 3, 2.4, 3, { color: 0xfff0cc, glow: 1.7, kind: 12, win: 205, gloss: i * .29 % 1, yaw: PHI + a }); }
+    for (let i = 0; i < 6; i++) { const a = i / 6 * TAU + (hit?.turn ?? 0), c = pol(a, 11.4, -240); S.box(c.x, c.y, c.z, 2.8, 4, 2.8, { color: 0x4a5462, kind: 12, win: 205, gloss: i * .29 % 1, yaw: PHI + a }); S.box(c.x, c.y + .7, c.z, 3, 2.4, 3, { color: 0xffd9a0, glow: .6, kind: 12, win: 205, gloss: i * .29 % 1, yaw: PHI + a }); }
 
     // 6 The rings: curved terraces of middling homes that step out from the hub, in five wedges with gaps between.
 

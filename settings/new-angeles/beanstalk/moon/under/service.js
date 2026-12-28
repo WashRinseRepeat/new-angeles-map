@@ -80,7 +80,7 @@ const VERT = `
 
 const SIZES = [3, 8];
 const FRAG = `
-  uniform vec4 uSpot[LAMPS], uShine[LAMPS]; uniform vec3 uAmbient[2], uHaze; uniform float uThick;
+  uniform vec4 uSpot[LAMPS], uShine[LAMPS]; uniform vec3 uAmbient[2], uHaze; uniform float uThick, uGlow;
   uniform float uTime; varying vec4 vLook; varying vec3 vL, vN, vC, vV; ${NOISE}
   vec3 shine;
   vec3 lamps(vec3 p, vec3 n, vec3 r, float gloss) {
@@ -97,7 +97,7 @@ const FRAG = `
   }
   void main() {
     vec3 V = normalize(vV), n = normalize(vN) * (gl_FrontFacing ? 1. : -1.), p = vL, a = abs(n), base = vC, add = vec3(0.);
-    float far = length(vV), kind = floor(vLook.w + .5), glow = vLook.y, gloss = vLook.z, t = uTime;
+    float far = length(vV), kind = floor(vLook.w + .5), glow = vLook.y * uGlow, gloss = vLook.z, t = uTime;
     vec2 uv = a.y > .7 ? p.xz : vec2(a.x > a.z ? p.z : p.x, p.y);
     float px = max(length(fwidth(uv)), 1e-4), fres = pow(max(1. - max(dot(n, V), 0.), 0.), 3.);
     if (kind < .5) { base *= .86 + .28 * vnoise(uv * 1.7); add = vC * glow; gloss *= .8; }
@@ -218,7 +218,7 @@ export function stage(K, a, { side = a.side, slope = 1, lights, amb, haze, thick
   g.matrixAutoUpdate = false;
   g.matrix.makeBasis(X, UP, Z).setPosition(a.x, a.y, a.z);
   g.updateMatrixWorld(true);
-  const uniforms = { uTime: K.light.uTime, uBX: { value: new THREE.Vector4(...bx) }, uBY: { value: new THREE.Vector4(...by) }, uSlope: { value: slope } };
+  const uniforms = { uTime: K.light.uTime, uBX: { value: new THREE.Vector4(...bx) }, uBY: { value: new THREE.Vector4(...by) }, uSlope: { value: slope }, uGlow: { value: 1 } };
   const LAMPS = SIZES.find(n => n >= lights.length) ?? lights.length, slots = f => Array.from({ length: LAMPS }, (_, i) => new THREE.Vector4(...f(lights[i] ?? { at: [0, 0, 0], c: [0, 0, 0], r: 1 })));
   const lamps = { ...uniforms, uSpot: { value: slots(l => [...l.at, l.every ?? 0]) }, uShine: { value: slots(l => [...l.c, l.r * l.r]) }, uAmbient: { value: amb.map(c => new V(...c)) }, uHaze: { value: new V(...haze) }, uThick: { value: thick } };
   const mat = defines => new THREE.ShaderMaterial({ uniforms: lamps, defines: { LAMPS, ...defines }, vertexShader: VERT, fragmentShader: FRAG, vertexColors: true, side: THREE.DoubleSide });

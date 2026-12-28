@@ -35,7 +35,7 @@ import { capped } from './kit.js';
 
 const { smoothstep: smooth, smootherstep: smoother, clamp, lerp } = THREE.MathUtils, D = Math.PI / 180, V = THREE.Vector3;
 
-export const SWITCH = 65, LIMB = 61.5, TOUCH = 89.6, END = TOUCH + .3, JOIN = 70, IGNITE = TOUCH + 2.8, STILL = IGNITE + 2.6, GLIDE = 5.5;
+export const SWITCH = 65, LIMB = 61.5, TOUCH = 89.6, END = TOUCH + .3, JOIN = 70, IGNITE = TOUCH + 2.8, STILL = IGNITE + 1.6, GLIDE = 4.5, EARLY = 1.5;
 
 // The ferry turns end over end during FLIP and coasts at an even speed. The drive burns from BURN to CUT and from RELIT
 // on. A flight home runs the same marks backward.
@@ -116,14 +116,15 @@ export function flight(body, moon, far, fov) {
   }
 
   // A flight home starts at home on the clock. rested is where the hangar stands then, in seconds after touchdown (20.5 is
-  // shut), unless review mode pins it. The hangar needs lift seconds to bring the ferry up, and starts and stops softly.
+  // shut), unless review mode pins it. The hangar needs lift seconds to bring the ferry up, and starts and stops softly. It
+  // starts EARLY seconds before the view's glide ends.
 
   let homeward = false, rested = 20.5, lift = 0, home = STILL, pinned = null;
   const hangar = () => Math.min(20.5, (port?.since?.() ?? 1e3) + .6);
   function prepare() {
     rested = pinned ?? hangar();
-    lift = rested / 1.5 + 2 * Math.min(1, rested / 3);
-    home = STILL + lift + GLIDE + .2;
+    lift = rested / 2 + 2 * Math.min(1, rested / 3);
+    home = STILL + lift + GLIDE - EARLY;
   }
   function raised(t) {
 
@@ -440,7 +441,7 @@ export function flight(body, moon, far, fov) {
       view.copy(fwd).multiplyScalar(Math.cos(y) * Math.cos(a)).addScaledVector(rt, Math.sin(y) * Math.cos(a)).addScaledVector(lv, Math.sin(a));
       frameShip(t, _p, view, lv);
 
-      // A flight home starts at the visitor's own view and glides to the port before the hangar opens. A flight out ends
+      // A flight home starts at the visitor's own view and glides to the port as the hangar opens. A flight out ends
       // at the port, with the ferry on its way down and the city behind it.
 
       const k = goal ? smoother(t, home - GLIDE, home) : 0;

@@ -37,6 +37,9 @@ const STEEL = 0x8a949a, DARK = 0x20252a, IVORY = 0xd8d2c4, WARM = 0xffd9a0, BRAS
 // stop's outer sign and the tea bar take the other end.
 
 const LIFT = 15, lz = s => -s * LIFT, SIGN = 10, BAR = 9.3;
+// How bright a station's light strips and globes, its signs and its lamplight are. Above these values bloom turns them white.
+
+const GLOW = .42, SIGNS = .8, LAMPS = .8;
 const range = (a, b, n) => Array.from({ length: n + 1 }, (_, i) => a + (b - a) * i / n);
 
 // The surface vault's half width and crown height at z. It narrows to the tube at both ends.
@@ -111,11 +114,13 @@ async function station(K, q, o = {}) {
     lights: [
       { at: [0, 8, 0], c: [.8, .95, 1.2], r: 6, every: 13 }, { at: [7.6, 3, 0], c: [1.5, 1.05, .62], r: 3.2, every: 13 }, { at: [-7.6, 3, 0], c: [1.5, 1.05, .62], r: 3.2, every: 13 },
       { at: [12.6, -.6, 6.5], c: [1.2, .7, .35], r: 2.6, every: 13 }, { at: [-12.6, -.6, 6.5], c: [1.2, .7, .35], r: 2.6, every: 13 }, { at: [0, -4.4, 0], c: [.2, .5, .6], r: 2.2, every: 6 },
-    ],
+    ].map(l => ({ ...l, c: l.c.map(v => v * LAMPS) })),
   } : {
     side: -1, amb: domed(K, q) ? [[.09, .09, .1], [.12, .11, .1]] : [[.26, .27, .3], [.17, .155, .14]], haze: [0, 0, 0], thick: .00001,
-    lights: [{ at: [0, 9, 0], c: [1, 1, 1.1], r: 8 }, { at: [7, 3.2, 0], c: [1.6, 1.15, .7], r: 3.6 }, { at: [-7, 3.2, 0], c: [1.6, 1.15, .7], r: 3.6 }].map(l => ({ ...l, every: 13, c: l.c.map(v => v * (domed(K, q) ? .55 : 1)) })),
+    lights: [{ at: [0, 9, 0], c: [1, 1, 1.1], r: 8 }, { at: [7, 3.2, 0], c: [1.6, 1.15, .7], r: 3.6 }, { at: [-7, 3.2, 0], c: [1.6, 1.15, .7], r: 3.6 }].map(l => ({ ...l, every: 13, c: l.c.map(v => v * (domed(K, q) ? .55 : LAMPS)) })),
   });
+
+  R.uniforms.uGlow.value = GLOW;
 
   // The hall hangs in a group of its own, so the loop's switch and this one do not fight.
 
@@ -166,7 +171,7 @@ async function furnish(K, R, q, hue, trim, { side: breadth, tall }, o) {
 
   const board = (x, y, z, n, text, color) => {
     S.box(x, y, z, n, .4, .16, { color: 0x101a22, gloss: .9 }).box(x - n / 2 + .2, y + .08, z, .22, .24, .2, { color, glow: 1.6 });
-    for (const f of [-1, 1]) S.letters(text, { ...sign(R, x + .18, y + .2, z + f * .11, f > 0 ? 0 : PI), size: min(.26, (n - .8) / (text.length * .72)), color, mode: 'lit', glow: 1.6 });
+    for (const f of [-1, 1]) S.letters(text, { ...sign(R, x + .18, y + .2, z + f * .11, f > 0 ? 0 : PI), size: min(.26, (n - .8) / (text.length * .72)), color, mode: 'lit', glow: SIGNS });
   };
 
   for (const s of [-1, 1]) {
@@ -176,7 +181,7 @@ async function furnish(K, R, q, hue, trim, { side: breadth, tall }, o) {
 
     plate(s, is(EDGE), side, FLOOR, { color: 0xb4afa4, kind: 12, gloss: 1.1 });
     skin(S, zs.map(z => [p3(s * EDGE, FLOOR, z), p3(s * EDGE, FLOOR - .5, z), p3(s * (EDGE + 1.1), FLOOR - 1, z)]), { color: 0x5a6064, kind: 2 });
-    plate(s, is(EDGE + .02), is(EDGE + .16), FLOOR + .02, { color: 0xfff0d0, glow: 1.5 });
+    plate(s, is(EDGE + .02), is(EDGE + .16), FLOOR + .02, { color: 0xffd9a0, glow: 1.2 });
     plate(s, is(EDGE + .5), is(EDGE + .85), FLOOR + .02, { color: 0xf0b92a, kind: 7 });
     plate(s, is(EDGE + 1.05), is(EDGE + 1.17), FLOOR + .02, { color: trim, glow: .7 });
     S.box(s * (EDGE - .03), FLOOR - .28, 0, .05, .12, LEN, { color: trim, glow: 1.4 });
@@ -193,7 +198,7 @@ async function furnish(K, R, q, hue, trim, { side: breadth, tall }, o) {
     gate.forEach((z, i) => {
       for (const d of [-1, 1]) S.box(x, FLOOR, z + d * 1.02, .16, 2.5, .14, { color: DARK, gloss: .8 }).box(x + s * .09, FLOOR + .3, z + d * 1.02, .03, 1.9, .05, { color: trim, glow: 1.3 });
       S.box(x, FLOOR + 2.5, z, .2, .28, 2.2, { color: DARK, gloss: .8 }).box(x + s * .11, FLOOR + 2.55, z + .5, .03, .16, .8, { color: 0x40ff90, glow: 1.7 });
-      S.letters(`${s > 0 ? 'A' : 'B'}${i + 1}`, { ...sign(R, x + s * .13, FLOOR + 2.64, z - .5, -s * PI / 2), size: .18, color: 0xffffff, mode: 'lit', glow: 1.4 });
+      S.letters(`${s > 0 ? 'A' : 'B'}${i + 1}`, { ...sign(R, x + s * .13, FLOOR + 2.64, z - .5, -s * PI / 2), size: .18, color: 0xffffff, mode: 'lit', glow: SIGNS });
       plate(s, is(EDGE + 1.3), is(EDGE + 2.6), FLOOR + .015, { color: 0x6f8f94, kind: 12 }, z - .9, z + .9);
     });
 
@@ -203,7 +208,7 @@ async function furnish(K, R, q, hue, trim, { side: breadth, tall }, o) {
       if (narrow || (o.lean && !free(s, z)) || (o.inner[s] && z * s < 0) || o.links.some(l => l.s === s && abs(z - l.z) < q.name.length * .21 + 3.4)) continue;
       const bx = s * (min(side(z), HALL) - 1.15), n = max(5.5, q.name.length * .42 + 1.4);
       S.box(bx, FLOOR + 2.25, z, .2, 1.05, n, { color: 0x101a22, gloss: .9 }).box(bx - s * .02, FLOOR + 2.2, z, .22, .1, n, { color: trim, glow: 1.7 });
-      S.letters(q.name, { ...sign(R, bx - s * .13, FLOOR + 2.86, z, s * PI / 2), size: .5, color: 0xffffff, mode: 'lit', glow: 1.6 });
+      S.letters(q.name, { ...sign(R, bx - s * .13, FLOOR + 2.86, z, s * PI / 2), size: .5, color: 0xffffff, mode: 'lit', glow: SIGNS });
       for (const d of [-.36, .36]) S.box(bx, FLOOR, z + d * n, .12, 2.3, .12, { color: STEEL, gloss: .9 });
     }
 
@@ -214,7 +219,7 @@ async function furnish(K, R, q, hue, trim, { side: breadth, tall }, o) {
       const x0 = s * 7.1, y = FLOOR + 5.1;
       S.box(x0, y, z, 4.4, .8, .2, { color: 0x101a22, gloss: .9 }).box(x0, y - .08, z, 4.4, .07, .24, { color: hue, glow: 1.6 });
       for (const d of [-1.8, 1.8]) S.bar(p3(x0 + d, y + .8, z), p3(x0 + d, tall(x0 + d, z), z), .035, { color: STEEL, seg: 4 });
-      for (const f of [-1, 1]) S.letters(q.name, { ...sign(R, x0, y + .4, z + f * .13, f > 0 ? 0 : PI), size: min(.5, 4 / (q.name.length * .72)), color: 0xffffff, mode: 'lit', glow: 1.5 });
+      for (const f of [-1, 1]) S.letters(q.name, { ...sign(R, x0, y + .4, z + f * .13, f > 0 ? 0 : PI), size: min(.5, 4 / (q.name.length * .72)), color: 0xffffff, mode: 'lit', glow: SIGNS });
       if (o.name) board(x0, y - .5, z, 4.4, o.name, hue);
     }
 
@@ -224,7 +229,7 @@ async function furnish(K, R, q, hue, trim, { side: breadth, tall }, o) {
       const z = s * 30, n = min(7, q.name.length * .6 + 1.4), size = min(.7, (n - .8) / (q.name.length * .72)), y = min(q.under ? 5.7 : 6.2, tall(0, z, true) - size - .7);
       S.box(0, y, z, n, size + .5, .2, { color: 0x101a22, gloss: .9 }).box(0, y - .1, z, n, .09, .24, { color: trim, glow: 1.6 });
       for (const d of [-.4, .4]) S.bar(p3(d * n, y + size + .5, z), p3(d * n, tall(d * n, z), z), .035, { color: STEEL, seg: 4 });
-      for (const f of [-1, 1]) S.letters(q.name, { ...sign(R, 0, y + size / 2 + .25, z + f * .13, f > 0 ? 0 : PI), size, color: 0xffffff, mode: 'lit', glow: 1.5 });
+      for (const f of [-1, 1]) S.letters(q.name, { ...sign(R, 0, y + size / 2 + .25, z + f * .13, f > 0 ? 0 : PI), size, color: 0xffffff, mode: 'lit', glow: SIGNS });
     }
 
     // Seats, planters, screens and lamps, clear of the lift at the middle.
@@ -250,7 +255,7 @@ async function furnish(K, R, q, hue, trim, { side: breadth, tall }, o) {
     for (let z = -32.5; z <= 32.5; z += 13) {
       if (narrow || (o.lean && !free(s, z))) continue;
       const lx = s * min(7.3, side(z) - 1.4);
-      S.drum(lx, FLOOR, z, .16, .1, .5, { seg: 8, color: DARK, gloss: .8 }).drum(lx, FLOOR + .5, z, .06, .05, 3.6, { seg: 6, color: STEEL, gloss: .9 }).add(new THREE.SphereGeometry(.34, 12, 8), { color: 0xffe2b4, glow: 2.1, at: [lx, FLOOR + 4.35, z] });
+      S.drum(lx, FLOOR, z, .16, .1, .5, { seg: 8, color: DARK, gloss: .8 }).drum(lx, FLOOR + .5, z, .06, .05, 3.6, { seg: 6, color: STEEL, gloss: .9 }).add(new THREE.SphereGeometry(.34, 12, 8), { color: 0xffcf8c, glow: 1.6, at: [lx, FLOOR + 4.35, z] });
       R.air([lx, FLOOR + 4.35, z], [0, 0, 1.6], [0, 1.6, 0], WARM, 3, .3);
     }
 
@@ -260,7 +265,7 @@ async function furnish(K, R, q, hue, trim, { side: breadth, tall }, o) {
       const z = s * BAR, back = s * (min(side(z), HALL) - 1.9), front = back - s * 1.2;
       S.box(back + s * .5, FLOOR, z, 1.7, 2.9, 4.6, { color: 0x5a2a20, kind: 2 }).box(front, FLOOR, z, .12, 1.05, 4.4, { color: 0xc8502a, kind: 12, gloss: 1 }).box(front - s * .12, FLOOR + 1.05, z, .7, .08, 4.7, { color: 0xb87a44, gloss: .8 });
       S.box(front - s * .1, FLOOR + 2.75, z, 1.7, .12, 5, { color: 0xb0382a, gloss: .3 }).box(front - s * .95, FLOOR + 2.62, z, .06, .14, 5, { color: WARM, glow: 1.7 }).box(back - s * .4, FLOOR + 1.35, z, .06, 1.1, 3.8, { color: WARM, glow: .9, kind: 9, gloss: rnd() });
-      S.letters(s > 0 ? 'Tea 茶' : 'Noodles', { ...sign(R, front - s * .98, FLOOR + 3.12, z, s * PI / 2), size: .42, color: 0xff9a4a, mode: 'lit', glow: 1.9 });
+      S.letters(s > 0 ? 'Tea 茶' : 'Noodles', { ...sign(R, front - s * .98, FLOOR + 3.12, z, s * PI / 2), size: .42, color: 0xff9a4a, mode: 'lit', glow: SIGNS });
       for (const d of [-1.5, -.5, .5, 1.5]) { S.drum(front - s * .85, FLOOR, z + d, .05, .05, .62, { seg: 5, color: STEEL }).drum(front - s * .85, FLOOR + .6, z + d, .21, .21, .07, { seg: 9, color: 0xd84a2a }); }
     }
 
@@ -287,7 +292,7 @@ async function furnish(K, R, q, hue, trim, { side: breadth, tall }, o) {
       S.box(x, FLOOR + 4.9 - h, z, n, h, .18, { color: 0x101a22, gloss: .9 });
       for (const d of [-.4, .4]) S.bar(p3(x + d * n, FLOOR + 4.9, z), p3(x + d * n, tall(x, z, true), z), .035, { color: STEEL, seg: 4 });
       for (const f of [-1, 1]) {
-        const put = (text, y, size, color) => S.letters(text, { ...sign(R, x, FLOOR + y, z + f * .13, f > 0 ? 0 : PI), size, color, mode: 'lit', glow: 1.6 });
+        const put = (text, y, size, color) => S.letters(text, { ...sign(R, x, FLOOR + y, z + f * .13, f > 0 ? 0 : PI), size, color, mode: 'lit', glow: SIGNS });
         put(q.name, 4.45, min(.44, (n - .8) / (q.name.length * .76)), 0xffffff);
         all.forEach(([t, c], i) => { put(t, 3.86 - i * .42, .25, c); });
       }
@@ -301,7 +306,7 @@ async function furnish(K, R, q, hue, trim, { side: breadth, tall }, o) {
 
       for (const d of [-.8, .7]) { const g = abs(z) === 5 ? .2 + rnd() * .2 : 1.2 + rnd(); S.drum(x, FLOOR + .6, z + d, .05, .03, g, { seg: 5, color: 0x6a4a34 }).add(ico(.55 + rnd() * .2, 1).scale(.9, .7, 1), { color: LEAF, glow: .22, kind: 4, at: [x, FLOOR + .6 + g, z + d] }); }
     }
-    for (const z of [-22, -7, 7, 22]) { const { x } = m(z), z1 = steps && z === 22 * sg ? 9 * sg : z; S.drum(x, FLOOR, z1, .06, .05, 3.9, { seg: 6, color: STEEL, gloss: .9 }).add(new THREE.SphereGeometry(.3, 12, 8), { color: 0xffe2b4, glow: 2.1, at: [x, FLOOR + 4, z1] }); }
+    for (const z of [-22, -7, 7, 22]) { const { x } = m(z), z1 = steps && z === 22 * sg ? 9 * sg : z; S.drum(x, FLOOR, z1, .06, .05, 3.9, { seg: 6, color: STEEL, gloss: .9 }).add(new THREE.SphereGeometry(.3, 12, 8), { color: 0xffcf8c, glow: 1.6, at: [x, FLOOR + 4, z1] }); }
     if (steps) flight(R, m(bz - sg * 11.4), m(bz - sg * 1.2).setY(BRIDGE), 1.6, hue);
 
     // A wall between floors at two heights, with a rail on it and a short stair on the lower side.
@@ -374,8 +379,8 @@ async function surface(K, R, q, hue, holder, o) {
   // Ribs every 6 m, a spine and two purlins.
 
   const rib = (S, z, r, look, d = 0, n = 12) => { const p = arc(z, n, d); for (let i = 0; i < n; i++) S.beam(p[i], p[i + 1], r, r * 1.3, look); };
-  for (let z = -36; z <= 36; z += 6) rib(K, z, z % 12 ? .3 : .5, { color: HUE.rib, gloss: .5 }, .12, 10);
-  for (const [a, r, look] of [[PI / 2, .34, { color: trim, glow: 1.4, px: 1.2, sr: .34 }], ...[PI * .3, PI * .7].map((a, i) => [a, .14, city ? { color: i ? HUE.nbn : PINK, glow: 1.5, px: 1 } : { color: HUE.rib, gloss: .5 }])])
+  for (let z = -36; z <= 36; z += 6) rib(K, z, z % 12 ? .3 : .5, { color: city ? HUE.rib : 0x868e94, gloss: .5 }, .12, 10);
+  for (const [a, r, look] of [[PI / 2, .34, { color: trim, glow: .7, px: 1.2, sr: .34 }], ...[PI * .3, PI * .7].map((a, i) => [a, .14, city ? { color: i ? HUE.nbn : PINK, glow: .8, px: 1 } : { color: HUE.rib, gloss: .5 }])])
     for (let j = 0; j + 1 < zs.length; j++) { const p = [zs[j], zs[j + 1]].map(z => { const [x, y] = vault(z, a); return w3(x, y + .3, z); }); K.bar(p[0], p[1], r, { seg: 5, ...look }); }
 
   // Glass down the middle of an island where the other ride's half does not stand beside it.
@@ -395,7 +400,7 @@ async function surface(K, R, q, hue, holder, o) {
   plate.holes.push(new THREE.Path().absarc(0, 0, TUBE - .05, 0, TAU, true));
     const put = (g, look) => { const o = R.on(0, 0, e * END); K.add(g.translate(o.x, o.y, o.z).applyMatrix4(R.group.matrix), look); };
     put(new THREE.ExtrudeGeometry(plate, { depth: .9, bevelEnabled: false, curveSegments: 24 }).translate(0, 0, -.45), { color: HUE.crete, kind: 4, gloss: .2 });
-    put(new THREE.TorusGeometry(TUBE + .32, .3, 6, 32).translate(0, 0, e * .5), { color: city ? HUE.nbn : hue, glow: 1.9 });
+    put(new THREE.TorusGeometry(TUBE + .32, .3, 6, 32).translate(0, 0, e * .5), { color: city ? HUE.nbn : hue, glow: .9 });
     put(new THREE.TorusGeometry(TUBE + .12, .3, 6, 32).translate(0, 0, -e * .5), { color: 0x8d8f8e, gloss: .6 });
   }
 
@@ -484,7 +489,7 @@ async function surface(K, R, q, hue, holder, o) {
 
   const pad = w3(X + 6, 0, 8), py = (o.bare || city || !open(1)) ? null : K.pad(pad.x, pad.z, 8.5, { mark: 'cross', light: 'emerald', n: 10, h: 1 }) ?? K.at(pad.x, pad.z) + 1;
   detailed(S => {
-    for (let z = -36; z <= 36; z += 6) rib(S, z, .12, { color: z % 12 ? WARM : city ? (z % 24 ? PINK : HUE.nbn) : hue, glow: .9 }, -.22);
+    for (let z = -36; z <= 36; z += 6) rib(S, z, .12, { color: z % 12 ? WARM : city ? (z % 24 ? PINK : HUE.nbn) : hue, glow: .4 }, -.22);
 for (const [s, n, p, yaw] of D) { for (const y of [-.12, size + 1.1]) S.box(p.x, p.y + y, p.z, n, .12, .4, { color: hue, glow: 1.3, yaw }); for (const z of [-n * .32, n * .32]) S.beam(w3(s * 10.5, -2.7, s * SIGN + z), w3(s * 13.8, -2.7, s * SIGN + z), .3, .5, { color: 0x5a6064 }); }
 
     // Hull frames, pipes and handrails along the walkway for repair crews.
@@ -518,7 +523,7 @@ for (const [s, n, p, yaw] of D) { for (const y of [-.12, size + 1.1]) S.box(p.x,
     S.box((s * w + x) / 2 - s * .6, FLOOR - .06, Z, abs(x) - w + 1.4, .08, 3.2, { color: 0xb4afa4, kind: 12, gloss: 1 });
     for (const z of [-1.55, 1.55]) S.box(s * (w - 1), FLOOR, Z + z, .3, 3, .3, { color: DARK, gloss: .8 }).box(s * (w - 1.16), FLOOR + .2, Z + z, .04, 2.6, .1, { color: trim, glow: 1.6 });
     S.box(s * (w - 1), FLOOR + 3, Z, .4, .5, 3.4, { color: DARK, gloss: .8 });
-    S.letters('Exit 出口', { ...sign(R, s * (w - 1.22), FLOOR + 3.25, Z, s * PI / 2), size: .34, color: 0x70ffa0, mode: 'lit', glow: 1.6 });
+    S.letters('Exit 出口', { ...sign(R, s * (w - 1.22), FLOOR + 3.25, Z, s * PI / 2), size: .34, color: 0x70ffa0, mode: 'lit', glow: SIGNS });
   }
   if (lifts.length) await cabins(R, lifts.map(([x, g, , z]) => [x, g + .6, z]), trim);
   return { detail, side: (s, z) => (open(s) ? wide(z) - .35 : edge(s, z)), tall: (x, z) => (open(Math.sign(x)) ? FLOOR + sin(Math.acos(min(1, abs(x) / wide(z)))) ** .85 * (top(z) - FLOOR) : top(z)) - .1 };
@@ -571,7 +576,7 @@ async function cavern(K, R, q, hue, o) {
     // The stop's name on both walls, between two hoops.
 
     const size = min(.8, 5.4 / (q.name.length * .74));
-    if (open(s) && !low && doors.every(d => abs(d - s * 16.25) > 5)) S.letters(q.name, { ...sign(R, s * (HALL - .22), FLOOR + 3.7, s * 16.25, s * PI / 2), size, color: 0xfff2dc, mode: 'lit', glow: 1.5 });
+    if (open(s) && !low && doors.every(d => abs(d - s * 16.25) > 5)) S.letters(q.name, { ...sign(R, s * (HALL - .22), FLOOR + 3.7, s * 16.25, s * PI / 2), size, color: 0xfff2dc, mode: 'lit', glow: SIGNS });
   }
   S.box(0, base, 0, 2 * EDGE + 2.4, .4, SPAN, { color: 0x33373a, kind: 8 });
 
@@ -588,7 +593,7 @@ async function cavern(K, R, q, hue, o) {
 
   // A lantern of thin fins hangs along the crown.
 
-  for (let z = -32; z <= 32; z += 1.6) { if (roof(z) < ROOF - 1) continue; const h = .7 + .45 * sin(z * .42), y = 7.6; S.box(0, y - h, z, 3.2 - h, h, .12, { color: 0xe8e2d4, glow: .32, gloss: .5 }); }
+  for (let z = -32; z <= 32; z += 1.6) { if (roof(z) < ROOF - 1) continue; const h = .7 + .45 * sin(z * .42), y = 7.6; S.box(0, y - h, z, 3.2 - h, h, .12, { color: 0xc4bdae, glow: .32, gloss: .5 }); }
   if (!low) S.box(0, 7.7, 0, .5, .3, 66, { color: DARK, gloss: .8 }).box(0, 7.62, 0, 1.6, .08, 66, { color: 0xdff2ff, glow: 1.6 });
   else for (let z = -30; z < 30; z += 3) { const y = z => min(7.7, roof(z) - .75); S.beam(p3(0, y(z), z), p3(0, y(z + 3), z + 3), 1.6, .1, { color: 0xdff2ff, glow: 1.6 }); }
   for (let z = -26; z <= 26; z += 13) if (roof(z) > ROOF - 1) for (const x of [-.2, .2]) S.bar(p3(x, 8, z), p3(x * 6, 10.4, z), .05, { color: STEEL, seg: 4 });
@@ -610,7 +615,7 @@ async function cavern(K, R, q, hue, o) {
     for (let i = 0; i < 6; i++) { const a = (i + .5) / 6 * TAU; S.box(s * X + cos(a) * 1.98, FLOOR, Z + sin(a) * 1.98, .12, 14, .12, { color: STEEL, gloss: .9 }); }
     for (const y of [2.1, 5.2, 8.2]) S.drum(s * X, y, Z, 2.06, 2.06, .16, { seg: 18, open: true, color: IVORY, gloss: .6 }).drum(s * X, y - .1, Z, 2.05, 2.05, .07, { seg: 18, open: true, color: hue, glow: 1.6 });
     S.box(s * (X - 2.05), FLOOR + 2.7, Z, .25, .5, 2.4, { color: DARK, gloss: .8 });
-    S.letters('Exit 出口', { ...sign(R, s * (X - 2.2), FLOOR + 2.95, Z, s * PI / 2), size: .32, color: 0x70ffa0, mode: 'lit', glow: 1.6 });
+    S.letters('Exit 出口', { ...sign(R, s * (X - 2.2), FLOOR + 2.95, Z, s * PI / 2), size: .32, color: 0x70ffa0, mode: 'lit', glow: SIGNS });
     R.air([s * X, 6, Z], [0, 0, 2.2], [0, 7, 0], 0xcfe8ff, 0, .35);
   }
   if (shafts.length) await cabins(R, shafts.reverse().map(s => [s * X, 12, lz(s)]), hue);
@@ -780,6 +785,7 @@ async function core(K, c) {
   async function shaft(under, y0, y1) {
     const h = y1 - y0, n = min(6, max(2, Math.round(h / 8))), lights = range(y0 + 3, y1 - 1.6, n - 1).map(y => ({ at: [0, y, 0], c: [1.1, .95, .8], r: 6.5 }));
     const R = stage(K, { ...frame, path: pathOf(frame) }, { side: -1, amb: under ? [[.12, .12, .13], [.07, .065, .06]] : [[.26, .27, .3], [.17, .155, .14]], haze: under ? [.01, .011, .014] : [0, 0, 0], thick: under ? .003 : .00001, lights });
+    R.uniforms.uGlow.value = GLOW;
     const { S } = R, live = part(K, R, { x: c.x, y: lo.y + (y0 + y1) / 2, z: c.z }, under);
     const p = (a, r, y) => new V(cos(a) * r, y, sin(a) * r), W = (a, r, y) => p(a, r, y).applyMatrix4(R.group.matrix), here = levels.filter(l => l.y > y0 - .2 && l.y < y1), hues = [lo.hue, up.hue];
 
@@ -800,7 +806,7 @@ async function core(K, c) {
           const u = new V(cos(a), 0, sin(a)), v = new V(-sin(a), 0, cos(a)), o = u.clone().multiplyScalar(r), yaw = -Math.atan2(u.x * k, u.z * k), at = (x, y, d = 0) => o.clone().addScaledVector(v, x).addScaledVector(u, d).setY(l.y + y);
           for (const x of [-1.72, 1.72]) S.beam(at(x, 0), at(x, 3), .3, .3, { color: DARK, gloss: .8 }).beam(at(x, .2, k * .17), at(x, 2.8, k * .17), .1, .05, { color: rows[0][1], glow: 1.6 });
           S.beam(at(-2.6, 3.62), at(2.6, 3.62), .24, .95, { color: 0x101a22, gloss: .9 });
-          rows.forEach(([text, color], i) => { if (text) S.letters(text, { at: at(0, 3.84 - i * .4, k * .14), yaw, size: min(i ? .26 : .32, 4.7 / (text.length * .72)), color, mode: 'lit', glow: 1.7 }); });
+          rows.forEach(([text, color], i) => { if (text) S.letters(text, { at: at(0, 3.84 - i * .4, k * .14), yaw, size: min(i ? .26 : .32, 4.7 / (text.length * .72)), color, mode: 'lit', glow: SIGNS }); });
         };
         door(CORE - .35, -1, [[l.e.name || c.name, l.e.hue], [c.name, 0xffffff]]);
         door(l.d + (l.e.q.under ? .5 : .1), 1, [[text || 'Exit', other.hue], [c.name, 0xffffff]]);
@@ -940,6 +946,7 @@ function abreast(K, stops, info) {
 
 async function footbridge(K, { a, b, ends, z, names, opts }) {
   const R = stage(K, { ...a, path: pathOf({ ...a, path: null, dir: [a.dir[0], 0, a.dir[2]] }) }, { side: -1, amb: [[.26, .27, .3], [.17, .155, .14]], haze: [0, 0, 0], thick: .0005, lights: [{ at: [0, 8, 0], c: [1, .95, .85], r: 9 }] });
+  R.uniforms.uGlow.value = GLOW;
   const { S } = R, live = part(K, R, a, a.under), at = (q, zz, x) => { const t = rail(q, zz), [u, w] = world(q, t.x + x, zz), [lx, lz] = local(a, u, w); return new V(lx, t.y - a.y + BRIDGE, lz); };
   const outer = o => (o.inner[1] ? -1 : 1), p = at(a, z[0], ends[0] ? outer(opts[0]) * 8.2 : 0), q = at(b, z[1], ends[1] ? outer(opts[1]) * 8.2 : 0), f = q.clone().sub(p).setY(0).normalize(), n = new V(f.z, 0, -f.x), side = (v, k, h) => v.clone().addScaledVector(n, k).add(new V(0, h, 0));
   S.beam(side(p, 0, -.2), side(q, 0, -.2), 2.4, .4, { color: 0xb4afa4, kind: 2 });
@@ -957,7 +964,7 @@ async function footbridge(K, { a, b, ends, z, names, opts }) {
     [[a, z[0]], [b, z[1]]].forEach(([w, zz], i) => {
       const o = at(w, zz, 0), d = n.clone().multiplyScalar(Math.sign(k)), yaw = -Math.atan2(d.x, d.z), text = names[i].name || w.name, size = min(.42, 5.6 / (text.length * .72));
       S.beam(side(o, k * 1.14, .52).addScaledVector(f, -3.2), side(o, k * 1.14, .52).addScaledVector(f, 3.2), .1, .8, { color: 0x101a22, gloss: .9 });
-      S.letters(text, { at: side(o, k * 1.22, .52), yaw, size, color: names[i].hue, mode: 'lit', glow: 1.7 });
+      S.letters(text, { at: side(o, k * 1.22, .52), yaw, size, color: names[i].hue, mode: 'lit', glow: SIGNS });
     });
   }
   await R.done();

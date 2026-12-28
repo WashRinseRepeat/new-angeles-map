@@ -160,12 +160,22 @@ async function api(req, res, path) {
 
   if (path === '/api/heinlein') {
 
-    // The planner's rules sit beside tools/heinlein, which the public export leaves out, so they load on use.
+    // The planner's rules run in a fresh process on each save (heinlein-check.mjs), so a long-running server
+    // never checks against rules or ride code older than the files on disk.
 
-    const { planError, planText } = await import('./heinlein-shape.mjs');
-    const error = planError(body, JSON.parse(readFileSync(HEINLEIN, 'utf8')));
-    if (error) return send(res, 400, { error });
-    writeFileSync(HEINLEIN, planText(body));
+    let out;
+    try {
+      out = await new Promise((ok, fail) => {
+        const p = spawn(process.execPath, [join(MAP, 'gen', 'heinlein-check.mjs')], { stdio: ['pipe', 'pipe', 'inherit'] });
+        let s = '';
+        p.stdout.on('data', d => { s += d; });
+        p.on('error', fail);
+        p.on('close', code => { try { code ? fail(new Error(`check exited ${code}`)) : ok(JSON.parse(s)); } catch (e) { fail(e); } });
+        p.stdin.end(JSON.stringify({ body, file: HEINLEIN }));
+      });
+    } catch (e) { return send(res, 500, { error: `The plan check failed: ${e.message}` }); }
+    if (out.error) return send(res, 400, { error: out.error });
+    writeFileSync(HEINLEIN, out.text);
     return send(res, 200, { ok: true });
   }
   if (path === '/api/heinlein/aerial') {
