@@ -12,17 +12,17 @@ import { CROWN } from '../root-shape.js';
 export const PERIOD = 15, GATE = 63, SERVICE = 27, LOW = -26;
 
 // The slow start (choice 8A) takes SLOW seconds from the gate to JOIN meters, where the climb's speed is SPEED m/s. A pod
-// gathers speed to FAST, eases to RINGS m/s before the sky ring, so the rider can see its lobby, and speeds up from LEAVE
-// seconds on. Each step of the speed is [start, seconds, change]. SLOW follows from the distance. Past the join a pod gains
-// 60 m/s². TOP is where the outside climbers fade into the sky.
+// gathers speed to FAST m/s by LEAVE seconds and speeds up from there to the join. Each step of the speed is [start,
+// seconds, change]. SLOW follows from the distance. Past the join a pod gains 60 m/s². TOP is where the outside climbers
+// fade into the sky.
 
 export const JOIN = CROWN + 106, SPEED = 131.4, TOP = 9600;
-const FAST = 54, RINGS = 30, LEAVE = 8.6, STEPS = [[0, 6, FAST], [6, LEAVE - 6, RINGS - FAST]];
+const FAST = 54, LEAVE = 6, STEPS = [[0, LEAVE, FAST]];
 const gain = x => x <= 0 ? 0 : x < 1 ? x ** 3 - x ** 4 / 2 : x - .5;
 const eased = t => GATE + STEPS.reduce((y, [a, w, dv]) => y + dv * w * gain((t - a) / w), 0);
-const RUSH = (JOIN - eased(LEAVE)) / (RINGS + (SPEED - RINGS) / 3);
+const RUSH = (JOIN - eased(LEAVE)) / (FAST + (SPEED - FAST) / 3);
 export const SLOW = LEAVE + RUSH;
-export const climb = t => t <= 0 ? GATE : t < SLOW ? eased(t) + (SPEED - RINGS) * RUSH / 3 * Math.max(0, (t - LEAVE) / RUSH) ** 3 : JOIN + SPEED * (t - SLOW) + 30 * (t - SLOW) ** 2;
+export const climb = t => t <= 0 ? GATE : t < SLOW ? eased(t) + (SPEED - FAST) * RUSH / 3 * Math.max(0, (t - LEAVE) / RUSH) ** 3 : JOIN + SPEED * (t - SLOW) + 30 * (t - SLOW) ** 2;
 export const TRIP = SLOW + (Math.sqrt(SPEED ** 2 + 120 * (TOP - JOIN)) - SPEED) / 60;
 
 const mod = (a, n) => ((a % n) + n) % n;

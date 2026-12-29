@@ -354,7 +354,12 @@ void main() {
   c += front * (CYAN * .10 + across * dot7 * CYAN * (.7 + 2.4 * beat) * max(1., px * .6));
   float hoop = min(min(min(abs(y - 117.), abs(y - 171.)), min(abs(y - 225.), abs(y - 388.))), min(min(abs(y - 442.), abs(y - 496.)), min(abs(y - 550.), min(abs(y - 314.), abs(y - 599.))))); c += wall * CYAN * .6 * (1. - smoothstep(px * .5, px * 1.4 + .5, hoop));
   float dots = step(.45, fract(vA.x * .2333)) * wall;
-  c += PALE * step(1.5, band) * step(band, 2.5) * mix(.35, 1., dots) * (y > 500. ? 1. - .06 * (y - 601.) : .9) + wall * CYAN * (1. - smoothstep(1.2, 2.2, abs(y - 1.8))) * .9 + CYAN * step(2.5, band) * (far < 27. ? .32 : .08);
+  c += mix(PALE, WARM, step(500., y) * .7) * step(1.5, band) * step(band, 2.5) * mix(.35, 1., dots) * (y > 500. ? 1.25 - .07 * (y - 601.) : .9) + wall * CYAN * (1. - smoothstep(1.2, 2.2, abs(y - 1.8))) * .9 + CYAN * step(2.5, band) * (far < 27. ? .32 : .08);
+
+  // Floodlight washes the cup warm from its rim down, as on the map (landmarks/beanstalk.js).
+
+  float cup = clamp((y - 514.7) / 74.9, 0., 1.);
+  c += wall * step(band, 1.5) * WARM * pow(cup, 1.6) * .8;
 
   // Lines of light on the roofs: the promenade on the sky ring, and the rim of the dome.
 

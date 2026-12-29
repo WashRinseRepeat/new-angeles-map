@@ -3,7 +3,7 @@
 // train brakes into the terminal through the gatehouse. The camera flies on out of the terminal and comes to rest in the
 // hall. It looks all the way up to the glass dome and back down to the pods, where one rises from the well to the visitor
 // gate. Then it goes through the scanners and over the bridge into the pod. The pod starts slowly, climbs past the shops and
-// windows, eases past the sky ring's lobby and leaves through the dome. The climb (climb.js) takes over above it at the same
+// windows, passes the sky ring's lobby and leaves through the dome. The climb (climb.js) takes over above it at the same
 // height and speed, where beanstalk.js rides on.
 // Down: the same way back, on the same face. The camera leaves with the train and pulls up past the Root's west side to
 // the map's start view, where the map takes over.

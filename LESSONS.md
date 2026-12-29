@@ -29,6 +29,7 @@ Read `MODULES.md` (files and tools) and `SETTINGS.md` (every pack field) alongsi
 
 - A render that comes back as plain sky or fog usually means the test camera is inside a hill. Raise it before suspecting the code.
 - Wait for the city to settle before capturing. Props merge after the first frames.
+- A test camera aimed high in the air sinks back to the ground, because the map moves the orbit target onto the ground each frame (engine/ui.js). Set `(await import('./engine/ui.js')).STEER.tour = true` before you place it.
 
 **Render from the command line with `gen/shot.mjs`.** Each run opens its own headless browser, so parallel builders never fight over one browser pane. It prints draw calls and triangles per view and the page's console errors. Run it in the foreground and wait for it. A background run of a large city once hung for seven hours and left the session showing nine running tasks. [4b61170]
 

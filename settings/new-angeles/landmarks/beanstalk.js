@@ -245,7 +245,7 @@ export function build(H, group) {
 
   {
     const g = wall(CUP + 20, BODY - 1, 7).scale(1.01, 1, 1.01).toNonIndexed(), p = g.attributes.position, c = [];
-    for (let i = 0; i < p.count; i++) { const v = ((p.getY(i) - CUP - 20) / (BODY - CUP - 21)) ** 2 * .34; c.push(v, v * .64, v * .33); }
+    for (let i = 0; i < p.count; i++) { const v = ((p.getY(i) - CUP - 20) / (BODY - CUP - 21)) ** 2 * .46; c.push(v, v * .64, v * .33); }
     g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.deleteAttribute('uv');
     add('wash', g);
   }
@@ -407,7 +407,7 @@ export function build(H, group) {
   // The wall's light is warm at the deck and fades up the glass.
 
   const lit = new THREE.CylinderGeometry(WR - .4, RIM - .4, WY - FLOOR, 96, 3, true).translate(0, (WY + FLOOR) / 2, 0).toNonIndexed(), py = lit.attributes.position, lc = [];
-  for (let i = 0; i < py.count; i++) { const v = 1 - (py.getY(i) - FLOOR) / (WY - FLOOR), g = .14 + .6 * v * v; lc.push(g, g * .7, g * .4); }
+  for (let i = 0; i < py.count; i++) { const v = 1 - (py.getY(i) - FLOOR) / (WY - FLOOR), g = .17 + .74 * v * v; lc.push(g, g * .7, g * .4); }
   lit.setAttribute('color', new THREE.Float32BufferAttribute(lc, 3));
   add('wash', lit);
   add('glass', cyl(WR, RIM, WY - FLOOR, 96, 0, (WY + FLOOR) / 2, 0, true));
