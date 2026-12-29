@@ -12,6 +12,7 @@ import * as THREE from 'three';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { LOOK, parts } from '../landmarks/tether.js';
 import { GEO, SUN } from './space.js';
 import { panels } from './panels.js';
 
@@ -72,10 +73,8 @@ export function tripOutput(bloom) {
 
 // ---------- the tether ----------
 
-// The tether as New Angeles draws it (landmarks/beanstalk.js): a buckyweave ribbon 10.5 m wide between two edge
-// cables 5.88 m off its axis, with collars every 60 m, node rings every 480 m and a faint steady glow on the
-// cables and ribs. There is no fog and no halo. Up close the lights dim to about a third, so they stay under the
-// stop's bloom.
+// The tether in the rides' look (landmarks/tether.js), so a ride hands over with no step, with collars every 60 m and
+// node rings every 480 m. Up close the rings dim to about a third, so they stay under the stop's bloom.
 //
 // Far off the ribbon would shrink below a pixel and break up. The vertex shader holds it at least MIN_PX wide on
 // screen and dims it to the share it really covers, so it reads as a thin line all the way down to Earth. The
@@ -85,17 +84,6 @@ export function tripOutput(bloom) {
 // so the rings sit where New Angeles's do. update() reads the view's height.
 
 const MIN_PX = 1.3;
-const ribbonPart = (y0, y1, n) => mergeGeometries([
-  [new THREE.BoxGeometry(10.5, y1 - y0, 2.6, 1, n), 0],
-  [new THREE.CylinderGeometry(1.33, 1.33, y1 - y0, 10, n, true).translate(-5.88, 0, 0), 1],
-  [new THREE.CylinderGeometry(1.33, 1.33, y1 - y0, 10, n, true).translate(5.88, 0, 0), 1],
-  [new THREE.BoxGeometry(.84, y1 - y0, 3.4, 1, n).translate(-2.45, 0, 0), .5],
-  [new THREE.BoxGeometry(.84, y1 - y0, 3.4, 1, n).translate(2.45, 0, 0), .5],
-].map(([g, e]) => {
-  g = g.toNonIndexed(); g.deleteAttribute('uv');
-  g.setAttribute('aEdge', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(e), 1));
-  return g.translate(0, (y0 + y1) / 2, 0);
-}));
 
 // Segments are 150 m long within 20 km of the stop and grow threefold per piece beyond.
 
@@ -105,7 +93,7 @@ function ribbonGeometry(y0, y1) {
   const ys = [...new Set(cuts.filter(y => y >= y0 && y <= y1))].sort((a, b) => a - b);
   return mergeGeometries(ys.slice(1).map((b, i) => {
     const a = ys[i], fine = a >= -2e4 && b <= 2e4;
-    return ribbonPart(a, b, fine ? Math.ceil((b - a) / 150) : 1);
+    return parts(a, b, fine ? Math.ceil((b - a) / 150) : 1);
   }));
 }
 
@@ -133,6 +121,7 @@ const TETHER_FRAG = `
   uniform float uPhase;
   varying vec3 vW, vN, vL;
   varying float vE, vCover;
+  ${LOOK}
   float ring(float h, float P, float w) {
     float fw = max(fwidth(h), 1e-4), d = abs(fract(h / P + .5) - .5) * P;
     return (1. - smoothstep(w * .5, w * .5 + fw, d)) * min(1., w / fw) * (1. - smoothstep(P * .12, P * .25, fw));
@@ -140,13 +129,9 @@ const TETHER_FRAG = `
   void main() {
     float h = vW.y + uPhase;
     vec3 n = normalize(vN);
-    float lam = .55 + .45 * max(dot(n, normalize(vec3(.5, .3, .7))), 0.) + .25 * max(-n.x, 0.);
-    float weave = .86 + .14 * step(.5, fract(vL.x * .8 + step(.5, fract(h * .25)) * .5));
-    float cable = step(.75, vE), rib = step(.25, vE) * (1. - cable), near = mix(.3, 1., smoothstep(.4, 3., fwidth(h)));
-    vec3 c = vec3(.085, .095, .11) * lam * mix(weave, 1.25, cable);
     vec3 e = vec3(.35, .75, 1.2) * (ring(h, 60., .6) * .9 + ring(h, 480., 1.) * 2.5);
-    e = e * near + cable * vec3(.06, .14, .24) + rib * vec3(.05, .09, .14);
-    gl_FragColor = vec4((c + e) * sqrt(vCover), 1.);
+    e *= mix(.3, 1., smoothstep(.4, 3., fwidth(h)));
+    gl_FragColor = vec4((tetherDeep(n, vL, vE, distance(cameraPosition, vW)) + e) * sqrt(vCover), 1.);
   }`;
 
 export function tether(y0, y1, phase = 0) {
@@ -209,6 +194,11 @@ export function explore(body, far, canvas, fov, { id = 'midway', since = () => 0
   const turnBy = dy => { goal.pol = clampN(goal.pol - dy * .005, Math.min(POL[0], goal.pol), Math.max(POL[1], goal.pol)); };
   const slideBy = dy => { goal.py = clampN(goal.py + dy * goal.dist * .0018, L.pivot[0], L.pivot[1]); };
 
+  // A trackpad pinch arrives as a wheel event with ctrlKey and zooms at the city's rate (engine/trackpad.js). A mouse
+  // wheel zooms by its pixels; LINE turns line and page steps into pixels.
+
+  const PINCH = .01, WHEEL = .0012, LINE = [1, 40, 800];
+
   // A zoom while the rock holds the camera in starts from where the camera is, so it answers at once. A zoom out
   // while the rock holds the camera in an open cut aims past the open limit instead, so the camera leaves the rock.
 
@@ -244,7 +234,7 @@ export function explore(body, far, canvas, fov, { id = 'midway', since = () => 0
       pts.delete(e.pointerId); pinch = 0;
     },
     pointercancel: e => { pts.delete(e.pointerId); pinch = 0; },
-    wheel: e => { e.preventDefault(); zoom(Math.exp(e.deltaY * .0012)); },
+    wheel: e => { e.preventDefault(); zoom(Math.exp(e.deltaY * (e.ctrlKey ? PINCH : WHEEL * LINE[e.deltaMode]))); },
     keydown: e => {
       if (e.target.closest?.('input, textarea, select')) return;
       if (e.key === 'Escape' && chosen) return select(null, true);

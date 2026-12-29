@@ -14,7 +14,7 @@ export const PLAN = await load().catch(() => new Promise(ok => setTimeout(ok, 80
 
 // Each site: center x and z, the radius of ground it claims, and its district. glow scales a site's light from far off
 // (1 as built), so Lunacent leads the colony. near keeps a site whole that many times farther than the others
-// (FAR in colony.js), so the home view shows Lunacent and the arena in full, and the launch track's
+// (SIGHT in colony.js), so the home view shows Lunacent and the arena in full, and the launch track's
 // breech stays whole 4 km from its site's center. cast: false keeps a site's own long shadows off its ground.
 // pad: false leaves the relief under a site as it is.
 // The sites beyond Heinlein (district outskirts) are far away in the books; here they stand on the outskirts.

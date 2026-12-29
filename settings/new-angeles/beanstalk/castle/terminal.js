@@ -8,9 +8,10 @@
 //   terminal/life.js   pods, cranes, crews, doors, windows and lamps
 //
 // The terminal frame and its numbers are in hull.js (F). This file seats the module, gives the shell its material,
-// adds the signs, the long run of the heavy track, the floodlight and the places, and returns the dock for the rides.
+// adds the signs, the heavy track, the floodlight and the places, and returns the dock for the rides.
 
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { track } from '../climb.js';
+import { ALT } from './castle.js';
 import { F, cp, hull } from './terminal/hull.js';
 import { life } from './terminal/life.js';
 
@@ -103,13 +104,14 @@ export async function build(ctx) {
   sign.userData.casts = false;
   group.add(sign);
 
-  // ---------- the heavy track's long run ----------
-  // Below the module's part, down the tether toward Midway. It casts no shadow, so the sun's map keeps its depth.
+  // ---------- the heavy track ----------
+  // The terminal's part and the long run below it toward Midway, in the look the ride gives them (climb.js track()).
+  // They cast no shadow. The upper ride finds the long run by its name, leaves it out of its picture and draws its own
+  // beside the pod.
 
-  const LONG = 40000, V0 = F.JUNCTION + 60, run = mergeGeometries(F.RAIL.z.map(z => new THREE.BoxGeometry(F.RAIL.w - .2, LONG - V0, F.RAIL.w - .2).translate(F.RAIL.x, F.Y0 - (LONG + V0) / 2, z)));
-  const rail = new THREE.Mesh(run, ctx.patch(new THREE.MeshStandardMaterial({ color: 0x2b323b, roughness: .8, metalness: .25 })));
-  rail.userData.casts = false;
-  group.add(rail);
+  const rail = (v0, v1) => { const r = track(F.RAIL.x, F.RAIL.z, F.RAIL.w); r.set(F.Y0 - v1, F.Y0 - v0, ALT, 0); group.add(r.group); return r.group; };
+  rail(-10, F.RAIL.end);
+  rail(F.RAIL.end, 40000).name = 'heavy-run';
 
   // ---------- light ----------
   // Floodlight pools on the rock round the plinth, of mixed strength, with gaps at the yard and the bay and one cool

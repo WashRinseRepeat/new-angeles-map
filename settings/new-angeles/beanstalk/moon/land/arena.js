@@ -620,13 +620,13 @@ export default async function build(K) {
   await K.rest();
   F.done(9000); A.done(9000);
   return {
-    update(t, dt, cam, d) {
+    update(t, dt, cam, d, off) {
       const on = d < 2600;
       F.show(d); A.show(d); drum.visible = d < 4000;
       for (const m of [squad, orb, tails.mesh, paper]) m.visible = on;
       shock.visible = false;
       if (!on) return;
-      const grow = 1.6 + 1.7 * THREE.MathUtils.smoothstep(d, 160, 700);
+      const grow = 1.6 + 1.7 * THREE.MathUtils.smoothstep(off, 160, 700);
       for (let i = 0; i <= N; i++) {
         const f = i < N ? s => player(i, s, p) : s => ball(s, p);
         f(t + .1); p2.copy(p); f(t);

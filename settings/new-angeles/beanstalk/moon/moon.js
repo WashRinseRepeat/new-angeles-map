@@ -31,13 +31,13 @@ const LOOK = {
 const PITS = { value: 0, min: 0, max: 4, step: 1, label: 'Craters from a texture', info: 'How many of the four sizes of small craters come from a repeating texture. Higher is faster and changes the pattern of the craters.' };
 const TUNE = {
   sun: {
-    key: { value: 1, min: .3, max: 2, step: .05, label: 'Sunlight' },
-    exposure: { value: 1, min: .4, max: 2.5, step: .05, label: 'Exposure' },
+    key: { value: 1.2, min: .3, max: 2, step: .05, label: 'Sunlight' },
+    exposure: { value: .8, min: .4, max: 2.5, step: .05, label: 'Exposure' },
     pools: { value: 1, min: 0, max: 4, step: .1, label: 'Lamp pools' },
-    win: { value: 1, min: 0, max: 3, step: .05, label: 'Windows' },
-    glass: { value: 1, min: 0, max: 3, step: .05, label: 'Glass glow' },
+    win: { value: 1.2, min: 0, max: 3, step: .05, label: 'Windows' },
+    glass: { value: 1.5, min: 0, max: 3, step: .05, label: 'Glass glow' },
     bloom: { value: .6, min: 0, max: 1.5, step: .05, label: 'Bloom' },
-    pits: { ...PITS },
+    pits: { ...PITS, value: 4 },
   },
   earth: {
     key: { value: 1, min: .2, max: 3, step: .05, label: 'Earthlight' },
@@ -156,6 +156,10 @@ export async function moon(renderer, { quality = 'high', only = null, light: mod
     // The underground of the rides, after finish(). See halls() in colony.js.
 
     halls: (...a) => town.halls(...a),
+
+    // The ranges of detail for another quality level (SIGHT in colony.js).
+
+    sight: level => town.sight(level),
     port: town.port, places: town.places, uniforms: light,
 
     // True while the ride is underground and the surface is hidden. The caller hides the sky then.

@@ -9,6 +9,7 @@ import { tunnels } from './root/tunnels.js';
 import * as clock from './root/clock.js';
 import { beanpod, climber, hullMaterial, litMaterial, lod } from './pod.js';
 import { station } from './root-station.js';
+import { HAZE, LOOK, parts } from './tether.js';
 import { BODY, CROWN, LEGS, columnR, legA, legOf, webHalf } from './root-shape.js';
 
 const TAU = Math.PI * 2;
@@ -202,7 +203,11 @@ export function build(H, group) {
     add('steel', at(slab(104, BODY, 24, y => columnR(y) - 1, y => columnR(y) + 2.6 + 2 * Math.max(0, (y - 250) / 90), () => 1.3), (k + .5) * TAU / 16));
   for (const y of RINGS) {
     const R0 = columnR(y) + 3.2;
-    add('steel', cyl(R0, R0, 2.6, 48, 0, y, 0));
+
+    // The band is a hoop, open in the middle, because the interior draws with the outside while a pod leaves the crown.
+
+    add('steel', cyl(R0, R0, 2.6, 48, 0, y, 0, true));
+    for (const s of [-1, 1]) add('steel', new THREE.RingGeometry(columnR(y) - 2, R0, 48).rotateX(-s * Math.PI / 2).translate(0, y + s * 1.3, 0));
     add('glow', cyl(R0 + .5, R0 + .5, .9, 64, 0, y, 0, true), CYAN);
   }
 
@@ -415,31 +420,20 @@ export function build(H, group) {
   // ---------- the tether: a buckyweave ribbon between two edge cables ----------
 
   // ribbon(y0, y1) builds the ribbon between two heights, in segments at most seg meters tall (150 m by default), so
-  // the depth clamp below stays true along it. aEdge marks the cables (1) and the ribs (.5). The ribbon is 10.5 m
-  // wide, with its edge cables at x = ±5.88. The tether fades out between FADE and T1. On a ride the fade moves up
+  // the depth clamp below stays true along it (tether.js parts). The tether fades out between FADE and T1. On a ride the fade moves up
   // with the rider (tether.lift), and the ribbon runs on to RIDE in longer segments, where the far plane is far off.
 
   const T0 = CROWN, T1 = 25000, FADE = 12000, RIDE = 120000;
-  const ribbon = (y0, y1, seg = 150) => { const L = y1 - y0, n = Math.ceil(L / seg); return mergeGeometries([
-    [new THREE.BoxGeometry(10.5, L, 2.6, 1, n), 0],
-    [new THREE.CylinderGeometry(1.33, 1.33, L, 10, n, true).translate(-5.88, 0, 0), 1],
-    [new THREE.CylinderGeometry(1.33, 1.33, L, 10, n, true).translate(5.88, 0, 0), 1],
-    [new THREE.BoxGeometry(.84, L, 3.4, 1, n).translate(-2.45, 0, 0), .5],
-    [new THREE.BoxGeometry(.84, L, 3.4, 1, n).translate(2.45, 0, 0), .5],
-  ].map(([g, e]) => {
-    g = g.toNonIndexed(); g.deleteAttribute('uv');
-    g.setAttribute('aEdge', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(e), 1));
-    return g.translate(0, (y0 + y1) / 2, 0);
-  })); };
+  const ribbon = (y0, y1, seg = 150) => parts(y0, y1, Math.ceil((y1 - y0) / seg));
 
   // The vertex shader holds the tether's depth just inside the far plane, so the far plane never cuts it.
 
   const uVel = { value: 0 }, uDeep = { value: 0 }, tetherShader = {
-    uniforms: { ...U, uVel, uDeep },
+    uniforms: { ...U, uVel, uDeep, uHaze: { value: 0 } },
     vertexShader: `attribute float aEdge; varying vec3 vW, vN, vL; varying float vE;
       void main(){ vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; vL = position; vN = normalize(mat3(modelMatrix) * normal); vE = aEdge;
         gl_Position = projectionMatrix * viewMatrix * w; gl_Position.z = min(gl_Position.z, gl_Position.w * .99999); }`,
-    fragmentShader: `uniform float uVel, uDeep; varying vec3 vW, vN, vL; varying float vE; ${H.FOG_GLSL}
+    fragmentShader: `uniform float uVel, uDeep; varying vec3 vW, vN, vL; varying float vE; ${H.FOG_GLSL} ${LOOK} ${HAZE}
       #ifdef FADE
       uniform vec2 uFade;
       #endif
@@ -447,7 +441,7 @@ export function build(H, group) {
         if (vW.y > uClipTop) discard;
         float h = vW.y;
         vec3 n = normalize(vN);
-        float lam = .55 + .45 * max(dot(n, normalize(vec3(.5, .3, .7))), 0.) + .25 * max(-n.x, 0.);
+        float lam = tetherLam(n);
         float fh = max(fwidth(h), 1e-4), v = abs(uVel);
         float weave = mix(.86 + .14 * step(.5, fract(vL.x * .8 + step(.5, fract(h * .25)) * .5)), .93, smoothstep(1., 2., fh));
         vec3 c = vec3(.085, .095, .11) * lam * mix(weave, 1.25, step(.75, vE));
@@ -472,8 +466,7 @@ export function build(H, group) {
         a = 1. - smoothstep(uFade.x, uFade.y, h);
         if (a <= 0.) discard;
         #endif
-        vec3 deep = vec3(.011, .013, .017) * lam + step(.75, vE) * vec3(.02, .038, .04);
-        gl_FragColor = vec4(mix(c + e * (1. - .55 * f), deep, uDeep), a);
+        gl_FragColor = vec4(mix(c + e * (1. - .55 * f), tetherDeep(n, vL, vE, d), uDeep), a * haze(d));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
@@ -587,7 +580,7 @@ export function build(H, group) {
       top: T1, fade: FADE, meshes: [tether, tetherTop],
 
       // A rider h meters over the Root's ground at v m/s keeps the ribbon solid to 3 km above it, and its marks fade
-      // with the speed. deep takes it to the dark ribbon of the climb in space (climb.js) by 1. The fading copy then
+      // with the speed. deep takes it to the look of the climb in space (climb.js) by 1. The fading copy then
       // writes depth, so its own faces hide each other beside the pod. null puts all of it back.
 
       lift(h, v = 0, deep = 0) {

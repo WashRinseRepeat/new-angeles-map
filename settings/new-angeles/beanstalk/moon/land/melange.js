@@ -1072,8 +1072,8 @@ export default async function build(K) {
   drive(0); hoist(0); grind(0); fill(0);
 
   return {
-    update(t, dt, cam, d) {
-      uni.uFar.value = THREE.MathUtils.smoothstep(d, 1200, 5000);
+    update(t, dt, cam, d, off) {
+      uni.uFar.value = THREE.MathUtils.smoothstep(off, 1200, 5000);
       drive(t);
       buckets.visible = d < 3500;
       if (buckets.visible) hoist(t);

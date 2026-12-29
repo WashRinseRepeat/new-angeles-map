@@ -303,11 +303,11 @@ export default async function build(K) {
   for (let i = 0; i < PAIRS; i++) dance.setColorAt(i, tone.set(CLOTHES[i % 5]));
   const couple = (i, t) => { const r = 10.5 + 24 * Math.sqrt((i + .5) / PAIRS), a = i * 2.39996 + t * (.09 - r * .0012), up = Math.max(0, Math.sin(t * 1.1 + i * 1.3)); return m4.makeRotationY(t * (.7 + i % 3 * .12) + i).setPosition(X + dx + Math.cos(a) * r, Y + 2.1 + 1.5 * up * up, Z + dz + Math.sin(a) * r); };
   return {
-    update(t, dt, cam, d) {
+    update(t, dt, cam, d, off) {
       dance.visible = d < 1300; if (dance.visible) { for (let i = 0; i < PAIRS; i++) dance.setMatrixAt(i, couple(i, t)); dance.instanceMatrix.needsUpdate = true; }
       const on = d < 3600; for (const o of [tails.mesh, strideA, strideB, boards, ships]) o.visible = on;
       if (!on) return;
-      const grow = 1.3 + 1.7 * THREE.MathUtils.smoothstep(d, 250, 1100);
+      const grow = 1.3 + 1.7 * THREE.MathUtils.smoothstep(off, 250, 1100);
       for (let i = 0; i < RUNNERS; i++) { const a = Math.sin(t * 8 + i) > 0; point(runner, i, t, strideA, i, a ? grow : 0); point(runner, i, t, strideB, i, a ? 0 : grow); tails.put(i, (j, o) => runner(i, t - j * .16, o), cam, .5 * grow); }
       for (let i = 0; i < SURF; i++) { point(surfer, i, t, boards, i, grow * 1.2, .5 * Math.sin(t * .5 + i)); tails.put(RUNNERS + i, (j, o) => surfer(i, t - j * .16, o), cam, .5 * grow); }
       for (let i = 0; i < FLY; i++) { point(flyer, i, t, ships, i, 1.15, .35 * Math.sin(t * .6 + i * 1.7)); tails.put(RUNNERS + SURF + i, (j, o) => flyer(i, t - .1 - j * .11, o), cam, 1.1 * grow); }

@@ -379,16 +379,16 @@ export default async function build(K) {
   const GUESTS = 4, guests = K.copies(S => { hopper(S, K, 0, 0, 0, 0, { s: 1.4, color: 0xd8d4ca, trim: WARM }); S.add(ico(.9, 0), { color: 0xffe2b0, glow: 4, at: [0, 1, 9] }); }, Array.from({ length: GUESTS }, () => new THREE.Matrix4()), { moving: true }), gp = new V(), gq = new V(), turn = new THREE.Matrix4();
   const lane = (k, o) => { const a = k * TAU * 1.25 + .9, r = lerp(170, 640, (2 * k - 1) ** 2); return o.set(X + Math.cos(a) * r, Y + 60 + 330 * k * k + 120 * (1 - k) ** 2, Z + Math.sin(a) * r); };
   return {
-    update(t, dt, cam, d) {
+    update(t, dt, cam, d, off) {
       const on = d < 5000; cars.visible = ship.visible = guests.visible = on; tail.mesh.visible = d < 2600; wet.visible = drivers.visible = d < 1400; F.show(d); A.show(d); people(t, d);
 
       // A pulse of light climbs the three blades every twelve seconds and fades out at the tip.
 
       const head = t / 12 % 1 * 1.25;
-      for (let i = 0; i < PULSES; i++) { const n = Math.floor(i / 3), u = Math.max(0, head - n * .012), x = Math.min(119.99, u * 120), k = Math.floor(x), T = track[i % 3], g = 1 - n / 16; spot.lerpVectors(T[k], T[k + 1], x - k); pulses.setMatrixAt(i, m4.makeScale(1 + d / 1600, 1, 1 + d / 1600).setPosition(spot)); pulses.setColorAt(i, warm.setRGB(1, .74, .42).multiplyScalar(u > 0 && u < 1 ? g * g : 0)); }
+      for (let i = 0; i < PULSES; i++) { const n = Math.floor(i / 3), u = Math.max(0, head - n * .012), x = Math.min(119.99, u * 120), k = Math.floor(x), T = track[i % 3], g = 1 - n / 16; spot.lerpVectors(T[k], T[k + 1], x - k); pulses.setMatrixAt(i, m4.makeScale(1 + off / 1600, 1, 1 + off / 1600).setPosition(spot)); pulses.setColorAt(i, warm.setRGB(1, .74, .42).multiplyScalar(u > 0 && u < 1 ? g * g : 0)); }
       pulses.instanceMatrix.needsUpdate = pulses.instanceColor.needsUpdate = true;
       if (!on) return;
-      for (let i = 0; i < CARS; i++) { ride(i, t, spot); cars.setMatrixAt(i, m4.makeTranslation(spot.x, spot.y, spot.z)); if (tail.mesh.visible) tail.put(i, (j, o) => ride(i, t - j * .22, o), cam, .9 * (1 + d / 900)); }
+      for (let i = 0; i < CARS; i++) { ride(i, t, spot); cars.setMatrixAt(i, m4.makeTranslation(spot.x, spot.y, spot.z)); if (tail.mesh.visible) tail.put(i, (j, o) => ride(i, t - j * .22, o), cam, .9 * (1 + off / 900)); }
       cars.instanceMatrix.needsUpdate = true;
       for (let i = 0; i < GUESTS; i++) { const k = (t / 96 + i / GUESTS) % 1; lane(k, gp); lane(Math.min(1.01, k + .01), gq); const e = Math.min(1, 8 * k, 8 * (1 - k)); guests.setMatrixAt(i, turn.makeRotationY(Math.atan2(gq.x - gp.x, gq.z - gp.z)).scale(gq.set(e, e, e)).setPosition(gp)); }
       guests.instanceMatrix.needsUpdate = true;

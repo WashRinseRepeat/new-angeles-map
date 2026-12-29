@@ -34,7 +34,7 @@ import { closeTrainMap, openTrainMap } from '../../../engine/trainmap.js';
 import { DISTRICTS as PLAN } from './moon/layout.js';
 import { EARTH, space } from './space.js';
 import { midway } from './station.js';
-import { AIM, BEATS, DEPART, DOCKED, END, ENTER, GLIDE, HANDOVER, HC, HS, IN, RIDE_BLOOM, climb } from './climb.js';
+import { AIM, BEATS, DEPART, DOCKED, END, ENTER, GLIDE, HANDOVER, HC, HS, IN, RIDE_BLOOM, SIGHT, climb } from './climb.js';
 import { explore, homeView, tripBloom, tripOutput } from './midway.js';
 import { LAUNCH, TAIL, board } from './board.js';
 import { choose, draw, esc, menu, rideGroup } from './menu.js';
@@ -666,6 +666,7 @@ async function buildColony(body, warmUp, roam) {
     await compile(ex.scene, ex.cam);
     await still();
     S.moon = body;
+    body.sight(castleQuality());
     const tube = await ex.board(TUBE_RIDE).catch(e => console.error('tube-lev rides', e));
     await tube?.warm(sc => compile(sc, ex.cam, ex.scene));
     body.views = Object.entries(PLAN).map(([district, d]) => ({ district, ...d.view }));
@@ -964,12 +965,12 @@ function ride(b) {
   if (at === 'root') start(to); else depart(to);
 }
 
-// The seconds of each ride up from the Root, once both legs are built. The Castle's ride is the lower leg to the dock,
+// The seconds of each ride up from the Root, once both legs are built. The Castle's ride is the lower leg to the crawl,
 // the passage through Midway and the upper leg. A trip to the Moon leaves the upper leg at its TOP. The menu shows these times from the start (RIDE in menu.js).
 
 function rideTimes() {
-  const up = S.legs.upper, run = layered(up) ? handover(up) : { t: 0, T: RUN }, hall = S.board ? S.board.U.J - S.board.tJ : 0;
-  const castle = GLIDE + WAIT + run.T + up.END - run.t + hall;
+  const up = S.legs.upper, run = layered(up) ? handover(up, true) : { t: 0, T: RUN }, hall = S.board ? S.board.U.J - S.board.tJ : 0;
+  const castle = (layered(up) ? crawl().t : GLIDE + WAIT) + run.T + up.END - run.t + hall;
   return { midway: Math.round(END + hall), castle: Math.round(castle), ...(S.legs.moon && { moon: Math.round(castle - up.END + up.TOP + S.legs.moon.END) }) };
 }
 
@@ -1071,22 +1072,20 @@ function settle() {
 // WISP sets the wisps' look, and the tuning panel's Cloud deck tab changes it. stretch is a streak's length over
 // its width, fiber how strongly fine strands comb it, and opacity its cover where it is thickest.
 // The tether runs a few meters from the eye, so the deck lies mostly behind it. It draws again over the deck, and
-// the deck draws over it once more at VEIL of its cover for each distance in VEIL_AT it lies past, so it fades into
-// the cloud with distance and is gone within a few hundred meters. The tether marks its pixels in the stencil
-// buffer, and the veils shade only those, so they cost a sliver of the screen. Elsewhere the deck's own draw
-// adds the cover of all the veils at once (uN of them). The veils and the second tether fade in and out by v,
-// because the wisps still cover much of the view at both ends.
+// its shader fades it into the cloud with distance (landmarks/tether.js HAZE), so it is gone within a few hundred
+// meters. The deck's own draw is as thick as VEILS more layers at VEIL of its cover each. Those layers
+// fade in and out by v, and the second tether by w with the wisps, so neither starts or ends in one frame.
 
-const WISP = { stretch: 4, fiber: .2, opacity: .6 }, VEIL = .45, VEIL_AT = [12, 40, 90, 180, 350, 700], TETHER_LAYER = 8;
+const WISP = { stretch: 4, fiber: .2, opacity: .6 }, VEIL = .45, VEILS = 6, TETHER_LAYER = 8;
 const cloudMat = new THREE.ShaderMaterial({
   uniforms: {
     uK: { value: 0 }, uW: { value: 0 }, uZ: { value: 0 }, uAspect: { value: 1 }, uC: { value: new THREE.Vector2() },
-    uStretch: { value: WISP.stretch }, uFiber: { value: WISP.fiber }, uOpacity: { value: WISP.opacity }, uMul: { value: 1 },
-    uDepth: { value: 0 }, uVeil: { value: VEIL }, uN: { value: 0 },
+    uStretch: { value: WISP.stretch }, uFiber: { value: WISP.fiber }, uOpacity: { value: WISP.opacity },
+    uVeil: { value: VEIL }, uN: { value: 0 },
   },
-  vertexShader: 'uniform float uDepth; varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, uDepth, 1.); }',
+  vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
   fragmentShader: `
-    uniform float uK, uW, uZ, uAspect, uStretch, uFiber, uOpacity, uMul, uVeil, uN;
+    uniform float uK, uW, uZ, uAspect, uStretch, uFiber, uOpacity, uVeil, uN;
     uniform vec2 uC;
     varying vec2 vUv;
     float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -1141,7 +1140,7 @@ const cloudMat = new THREE.ShaderMaterial({
       puff = clamp(puff, 0., 1.) * uOpacity * uW;
       float A = puff + alpha * (1. - puff);
       vec3 C = (vec3(.46, .37, .5) * puff + col * alpha * (1. - puff)) / max(A, 1e-4);
-      gl_FragColor = vec4(C, 1. - (1. - A * uMul) * pow(1. - uVeil * A, uN));
+      gl_FragColor = vec4(C, 1. - (1. - A) * pow(1. - uVeil * A, uN));
     }`,
   transparent: true, depthTest: false, depthWrite: false,
 });
@@ -1173,32 +1172,19 @@ function cloud(cam, scn) {
   const auto = renderer.autoClear, shadows = renderer.shadowMap.autoUpdate;
   renderer.autoClear = false;
   renderer.setRenderTarget(null);
-  const tether = scn === scene ? CENTRE_API.tether?.meshes : trip.leg.tether, v = 1 - smooth(dt, 1.1 + past, 1.6 + past), veils = tether && v > 0;
-  u.uMul.value = 1; u.uN.value = veils ? VEIL_AT.length * v : 0;
+  const tether = scn === scene ? CENTRE_API.tether?.meshes : trip.leg.tether, v = 1 - smooth(dt, 1.1 + past, 1.6 + past);
+  u.uN.value = tether ? VEILS * v : 0;
   renderer.render(cloudScene, flatCam);
-  u.uN.value = 0;
-  if (veils) {
+  if (tether && w > 0) {
     const mats = new Set();
-    for (const t of tether) t.traverse(o => { o.layers.enable(TETHER_LAYER); for (const m of [o.material].flat()) if (m) mats.add(m); });
-    for (const m of mats) Object.assign(m, { stencilWrite: true, stencilRef: 1, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp });
-    const solid = [...mats].filter(m => m.blending === THREE.NormalBlending);
-    for (const m of solid) Object.assign(m, { blending: THREE.CustomBlending, blendSrc: THREE.ConstantAlphaFactor, blendDst: THREE.OneMinusConstantAlphaFactor, blendAlpha: v });
+    for (const t of tether) t.traverse(o => { o.layers.enable(TETHER_LAYER); if (o.material) mats.add(o.material); });
+    for (const m of mats) { m.uniforms.uHaze.value = w; m.blending = THREE.CustomBlending; }
     const bg = scn.background, layers = cam.layers.mask;
     scn.background = null; cam.layers.set(TETHER_LAYER); renderer.shadowMap.autoUpdate = false;
-    renderer.clear(false, true, true);
+    renderer.clear(false, true, false);
     renderer.render(scn, cam);
     scn.background = bg; cam.layers.mask = layers; renderer.shadowMap.autoUpdate = shadows;
-    for (const m of mats) m.stencilWrite = false;
-    for (const m of solid) Object.assign(m, { blending: THREE.NormalBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendAlpha: 0 });
-
-    // Each veil is a screen quad at its distance's depth, so it covers only the tether behind that distance.
-    // A distance before the near plane covers all of it.
-
-    const P = cam.projectionMatrix.elements;
-    Object.assign(cloudMat, { depthTest: true, stencilWrite: true, stencilRef: 1, stencilFunc: THREE.EqualStencilFunc, stencilZPass: THREE.KeepStencilOp });
-    u.uMul.value = VEIL * v;
-    for (const d of VEIL_AT) { u.uDepth.value = Math.max((P[14] - P[10] * d) / d, -1); renderer.render(cloudScene, flatCam); }
-    Object.assign(cloudMat, { depthTest: false, stencilWrite: false }); u.uDepth.value = 0;
+    for (const m of mats) { m.uniforms.uHaze.value = 0; m.blending = THREE.NormalBlending; }
   }
   renderer.autoClear = auto;
 }
@@ -1211,9 +1197,10 @@ function cloud(cam, scn) {
 // draws once every SWEEP seconds and stays in memory. The slices are the shown parts of the city and every tile
 // but the detail ones, which show only within 1.5 km. Each slice also fills the near plane's box cache.
 // The slices draw into the map's own scene target at full size, so they use the city frame's pipelines and texture
-// detail. The city's next frame draws over it.
+// detail. The city's next frame draws over it. The first slices hold up a few frames, so a ride through Midway starts
+// them WARM seconds before the crawl (passage), where the pod is slow and the view holds still.
 
-const SWEEP = 2;
+const SWEEP = 2, WARM = 1.2;
 function wake(leg, h, dt) {
   if (leg.name !== 'lower' || trip.dir > 0 || RV.dry) return;
   let w = trip.wake;
@@ -1248,18 +1235,18 @@ function wake(leg, h, dt) {
 // High over the city the map's camera sees past its usual far plane, and its near plane moves out with the height,
 // so the depth buffer keeps its precision. It stops at 20 m: the tether in view lies 25 m or more from the eye, and
 // a near plane farther out would cut it. The composer's near hook (render.js) starts from NEAR.floor. The tether stays
-// solid past the rider, its marks fade with the speed v (m/s), and inside the deck it takes on the look of climb.js's
-// ribbon, which follows at HANDOVER. Above SPECK_H, parts under a pixel stay out. As the cloud deck closes the limit
+// solid past the rider, its marks fade with the speed v (m/s), and from LOOK_T seconds before HANDOVER it takes on the
+// look of climb.js's ribbon, which follows there. Above SPECK_H, parts under a pixel stay out. As the cloud deck closes the limit
 // rises, and behind the closed deck the city does not draw.
 
-const SPECK_H = 3000;
+const SPECK_H = 3000, LOOK_T = 3;
 function reach(h, v = 0) {
   const far = trip.keep.far + Math.max(0, h) * 1.5;
   NEAR.floor = THREE.MathUtils.clamp((h - 2000) * .003, .4, 20);
   if (camera.far !== far) { camera.far = far; camera.updateProjectionMatrix(); }
   const { k } = deckAt(trip.t);
   specks(h > SPECK_H ? (k < 1 ? 1 + 8 * k ** 4 : 1e9) : 0);
-  CENTRE_API.tether?.lift(h, v, 1 - smooth(Math.abs(trip.t - HANDOVER), .1, 1.1));
+  CENTRE_API.tether?.lift(h, v, 1 - smooth(Math.abs(trip.t - HANDOVER), .3, LOOK_T));
 }
 
 // ---------- trips ----------
@@ -1340,6 +1327,10 @@ function resize() {
 }
 addEventListener('resize', resize);
 addEventListener('map-quality', resize);
+
+// The Moon's ranges of detail follow the level, also when auto quality steps it down.
+
+addEventListener('map-quality', () => S?.moon?.sight(castleQuality()));
 
 // The rock's bump shadows run at medium quality and up. They are an extra (EXTRAS in render.js): when the Castle
 // runs slow, auto quality turns them off before anything else. They count as live from 3 s after the stop opens, so
@@ -1660,14 +1651,14 @@ function frame(dt, now) {
     if (change) {
       if (next[0] === 'moon' && !S.legs.moon) trip.status = 'Preparing the Moon…';
       else dissolve(() => { leg.hold(false, S.now); const to = S.legs[next[0]]; if (!to) return enterStop('castle'); r.i++; to.glideTo(); trip.status = null; startLeg(to, next[1], next[1] > 0 ? 0 : to.TOP); });
-    } else if (trip.dir > 0 && !last && trip.t >= leg.TOP) transfer();
+    } else if (trip.dir > 0 && !last && leg.name === 'lower' && arrives()) transfer(!trip.docks);
     else if (trip.dir < 0 && !last && leg.name === 'lower' && trip.t <= leg.TOP) { trip.dir = 1; transfer(); }
     else if (trip.dir > 0 && trip.t >= leg.END) {
       const pose = leg.arrival();
       if (pose) { enterStop(leg.top, pose); return frame(0, now); }
       dissolve(() => enterStop(leg.top));
-    } else if (trip.dir < 0 && leg.name !== 'lower' && trip.t <= (!last && layered(leg) ? handover(leg).t : 0)) {
-      if (last) dissolve(() => enterStop(leg.bottom)); else transfer();
+    } else if (trip.dir < 0 && leg.name !== 'lower' && trip.t <= (!last && layered(leg) ? handover(leg, true).t : 0)) {
+      if (last) dissolve(() => enterStop(leg.bottom)); else transfer(layered(leg));
     }
   }
   if (trip.phase === 'transfer' && !trip.sw) onward(dt);
@@ -1685,7 +1676,7 @@ function frame(dt, now) {
   laySnapshot(1 - trip.fade / FADE);
   cloud(leg.cam, leg.scene);
   caption(dt); hud(h);
-  if (trip.phase === 'space') wake(leg, h, dt);
+  if (trip.phase === 'space' || trip.pass?.warms) wake(leg, h, dt);
 
   // On the way down, the city takes over below HANDOVER, inside the cloud deck.
 
@@ -1696,21 +1687,24 @@ function frame(dt, now) {
 
 // ---------- the passage through Midway ----------
 
-// A chained route rides on through Midway in the same pod, through the core shaft (station.js), and stops only at
-// Station Down. Toward the Castle the pod waits WAIT seconds in Station Down's berth, then runs the shaft at a
-// steady acceleration and passes Station Up's berth without stopping. At the handover it meets the upper leg's
-// climb at the same height and speed, and the upper leg's own acceleration takes over. Toward Earth the same runs
-// backwards: the upper leg hands the pod to the shaft at speed, and it slows steadily into Station Down's berth and
-// waits there. The handover is the upper leg's time where a steady acceleration from Station Down takes RUN seconds.
-// The view keeps the berths' heading and tilts TILT along the shaft while the pod runs fast. For FOLLOW seconds
-// round the handover it follows the upper leg's own view, shifted in time, so the view carries on without a step.
+// A chained route rides on through Midway in the same pod, through the core shaft (station.js), without a stop. Toward
+// the Castle the passage takes the pod from the lower leg in Station Down's mouth, at VIN, and brakes it to VMIN at the
+// berth. The pod crawls up into the shaft, gathers speed and passes Station Up's berth. At the handover it meets the
+// upper leg's climb at the same height and speed, and the upper leg's own acceleration takes over. Toward Earth the
+// same runs backwards. The handover is the upper leg's time where the run from the berth takes RUN seconds.
+// A ride that boards at Midway starts from rest instead: the pod waits WAIT seconds in Station Down's berth, then runs
+// the shaft at a steady acceleration. A ride from the Root does the same when it finds the upper leg unbuilt. It docks
+// and waits until that leg is ready. Without the real upper leg the pod eases into Station Up's berth, and
+// the stand-in comes in under a dissolve.
+// The view keeps the lower leg's turn to the berth and tilts TILT along the shaft while the pod runs fast. For FOLLOW
+// seconds round the handover it follows the upper leg's own view, shifted in time, so the view carries on without a step.
 // The half above the shaft's middle draws in the upper leg's layers and the half below in the lower leg's scene.
 // They swap at the middle, where only the shaft's unlit walls are in view, and the exposure eases between the legs'
-// values. While the pod runs, both berths' lanes on its face stay held (lanes 0 and 2, station.js). Without the
-// real upper leg the pod eases into Station Up's berth and the stand-in comes in under a dissolve. Going up, the pod
-// waits in Station Down's berth until the upper leg is built. Timing and tilt are INVENTED.
+// values. While the pod runs, both berths' lanes on its face stay held (lanes 0 and 2, station.js). In Worlds of
+// Android the lines end at Midway and passengers change pods there. The passage in one pod, its speeds in m/s, its
+// timing and its tilt are INVENTED.
 
-const RUN = 13, WAIT = 2, TILT = 40 * Math.PI / 180, FOLLOW = 3;
+const RUN = 13, WAIT = 2, TILT = 40 * Math.PI / 180, FOLLOW = 3, VIN = 100, VMIN = 14, SURGE = 1.5;
 const _pe = new THREE.Euler(0, 0, 0, 'YXZ'), _bl = {}, layered = leg => !!leg && !leg.stub;
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -1723,41 +1717,77 @@ function docked(leg, t) {
   return { h, pitch: _pe.x, yaw: _pe.y };
 }
 
-// The upper leg's time t where a steady acceleration from Station Down's berth reaches its height and speed in
-// about RUN seconds, and that run's length T.
+const speedAt = (leg, t) => (leg.heightAt(t + .01) - leg.heightAt(t - .01)) / .02;
 
-let hand = null;
-function handover(up) {
-  if (hand?.up === up) return hand;
-  const lower = S.legs.lower, h0 = lower.heightAt(lower.TOP);
-  const run = t => 2 * (up.heightAt(t) - h0) / Math.max(1e-9, (up.heightAt(t + .01) - up.heightAt(t - .01)) / .02);
+// The way into the crawl: the lower leg's time t where it has slowed to VIN, its height h there, the B seconds the
+// passage brakes to VMIN from the leg's own deceleration, and the height hB where the crawl begins.
+
+let slow = null;
+function crawl() {
+  if (slow) return slow;
+  const { lower } = S.legs;
+  let a = SIGHT, b = DOCKED;
+  for (let i = 0; i < 50; i++) { const m = (a + b) / 2; if (speedAt(lower, m) > VIN) a = m; else b = m; }
+  const h = lower.heightAt(b), v = speedAt(lower, b), B = 3 * (v - VMIN) / ((speedAt(lower, b - .01) - speedAt(lower, b + .01)) / .02);
+  return (slow = { t: b, h, v, B, hB: h + (VMIN + (v - VMIN) / 4) * B });
+}
+
+// The upper leg's time t where a run up the shaft reaches its height h1 and speed v1 in about RUN seconds, that run's
+// length R, and the passage's length T. The run starts at height h0 and speed v0, and its speed grows with the time to
+// the power k: from the crawl when the pod rolls through, else from rest in Station Down's berth.
+
+const hand = {};
+function handover(up, roll) {
+  if (hand[roll]?.up === up) return hand[roll];
+  const { lower } = S.legs, c = crawl(), [h0, v0, k, B] = roll ? [c.hB, VMIN, SURGE, c.B] : [lower.heightAt(lower.TOP), 0, 1, 0];
+  const run = t => (up.heightAt(t) - h0) / Math.max(1e-9, v0 + (speedAt(up, t) - v0) / (k + 1));
   let a = 0, b = 12;
   for (let i = 0; i < 50; i++) { const m = (a + b) / 2; if (run(m) > RUN) a = m; else b = m; }
-  return (hand = { up, t: b, T: run(b) });
+  const R = run(b);
+  return (hand[roll] = { up, t: b, h0, v0, v1: speedAt(up, b), k, B, R, T: B + R });
 }
 
-function transfer() {
-  const r = trip.route, [name, dir] = r.legs[r.i + 1], lower = S.legs.lower;
+// The pod's height u seconds into the way up: the brake to the crawl, then the run.
+
+function climbed({ h0, v0, v1, k, B, R }, u) {
+  if (u < B) { const c = slow; return c.h + VMIN * u + (c.v - VMIN) * B / 4 * (1 - (1 - u / B) ** 4); }
+  const w = u - B;
+  return h0 + v0 * w + (v1 - v0) * R / (k + 1) * (w / R) ** (k + 1);
+}
+
+// Whether a ride up that goes on past Midway is due to leave the lower leg: at the crawl, or once docked if the upper
+// leg was not ready there.
+
+function arrives() {
+  if (trip.t < crawl().t) return false;
+  if (!layered(S.legs.upper)) trip.docks = true;
+  return !trip.docks || trip.t >= S.legs.lower.TOP;
+}
+
+// roll is true when the pod goes through without a stop. It then starts the frame's overshoot into the passage.
+
+function transfer(roll = false) {
+  const r = trip.route, [name, dir] = r.legs[r.i + 1], { lower } = S.legs;
   const h0 = lower.heightAt(lower.TOP), berthUp = HS + S.mw.berths.up.berth;
-  if (dir > 0) trip.t = trip.leg.TOP;
-  trip.pass = { name, dir, s: 0, fresh: true, h0, berthUp, mid: (h0 + berthUp) / 2, pre: dir > 0 ? WAIT : 0, law: null, h: trip.leg.heightAt(trip.t), e: renderer.toneMappingExposure, L: docked(lower, lower.TOP) };
+  if (dir > 0 && !roll) trip.t = lower.TOP;
+  trip.pass = { name, dir, roll, s: roll && dir > 0 ? trip.t - crawl().t : 0, fresh: true, h0, berthUp, mid: (h0 + berthUp) / 2, pre: dir > 0 && !roll ? WAIT : 0, law: null, h: trip.leg.heightAt(trip.t), e: renderer.toneMappingExposure };
   setLaw(trip.pass);
-  Object.assign(trip, { phase: 'transfer', say: ['Midway Station', dir > 0 ? 'Through the core and on to the Castle.' : 'Through the core to Station Down.'] });
+  Object.assign(trip, { phase: 'transfer', say: ['Midway Station', dir > 0 ? 'Through the core and on to the Castle.' : 'Through the core and on to the Root.'] });
 }
 
-// Sets the passage's height law once the upper leg is known: a steady acceleration to the handover, or an eased
+// Sets the passage's height law once the upper leg is known: up to the handover or down from it, or an eased
 // run to Station Up's berth for the stand-in. Returns false while the upper leg is still being built.
 
 function setLaw(p) {
   const up = S.legs.upper;
   if (!up) return false;
   if (layered(up)) {
-    const { t, T } = handover(up), h1 = up.heightAt(t), D = h1 - p.h0;
-    Object.assign(p, { T, tU: t, law: p.dir > 0 ? u => p.h0 + D * Math.min(1, u / T) ** 2 : u => p.h0 + D * Math.max(0, 1 - u / T) ** 2 });
+    const run = handover(up, p.roll), { t, T, B } = run;
+    Object.assign(p, { T, B, tU: t, law: u => climbed(run, p.dir > 0 ? u : T - u) });
     if (p.dir < 0) p.s = Math.max(0, t - trip.t);
   } else {
     const [from, to] = p.dir > 0 ? [p.h0, p.berthUp] : [p.berthUp, p.h0];
-    Object.assign(p, { T: RUN, tU: null, law: u => lerp(from, to, smoother(u, 0, RUN)) });
+    Object.assign(p, { T: RUN, B: 0, tU: null, law: u => lerp(from, to, smoother(u, 0, RUN)) });
   }
   return true;
 }
@@ -1776,14 +1806,16 @@ function passage(dt, now) {
     if (layered(trip.leg)) go(); else dissolve(go);
   }
 
-  // d is the run's seconds from the handover. The view blends from Station Down's docked view to the upper leg's
-  // view at the same distance from the handover, with the tilt along the shaft in between.
+  // d is the run's seconds from the handover, and R its length from the crawl or the berth. The view blends from the lower
+  // leg's, which turns to the berth as the pod slows, to the upper leg's view at the same distance from the
+  // handover, with the tilt along the shaft in between.
 
-  const d = p.dir > 0 ? T - u : u, tShift = p.tU == null ? 0 : clamp(p.tU - d, 0, p.tU);
-  const w = p.tU == null ? 0 : 1 - smoother(d, FOLLOW, T - 1), along = smooth(d, FOLLOW, FOLLOW + 3) * smooth(T - d, 1, 4);
-  const U = w > 0 ? docked(upper, tShift) : p.L;
-  const pitch = lerp(lerp(p.L.pitch, U.pitch, w), p.dir * TILT, along), yaw = p.L.yaw + wrap(U.yaw - p.L.yaw) * w;
+  const d = p.dir > 0 ? T - u : u, R = T - (p.B ?? 0), tShift = p.tU == null ? 0 : clamp(p.tU - d, 0, p.tU);
+  const w = p.tU == null ? 0 : 1 - smoother(d, FOLLOW, R - 1), along = smooth(d, FOLLOW, FOLLOW + 3) * smooth(R - d, 1, 4);
+  const L = docked(lower, p.roll ? Math.min(lower.TOP, crawl().t + T - d) : lower.TOP), U = w > 0 ? docked(upper, tShift) : L;
+  const pitch = lerp(lerp(L.pitch, U.pitch, w), p.dir * TILT, along), yaw = L.yaw + wrap(U.yaw - L.yaw) * w;
   const leg = trip.leg;
+  p.warms = p.dir < 0 && d > R - WARM;
   leg.pose(trip.t, h);
   leg.cam.quaternion.setFromEuler(_pe.set(pitch, yaw, 0));
   const e = leg.update(trip.t, now, h, dt);
@@ -1804,19 +1836,19 @@ function passage(dt, now) {
   const left = p.dir > 0 ? p.berthUp - h : h - p.h0;
   if (!trip.skipWhenReady) {
     trip.status = !p.law ? 'Preparing the Castle…'
-      : p.dir < 0 ? (left < 1 ? 'Docked at Midway Station Down' : `Station Down in ${fmt(left)}`)
-      : u <= 0 ? 'Docked at Midway Station Down' : left > 1 ? `Station Up in ${fmt(left)}` : upper.hud(p.tU ?? 0, 1, h);
+      : p.dir < 0 ? (left >= 1 ? `Station Down in ${fmt(left)}` : p.roll ? lower.hud(lower.TOP, -1, h) : 'Docked at Midway Station Down')
+      : u <= 0 && !p.roll ? 'Docked at Midway Station Down' : left > 1 ? `Station Up in ${fmt(left)}` : upper.hud(p.tU ?? 0, 1, h);
   }
   return h;
 }
 
-// Once the run and the wait are done, the next leg rides on: going up from the handover, at the run's speed, and
-// going down from Station Down's berth. Going up it starts a frame on, as the run would have.
+// Once the run and any wait are done, the next leg rides on, a frame on as the run would have: going up from the
+// handover and going down from the crawl, both at the run's speed. A pod that docked at Station Down leaves its berth from rest.
 
 function onward(dt) {
   const p = trip.pass, r = trip.route, next = S.legs[p.name];
-  if (!p.law || !next || p.s < p.T + WAIT) return;
-  const t = p.dir < 0 ? next.TOP : p.tU != null ? p.tU + p.s + dt - p.pre - p.T : 0;
+  if (!p.law || !next || p.s + dt < p.T + (p.roll ? 0 : WAIT)) return;
+  const over = p.s + dt - p.pre - p.T, t = p.dir < 0 ? (p.roll ? crawl().t - over : next.TOP) : p.tU != null ? p.tU + over : 0;
   const go = () => { unpass(S.now); r.i++; startLeg(next, p.dir, t); };
   if (trip.leg === next) go(); else dissolve(() => { trip.leg.hold(false, S.now); go(); });
 }
@@ -1972,6 +2004,7 @@ function run(T, seen) {
 function restart(r) {
   if (trip) {
     trip.board?.stop();
+    trip.board = null;
     trip.leg?.hold?.(false, S.now);
     unpass(S.now);
     S.ex[trip.phase]?.exit();

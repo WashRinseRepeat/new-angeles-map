@@ -409,14 +409,14 @@ export default async function build(K) {
   F.done(5000); A.done(5000);
   const wet = D.done();
   return {
-    update(t, dt, cam, d) {
+    update(t, dt, cam, d, off) {
       F.show(d); A.show(d); flyer.visible = d < 6000;
       const f = t % TURN, k = lift(f), turn = Math.floor(t / TURN) * 2 + (f > UPAT ? 1 : 0), when = f > UPAT ? t - f + UPAT : t - f + DOWN - 3;
       flyer.position.set(hx + 520 * k * k, top + .25 + 250 * k, hz + 330 * k * k); flyer.rotation.y = 1.2 * k;
       if (turn !== puffed && t > when) { puffed = turn; A.puff(when); }
       const on = d < 2500; cart.visible = cones.visible = rings.visible = tails.mesh.visible = on; wet.visible = d < 1400;
       if (!on) return;
-      const grow = .5 + 1.1 * smooth(d, 150, 800);
+      const grow = .5 + 1.1 * smooth(off, 150, 800);
       for (let i = 0; i < SHOTS.length; i++) {
         const age = t % SHOTS[i][2];
         tails.put(i, (j, o) => fly(i, t - Math.min(age, j * .2), o), cam, .8 * grow);

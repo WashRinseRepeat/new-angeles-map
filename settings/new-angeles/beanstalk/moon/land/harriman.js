@@ -1117,8 +1117,8 @@ export default async function build(K) {
   let open = 0, want = 0, sunk = false;
   const smooth = k => k * k * (3 - 2 * k);
   return {
-    update(t, dt, cam, d) {
-      if (d < 1300) want = 1; else if (d > 1500) want = 0;
+    update(t, dt, cam, d, off) {
+      if (off < 1300) want = 1; else if (off > 1500) want = 0;
       open = want > open ? Math.min(1, open + dt / 2) : Math.max(0, open - dt / 2);
       cut.a.w = smooth(open);
       U.group.visible = sunk || open > 0; F.show(d); Air.show(d);

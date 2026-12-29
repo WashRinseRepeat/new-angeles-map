@@ -348,9 +348,9 @@ export default function build(K) {
     // Every flyer moves at a steady phase. The phase packs them on the climb and spreads them on the glide. The wings
     // grow a little with the camera's distance, so they still show from the card's view.
 
-    update(t, dt, cam, d) {
+    update(t, dt, cam, d, off) {
       if (d > 2600) return;
-      const grow = 1 + .5 * THREE.MathUtils.smoothstep(d, 220, 480);
+      const grow = 1 + .5 * THREE.MathUtils.smoothstep(off, 220, 480);
       for (let i = 0; i < FLYERS; i++) {
         const f = F[i], lap = ((f.x + t / LAP) % 1) * TAU;
         let a = lap;

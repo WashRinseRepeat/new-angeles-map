@@ -14,7 +14,7 @@
 import * as THREE from 'three';
 import { beanpod, climber, fadePod, hullMaterial, litMaterial } from '../../landmarks/pod.js';
 import * as SPACE from '../space.js';
-import { AIM, HS, IN, RIDE_BLOOM, marks, ribbon } from '../climb.js';
+import { HS, IN, RIDE_BLOOM, SEAT_H, marks, ribbon, track } from '../climb.js';
 import * as MW from '../midway.js';
 import { ANCHOR } from './castle.js';
 import * as HULL from './terminal/hull.js';
@@ -44,14 +44,15 @@ const BLOOM = {
   castle: { strength: .7, radius: .5, threshold: .68 },
 };
 
-// The rider takes the same seat as on the climb: eye IN in the climber's frame, facing AIM. At Station Up the view
+// The rider takes the same seat as on the climb: eye IN in the climber's frame, on the side SEAT_H. The headings count from
+// that side and not from the city view AIM, because Station Up and the terminal are built round it. At Station Up the view
 // looks across the bay toward the mouth. Leaving, it looks down past the floor at Midway, which stays in view as it
 // shrinks to a lit coin on the thread, with Earth's dark disc and the sun's glare behind it. The turn lifts the view
 // in one sweep to ZENITH and BACK, up the tether, and the Moon crosses the view on the way. In the terminal's bay
 // it comes down to DOCK and turns DOCK_SIDE, up to the lit window bands, the ceiling doors and the gallery.
 
 const POD = climber(), PODC = new THREE.Vector3(...POD.pod);
-const YAW = Math.atan2(-(AIM.x - IN.x), -(AIM.z - IN.z)), BACK = YAW - Math.PI;
+const YAW = Math.atan2(-SEAT_H.x, -SEAT_H.z), BACK = YAW - Math.PI;
 const SIDE = -50 * D, ZENITH = 80 * D, BAY = 14 * D, LOW = -76 * D, YD = YAW + 50 * D - 2 * Math.PI;
 const DOCK = 52 * D, DOCK_SIDE = -125 * D;
 
@@ -63,7 +64,7 @@ const DOCK = 52 * D, DOCK_SIDE = -125 * D;
 // is 0.7 of that. The lamps shrink with distance, so a pod that falls behind fades to a point. Cargo pods run
 // dark, with no lamps or trail and dim bands, so they never glare beside Midway. Speeds are INVENTED for the picture.
 
-const RAIL = HULL.F?.RAIL ?? { x: 10, w: 2.4, z: [6, -8] };
+const RAIL = HULL.F.RAIL;
 const LOOK = {
   up: { at: [20.5, -10.5], rail: 1, tint: [1.5, 1.6, 1.8], lamps: true },
   down: { at: [20.5, 8.5], rail: 0, tint: [.2, .17, .13], lamps: false },
@@ -366,7 +367,9 @@ export function upper(mw, body, far, fov) {
     deb.u.uRes.value.copy(_r);
     deb.u.uPx.value = Math.max(1.5 * _r.y / _b.y, 1.25 * _r.y / innerHeight);
     if (warm) { warm = false; prime(r); }
+    if (longRun) longRun.visible = gliding;
     if (C.d >= M.d) { draw(r, C); draw(r, M); } else { draw(r, M); draw(r, C); }
+    if (longRun) longRun.visible = true;
     r.autoClear = ac;
   };
 
@@ -406,8 +409,7 @@ export function upper(mw, body, far, fov) {
 
   // The terminal's cargo pod, arms toward the rails, its lit bands tinted for its rail, with lamps on its nose and
   // tail a few meters wide. A soft trail follows it past the rider, as long as 1/60 s of that run and
-  // never under 40 m from the eye. The two rails run from Station Up's mouth to the terminal's: slim, pale metal, so
-  // they read as track.
+  // never under 40 m from the eye.
 
   const dotTex = dot(), BP = beanpod({ kind: 'cargo' }), passBody = hullMaterial();
   const trailTex = trail(), TRAIL_GEO = new THREE.PlaneGeometry(1, 1);
@@ -441,11 +443,14 @@ export function upper(mw, body, far, fov) {
     p.streak.material.color.setRGB(...k.tint).multiplyScalar(.6);
     p.streak.scale.x = 1.6 * BP.r;
   }
-  // The rails glow enough that a shaded face reads as dark steel, not as a black line beside the other rail.
 
-  const rails = new THREE.Group(), railMat = new THREE.MeshStandardMaterial({ color: 0x8a939e, roughness: .45, metalness: .5, emissive: 0x4a5560 });
-  for (const z of RAIL.z) { const m = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), railMat); m.position.set(RAIL.x, 0, z); m.scale.set(.7, 1, .7); rails.add(m); }
-  scene.add(rails);
+  // The rails run from Station Up's mouth to the terminal's own. While they draw, the ride's picture leaves
+  // out the terminal's long run, since the Castle's near plane would cut it short in front of the pod. Outside that
+  // picture the long run always shows, because the explorers share the terminal.
+
+  const rails = track(RAIL.x, RAIL.z, RAIL.w), longRun = body.group.getObjectByName('heavy-run');
+  scene.add(rails.group);
+  let gliding = false;
 
   // ---------- debris ----------
 
@@ -659,7 +664,7 @@ export function upper(mw, body, far, fov) {
 
     // The Castle, in castle meters, while its rock is more than a pixel wide (px); until 20 km its lights stay
     // squeezed. The depth range follows the nearest surface, as the explorer's does. Within
-    // 9 km of the mouth it starts at 3% of that distance, so the heavy track's pods only clip in the last moment
+    // 9 km of the mouth it starts at 3% of that distance, so the terminal's pods only clip in the last moment
     // before they pass, and the terminal keeps centimeter depth precision. It never starts past the Castle's stretch
     // of tether, 20 km ahead.
 
@@ -707,9 +712,10 @@ export function upper(mw, body, far, fov) {
     // layer draws the tether, so the terminal hides it where it should.
 
     const y0 = Math.max(-2e4, HS - h + MW_MOUTH), y1 = out ? y0 : Math.min(2e4, ALT - h + body.mouth);
-    nRib.set(y0, y1, ...runMarks(h, dt));
-    rails.visible = y1 > y0 + 1;
-    for (const m of rails.children) { m.position.y = (y0 + y1) / 2; m.scale.y = Math.max(1, y1 - y0); }
+    const run = runMarks(h, dt);
+    nRib.set(y0, y1, ...run);
+    rails.set(y0, out ? y0 : Math.min(2e4, ALT - h + HULL.F.Y0 - RAIL.end), ...run);
+    gliding = out;
     if (out) { if (pod.parent !== C.body) C.body.add(pod); pod.position.set(0, body.dockY, 0); } else if (pod.parent !== scene) { scene.add(pod); pod.position.set(0, 0, 0); }
     const bay = HULL.inBay(h - ALT), dim = HULL.BAY_POD;
     podBody.color.setScalar(lerp(1, dim.hull, bay));

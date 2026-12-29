@@ -36,15 +36,24 @@ export function lands() {
   return code;
 }
 
-// Past FAR meters plus its radius, a place draws as its low-poly copy (far.js) and stands still. From the loop's cab,
-// which passes many places at once, that starts at three quarters of FAR.
+// How far the colony shows its detail at each quality level. Past whole meters plus its radius, a place draws as its
+// low-poly copy (far.js) and stands still. Its near in plan.json scales whole, but not under LEAST. The loop's cab passes
+// many places at once, so cab takes the place of whole there, and a near under 1 does not apply. detail stretches the
+// shorter ranges that count from a place's center, for its near layers and moving parts, and the city's fittings. It
+// does not apply from the cab. A touch screen on high takes touch, for the phone's triangle budget.
 
-const FAR = { high: 3350, low: 2700 }, AHEAD = 5;
+const SIGHT = {
+  high: { whole: 5000, cab: 2510, detail: 1.5 },
+  touch: { whole: 3350, cab: 2510, detail: 1.2 },
+  medium: { whole: 3000, cab: 2250, detail: 1.2 },
+  low: { whole: 2700, cab: 2025, detail: 1 },
+}, LEAST = 2700, AHEAD = 5;
+const sightOf = level => SIGHT[level === 'high' && matchMedia('(pointer: coarse)').matches ? 'touch' : level] ?? SIGHT.high;
 
 export async function colony({ at, light, quality = 'high', only = null, cut = null, rest = () => {} }) {
   const group = new THREE.Group(), over = new THREE.Group(), lamps = [], places = [], holes = [], built = [], names = only ?? NAMES, cards = names.map(() => []);
   let port = PORT, approach = 214;
-  const far = farSet(light), points = lightSet(light, at), reach = quality === 'high' ? FAR.high : FAR.low;
+  const far = farSet(light), points = lightSet(light, at), sight = { ...sightOf(quality), stretch: 1 };
   group.name = 'colony';
   group.add(over);
   const mat = lit(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide }), light, { look: true, key: 'kit' });
@@ -60,6 +69,7 @@ export async function colony({ at, light, quality = 'high', only = null, cut = n
       if (m.port) ({ port, approach = 214 } = m);
       const K = kit({ at, light, mat, lamps, places: cards[slot], holes, far, points, slot, rest }, { ...m.site, seed: NAMES.indexOf(name) + 1 });
       K.quality = quality;
+      K.sight = sight;
       points.far(SITES[name]?.glow ?? 1, slot);
       K.cut = cut;
       const api = await m.default(K) ?? {}, done = await K.finish({ far: name !== 'city' && name !== 'loop', glow: SITES[name]?.glow });
@@ -72,7 +82,7 @@ export async function colony({ at, light, quality = 'high', only = null, cut = n
           done.group.userData.noShadow = SITES[name]?.cast === false;
           group.add(done.group);
           if (done.stay.length) over.add(...done.stay);
-          built.push({ ...done, api, name, r: SITES[name]?.r ?? 0, reach: reach * (SITES[name]?.near ?? 1) });
+          built.push({ ...done, api, name, r: SITES[name]?.r ?? 0, near: SITES[name]?.near ?? 1 });
         } catch (e) { console.error(`colony ${name}`, e); }
       };
     } catch (e) { console.error(`colony ${name}`, e); }
@@ -129,6 +139,10 @@ export async function colony({ at, light, quality = 'high', only = null, cut = n
 
     whole() { surface(true); for (const b of built) { b.group.visible = true; for (const l of b.layers) l.mesh.visible = true; } },
 
+    // Takes the ranges of another quality level.
+
+    sight(level) { Object.assign(sight, sightOf(level)); },
+
     // Empties the ferry's berth while the flight runs.
 
     berth(on) { for (const b of built) b.api.berth?.(on); },
@@ -156,15 +170,19 @@ export async function colony({ at, light, quality = 'high', only = null, cut = n
       light.uTime.value = t;
       const loop = built.find(b => b.name === 'loop')?.api;
       surface(!(loop?.inside(cam) ?? false));
+      const { whole, cab, detail } = sight, riding = loop?.riding, stretch = sight.stretch = riding ? 1 : detail;
       for (const b of built) {
-        if (inside) { b.group.visible = !!b.api.under; if (b.api.under) b.api.update?.(t, dt, cam, cam.position.distanceTo(b.center)); continue; }
-        const d = cam.position.distanceTo(b.center), away = b.lod >= 0 && d > b.reach * (loop?.riding ? .75 : 1) + b.r;
+        if (inside) { b.group.visible = !!b.api.under; if (b.api.under) { const d = cam.position.distanceTo(b.center); b.api.update?.(t, dt, cam, d, d); } continue; }
+        const d = cam.position.distanceTo(b.center), away = b.lod >= 0 && d > (riding ? cab * Math.max(1, b.near) : Math.max(LEAST, whole * b.near)) + b.r;
         b.group.visible = !away;
         far.show(b.lod, away);
         if (away) continue;
-        for (const l of b.layers) l.mesh.visible = d < l.dist;
+        for (const l of b.layers) l.mesh.visible = d < l.dist * stretch;
         b.api.arrivals?.(loop?.calls?.(t) ?? []);
-        b.api.update?.(t, dt, cam, d);
+
+        // d / stretch sets what shows. The last argument is the true distance, which sets sizes and Harriman's opening.
+
+        b.api.update?.(t, dt, cam, d / stretch, d);
       }
     },
   };

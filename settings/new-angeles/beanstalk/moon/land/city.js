@@ -807,7 +807,7 @@ export default async function build(K) {
       });
       hopM.instanceMatrix.needsUpdate = true;
       flat.set(cam.position.x, cam.position.z);
-      for (const c of near) c.m.visible = c.b.distanceToPoint(flat) < c.seen && cam.position.y < c.seen * 1.4;
+      for (const c of near) { const seen = c.seen * K.sight.stretch; c.m.visible = c.b.distanceToPoint(flat) < seen && cam.position.y < seen * 1.4; }
     },
   };
 }

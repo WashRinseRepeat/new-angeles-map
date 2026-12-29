@@ -6,7 +6,8 @@
 // station house and the trains, and the city and the Root's outside sit out. The interior covers the hall, the well, the
 // loops' terminal with the tunnels near it, and the Southwest Line's terminal. In that line's gatehouse the direction
 // decides: a camera that faces the tether sees the interior and one that faces out sees the city, so either swap happens
-// behind a closed curtain. view(true or false) forces it on or off, and view(null) goes back to the rule.
+// behind a closed curtain. view(true or false) forces it on or off, view('both') draws it together with the city, and
+// view(null) goes back to the rule.
 //
 // The pods run on clock.js. A ride (beanstalk/board.js) brings its own clock and pod with ride(state), and ride(null)
 // goes back to the map's clock and hides the interior until the map's next draw asks for it:
@@ -68,8 +69,7 @@ export function interior(H, group, look) {
 
   const HAZE = 'vec3 haze(vec3 c, float d){ return mix(c, vec3(.016, .02, .032), 1. - exp(-min(d, 420.) / 700.)); }', map = { value: atlas(H) };
 
-  // The throat's lights dim as a rider rises to them, so the crown's ring enters the view with no glow and none leaves it with one.
-  // Bloom only spreads from what is on screen, so a bright ring would take its glow off the sky in one frame.
+  // The throat's lights dim to half as a rider rises to them, so their glow does not cover the view up close.
 
   const plain = new THREE.ShaderMaterial({
     uniforms: { map },
@@ -77,7 +77,7 @@ export function interior(H, group, look) {
       void main(){
         vec4 e = modelViewMatrix * vec4(position, 1.);
         vC = color; vT = uv; vD = length(e.xyz); gl_Position = projectionMatrix * e;
-        if (position.y > ${(THROAT - .5).toFixed(1)}) vC *= mix(max(color.r, color.b) > .45 ? .12 : .6, 1., smoothstep(4., 56., (modelMatrix * vec4(position, 1.)).y - cameraPosition.y));
+        if (position.y > ${(THROAT - .5).toFixed(1)}) vC *= mix(.5, 1., smoothstep(4., 56., (modelMatrix * vec4(position, 1.)).y - cameraPosition.y));
       }`,
     fragmentShader: `uniform sampler2D map; varying vec3 vC; varying vec2 vT; varying float vD; ${HAZE}
       void main(){ gl_FragColor = vec4(haze(vC * texture2D(map, vT).rgb, vD), 1.); }`,
@@ -171,7 +171,7 @@ export function interior(H, group, look) {
   box.add(rider.group);
   let ride = null;
   const place = now => {
-    const t = ride?.t ?? now, list = pods(t).filter(([y, face]) => !ride || face < 0 || !(ride.alone || y === up(t)));
+    const t = ride?.t ?? now, list = pods(t).filter(([y, face]) => !ride || face < 0 || !(ride.alone || Math.abs(y - up(t)) < .01));
     rider.place(ride?.pod ?? null);
     body.count = lit.count = Math.min(MAX, list.length);
     list.forEach(([y, face, s], i) => { if (i < MAX) { M.compose(P.set(0, y, 0), Q.setFromAxisAngle(UP, face > 0 ? 0 : Math.PI), S.setScalar(s)); body.setMatrixAt(i, M); lit.setMatrixAt(i, M); } });
@@ -215,6 +215,7 @@ export function interior(H, group, look) {
     box.visible = seesIt(cam);
     if (!box.visible) return;
     place(now);
+    if (force === 'both') return;
     labels.domElement.style.visibility = 'hidden';
     const y = cam.position.y - group.position.y, high = y > FLOOR - 12, sky = y > TOP - 40;
     for (const o of scene.children) if (!o.isLight && !o.userData.under && o !== group) hide(o);
@@ -229,11 +230,13 @@ export function interior(H, group, look) {
     group: box, inside, covers: (p, dir) => inside(p, dir) || look.tunnels.covers(p), place, view: v => { force = v; }, ride: st => { ride = st; if (!st) box.visible = false; }, triangles: K.count() + glass.count(),
 
     // A camera in the interior stands close to rails and walls, so the near plane comes in to .2 m and goes back after.
+    // With the city in view as well, nothing is closer than 4 m, and the city's depth needs the near plane out there.
 
     update(t) {
       now = t;
-      const near = seesIt(camera);
+      const near = force !== 'both' && seesIt(camera);
       if (near && NEAR.floor > .2) { close = NEAR.floor; NEAR.floor = .2; } else if (!near && close) { if (NEAR.floor === .2) NEAR.floor = close; close = null; }
+      if (force === 'both') NEAR.floor = Math.max(NEAR.floor, 4);
     },
   };
 }

@@ -9,8 +9,9 @@ import * as THREE from 'three';
 
 // Tiers T1-T4 step in toward Earth: radius R and top V. V5 is the dock face, where the mouth opens. The bay is the
 // shaft above the mouth. Pods stop at BERTH and rise through the ceiling doors at DOORS into the well (radius WELL)
-// to HATCH. JUNCTION is where the cargo ramp meets the heavy track. The launch switch stands on the LAUNCH_PHI
-// meridian. LEVELS are the Maintenance Bay's floors.
+// to HATCH. JUNCTION is where the cargo ramp meets the heavy track, whose rails are RAIL.w wide. The
+// terminal's part of them ends at RAIL.end. The launch switch stands on the LAUNCH_PHI meridian. LEVELS are the
+// Maintenance Bay's floors.
 
 export const F = {
   Y0: -2556,
@@ -19,7 +20,7 @@ export const F = {
   MOUTH: 74, BAY: 44, WELL: 34, FUNNEL: 424, BERTH: 386, DOORS: 335, HATCH: 300, JUNCTION: 575,
   BAY_PHI: [270, 360], YARD_PHI: [12, 56], TOWER: { φ: 200, r: 486 }, SIGN_PHI: 120, LAUNCH_PHI: 333,
   LEVELS: [22, 62, 102, 142, 182, 222, 262], CRANES: [285, 315, 345],
-  RAIL: { x: 10, w: 2.4, z: [6, -8] },
+  RAIL: { x: 10, w: 1.4, z: [6, -8], end: 635 },
 };
 
 const D = Math.PI / 180, TAU = Math.PI * 2;
@@ -228,10 +229,9 @@ export async function hull(P, m, quality, idle = async () => {}) {
   ring(F.WELL, F.WELL + 4, F.V4, F.V4 + .9, 0, 360, 'hazard');
   for (const v of [250, 275, 300]) for (let φ = 15; φ < 360; φ += 30) rad(φ, F.WELL - .8, F.WELL + .4, v, 1.4, 1, 'warm');
 
-  // The heavy track: twin rails on the tether's +x edge, down at castle z +6 and up at z -8, from the collar down
-  // past the junction. Below it terminal.js adds the long run. The junction housing stays on the rails' tether side.
+  // The heavy track's ties. terminal.js draws its twin rails on the tether's +x edge, down at castle z +6 and up at
+  // z -8, from the collar down past the junction. The junction housing stays on the rails' tether side.
 
-  for (const z of F.RAIL.z) P.box(m, F.RAIL.w, F.JUNCTION + 80, F.RAIL.w, F.RAIL.x, (F.JUNCTION + 80) / 2 - 10, -z, 'dark');
   for (let v = F.FUNNEL + 10; v < F.JUNCTION + 60; v += 30) P.box(m, 1.2, 1.2, 18, F.RAIL.x - .6, v, 1, 'dark');
   P.box(m, 8, 46, 22, 10, F.JUNCTION, 1, 'keel');
   P.beads(m, [6, F.JUNCTION - 23, 12.4], [6, F.JUNCTION + 23, 12.4], 8, .9, 'warm');
