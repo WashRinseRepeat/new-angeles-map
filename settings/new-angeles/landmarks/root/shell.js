@@ -1,21 +1,23 @@
 // The Root's hall above the visitor floor: the great ribs, the tall windows between the legs, the ring of departures, the
 // furniture of the floor, the terminal's front and the throat under the crown's opening.
 
-import { FLOOR, FIRST, HOLE, OPEN, RIM, STEP, TAU, THROAT, WINDOW, wallR, windowHalf } from './frame.js';
-import { cell } from './atlas.js';
+import { CROWN } from '../root-shape.js';
+import { CUPS, DOME, FLOOR, FIRST, HOLE, OPEN, RIM, SHOPS, STEP, TAU, THROAT, WINDOW, wallR, windowHalf } from './frame.js';
+import { AT, cell } from './atlas.js';
 import { blob, edge, front } from './shops.js';
 
 const DARK = [.1, .105, .125], STEEL = [.24, .25, .29], PALE = [.5, .47, .43], LIGHT = [1.15, 1, .8], CYAN = [.25, 1, 1.6];
 
-export const TOP = 346.5;
+export const TOP = CROWN;
 
 export function shell(K, glass, r, { house, glint }) {
   const { pol } = K;
 
   // ---------- ribs ----------
-  // Eight great ribs stand behind the legs and run from the floor to the throat. Each carries a line of light.
+  // Eight great ribs stand behind the legs and run from the floor to the throat. Each carries a line of light. They pass the
+  // sky ring's lobby as free columns and lean out with the cup.
 
-  const inner = y => y < FIRST ? edge(FIRST) - 1.4 : y < 137 ? edge(Math.min(y, 132)) - 1.4 : wallR(y) - 3.2;
+  const inner = y => y < FIRST ? edge(FIRST) - 1.4 : y < SHOPS - 5.5 ? edge(Math.min(y, SHOPS - 10.5)) - 1.4 : y > CUPS ? wallR(y - STEP) - 2.4 : wallR(y) - 3.2;
   const heights = [FLOOR, FIRST]; for (let y = FIRST + STEP; y < THROAT; y += STEP) heights.push(y); heights.push(THROAT);
   for (let k = 0; k < 8; k++) {
     const a = (k + .5) * TAU / 8;
@@ -149,12 +151,22 @@ export function shell(K, glass, r, { house, glint }) {
   // A dark wall behind the top rooms closes the gap under the ceiling, where the city would show through.
 
   const y0 = THROAT, R0 = wallR(y0), R1 = OPEN - .04;
-  K.ring(0, TAU, OPEN, R0 + 2.6, y0, 64, DARK, { down: true }); K.wall(0, TAU, R0 + 2.5, R0 + 2.5, y0 - 3, y0, 64, DARK); K.wall(0, TAU, R1, R1, y0, TOP, 64, [.12, .13, .16]);
-  K.ring(0, TAU, OPEN - .1, OPEN + 1.9, TOP - .02, 64, DARK, { down: true });
+  K.ring(0, TAU, OPEN, R0 + 2.6, y0, 64, DARK, { down: true }); K.wall(0, TAU, R0 + 2.5, R0 + 2.5, y0 - 3, y0, 64, DARK); K.wall(0, TAU, R1, R1, y0, DOME.y, 64, [.12, .13, .16]);
+  K.ring(0, TAU, DOME.r - .2, OPEN + 1.9, DOME.y - .02, 64, DARK, { down: true });
   for (let k = 0; k < 24; k++) {
     const a = k / 24 * TAU;
     K.arc(a - .022, a + .022, OPEN - .5, R1, y0, TOP, 1, STEEL);
     K.wall(a + TAU / 48 - .008, a + TAU / 48 + .008, R1 - .06, R1 - .06, y0 + 3, TOP - 4, 1, [.5, .8, 1.05], { emit: true });
   }
   for (const y of [y0 - .1, y0 + 8, y0 + 16, TOP - .8]) K.arc(0, TAU, OPEN - .4, OPEN - .1, y, y + .4, 64, y === y0 + 8 || y === y0 + 16 ? CYAN.map(v => v * .7) : LIGHT, { emit: true });
+
+  // The plaza's name hangs in the throat, once over each quarter.
+
+  for (let k = 0; k < 4; k++) { const a = k * TAU / 4, w = 9 / OPEN; K.wall(a - w, a + w, OPEN - .6, OPEN - .6, y0 + 10.4, y0 + 12.65, 4, [1.3, 1.3, 1.3], { emit: true, uv: cell('way', AT['PLAZA DEL CIELO']) }); }
+
+  // The plaza's underside closes the cup: steel beams run from the ribs' heads to the opening, with rings of light between.
+
+  for (let k = 0; k < 24; k++) { const a = k / 24 * TAU, w = k % 3 ? .35 : .8; K.arc(a - w / 36, a + w / 36, OPEN + .6, R0, y0 - (k % 3 ? .7 : 1.3), y0, 1, STEEL); }
+  K.arc(0, TAU, OPEN - .5, OPEN + .6, y0 - 1.5, y0, 64, PALE); K.wall(0, TAU, OPEN - .56, OPEN - .56, y0 - 1.1, y0 - .7, 64, LIGHT, { emit: true });
+  for (const [q, w, c] of [[OPEN + 4, .5, LIGHT], [OPEN + 9, .35, CYAN.map(v => v * .7)], [OPEN + 14, .5, LIGHT]]) K.ring(0, TAU, q, q + w, y0 - .06, 64, c, { emit: true, down: true });
 }

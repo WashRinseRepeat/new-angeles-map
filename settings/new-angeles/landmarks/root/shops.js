@@ -1,10 +1,10 @@
 // The Root's inner wall between the ribs: shops on galleries low down, then hotel and office windows up to the throat
 // (choice 5A). A gallery's shops share one front, STEP m tall, and the walkway before them reaches 4.5 m into the shaft.
 
-import { BAYS, FIRST, FLOOR, SHOPS, STEP, TAU, THROAT, WINDOW, inWindow, turn, wallR, windowHalf } from './frame.js';
+import { BAYS, CUPS, FIRST, FLOOR, LOBBY, ROOMS, SHOPS, STEP, TAU, WINDOW, inWindow, turn, wallR, windowHalf } from './frame.js';
 import { ROOM_KINDS, SHOP_KINDS, SIGN_KINDS, cell } from './atlas.js';
 
-const DARK = [.1, .105, .125], STEEL = [.24, .25, .29], EDGE = [.8, .53, .3], WARM = [1.15, .8, .5], RAIL = [.42, .44, .48];
+const DARK = [.1, .105, .125], STEEL = [.24, .25, .29], EDGE = [.8, .53, .3], WARM = [1.15, .8, .5], RAIL = [.42, .44, .48], CYAN = [.25, 1, 1.6];
 const WALLS = [[.5, .33, .19], [.55, .41, .27], [.36, .43, .48], [.5, .28, .18], [.45, .38, .52], [.34, .47, .39], [.52, .36, .3], [.54, .46, .3]];
 const D = TAU / BAYS, mid = i => (i + .5) * D;
 
@@ -29,7 +29,7 @@ export function shops(K, glass, r, { closed, way, glint }) {
 
     // The room before the picture: side walls, ceiling and floor, brighter toward the back.
 
-    for (const [a, s] of [[a0 + g, 1], [a1 - g, -1]]) K.quad(K.pol(F, a, y), K.pol(B, a, y), K.pol(B, a, y + tall), K.pol(F, a, y + tall), [lit(.2), lit(.42), lit(.55), lit(.3)], { emit: true, flip: s > 0 });
+    for (const [a, s] of [[a0 + g, 1], [a1 - g, -1]]) K.quad(K.pol(F, a, y), K.pol(B, a, y), K.pol(B, a, y + tall), K.pol(F, a, y + tall), [lit(.2), lit(.42), lit(.55), lit(.3)], { emit: true, flip: s < 0 });
     K.quad(K.pol(F, a1 - g, y + .02), K.pol(B, a1 - g, y + .02), K.pol(B, a0 + g, y + .02), K.pol(F, a0 + g, y + .02), [lit(.3), lit(.5), lit(.5), lit(.3)], { emit: true });
     K.quad(K.pol(F, a0 + g, y + tall), K.pol(B, a0 + g, y + tall), K.pol(B, a1 - g, y + tall), K.pol(F, a1 - g, y + tall), [lit(.6), lit(1.2), lit(1.2), lit(.6)], { emit: true });
     if (open) K.wall(a0 + D * .2, a1 - D * .2, F + 1.4, F + 1.4, y + tall - .5, y + tall - .32, 1, [1.7, 1.4, 1.05], { emit: true });
@@ -37,7 +37,7 @@ export function shops(K, glass, r, { closed, way, glint }) {
     // Piers, the lintel, two glazing bars, and tables or racks set out in front of some.
 
     K.arc(a0 - g, a0 + g, F - .35, F + 1, y, y + h - .8, 1, STEEL);
-    K.wall(a0, a1, F, F, y + tall, y + h - .8, 1, DARK);
+    K.wall(a0, a1, F, F, y + tall, y + h - .5, 1, DARK);
     K.ring(a0, a1, F, F + .5, y + tall, 1, DARK, { down: true });
     const door = a0 + D * R(.25, .6);
     for (const a of [door, door + 1.9 / F, a1 - D * .12]) K.wall(a - .05 / F, a + .05 / F, F + .06, F + .06, y, y + tall, 1, DARK);
@@ -84,8 +84,13 @@ export function shops(K, glass, r, { closed, way, glint }) {
       const a0 = i * D, a1 = a0 + D, m = mid(i), far = Math.min(...WINDOW.gaps.map(k => Math.abs(turn(m - (k + 1) * TAU / 8)))) - D / 2, view = far < windowHalf(y) / wallR(y) - 1e-3, W = view ? E + 1.8 : B;
       K.ring(a0, a1, E, W, y, 2, [.36, .33, .3]); K.ring(a0, a1, E, W, y - .7, 2, DARK, { down: true });
       K.wall(a0, a1, E, E, y - .7, y, 2, STEEL); K.wall(a0, a1, E - .05, E - .05, y - .5, y - .34, 2, near ? EDGE : EDGE.map(v => v * .7), { emit: true });
-      if (view) K.wall(a0, a1, W, W, y - .7, y, 2, STEEL, { out: true });
-      else {
+      if (view) {
+        K.wall(a0, a1, W, W, y - .7, y, 2, STEEL, { out: true });
+
+        // A dark sill closes the foot of the tall window.
+
+        if (y === FIRST) for (const down of [false, true]) K.ring(a0, a1, W, wallR(y) + 1.3, down ? y - .7 : y, 2, DARK, { down });
+      } else {
         K.ring(a0 + D * .16, a0 + D * .84, E + 1.5, E + 1.9, y - .73, 1, near ? WARM : WARM.map(v => v * .7), { emit: true, down: true });
         shop(i, y, STEP, F, 3.6, 5.4);
       }
@@ -102,26 +107,38 @@ export function shops(K, glass, r, { closed, way, glint }) {
   }
 
   // ---------- hotel and office windows ----------
-  // Two rows to a ledge. Neighbors on a floor often belong to the same hotel or firm, so kinds and lights run on.
+  // Two rows to a ledge. Neighbors on a floor often belong to the same hotel or firm, so kinds and lights run on. Above the
+  // sky ring the floors are plainer, with a hoop of light at every fifth. In the cup they are hotel suites on planted
+  // terraces.
 
-  for (let y = SHOPS; y < THROAT - 1; y += STEP) {
-    const F = wallR(y + STEP), G = wallR(y), E = F - 1.1;
-    K.ring(0, TAU, E, G + .5, y, BAYS, [.3, .3, .32]); K.ring(0, TAU, E, G + .5, y - .6, BAYS, DARK, { down: true });
+  for (const { y, F, E: e, G } of ROOMS) {
+    const plain = y > LOBBY.y0, cup = y >= CUPS, hoop = plain && !cup && (y - LOBBY.y1) % (5 * STEP) === 4 * STEP, E = hoop ? e - .8 : e;
+    K.ring(0, TAU, E, G, y, BAYS, [.3, .3, .32]); K.ring(0, TAU, E, G, y - .6, BAYS, DARK, { down: true });
     K.wall(0, TAU, E, E, y - .6, y, BAYS, STEEL);
-    if ((y - SHOPS) % (2 * STEP) === 0) K.wall(0, TAU, E - .05, E - .05, y - .42, y - .24, BAYS, EDGE.map(v => v * .8), { emit: true });
+    if (hoop) K.wall(0, TAU, E - .05, E - .05, y - .5, y - .1, BAYS, CYAN, { emit: true });
+    else if (cup || (y - SHOPS) % (2 * STEP) === 0) K.wall(0, TAU, E - .05, E - .05, y - .42, y - .24, BAYS, EDGE.map(v => v * (cup ? 1.3 : .8)), { emit: true });
     K.wall(0, TAU, F, F, y, y + STEP - .6, BAYS, DARK);
     for (let f = 0; f < 2; f++) {
       const y0 = y + .9 + f * 4.75, y1 = y0 + 3.3;
       let office = r() < .4, on = true;
       for (let i = 0; i < BAYS; i++) {
         if (r() < .16) office = !office;
-        if (r() < (on ? .3 : .52)) on = !on;
-        const a0 = i * D + .55 / F, a1 = (i + 1) * D - .55 / F, k = on ? R(.6, 1.35) * (office ? .9 : 1) : .045, tint = office ? [k * .82, k * .95, k * 1.12] : [k * 1.1, k * .92, k * .74];
-        K.wall(a0, a1, F - .1, F - .1, y0, y1, 1, tint, { emit: true, uv: cell('room', (office ? 8 : 0) + pick(ROOM_KINDS / 2)) });
+        if (r() < (on ? cup ? .15 : .3 : cup ? .8 : .52)) on = !on;
+        const firm = !cup && office, a0 = i * D + .55 / F, a1 = (i + 1) * D - .55 / F, k = on ? R(.6, 1.35) * (firm ? .9 : 1) : .045, tint = firm ? [k * .82, k * .95, k * 1.12] : [k * 1.1, k * .92, k * .74];
+        K.wall(a0, a1, F - .1, F - .1, y0, y1, 1, tint, { emit: true, uv: cell('room', (firm ? 8 : 0) + pick(ROOM_KINDS / 2)) });
         if (y < 200) { K.ring(a0 - .003, a1 + .003, F - .5, F, y0 - .12, 1, STEEL); K.wall(a0 - .003, a1 + .003, F - .5, F - .5, y0 - .3, y0 - .12, 1, STEEL); }
       }
     }
-    for (let i = 0; i < BAYS; i++) K.arc(i * D - .3 / F, i * D + .3 / F, F - .55, F, y, y + STEP - .6, 1, STEEL);
+    if (!plain) { for (let i = 0; i < BAYS; i++) K.arc(i * D - .3 / F, i * D + .3 / F, F - .55, F, y, y + STEP - .6, 1, STEEL); continue; }
+    for (let i = 0; i < BAYS; i += 2) K.wall(i * D - .35 / F, i * D + .35 / F, F - .4, F - .4, y, y + STEP - .6, 1, STEEL);
+
+    // A terrace has a rail and hedges.
+
+    if (!cup) continue;
+    for (const [o, out] of [[.15, false], [.25, true]]) K.wall(0, TAU, E + o, E + o, y + .95, y + 1.05, BAYS, RAIL, { out });
+    glass.wall(0, TAU, E + .2, E + .2, y + .05, y + .95, BAYS, [.1, .15, .18], { emit: true });
+    const deep = F - E;
+    if (deep > 2) for (let i = 0; i < BAYS; i += 2) blob(K, r, ...K.pol(E + 1 + R(0, deep * .2), mid(i) + R(-.3, .3) * D, y + .6), Math.min(1.5, deep * .3) * R(.8, 1.2));
   }
 }
 

@@ -12,7 +12,8 @@ const SIGNS = [
 // Ways lead a visitor round the Root. AT holds each one's cell number.
 
 const WAYS = [['PODS TO MIDWAY', '#eaf3ff'], ['GATE A', '#8dff9a'], ['ARRIVALS', '#ffd9a0'], ['GRAND LOOP', '#3ff2ff'], ['CENTER LOOP', '#ffb43f'], ['SOUTHWEST LINE', '#7bd389'], ['LIFTS TO THE PODS', '#eaf3ff'],
-  ['LIFTS TO THE LOOPS', '#eaf3ff'], ['SECURITY SCAN', '#7df0d8'], ['CREW ONLY', '#ff6a5a'], ['THE BEANSTALK', '#ffffff']];
+  ['LIFTS TO THE LOOPS', '#eaf3ff'], ['SECURITY SCAN', '#7df0d8'], ['CREW ONLY', '#ff6a5a'], ['THE BEANSTALK', '#ffffff'], ['SKY LOBBY', '#ffd9a0'],
+  ['VIEWING DECK', '#eaf3ff'], ['HOTELS', '#ffe9c8'], ['PLAZA DEL CIELO', '#7de8ff']];
 export const AT = Object.fromEntries(WAYS.map(([s], i) => [s, i]));
 const ADS = [['HAAS-BIOROID', 'LABOR OF LOVE', '#1e0f3a', '#b48cff'], ['MELANGE MINING', 'HELIUM-3 FOR EARTH', '#3a1408', '#ffb98a']];
 export const AD_KINDS = ADS.length;

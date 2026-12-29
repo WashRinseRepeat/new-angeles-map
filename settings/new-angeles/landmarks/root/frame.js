@@ -5,15 +5,26 @@
 // lit part (emit) keeps the color it is given. One texture (atlas.js) holds the shop windows, rooms and signs. Plain parts
 // read its white cell.
 
-import { columnR } from '../root-shape.js';
+import { CROWN, RING, coreR } from '../root-shape.js';
 
 export const TAU = Math.PI * 2;
 
 // FLOOR is the visitor floor and PIT the bottom of the well. HOLE is the well's radius. The first gallery stands clear of
-// the terminal's roof. Shops go up to SHOPS and rooms from there to the throat. OPEN is the crown opening's radius.
+// the terminal's roof. Shops go up to SHOPS and rooms from there to the throat, except in the sky ring. OPEN is the crown
+// opening's radius. The throat runs from THROAT, the plaza's underside, up to the plaza.
 
-export const FLOOR = 40.5, PIT = -14.3, HOLE = 24, DECKS = [29.5, 18.5, 7.5, -3.5], FIRST = 52.5, STEP = 10, SHOPS = 142.5, THROAT = 322.5, OPEN = 27;
+export const FLOOR = 40.5, PIT = -14.3, HOLE = 24, DECKS = [29.5, 18.5, 7.5, -3.5], FIRST = 52.5, STEP = 10, SHOPS = 162.5, THROAT = CROWN - 27.1, OPEN = 27;
 export const BAYS = 48;
+
+// Inside the sky ring the shaft opens on a lobby (lobby.js). Its floor is LOBBY.y0 and its ceiling LOBBY.y1. The floor runs
+// from the shaft's edge out to the deck's windows at LOBBY.r. The wall above stands LOBBY.wall from the tether.
+
+export const LOBBY = { y0: 302.5, y1: 332.5, r: RING.r - 3, wall: coreR(RING.y1) - 5 };
+
+// The Earth Station's glass dome stands over the crown's opening (dome.js). Pods pass through an iris round the tether,
+// which opens from DOME.shut to DOME.port.
+
+export const DOME = { r: 26, y: CROWN + 2, shut: 7.8, port: 17.5 };
 
 // The pods come and go through a slot in the well's floor, SLOT meters either way from the tether along x and z. Below it a
 // shaft runs down to DEEP, where the tether is anchored.
@@ -39,9 +50,19 @@ const side = d => Math.asin((LANE + d) / (HOLE + .7)), GAP = [Math.PI - side(BRI
 export const GAPS = [GAP, ...LIFT.at.map(a => [a - deg(3.6), a + deg(3.6)]), GAP.map(a => a + Math.PI)].sort((a, b) => a[0] - b[0]);
 export const RIM = GAPS.map((g, i) => [g[1], (GAPS[i + 1] ?? [GAPS[0][0] + TAU])[0]]);
 
-// The inner wall stands 5 m inside the column.
+// The inner wall stands 5 m inside the column and the cup. Below the lobby the sky ring's funnel hides the column, so the
+// shaft keeps 30 m there and the view up the hall reaches the dome.
 
-export const wallR = y => Math.max(OPEN, columnR(Math.max(0, y)) - 5);
+export const wallR = y => y > LOBBY.y0 && y < LOBBY.y1 ? LOBBY.wall : Math.max(y > 250 && y <= LOBBY.y0 ? 30 : OPEN, coreR(Math.max(0, y)) - 5);
+
+// The floors of rooms, each with the radius of its wall and of its ledge. In the cup every floor stands farther out than
+// the one below, so its ledge is a terrace.
+
+export const CUPS = 512.5, ROOMS = [];
+for (let y = SHOPS; y < THROAT - 1; y += STEP) if (y < LOBBY.y0 || y >= LOBBY.y1) {
+  const F = Math.min(wallR(y + .01), wallR(y + STEP)), under = y === LOBBY.y1 ? F : ROOMS.at(-1)?.F ?? F;
+  ROOMS.push({ y, F, E: Math.min(F, under) - 1.1, G: Math.max(F, wallR(y + .01)) + .5 });
+}
 
 // The five public gaps between the legs open on a tall window. Gap k stands at 45° (k + 1).
 
@@ -64,6 +85,9 @@ const LAMPS = [], LEVEL = .52;
   for (let y = FIRST + 7; y < SHOPS; y += STEP) ring(8, wallR(y) - 7, y, [1, .7, .44], .34, 11);
   for (let y = SHOPS + 8; y < THROAT; y += 20) ring(6, wallR(y) - 8, y, [.92, .84, .78], .3, 13);
   ring(6, 20, THROAT + 12, [.6, .85, 1], .7, 12);
+  ring(12, 37, THROAT - 7, [1, .84, .62], .5, 13);
+  for (const [n, r, c, k] of [[8, 35, [1, .8, .56], .5], [12, 54, [1, .78, .52], .5], [16, 74, [1, .8, .58], .4], [16, 90, [.6, .78, 1], .35]]) ring(n, r, LOBBY.y0 + 7, c, k, 13);
+  ring(8, 36, LOBBY.y0 + 20, [1, .8, .56], .5, 13);
   for (const y of [PIT + 8, ...DECKS.map(d => d + 7.5)]) ring(8, 31, y, [.66, .85, 1], .42, 11);
   for (let a = CELLAR.a0 + deg(5); a < CELLAR.a1; a += deg(9)) for (const [r, c, k] of [[57, [1, .8, .58], .44], [77, [.8, .88, 1], .24], [93, [1, .84, .64], .4]]) LAMPS.push([Math.cos(a) * r, -5, Math.sin(a) * r, ...c.map(v => v * k * LEVEL), 110]);
   for (const y of [-26, -46]) ring(4, 7, y, [.5, .75, 1], .6, 10);

@@ -1,5 +1,5 @@
 // The Root's interior: the hall above the visitor floor, the well below it and the pods in both. It takes few draw calls:
-// one mesh holds all solid and lit parts, with one more each for the floor and the glass, two each for the pods and the
+// one mesh holds all solid and lit parts, with one more each for the floor, the glass and the dome, two each for the pods and the
 // cargo pods, and one for what moves (gate.js). Local origin is the Root at ground level.
 //
 // inside(position, direction) tells whether a camera there sees the interior. While it does, the interior draws with the
@@ -19,9 +19,12 @@
 import { NEAR, camera, labels, scene } from '../../../../engine/render.js';
 import { beanpod, litMaterial, lod } from '../pod.js';
 import { EYE, houseFrame } from '../root-station.js';
-import { BACK, CELLAR, DEEP, FLOOR, HOLE, PIT, TAU, THROAT, kit, lamp, wallR } from './frame.js';
+import { CROWN, CUP, MIX, RING } from '../root-shape.js';
+import { BACK, CELLAR, DEEP, DOME, FLOOR, HOLE, LOBBY, PIT, TAU, THROAT, kit, lamp, wallR } from './frame.js';
 import { atlas } from './atlas.js';
 import { shops } from './shops.js';
+import { lobby } from './lobby.js';
+import { dome } from './dome.js';
 import { TOP, shell } from './shell.js';
 import { LYING, well } from './well.js';
 import { MOVERS, gate, movers } from './gate.js';
@@ -29,7 +32,7 @@ import { loops } from './loops.js';
 import { pods, up } from './clock.js';
 import { riderPod } from './rider.js';
 
-const MAP_W = 1024, MAP_H = 256, MAP_Y = [FLOOR, 330];
+const MAP_W = 1024, MAP_H = 512, MAP_Y = [FLOOR, THROAT];
 
 export function interior(H, group, look) {
   const THREE = H.THREE, r = H.rng(6163), K = kit(), glass = kit();
@@ -60,6 +63,7 @@ export function interior(H, group, look) {
 
   shell(K, glass, r, { house, glint });
   shops(K, glass, r, { closed, way, glint });
+  lobby(K, glass, r);
   well(K, r, TOP);
   gate(K, glass, house);
   loops(K, glass, r, look.tunnels.openings);
@@ -96,11 +100,19 @@ export function interior(H, group, look) {
     uniforms: { wall: { value: wall }, eye: { value: new THREE.Vector3() }, house: { value: house ? new THREE.Vector4(...house.at(0, 0), Math.cos(house.a), Math.sin(house.a)) : new THREE.Vector4(0, 0, 0, 0) } },
     vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
     fragmentShader: `uniform sampler2D wall; uniform vec3 eye; uniform vec4 house; varying vec3 vP; ${HAZE}
-      float radius(float y){ float u = max(0., 1. - y / 337.5), v = max(0., 1. - y / 110.); return .6 * (26. + 70. * u * sqrt(u)) + .4 * (32. + 18. * max(0., 1. - y / 337.) + 44. * v * v) - 7.; }
+
+      // The wall's curve less 2 m, as wallR in frame.js. It leaves out the cup, which no reflection reaches.
+
+      float radius(float y){
+        if (y > ${LOBBY.y1.toFixed(1)}) return 25. + 11. * pow(max(0., 1. - max(0., y - ${RING.y1.toFixed(1)}) / 235.), 1.6);
+        if (y > ${LOBBY.y0.toFixed(1)}) return ${(LOBBY.wall - 2).toFixed(1)};
+        float u = max(0., 1. - y / 337.5), v = max(0., 1. - y / 110.);
+        return max(28., ${MIX.toFixed(2)} * (26. + 70. * u * sqrt(u)) + ${(1 - MIX).toFixed(2)} * (32. + 18. * max(0., 1. - y / 337.) + 44. * v * v) - 7.);
+      }
       float line(float d, float w){ float px = fwidth(d), W = max(w, px); return (1. - smoothstep(W * .5, W * 1.2, abs(d))) * w / W; }
       vec3 bounce(vec3 p, vec3 v){
         float b = dot(p.xz, v.xz), a = max(dot(v.xz, v.xz), 1e-4), R = 62., t = 0.;
-        for (int i = 0; i < 4; i++) { t = (-b + sqrt(max(0., b * b - a * (dot(p.xz, p.xz) - R * R)))) / a; R = radius(min(330., p.y + v.y * t)); }
+        for (int i = 0; i < 4; i++) { t = (-b + sqrt(max(0., b * b - a * (dot(p.xz, p.xz) - R * R)))) / a; R = radius(min(${CUP.toFixed(1)}, p.y + v.y * t)); }
         vec3 q = p + v * t; float ang = atan(q.z, q.x) / ${TAU.toFixed(6)};
         vec3 c = textureLod(wall, vec2(ang, (q.y - ${MAP_Y[0].toFixed(1)}) / ${(MAP_Y[1] - MAP_Y[0]).toFixed(1)}), 2.7).rgb * 2.;
 
@@ -141,6 +153,9 @@ export function interior(H, group, look) {
   const local = new THREE.Vector3();
   floor.onBeforeRender = (q, s, cam) => { polished.uniforms.eye.value.copy(floor.worldToLocal(local.setFromMatrixPosition(cam.matrixWorld))); };
 
+  const glassDome = dome(THREE);
+  box.add(glassDome.mesh);
+
   // ---------- pods ----------
   // The map's night light would leave their hulls black, so they take the hall's: warm from the side, cool from below.
 
@@ -175,6 +190,12 @@ export function interior(H, group, look) {
     rider.place(ride?.pod ?? null);
     body.count = lit.count = Math.min(MAX, list.length);
     list.forEach(([y, face, s], i) => { if (i < MAX) { M.compose(P.set(0, y, 0), Q.setFromAxisAngle(UP, face > 0 ? 0 : Math.PI), S.setScalar(s)); body.setMatrixAt(i, M); lit.setMatrixAt(i, M); } });
+
+    // The dome's iris opens for each pod within 260 m of it.
+
+    let far = Infinity;
+    for (const y of [...list.map(p => p[0]), ride?.pod?.y ?? -Infinity]) far = Math.min(far, Math.abs(y - 10 - CROWN - DOME.port));
+    glassDome.open(1 - THREE.MathUtils.smoothstep(far, 110, 260));
     n = 0; movers(t, put, ride?.bridge);
     for (const a of [body.instanceMatrix, lit.instanceMatrix, moving.instanceMatrix, moving.instanceColor]) a.needsUpdate = true;
   };

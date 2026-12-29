@@ -10,7 +10,7 @@ import * as clock from './root/clock.js';
 import { beanpod, climber, hullMaterial, litMaterial, lod } from './pod.js';
 import { station } from './root-station.js';
 import { HAZE, LOOK, parts } from './tether.js';
-import { BODY, CROWN, LEGS, columnR, legA, legOf, webHalf } from './root-shape.js';
+import { BODY, CROWN, CUP, LEGS, PLAZA, RIM, RING, STAY_LEG, columnR, coreR, legA, legOf, upperLegOf, webHalf } from './root-shape.js';
 
 const TAU = Math.PI * 2;
 
@@ -64,13 +64,18 @@ export function build(H, group) {
     _o.position.copy(a).add(b).multiplyScalar(.5); _o.lookAt(b); _o.updateMatrix();
     return g.applyMatrix4(_o.matrix);
   };
+
+  // A strut is a beam without its two ends, which hide in the parts it joins.
+
+  const strut = (a, b, w, h) => { const g = beam(a, b, w, h); g.setIndex([...g.index.array].slice(0, 24)); return g; };
   const polar = (rad, a, y = 0) => V3(Math.cos(a) * rad, y, Math.sin(a) * rad);
 
   const WARM = [1.7, 1.25, .8], WHITE = [2.4, 2.4, 2.6], CYAN = [.35, 1.4, 2.2], SEA = [2.4, 1.5, .15],
     GREEN = [.3, 2.2, .7], DIM = [.5, .42, .32];
 
-  // Root silhouette (root-shape.js): a concave carbosteel column held by four great legs and four slim ones, crowned by
-  // the Plaza del Cielo.
+  // Root silhouette (root-shape.js): a concave carbosteel column held by four great legs and four slim ones, which carry
+  // the sky ring. Above the ring a narrower column with slim buttresses rises and opens into a cup under
+  // the Plaza del Cielo. The ring, the two stages and the cup are INVENTED.
 
   // Each gap between two legs faces a compass point. The south, southwest and west gaps stay free. Freight and power
   // take the north, northeast and east gaps.
@@ -116,10 +121,19 @@ export function build(H, group) {
   add('glow', cyl(124.3, 124.3, .5, 96, 0, 2.6, 0, true), CYAN);
   add('glow', cyl(108.3, 108.3, .4, 96, 0, 6.6, 0, true), WARM);
 
-  const RINGS = [117, 171, 225, 279, 322], WU = 1 / 345, WV = 1 / BODY;
-  const prof = [];
-  for (let i = 0; i <= 28; i++) { const y = i * BODY / 28; prof.push(new THREE.Vector2(columnR(y), y)); }
-  add('body', new THREE.LatheGeometry(prof, 48));
+  // WU and WV are the window texture's repeats per meter, so a floor is 8.6 m at any height. lathe() turns heights into
+  // a wall with that grid, which goes round it turns / 4 times.
+
+  const RINGS = [117, 171, 225, 388, 442, 496, 550], WU = 1 / 345, WV = 1 / 337.5;
+  const lathe = (pts, seg = 48, turns = 4) => {
+    const g = new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), seg), uv = g.attributes.uv, P = g.attributes.position;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * turns / 4, P.getY(i) * WV);
+    return g;
+  };
+  const wall = (y0, y1, n, turns) => lathe(Array.from({ length: n + 1 }, (_, i) => { const y = y0 + (y1 - y0) * i / n; return [coreR(y), y]; }), 48, turns);
+  add('body', wall(0, RING.y0, 25));
+  add('body', wall(RING.y1 - 1, CUP, 8));
+  add('body', wall(CUP, BODY, 11, RIM > 85 ? 6 : 5));
 
   // loft() stacks n rows of a cross-section between two heights. sec(y) lists convex corners as [radius, sideways],
   // from the inner corner on the -z side round the outside. uv follows the column's window grid.
@@ -145,10 +159,14 @@ export function build(H, group) {
     // Faces that lie flat take a dark spot of the window texture, which would smear across them.
 
     const N = flat.attributes.normal, uv = flat.attributes.uv;
-    for (let i = 0; i < N.count; i++) if (Math.abs(N.getY(i)) > .55) uv.setXY(i, .1, 0);
+    for (let i = 0; i < N.count; i++) if (Math.abs(N.getY(i)) > .55) uv.setXY(i, .1, .0127);
     return flat;
   };
-  const slab = (y0, y1, n, ri, ro, w) => loft(y0, y1, n, y => [[ri(y), -w(y)], [ro(y), -w(y)], [ro(y), w(y)], [ri(y), w(y)]]);
+  const slab = (y0, y1, n, ri, ro, w, only) => loft(y0, y1, n, y => [[ri(y), -w(y)], [ro(y), -w(y)], [ro(y), w(y)], [ri(y), w(y)]], only);
+
+  // Sides of a slab to draw where its inner face, its outer face or both lie buried in another part.
+
+  const noIn = i => i !== 3, noOut = i => i !== 1, flanks = i => i % 2 === 0;
   const legSec = (L, grow = 0) => y => {
     const w = L.half(y) + grow, o = L.out(y) + grow * .5, f = L.face(y) + grow, i = L.in(y) - grow;
     return [[i, -w], [o, -w], [f, -w * .42], [f, w * .42], [o, w], [i, w]];
@@ -157,58 +175,147 @@ export function build(H, group) {
   // ---------- legs ----------
   // A web ties each leg to the column. A great leg's web opens between heights A and D under round arches, and the leg
   // ends in a pointed shoulder above it. The leg's front and its bevels are plain steel, and dots run up it 7 m apart:
-  // along both edges of a great leg's front, and up the middle of a slim one's.
+  // along both edges of a great leg's front, and up the middle of a slim one's. The upper stage's buttresses are built the
+  // same way, with dots up the middle only. The tall ones have a second opening behind the cup. A stay has no web.
 
-  for (let k = 0; k < LEGS; k++) {
-    const L = legOf(k), a = legA(k), web = y => webHalf(L, y), col = y => columnR(y) - 2, back = y => L.in(y) + 1;
-    const n = L.great ? 44 : 20;
-    add('body', at(loft(0, L.top, n, legSec(L), i => i < 1 || i > 3), a));
-    add('steel', at(loft(0, L.top, n, legSec(L), i => i > 0 && i < 4), a));
-    if (L.great) {
-      const [A, B, C, D] = L.open, gap = y => L.in(y) - columnR(y), mid = y => columnR(y) + gap(y) / 2;
-      const low = y => gap(y) / 2 * Math.sqrt(Math.max(0, 1 - ((B - y) / (B - A)) ** 2)), high = y => gap(y) / 2 * Math.sqrt(Math.max(0, 1 - ((y - C) / (D - C)) ** 2));
-      add('body', at(slab(0, A, 14, col, back, web), a));
-      for (const [y0, y1, w] of [[A, B, low], [C, D, high]]) {
-        add('body', at(slab(y0, y1, 12, col, y => mid(y) - w(y), web), a));
-        add('body', at(slab(y0, y1, 12, y => mid(y) + w(y), back, web), a));
-      }
+  // A box without its -x face, for lamps that sit on a wall.
 
-      // Lamps in the opening wash the column's flank and the leg's inner face.
+  const backless = g => { g = g.toNonIndexed(); for (const k of Object.keys(g.attributes)) { const t = g.attributes[k], n = 6 * t.itemSize; t.array.copyWithin(n, 2 * n); g.setAttribute(k, new THREE.BufferAttribute(t.array.slice(0, 5 * n), t.itemSize)); } g.clearGroups(); return g; };
 
-      for (const [face, w, dir] of [[y => columnR(y) + 3.4, 11, 1], [y => L.in(y) - .3, 9, -1]]) {
-        const P = [], K = [], n = 18, m = 6, lamp = (y, u) => { const v = (y - A) / (D - A), g = (1 - u * u) * (.75 * Math.exp(-v * 3) + .3 * Math.exp(-(1 - v) * 6)) * Math.min(1, v * 12, (1 - v) * 12); return [g * .95, g * .6, g * .32]; };
-        for (let j = 0; j < n; j++) for (let i = 0; i < m; i++) {
-          const y = [A + (D - A) * j / n, A + (D - A) * (j + 1) / n], u = [i / m * 2 - 1, (i + 1) / m * 2 - 1];
-          for (const [f, g] of dir > 0 ? [[0, 0], [1, 0], [0, 1], [0, 1], [1, 0], [1, 1]] : [[0, 0], [0, 1], [1, 0], [0, 1], [1, 1], [1, 0]]) { P.push(face(y[f]), y[f], u[g] * w * L.half(y[f]) / 14); K.push(...lamp(y[f], u[g])); }
+  const legs = Array.from({ length: LEGS * 2 }, (_, k) => [(k < LEGS ? legOf : upperLegOf)(k), legA(k)]);
+  for (let k = 1; k < LEGS; k += 2) legs.push([STAY_LEG, legA(k)]);
+  for (const [L, a] of legs) {
+    const B0 = L.base, web = y => webHalf(L, y), col = y => coreR(y) - 2, back = y => L.in(y) + 1;
+    const n = Math.round((L.top - B0) / (B0 ? 9 : 6.6));
+    add('body', at(loft(B0, L.top, n, legSec(L), i => i < 1 || i > 3), a));
+    add('steel', at(loft(B0, L.top, n, legSec(L), i => i > 0 && i < 4), a));
+    if (L.wide) {
+      const gap = y => L.in(y) - coreR(y), mid = y => coreR(y) + gap(y) / 2, m0 = L.great ? 12 : 7;
+      L.open.forEach(([A, B, C, D], q) => {
+        const from = q ? L.open[q - 1][3] : B0;
+        const low = y => gap(y) / 2 * Math.sqrt(Math.max(0, 1 - ((B - y) / (B - A)) ** 2)), high = y => gap(y) / 2 * Math.sqrt(Math.max(0, 1 - ((y - C) / (D - C)) ** 2));
+        add('body', at(slab(from, A, Math.ceil((A - from) / 8), col, back, web, flanks), a));
+        for (const [y0, y1, w] of [[A, B, low], [C, D, high]]) {
+          add('body', at(slab(y0, y1, m0, col, y => mid(y) - w(y), web, noIn), a));
+          add('body', at(slab(y0, y1, m0, y => mid(y) + w(y), back, web, noOut), a));
         }
-        const g = new THREE.BufferGeometry();
-        g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(K, 3)); g.computeVertexNormals();
-        add('wash', at(g, a));
-      }
-      add('body', at(slab(D, D + 20, 6, col, back, web), a));
-      for (const [y, h, g] of [[56, 3, 1.4], [108, 3.4, 1.6], [168, 2.6, 1.3], [226, 3, 1.4]]) add('steel', at(loft(y, y + h, 1, legSec(L, g)), a));
-    } else add('body', at(slab(0, L.top - 3, 20, col, back, web), a));
-    for (let y = 6; y < L.top - 2; y += 7) for (const e of L.great ? [-1, 1] : [0]) {
+
+        // Lamps in the opening wash the column's flank and the leg's inner face.
+
+        for (const [face, w, dir] of [[y => coreR(y) + 3.4, 11, 1], [y => L.in(y) - .3, 9, -1]]) {
+          const P = [], K = [], n = L.great ? 18 : 11, m = L.great ? 6 : 4, lamp = (y, u) => { const v = (y - A) / (D - A), g = (1 - u * u) * (.75 * Math.exp(-v * 3) + .3 * Math.exp(-(1 - v) * 6)) * Math.min(1, v * 12, (1 - v) * 12); return [g * .95, g * .6, g * .32]; };
+          for (let j = 0; j < n; j++) for (let i = 0; i < m; i++) {
+            const y = [A + (D - A) * j / n, A + (D - A) * (j + 1) / n], u = [i / m * 2 - 1, (i + 1) / m * 2 - 1];
+            for (const [f, g] of dir > 0 ? [[0, 0], [1, 0], [0, 1], [0, 1], [1, 0], [1, 1]] : [[0, 0], [0, 1], [1, 0], [0, 1], [1, 1], [1, 0]]) { P.push(face(y[f]), y[f], u[g] * w * L.half(y[f]) / 14); K.push(...lamp(y[f], u[g])); }
+          }
+          const g = new THREE.BufferGeometry();
+          g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(K, 3)); g.computeVertexNormals();
+          add('wash', at(g, a));
+        }
+      });
+      const D = L.open.at(-1)[3], E = L.great ? L.top - 3 : BODY;
+      add('body', at(slab(D, E, Math.ceil((E - D) / 7), col, back, web, flanks), a));
+      for (const [y, h, g] of L.great ? [[56, 3, 1.4], [108, 3.4, 1.6], [168, 2.6, 1.3], [226, 3, 1.4]] : [[388, 2, .9], [442, 2, .9], [496, 2, .9], [562, 2.4, 1]]) add('steel', at(loft(y, y + h, 1, legSec(L, g)), a));
+    } else if (L !== STAY_LEG) add('body', at(slab(B0, L.top - 3, Math.round((L.top - B0) / 6.6), col, back, web), a));
+    for (let y = B0 + 6; y < L.top - 2; y += 7) for (const e of L.great ? [-1, 1] : [0]) {
       const c = Math.cos(a), n = Math.sin(a), x = L.face(y) + .5, z = e * L.half(y) * .42;
-      const dot = add('chaser', box(1.6, 1.6, 2.2, 0, 0, 0).rotateY(-a).translate(x * c - z * n, y, x * n + z * c));
+      const dot = add('chaser', backless(box(1.6, 1.6, 2.2, 0, 0, 0)).rotateY(-a).translate(x * c - z * n, y, x * n + z * c));
       dot.attributes.uv.array.fill(2);
     }
-    add('red', at(box(1.8, 1.8, 1.8, L.out(L.top) - 1, L.top + 1.4, 0), a));
-    add('red', at(box(2, 2, 2, L.face(80) + 1.4, 80, 0), a));
+    if (!L.great) add('red', at(box(1.8, 1.8, 1.8, L.out(L.top) - 1, L.top + 1.4, 0), a));
+    if (!B0) add('red', at(box(2, 2, 2, L.face(80) + 1.4, 80, 0), a));
   }
 
   // ---------- column: ribs, belts and rings ----------
 
   for (let k = 0; k < 16; k++)
-    add('steel', at(slab(104, BODY, 24, y => columnR(y) - 1, y => columnR(y) + 2.6 + 2 * Math.max(0, (y - 250) / 90), () => 1.3), (k + .5) * TAU / 16));
+    for (const [y0, y1, n] of [[104, RING.y0, 15], [RING.y1, BODY, 18]])
+      add('steel', at(slab(y0, y1, n, y => coreR(y) - 1, y => coreR(y) + 2.6, () => 1.3, noIn), (k + .5) * TAU / 16));
   for (const y of RINGS) {
-    const R0 = columnR(y) + 3.2;
+    const R0 = coreR(y) + 3.2;
 
     // The band is a hoop, open in the middle, because the interior draws with the outside while a pod leaves the crown.
 
     add('steel', cyl(R0, R0, 2.6, 48, 0, y, 0, true));
-    for (const s of [-1, 1]) add('steel', new THREE.RingGeometry(columnR(y) - 2, R0, 48).rotateX(-s * Math.PI / 2).translate(0, y + s * 1.3, 0));
+    for (const s of [-1, 1]) add('steel', new THREE.RingGeometry(coreR(y) - 2, R0, 48).rotateX(-s * Math.PI / 2).translate(0, y + s * 1.3, 0));
     add('glow', cyl(R0 + .5, R0 + .5, .9, 64, 0, y, 0, true), CYAN);
+  }
+
+  // Floodlight washes the cup from its rim down.
+
+  {
+    const g = wall(CUP + 20, BODY - 1, 7).scale(1.01, 1, 1.01).toNonIndexed(), p = g.attributes.position, c = [];
+    for (let i = 0; i < p.count; i++) { const v = ((p.getY(i) - CUP - 20) / (BODY - CUP - 21)) ** 2 * .34; c.push(v, v * .64, v * .33); }
+    g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.deleteAttribute('uv');
+    add('wash', g);
+  }
+
+  // ---------- the sky ring ----------
+  // A collar on the great legs: a steel funnel below, an observation deck behind tall glass at its widest, two hotel
+  // floors set back above it and a roof garden round the foot of the upper stage. Raking arms carry it between the legs.
+
+  {
+    const { y0, y1, r: W } = RING, H0 = y0 + 5, H1 = H0 + 12;
+    const funnel = [[columnR(256) - 1, 256], [39, 266], [46, 276], [58, 285], [75, 292], [W - 5, y0], [W, y0 + 1.5], [W + 1, H0]];
+    add('steel', lathe(funnel, 72));
+    add('glow', cyl(W - 1.6, W - 4.6, .8, 96, 0, y0 + .8, 0, true), CYAN);
+
+    // Light from the deck's rim washes down the funnel.
+
+    const spill = lathe(funnel.slice(1, 7).map(([x, y]) => [x + .35, y - .35]), 72), sp = spill.attributes.position;
+    spill.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: sp.count }, (_, i) => { const g = .34 * ((sp.getY(i) - 262) / (y0 - 262)) ** 2; return [g * .95, g * .62, g * .34]; }).flat(), 3));
+    add('wash', spill);
+
+    // Raking arms between the great legs, three to a gap, bend out under the funnel.
+
+    const under = y => { const i = Math.max(1, funnel.findIndex(p => y <= p[1])), [a, b] = [funnel[i - 1], funnel[i]]; return a[0] + (b[0] - a[0]) * Math.max(0, y - a[1]) / (b[1] - a[1]); };
+    for (let k = 0; k < 16; k++) if (k % 4) {
+      const a = legA(0) + k * TAU / 16, foot = columnR(236);
+      add('steel', at(loft(236, y0 + 1, 12, y => { const v = (y - 236) / (y0 + 1 - 236), o = foot + 1 + (W - 8 - foot) * v ** 2.6; return [[Math.min(under(y), columnR(y)) - 1, -1.2], [Math.max(o, under(y) + .3), -1.2], [Math.max(o, under(y) + .3), 1.2], [Math.min(under(y), columnR(y)) - 1, 1.2]]; }), a));
+      add('glow', at(box(1.2, .5, 1.2, W - 10, y0 - 3.5, 0), a), WARM);
+    }
+
+    // The observation deck: 72 bays of glass, brighter toward the floor, with a steel fin at each joint.
+
+    const N = 144, P = [], K = [];
+    for (let i = 0; i < N; i++) {
+      const u = [i / N * TAU, (i + 1) / N * TAU], b = .3 + .5 * r() ** 1.5, cool = r() > .9;
+      for (const [v0, v1] of [[0, .5], [.5, 1]]) {
+        const p = (j, v) => [Math.cos(u[j]) * (W - 1 + 2.2 * v), H0 + (H1 - H0) * v, Math.sin(u[j]) * (W - 1 + 2.2 * v), v];
+        for (const [x, y, z, v] of [p(0, v0), p(0, v1), p(1, v0), p(1, v0), p(0, v1), p(1, v1)]) {
+          const g = b * (1.15 - .6 * v);
+          P.push(x, y, z); K.push(...(cool ? [g * .5, g * .85, g * 1.1] : [g * 1.05, g * .74, g * .42]));
+        }
+      }
+    }
+    const glass = new THREE.BufferGeometry();
+    glass.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); glass.setAttribute('color', new THREE.Float32BufferAttribute(K, 3)); glass.computeVertexNormals();
+    add('glow', glass);
+    for (let i = 0; i < 72; i++) add('steel', beam(polar(W - .4, i / 72 * TAU, H0), polar(W + 1.8, i / 72 * TAU, H1), .7, 1.2));
+    add('steel', lathe([[W - 2, H0 + 6], [W + 1.1, H0 + 6], [W + 1.1, H0 + 6.8], [W - 2, H0 + 6.8]], 72));
+
+    // The eave over the deck, the hotel floors and the roof.
+
+    add('steel', lathe([[W, H1], [W + 4, H1], [W + 4, H1 + 1.8], [W - 7, H1 + 1.8]], 72));
+    add('glow', cyl(W + 4.2, W + 4.2, .7, 96, 0, H1 + .9, 0, true), CYAN);
+    add('body', lathe([[W - 6, H1 + 1.5], [W - 6, y1 - 2]], 72));
+    add('steel', lathe([[W - 6.5, y1 - 2], [W - 3, y1 - 2], [W - 3, y1], [40, y1]], 72));
+    add('glow', cyl(W - 2.8, W - 2.8, .5, 96, 0, y1 - .8, 0, true), WARM);
+
+    // Pavilions of the roof garden stand between the buttresses.
+
+    for (let k = 0; k < 24; k++) if (k % 3 !== 1) {
+      const a = legA(0) + (k - 1) * TAU / 24, h = 3.5 + r() * 5, x = 77 + r() * 5;
+      add('steel', at(box(7, h, 8, x, y1 + h / 2 - .2, 0), a));
+      add('glow', at(box(.3, 1.4, 6.4, x + 3.6, y1 + h * .55, 0), a), r() > .25 ? WARM : CYAN);
+      add('glow', at(box(4.4, .3, 5.4, x, y1 + h - .1, 0), a), r() > .3 ? [.62, .44, .24] : [.16, .5, .62]);
+    }
+
+    // Lit walks on the roof: a promenade inside the parapet and one path to each buttress's foot.
+
+    add('glow', new THREE.RingGeometry(W - 9.5, W - 7, 96).rotateX(-Math.PI / 2).translate(0, y1 + .2, 0), [.55, .38, .2]);
+    for (let k = 0; k < 8; k++) add('glow', at(box(W - 9.8 - upperLegOf(k).face(y1), .2, 1.6, (W - 9.8 + upperLegOf(k).face(y1)) / 2, y1 + .1, 0), legA(k)), [.3, .42, .5]);
+    for (let k = 0; k < 8; k++) add('red', at(box(1.6, 1.6, 1.6, W + 3, H1 + 3, 0), gapA(k)));
   }
 
   // ---------- arches between the legs ----------
@@ -234,12 +341,12 @@ export function build(H, group) {
     for (const u of [-.72, -.43, -.14, .14, .43, .72]) {
       const top = Y0 + (Y1 - Y0) * (.4 + .6 * Math.sqrt(1 - u * u)) - 1.5, pts = [];
       for (let j = 0; j <= 10; j++) { const y = Y0 + (top - Y0) * j / 10; pts.push(polar(columnR(y) + 2, u * half(Y0) / columnR(y), y)); }
-      for (let j = 0; j < 10; j++) add('steel', at(beam(pts[j], pts[j + 1], .9, 1.2), a));
+      for (let j = 0; j < 10; j++) add('steel', at(strut(pts[j], pts[j + 1], .9, 1.2), a));
     }
     for (const y of [24, 42, 60]) {
       const pts = [];
       for (let j = 0; j <= 8; j++) pts.push(spot(j / 4 - 1, y, 2.2));
-      for (let j = 0; j < 8; j++) add('steel', at(beam(pts[j], pts[j + 1], 1, 1.2), a));
+      for (let j = 0; j < 8; j++) add('steel', at(strut(pts[j], pts[j + 1], 1, 1.2), a));
     }
   }
 
@@ -269,7 +376,66 @@ export function build(H, group) {
     add('steel', at(box(5, h, 9, rad, CROWN + 2 + h / 2, 0), a));
     add('glow', at(box(.3, 1, 7, rad + 2.6, CROWN + 2 + h * .6, 0), a), WARM);
   }
-  for (let k = 0; k < 8; k++) add('red', at(box(1.4, 1.4, 1.4, 54, CROWN + 3.5, 0), gapA(k)));
+
+  // The wide plaza round the ring: a deck under glass, INVENTED in its size. A leaning wall of transplas closes its rim
+  // and a glass roof runs in to the dome. Shops stand between eight avenues that end in round overlooks. on(v) is the
+  // radius at the share v of the way from the ring to the rim, and wide is 1 for a deck 44 m wide.
+
+  const wide = (RIM - 54) / 44, on = v => 54 + (RIM - 54) * v, FLOOR = PLAZA.y, [WR, WY] = PLAZA.wall, turnedBy = pts => new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), 96);
+  add('steel', turnedBy([[coreR(BODY) - 1, BODY - 2], [RIM - 1, CROWN - 3], [RIM + .8, CROWN - 2.2], [RIM + .8, FLOOR], [53, FLOOR]]));
+  add('glow', cyl(RIM + 1, RIM + 1, .8, 96, 0, CROWN - .6, 0, true), CYAN);
+  const tiles = (r0, r1, n, rgb) => {
+    for (let k = 0; k < n; k++) add('glow', new THREE.RingGeometry(r0, r1, 1, 1, k / n * TAU + .004, TAU / n - .008).rotateX(-Math.PI / 2).translate(0, FLOOR + .3, 0), rgb(k));
+  };
+  tiles(55, on(.15), 96, k => k % 2 ? [.15, .1, .058] : [.11, .074, .043]);
+  const rows = (v0, v1, n, m, rgb) => { for (let j = 0; j < n; j++) tiles(on(v0 + (v1 - v0) * j / n) + .5, on(v0 + (v1 - v0) * (j + 1) / n), m, k => rgb(k, j)); };
+  rows(.15, .66, wide > .7 ? 3 : 2, 64, k => k % 8 === 0 || k % 8 === 7 ? [.24, .17, .1] : [.06, .042, .027]);
+  rows(.66, .97, wide > .7 ? 2 : 1, 96, (k, j) => (k + j) % 2 ? [.12, .083, .05] : [.18, .125, .075]);
+  for (let k = 0; k < 40; k++) {
+    if (k % 5 === 0) continue;
+    const a = k / 40 * TAU, h = 4 + r() * 4 * wide, d = (9 + r() * 4) * wide, x = on(.4);
+    add('steel', at(box(d, h, 7.5, x, FLOOR + h / 2, 0), a));
+    for (const e of [-1, 1]) add('glow', at(new THREE.PlaneGeometry(6.4, 2.4).rotateY(e * Math.PI / 2).translate(x + e * (d / 2 + .2), FLOOR + 2, 0), a), r() > .3 ? WARM : r() > .5 ? CYAN : SEA);
+  }
+  for (let k = 0; k < 48; k++) {
+    if (k % 6 === 0) continue;
+    const a = k / 48 * TAU;
+    add('dark', at(cyl(.25, .35, 3, 3, on(.7), FLOOR + 1.5, 0, true), a));
+    add('glow', at(new THREE.IcosahedronGeometry(1.9, 0).translate(on(.7), FLOOR + 4, 0), a), k % 2 ? [.018, .06, .026] : [.028, .08, .03]);
+  }
+
+  // The wall's light is warm at the deck and fades up the glass.
+
+  const lit = new THREE.CylinderGeometry(WR - .4, RIM - .4, WY - FLOOR, 96, 3, true).translate(0, (WY + FLOOR) / 2, 0).toNonIndexed(), py = lit.attributes.position, lc = [];
+  for (let i = 0; i < py.count; i++) { const v = 1 - (py.getY(i) - FLOOR) / (WY - FLOOR), g = .14 + .6 * v * v; lc.push(g, g * .7, g * .4); }
+  lit.setAttribute('color', new THREE.Float32BufferAttribute(lc, 3));
+  add('wash', lit);
+  add('glass', cyl(WR, RIM, WY - FLOOR, 96, 0, (WY + FLOOR) / 2, 0, true));
+  const ROOF = [[WR, WY], [on(.77), WY + 2.4 * wide], [on(.23), Math.max(WY + 2 * wide, CROWN + 14)], [44, CROWN + 14.6], [28, CROWN + 14]];
+  add('glass', turnedBy(ROOF));
+  for (let k = 0; k < 48; k++) {
+    const a = (k + .5) / 48 * TAU;
+    add('steel', strut(polar(RIM, a, FLOOR), polar(WR, a, WY), .5, .7));
+    if (k % 2) for (let j = 1; j < ROOF.length; j++) add('steel', strut(polar(ROOF[j - 1][0], a, ROOF[j - 1][1]), polar(ROOF[j][0], a, ROOF[j][1]), .5, .7));
+  }
+  for (const [x, y, w] of [[WR, WY, .8], [...ROOF[2], .5], [28, CROWN + 14, .8]]) add('steel', new THREE.TorusGeometry(x, w, 3, 64).rotateX(Math.PI / 2).translate(0, y, 0));
+  add('glow', new THREE.TorusGeometry(WR + .7, .35, 3, 64).rotateX(Math.PI / 2).translate(0, WY + .5, 0), WARM);
+  add('glow', new THREE.TorusGeometry(28, .3, 3, 64).rotateX(Math.PI / 2).translate(0, CROWN + 15, 0), CYAN);
+
+  // The overlooks: round glass bays that stand out from the wall.
+
+  for (let k = 0; k < LEGS; k++) {
+    const a = gapA(k), x = RIM + 1, B = 5 + 4 * wide, half = (rt, rb, h, y) => new THREE.CylinderGeometry(rt, rb, h, 10, 1, true, 0, Math.PI).translate(x, y, 0);
+    add('steel', at(cyl(B, B, 2, 16, x, CROWN - .2, 0), a));
+    add('steel', at(cyl(B, 2, 7, 16, x - 1, CROWN - 4.7, 0, true), a));
+    add('glow', at(new THREE.CircleGeometry(B - 1.4, 16).rotateX(-Math.PI / 2).translate(x, FLOOR + .15, 0), a), [.42, .3, .17]);
+    add('glow', at(half(B + .2, B + .2, .6, CROWN - .4), a), CYAN);
+    add('glass', at(half(B + .4, B - .2, WY - FLOOR - 1, (WY + FLOOR) / 2 - .5), a));
+    add('steel', at(cyl(B + .8, B + .8, .9, 16, x, WY - .6, 0), a));
+    add('glow', at(half(B + .95, B + .95, .4, WY - .6), a), WARM);
+    for (let j = 0; j <= 6; j++) { const q = (j / 6 - .5) * Math.PI; add('steel', at(strut(V3(x + (B - .2) * Math.cos(q), FLOOR, (B - .2) * Math.sin(q)), V3(x + (B + .4) * Math.cos(q), WY - 1, (B + .4) * Math.sin(q)), .4, .5), a)); }
+    add('red', at(box(1.4, 1.4, 1.4, x + B - 3, WY + .7, 0), a));
+  }
 
   // Tensioning machinery inside the dome: an anchor collar ringed by drums.
 
@@ -394,7 +560,7 @@ export function build(H, group) {
     }
     for (let x = 0; x < w; x += 64) { g.fillStyle = 'rgba(90,180,255,.45)'; g.fillRect(x, 0, 2, h); }
   });
-  winTex.wrapS = THREE.RepeatWrapping; winTex.repeat.set(4, 1);
+  winTex.wrapS = winTex.wrapT = THREE.RepeatWrapping; winTex.repeat.set(4, 1);
   const steelMat = new THREE.MeshStandardMaterial({ color: 0x2a313e, metalness: .7, roughness: .42, flatShading: true });
   const darkMat = new THREE.MeshStandardMaterial({ color: 0x171b22, metalness: .4, roughness: .7 });
   const bodyMat = new THREE.MeshStandardMaterial({ color: 0x232935, metalness: .65, roughness: .45, flatShading: true,
@@ -524,7 +690,7 @@ export function build(H, group) {
   // A climber clamps one face of the ribbon with a beanpod hanging below it. Up climbers ride the +z face, down
   // climbers the -z face. They keep the timetable of the hall's pods (root/clock.js) and draw above BASE.
 
-  const mats = { body: bodyMat, wash: washMat, steel: steelMat, dark: darkMat, glow: glowMat, red: redMat, chaser: chaserMat, coreGlass: glass, coreSteel: steelMat, coreGlow: glowMat };
+  const mats = { body: bodyMat, wash: washMat, glass, steel: steelMat, dark: darkMat, glow: glowMat, red: redMat, chaser: chaserMat, coreGlass: glass, coreSteel: steelMat, coreGlow: glowMat };
   for (const [k, list] of [...Object.entries(bins), ...Object.entries(house)]) {
     const m = new THREE.Mesh(mergeGeometries(list), mats[k]);
     if (house[k] === list) shown.push(m);
@@ -557,7 +723,7 @@ export function build(H, group) {
 
   place(TOUR, 0, true, 0);
   let solo = false;
-  const grown = y => 1 + Math.max(0, y - 400) / 1400;
+  const DOCK = CROWN + 46, grown = y => 1 + Math.max(0, y - DOCK) / 1400;
 
   // ---------- the interior and the loops' tunnels (root/) ----------
   // The interior draws while the camera stands inside the column or near the loops' terminal, in place of the city and the
@@ -595,7 +761,7 @@ export function build(H, group) {
     // The heights where the audio tours start a pod above the dome.
 
     top: CROWN + 52,
-    dock: CROWN + 46,
+    dock: DOCK,
     grown,
     pod(y, s) { solo = y != null; place(TOUR, y ?? 0, true, solo ? s ?? grown(y) : 0); },
     update(t) {

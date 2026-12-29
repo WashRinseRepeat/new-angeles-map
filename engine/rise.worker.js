@@ -104,6 +104,7 @@ void main() {
   o = vec4(mix(CYAN, PALE, step(n, .5)) * ink * exp(-n * .17) * (.42 + .75 * step(n, .5)) * vD.w * (1. - vD.z), 0.);
 }`;
 
+const ROWS = 68;
 const PASS = {
 
   // The sky and the bare ground with its survey grid. A pixel clears once the front has passed the ground it shows.
@@ -259,49 +260,60 @@ void main() {
   gl_Position = uVP * vec4(a.x + l.x * k + l.y * s + side.x, base + y, a.y - l.x * s + l.y * k + side.y, 1.);
 }`,  INK],
 
-  // The Beanstalk's lower end in its own proportions (landmarks/root-shape.js): the base, a concave column, the round
-  // crown, and four great and four slim legs with the webs that tie them to the column. Rows of the column's shape count
-  // from the ground up. The first 128 × 35 quads are the column. Then each leg has 8 sides of 20 quads: six round the leg
-  // and the web's two. vA holds the metres along the wall, the kind (0 column, 1 leg, 1.4 its bevels, 2 its front,
-  // 3 web), the place across the front or the web, and how far from the front's middle its dots run.
+  // The Beanstalk's lower end in its own proportions (landmarks/root-shape.js), in two stages: the base, the column, the
+  // sky ring, the slimmer column, the cup, the glass plaza and its dome. The first 128 × ROWS quads are that wall, and
+  // shape(k) gives its rows from the ground up as radius and height. Then come 20 buttresses with 8 sides of 20 quads:
+  // six round the buttress and two for the web that ties it to the column. The first 8 are the lower stage's legs, the next
+  // 8 stand on the ring, and the last 4 are stays without a web. vA holds the metres along the wall, the kind (0 wall, 1 leg,
+  // 1.4 its bevels, 2 its front, 3 web), the place across the front or the web, and how far from the front's middle its
+  // dots run. On the wall the third is the band: 0 windows, 1 steel, 2 lit glass, 3 glass roof.
 
   spire: [`
 out vec3 vW, vN; out vec4 vA;
-const vec4 G[8] = vec4[8](vec4(0., 141., 32., 17.), vec4(40., 137., 31., 16.4), vec4(90., 126., 30.5, 15.6), vec4(140., 112., 28., 14.), vec4(190., 96.5, 26., 12.5), vec4(225., 83., 24., 9.8), vec4(250., 71., 15., 6.2), vec4(275., 60., 3., 1.5));
-const vec4 S[5] = vec4[5](vec4(0., 130., 20., 7.), vec4(40., 112., 17., 6.1), vec4(85., 90., 13., 5.1), vec4(115., 71., 10., 3.3), vec4(135., 57., 3., 2.));
-float column(float y) { float a = max(0., 1. - y / 110.); return max(32., .6 * (26. + 70. * pow(max(0., 1. - y / 337.5), 1.5)) + .4 * (32. + 18. * max(0., 1. - y / 337.) + 44. * a * a)); }
-vec3 leg(bool great, float y) {
+const ivec2 SPAN[5] = ivec2[5](ivec2(0, 8), ivec2(9, 13), ivec2(14, 22), ivec2(23, 26), ivec2(27, 32));
+const vec4 LEG[33] = vec4[33](
+  vec4(0., 141., 32., 17.), vec4(40., 137., 31., 16.4), vec4(90., 126., 30.5, 15.6), vec4(140., 112., 28., 14.), vec4(190., 96.5, 26., 12.5), vec4(225., 83., 24., 9.8), vec4(250., 79., 25., 8.6), vec4(275., 82., 30., 8.), vec4(299., 92., 43., 8.),
+  vec4(0., 130., 20., 7.), vec4(40., 112., 17., 6.1), vec4(85., 90., 13., 5.1), vec4(115., 71., 10., 3.3), vec4(135., 57., 3., 2.),
+  vec4(334., 68., 10., 5.), vec4(370., 62., 9.5, 4.6), vec4(410., 56.5, 9., 4.2), vec4(480.7, 52.5, 8.5, 3.9), vec4(517.6, 54.3, 9., 4.2), vec4(550.9, 61.9, 11., 5.), vec4(578.8, 72., 12.5, 5.8), vec4(599.6, 82., 12., 5.2), vec4(625.6, 96., 2., 1.2),
+  vec4(334., 60., 10., 3.4), vec4(370., 53., 8.5, 3.), vec4(410., 46.5, 6., 2.3), vec4(436., 41.5, 2.5, 1.1),
+  vec4(466.7, 36., 5., 1.8), vec4(513.2, 41.3, 9., 3.), vec4(548.8, 50.5, 12., 3.8), vec4(575.7, 62.4, 14., 4.4), vec4(594.6, 75., 14., 4.4), vec4(612., 87., 2., 1.));
+const vec2 RINGWALL[11] = vec2[11](vec2(39., 266.), vec2(58., 285.), vec2(95., 296.), vec2(101., 301.), vec2(102.2, 313.), vec2(104., 313.), vec2(104., 314.8), vec2(94., 314.8), vec2(94., 332.), vec2(97., 332.), vec2(97., 334.));
+const vec2 TOP[6] = vec2[6](vec2(74., 596.6), vec2(75.8, 597.4), vec2(75.8, 600.8), vec2(79.5, 611.5), vec2(58.8, 613.6), vec2(28., 613.6));
+float column(float y) {
+  if (y > 300.) return max(32. + 11. * pow(clamp(1. - (y - 334.) / 235., 0., 1.), 1.6), 33.9 + 31.1 * pow(clamp((y - 494.7) / 95.9, 0., 1.), 2.3));
+  float a = max(0., 1. - y / 110.); return max(32., .6 * (26. + 70. * pow(max(0., 1. - y / 337.5), 1.5)) + .4 * (32. + 18. * max(0., 1. - y / 337.) + 44. * a * a));
+}
+vec3 leg(ivec2 span, float y) {
   vec4 a, b;
-  if (great) { for (int i = 1; i < 8; i++) { a = G[i - 1]; b = G[i]; if (y <= b.x) break; } }
-  else for (int i = 1; i < 5; i++) { a = S[i - 1]; b = S[i]; if (y <= b.x) break; }
+  for (int i = span.x + 1; i <= span.y; i++) { a = LEG[i - 1]; b = LEG[i]; if (y <= b.x) break; }
   return mix(a, b, clamp((y - a.x) / (b.x - a.x), 0., 1.)).yzw;
 }
-vec2 shape(float k) {
-  if (k < 1.) return vec2(128., 0.);
-  if (k < 2.) return vec2(128., 3.);
-  if (k < 3.) return vec2(111., 4.);
-  if (k < 4.) return vec2(111., 8.);
-  if (k < 28.) { float y = mix(8., 324., (k - 4.) / 23.); return vec2(column(y), y); }
-  if (k < 29.) return vec2(54., 346.);
-  if (k < 30.) return vec2(54., 350.);
-  float a = (k - 30.) / 5. * 1.35; return vec2(44. * cos(a), 350. + 30. * sin(a));
+vec2 shape(int k) {
+  if (k < 2) return vec2(128., k < 1 ? 0. : 3.);
+  if (k < 4) return vec2(111., k < 3 ? 4. : 8.);
+  if (k < 23) { float y = mix(8., 256., float(k - 4) / 18.); return vec2(column(y), y); }
+  if (k < 34) return RINGWALL[k - 23];
+  if (k < 57) { float y = mix(334., 590.6, float(k - 34) / 22.); return vec2(column(y), y); }
+  if (k < 63) return TOP[k - 57];
+  float a = mix(.48, 1.5708, float(k - 63) / 5.); return vec2(26. * cos(a), 601.6 + 26. * sin(a));
 }
+float band(int k) { return k == 26 || k == 59 ? 2. : k > 59 ? 3. : k < 3 || k > 21 && k != 30 && k < 34 || k > 55 ? 1. : 0.; }
 void main() {
   int c = gl_VertexID / 6, i = gl_VertexID % 6; vec2 e = vec2(i == 1 || i == 2 || i == 4 ? 1. : 0., i == 2 || i == 4 || i == 5 ? 1. : 0.);
   float y, an; vec2 p, n;
-  if (c < 128 * 35) {
-    vec2 q = vec2(float(c % 128), float(c / 128)) + e, s = shape(q.y);
-    an = q.x / 128. * 6.28318; p = vec2(s.x, 0.); y = s.y; n = vec2(1., 0.); vN = vec3(0., q.y > 29. ? .9 : .25, 0.); vA = vec4(an * 60., 0., 0., 0.);
+  if (c < 128 * ${ROWS}) {
+    int k = c / 128; vec2 a = shape(k), b = shape(k + 1), s = e.y > .5 ? b : a, t = normalize(b - a + vec2(0., 1e-4));
+    an = (float(c % 128) + e.x) / 128. * 6.28318; p = vec2(s.x, 0.); y = s.y; n = vec2(t.y, 0.); vN = vec3(0., band(k) < .5 ? .25 : -t.x, 0.); vA = vec4(an * 60., 0., band(k), 0.);
   } else {
-    c -= 128 * 35; int k = c / 160, side = c / 20 % 8; bool great = k % 2 == 0; float row = float(c % 20) + e.y;
-    y = (great ? 275. : 135.) * row / 20.; an = (float(k) + .5) * .785398;
-    vec3 l = leg(great, y); float w = l.z, o = l.x, f = o + .35 * w, r = o - l.y, m = w * .42;
+    c -= 128 * ${ROWS}; int k = c / 160, side = c / 20 % 8, kind = k < 16 ? k / 8 * 2 + k % 2 : 4; bool great = kind == 0, wide = kind == 0 || kind == 2; ivec2 span = SPAN[kind];
+    y = mix(LEG[span.x].x, LEG[span.y].x, (float(c % 20) + e.y) / 20.); an = (float(k < 16 ? k % 8 : k * 2 - 31) + .5) * .785398;
+    vec3 l = leg(span, y); float w = l.z, o = l.x, f = o + .35 * w, r = o - l.y, m = w * .42;
     if (side < 6) {
       vec2 at[7] = vec2[7](vec2(r, -w), vec2(o, -w), vec2(f, -m), vec2(f, m), vec2(o, w), vec2(r, w), vec2(r, -w));
       vec2 a = at[side], b = at[side + 1]; p = mix(a, b, e.x); n = normalize(vec2(b.y - a.y, a.x - b.x) + 1e-4);
       vA = vec4(p.x + p.y + float(k) * 400., side == 2 ? 2. : side == 1 || side == 3 ? 1.4 : 1., p.y, great ? m - 1.1 : 0.);
     } else {
-      float s = side == 6 ? -1. : 1., x = column(y) - 2.; p = vec2(mix(x, r + 1., e.x), s * w * (great ? .72 : .5)); n = vec2(0., s); vA = vec4(p.x + float(k) * 400., great ? 3. : 1., e.x, 0.);
+      float s = side == 6 ? -1. : 1., x = kind == 4 ? r + 1. : column(y) - 2.; p = vec2(mix(x, r + 1., e.x), s * w * (wide ? .72 : .5)); n = vec2(0., s); vA = vec4(p.x + float(k) * 400., wide ? 3. : 1., e.x, 0.);
     }
     vN = vec3(0., .1, 0.);
   }
@@ -310,19 +322,18 @@ void main() {
   gl_Position = uVP * vec4(vW, 1.);
 }`, `
 in vec3 vW, vN; in vec4 vA; out vec4 o;
+bool gap(float y, float d, vec4 a) { float k = max(max((a.y - y) / (a.y - a.x), (y - a.z) / (a.w - a.z)), 0.); return d * d + k * k < 1.; }
 void main() {
-  float open = uFront < 0. ? -1. : uFront * .55, y = vW.y - uRootY, px = max(fwidth(y), .01); if (y < open) { o = vec4(0.); return; }
+  float open = uFront < 0. ? -1. : uFront * .55, y = vW.y - uRootY, px = max(fwidth(y), .01), far = distance(vW.xz, uRoot), fx = max(fwidth(far), .01); if (y < open) { o = vec4(0.); return; }
 
-  // A great leg's web has an opening with round ends.
+  // The webs of the great legs and of the tall buttresses above them have openings with round ends.
 
-  if (vA.y > 2.5) {
-    float d = abs(vA.z * 2. - 1.), lo = (136. - y) / 24., hi = (y - 206.) / 22., k = max(max(lo, hi), 0.);
-    if (y > 112. && y < 228. && d * d + k * k < 1. || y > 248.) discard;
-  }
+  float d = vA.z * 2. - 1.;
+  if (vA.y > 2.5 && (y > 590. || gap(y, d, vec4(112., 136., 206., 228.)) || gap(y, d, vec4(352., 368., 424., 440.)) || gap(y, d, vec4(487.8, 499.7, 530.6, 549.7)))) discard;
 
   // The Root goes up like the buildings: its newest rows are letters alone, and the wall closes behind them.
 
-  float age = (uT - uRootAt) / uRootFor, top = 392. * (1. - pow(1. - clamp(age, 0., 1.), 1.7)) - y, raw = 1. - smoothstep(.85, 1.35, age);
+  float age = (uT - uRootAt) / uRootFor, top = 640. * (1. - pow(1. - clamp(age, 0., 1.), 1.7)) - y, raw = 1. - smoothstep(.85, 1.35, age);
   if (top < 0. || age <= 0.) discard;
   vec2 q = vec2(vA.x / 8., y / 12.), at = floor(q);
   if (raw > 0. && top / 12. < raw * (4. + 9. * h1(at.x + 5.))) {
@@ -330,7 +341,7 @@ void main() {
     o = vec4(mix(CYAN * .75, PALE, exp(-top / 16.)), 1.);
     return;
   }
-  float wall = step(vA.y, .5), front = step(1.5, vA.y) * step(vA.y, 2.5), body = mix(1., step(8., y) * step(y, 326.), wall), wave = exp(-abs(y - uDrop) / 38.);
+  float wall = step(vA.y, .5), front = step(1.5, vA.y) * step(vA.y, 2.5), band = wall * vA.z, body = step(band, .5) * step(8., mix(8., y, wall)), wave = exp(-abs(y - uDrop) / 38.);
   vec3 c = SKY * (.7 + 1.5 * max(dot(vN, normalize(vec3(.5, .2, -.8))), 0.));
   vec2 s = code(vec2(vA.x, y), vec2(5., 7.5), 2., uPxm * distance(uEye, vW), -1.);
   c += body * (1. - front) * (1. - .7 * step(1.2, vA.y) * step(vA.y, 1.8)) * (CYAN * s.x * mix(.8, .85, wall) + PALE * s.y * .7);
@@ -341,10 +352,14 @@ void main() {
   float dot7 = mix(1. - smoothstep(.8, .8 + px, abs(fract((y - 6.) / 7. + .5) - .5) * 7.), .24, smoothstep(2., 4., px));
   float across = 1. - smoothstep(1.1, 1.1 + px, abs(abs(vA.z) - vA.w)), beat = pow(fract(length(vW.xz - uRoot) / 36. + uT * .9), 12.);
   c += front * (CYAN * .10 + across * dot7 * CYAN * (.7 + 2.4 * beat) * max(1., px * .6));
-  float hoop = min(min(abs(y - 117.), abs(y - 171.)), min(min(abs(y - 225.), abs(y - 279.)), abs(y - 322.))); c += wall * CYAN * .6 * (1. - smoothstep(px * .5, px * 1.4 + .5, hoop));
+  float hoop = min(min(min(abs(y - 117.), abs(y - 171.)), min(abs(y - 225.), abs(y - 388.))), min(min(abs(y - 442.), abs(y - 496.)), min(abs(y - 550.), min(abs(y - 314.), abs(y - 599.))))); c += wall * CYAN * .6 * (1. - smoothstep(px * .5, px * 1.4 + .5, hoop));
   float dots = step(.45, fract(vA.x * .2333)) * wall;
-  c += PALE * dots * (1. - smoothstep(1., 2.5, abs(y - 348.))) + wall * CYAN * (1. - smoothstep(1.2, 2.2, abs(y - 1.8))) * .9 + CYAN * step(350., y) * .10;
-  c += mix(uPulse, PALE, .3) * wave * (y > 330. ? .55 : 1.2) + lit(0., 0.) * .30;
+  c += PALE * step(1.5, band) * step(band, 2.5) * mix(.35, 1., dots) * (y > 500. ? 1. - .06 * (y - 601.) : .9) + wall * CYAN * (1. - smoothstep(1.2, 2.2, abs(y - 1.8))) * .9 + CYAN * step(2.5, band) * (far < 27. ? .32 : .08);
+
+  // Lines of light on the roofs: the promenade on the sky ring, and the rim of the dome.
+
+  c += PALE * step(333., y) * step(y, 335.) * wall * .5 * (1. - smoothstep(fx * .5, fx * 1.4 + 1., abs(far - 91.7))) + CYAN * step(2.5, band) * .7 * (1. - smoothstep(fx * .5, fx * 1.4 + .4, abs(far - 28.)));
+  c += mix(uPulse, PALE, .3) * wave * (y > 600. ? .55 : 1.2) + lit(0., 0.) * .30;
   c *= mix(.7, 1., dimmed(0.));
   o = vec4(c + CYAN * exp(-(y - open) / 7.) * step(0., open) * 1.3, 1.);
 }`],
@@ -357,7 +372,7 @@ void main() {
   int i = gl_VertexID % 6; vec2 c = vec2(i == 1 || i == 2 || i == 4 ? 1. : 0., i == 2 || i == 4 || i == 5 ? 1. : 0.);
   float j = float(gl_VertexID / 6), r = h1(j + 2.), t = (uT - uRootAt) * 1.35 / uRootFor - .55 * h1(j * 3.7 + 1.), an = h1(j * 7.3 + 4.) * 6.28318, R = 32. + 108. * sqrt(r);
   if (t < 0. || t > 1.6) { gl_Position = vec4(2.); return; }
-  float ch = 13., most = (R < 60. ? 346. : 275. * (1. - pow((R - 60.) / 81., 1.6))) + 30. + 60. * h1(j * 1.9);
+  float ch = 13., most = (R < 72. ? 600. : 299. * (1. - pow((R - 72.) / 69., 1.6))) + 30. + 60. * h1(j * 1.9);
   float head = most * (1. - pow(1. - min(t / .95, 1.), 2.)), y = mix(max(head - 170., 0.), head, c.y);
   vec2 e = uEye.xz - uRoot, side = normalize(vec2(-e.y, e.x)) * (c.x - .5) * ch * .7;
   vQ = vec2(c.x, y / ch); vD = vec4(j, floor(head / ch), 0., 1.5 * (1. - smoothstep(.85, 1.6, t)));
@@ -371,14 +386,14 @@ void main() {
 out vec2 vQ; out float vY;
 void main() {
   int k = gl_VertexID / 6, i = gl_VertexID % 6; vec2 c = vec2(i == 1 || i == 2 || i == 4 ? 1. : -1., i == 2 || i == 4 || i == 5 ? 1. : 0.);
-  float u = (float(k) + c.y) / 32.; vY = 378. + 14000. * u * u;
+  float u = (float(k) + c.y) / 32.; vY = 626. + 14000. * u * u;
   vec2 e = uEye.xz - uRoot; float wide = max(8.5, 1.5 * uPxm * distance(uEye, vec3(uRoot.x, uRootY + vY, uRoot.y)));
   vec2 side = normalize(vec2(-e.y, e.x)) * c.x * wide * 5.; vQ = vec2(c.x * 5., vY / 34.);
   gl_Position = uVP * vec4(uRoot.x + side.x, uRootY + vY, uRoot.y + side.y, 1.);
 }`, `
 in vec2 vQ; in float vY; out vec4 o;
 void main() {
-  float g = clamp((uT - uStalkAt) / uStalkFor, 0., 1.), end = 378. + 800. * g + 14000. * g * g * g * g;
+  float g = clamp((uT - uStalkAt) / uStalkFor, 0., 1.), end = 626. + 800. * g + 14000. * g * g * g * g;
   if (g <= 0. || vY > end || uFront > 0. && vY < uFront * .55) discard;
   float x = abs(vQ.x), in1 = 1. - smoothstep(.92, 1.08, x), rail = in1 * (smoothstep(.62, .8, x) + (1. - smoothstep(.1, .22, x)) * .6), rung = in1 * step(.86, fract(vQ.y));
   float gone = vY - uDrop, tail = gone > 0. ? exp(-gone / 420.) : exp(gone / 26.), tip = exp(-abs(gone) / 70.);
@@ -405,14 +420,14 @@ const bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 
 const raised = (h, c) => h + Math.max(0, h - 230) * .4 * (c === 255 ? 0 : Math.min(1, c / 90));
 
-// hid(p) walks down the sight line to p from the height of the crown (346 m). The great legs reach 147 m out at the
-// ground and 60 m at their tips, 275 m up.
+// hid(p) walks down the sight line to p from the height of the tips (626 m). R is the reach of the Root at each height:
+// the great legs, the sky ring, the upper buttresses with their waist, and the cup.
 
 const HID = `
 float hid(vec3 p) {
-  float top = uRootY + 346., k0 = uEye.y > top ? clamp((uEye.y - top) / max(uEye.y - p.y, 1.), 0., 1.) : 0., cover = 0.;
-  for (int i = 0; i <= 16; i++) {
-    vec3 q = mix(uEye, p, mix(k0, 1., float(i) / 16.)); float h = q.y - uRootY, R = h < 275. ? 147. - 87. * pow(max(h, 0.) / 275., 1.7) : 42.;
+  float top = uRootY + 626., k0 = uEye.y > top ? clamp((uEye.y - top) / max(uEye.y - p.y, 1.), 0., 1.) : 0., cover = 0.;
+  for (int i = 0; i <= 24; i++) {
+    vec3 q = mix(uEye, p, mix(k0, 1., float(i) / 24.)); float h = q.y - uRootY, R = h < 290. ? max(147. - 87. * pow(max(h, 0.) / 275., 1.7), 82.) : h < 336. ? 104. : h < 500. ? mix(68., 54., (h - 336.) / 164.) : mix(54., 88., (h - 500.) / 126.);
     cover = max(cover, 1. - smoothstep(R - 10., R, distance(q.xz, uRoot)));
   }
   return cover;
@@ -556,14 +571,16 @@ void main() {
   buildings: { hue: [.34, .88, 1], rest: 1, city: 1 },
 
   // Street traffic. Every car is a short streak that follows its street, read from a texture of street points in the vertex
-  // shader. It is white when it comes toward the viewer and red when it drives away.
+  // shader. It is white when it comes toward the viewer and red when it drives away. The faint cars that show through the
+  // city go out behind the Root.
 
   cars: {
     hue: [1, .86, .62], rest: .6, city: .4,
     street: `float busy = size > .9 ? 1. : size > .5 ? .55 : 0.; float pack = .7 + .3 * sin(dot(w.xz, vec2(.011, .013)) + uT * 1.3);
   return vec4((vec3(1., .50, .24) * .34 * pack + vec3(1., .93, .8) * exp(-s * 3.) * 1.2) * busy * k * min(1., 2300. / distance(w, uEye)), 0.);`,
     pass: { car: [`
-layout(location = 0) in vec4 a; layout(location = 1) in vec4 b; uniform highp sampler2D uWay; out vec3 vQ; flat out vec4 vC;
+layout(location = 0) in vec4 a; layout(location = 1) in vec4 b; uniform highp sampler2D uWay; uniform float uGhost; out vec3 vQ; flat out vec4 vC;
+${HID}
 vec2 carsAt(float q) { float i = clamp(floor(q), 0., a.y - 2.); int n = int(a.x + i); return mix(texelFetch(uWay, ivec2(n & 255, n >> 8), 0).xy, texelFetch(uWay, ivec2((n + 1) & 255, (n + 1) >> 8), 0).xy, clamp(q - i, 0., 1.)); }
 void main() {
   int i = gl_VertexID % 6; vec2 c = vec2(i == 1 || i == 2 || i == 4 ? 1. : 0., i == 2 || i == 4 || i == 5 ? 1. : -1.);
@@ -578,7 +595,7 @@ void main() {
   vec2 e = (B.xy / B.w - A.xy / A.w) * uPx; float len = length(e), r = clamp(3. / (uPxm * B.w), .95, 1.75) * uDpr * b.z * (1. + 1.3 * exp(-on * 3.)), R = r * 2.6; vec2 x = len > .01 ? e / len : vec2(1., 0.), y = vec2(-x.y, x.x);
   float along = mix(-R, len + R, c.x); vec4 P = B; P.xy = (A.xy / A.w * uPx + x * along + y * c.y * R) / uPx * B.w;
   vQ = vec3(along / r, c.y * 2.6, len / r); float come = smoothstep(-.12, .12, dot(dir, normalize(uEye.xz - H.xz)));
-  vC = vec4(mix(vec3(1., .10, .055), vec3(1., .90, .70), come) * smoothstep(0., 2., end) * (1. - .55 * haze(H)), exp(-on * 2.4)); vC *= pow(min(1., 2300. / distance(H, uEye)), 2.); gl_Position = P;
+  vC = vec4(mix(vec3(1., .10, .055), vec3(1., .90, .70), come) * smoothstep(0., 2., end) * (1. - .55 * haze(H)), exp(-on * 2.4)); vC *= pow(min(1., 2300. / distance(H, uEye)), 2.); if (uGhost < .5) vC *= 1. - hid(H); gl_Position = P;
 }`, `
 in vec3 vQ; flat in vec4 vC; uniform float uGhost; out vec4 o;
 void main() {
@@ -1001,7 +1018,7 @@ async function start({ canvas, data, extra, born, root, foot, eye, target, fov, 
     };
     gl.disable(gl.DEPTH_TEST); pass('back', none, 3, 0, { must: true });
     if (streets && t > streetAt) pass('street', streets.v, 6, streets.n, { hook: 'street' });
-    gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND); pass('spire', none, (128 * 35 + 8 * 160) * 6);
+    gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND); pass('spire', none, (128 * ROWS + 20 * 160) * 6);
 
     // One part draws even before the work starts, so the shaders are in use before the page gets busy. Letters run .28 of
     // a building's time ahead of it.

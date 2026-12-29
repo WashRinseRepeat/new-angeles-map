@@ -546,7 +546,7 @@ await live.page.route(/\/podcasts\/ride\/[\w-]+\.mp3$/, r => {
 });
 const inPage = fn => () => live.page.evaluate(fn);
 
-// No generated building within 500 m of the tether tops 300 m, so none hides the Root (346.5 m).
+// No generated building within 500 m of the tether tops 300 m, so none hides the Root (600 m).
 
 await check('root: no tower beside it', () => live.page.evaluate(async ([RX, RZ, FOOT]) => {
   const { SHAPES, untile } = await import(new URL('engine/instances.js', location.href).href), tall = [];
@@ -989,7 +989,7 @@ await check('climbers: the timetable', inPage(async () => {
   const { CENTRE_API } = await import(new URL('engine/api.js', location.href).href);
   const ims = CENTRE_API.interior.group.parent.children.filter(o => o.isInstancedMesh && o.userData.climbers);
   if (ims.length !== 2) return `${ims.length} climber meshes`;
-  const CROWN = 154 * 2.25, BASE = CROWN - 100, m = ims[0], n = m.count - 1;
+  const { CROWN } = await import(new URL('settings/new-angeles/landmarks/root-shape.js', location.href).href), BASE = CROWN - 100, m = ims[0], n = m.count - 1;
   const { OUTSIDE: GAP } = await import(new URL('settings/new-angeles/landmarks/root/clock.js', location.href).href);
   const ev = { leave: [], arrive: [] };
   let last = null;

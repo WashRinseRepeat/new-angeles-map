@@ -4,6 +4,8 @@
 // wherever the camera was. A move with pod set to true also sets P.y, the beanpod height over the Root.
 // Heights here are metres over the Root's ground; ROOT(h) and around(h, ...) add it.
 
+import { CROWN } from './landmarks/root-shape.js';
+
 export const LABELS = { descend: 'The Beanstalk', cable: 'The tether', plaza: 'Plaza del Cielo', ocean: 'The Pacific', ride: 'A beanpod',
   top: 'High on the tether', down: 'The Beanstalk', wide: 'New Angeles' };
 
@@ -21,15 +23,15 @@ export function moves(E) {
     // From far up the tether, fast at first, braking and tilting onto the Root.
 
     descend: () => ({ blend: 0, pose(e, C, T) {
-      const k = 1 - (1 - e) ** 2.5, y = mix(5200, 700, k);
-      C.copy(around(y, mix(160, 650, k), A0));
-      T.copy(ROOT(y - 400)).lerp(ROOT(230), smooth(.55, 1, e));
+      const k = 1 - (1 - e) ** 2.5, y = mix(5200, CROWN + 400, k);
+      C.copy(around(y, mix(160, 950, k), A0));
+      T.copy(ROOT(y - 400)).lerp(ROOT(CROWN * .63), smooth(.55, 1, e));
     } }),
 
     // Close on the tether, rising slowly and looking up its length.
 
     cable: c => ({ blend: 3, pose(e, C, T) {
-      const y = mix(430, 620, ease(e));
+      const y = CROWN + mix(84, 274, ease(e));
       C.copy(around(y, 150, A0 + .5 * (c.dir ?? 1) * e));
       T.copy(ROOT(y + 160));
     } }),
@@ -37,8 +39,8 @@ export function moves(E) {
     // The crown deck around the dome.
 
     plaza: c => ({ blend: 3, pose(e, C, T) {
-      C.copy(around(520, 230, A0 + (c.dir ?? 1) * (.35 * e - .3)));
-      T.copy(ROOT(350));
+      C.copy(around(CROWN + 173, 250, A0 + (c.dir ?? 1) * (.35 * e - .3)));
+      T.copy(ROOT(CROWN + 3));
     } }),
 
     // Out over the west coast, facing the open Pacific. The camera stays above the coast towers.
@@ -69,9 +71,9 @@ export function moves(E) {
     // Back down the tether to the Root.
 
     down: c => ({ blend: 2, pose(e, C, T) {
-      const k = ease(e), y = mix(TOP_Y, 650, k);
-      C.copy(around(y, mix(TOP_R, 620, k), A0 + 2.2 + .5 * (c.dir ?? 1) * e));
-      T.copy(WIDE_T).lerp(ROOT(Math.max(250, y * .5 - 150)), smooth(0, .4, e));
+      const k = ease(e), y = mix(TOP_Y, CROWN + 400, k);
+      C.copy(around(y, mix(TOP_R, 950, k), A0 + 2.2 + .5 * (c.dir ?? 1) * e));
+      T.copy(WIDE_T).lerp(ROOT(Math.max(CROWN * .63, y * .5 - 150)), smooth(0, .4, e));
     } }),
 
     // From a place, look across at the Root.

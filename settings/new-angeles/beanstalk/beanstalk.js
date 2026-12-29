@@ -37,6 +37,7 @@ import { midway } from './station.js';
 import { AIM, BEATS, DEPART, DOCKED, END, ENTER, GLIDE, HANDOVER, HC, HS, IN, RIDE_BLOOM, SIGHT, climb } from './climb.js';
 import { explore, homeView, tripBloom, tripOutput } from './midway.js';
 import { LAUNCH, TAIL, board } from './board.js';
+import { CROWN } from '../landmarks/root-shape.js';
 import { choose, draw, esc, menu, rideGroup } from './menu.js';
 import { boardRides, fits, schematicOf } from './moon/schematic.js';
 
@@ -314,7 +315,7 @@ async function castleTune() {
 function rideTune() {
   const bloom = k => v => { RIDE_BLOOM[k] = v; }, earth = k => v => { EARTH[k] = v; };
   tuneGroup('Ride', [
-    ['slowStart', 'Slow start', 0, 1, 1, LAUNCH.slow, 'How the pod leaves the Root\'s gate. 1 starts slowly and takes 8.6 seconds to climb out of the tower. 0 is the quicker start, 6.6 seconds.', v => { LAUNCH.slow = v; }],
+    ['slowStart', 'Slow start', 0, 1, 1, LAUNCH.slow, 'How the pod leaves the Root\'s gate. 1 starts slowly, eases past the sky lobby and is out of the tower after about 14 seconds. 0 is the quicker start, about 10 seconds.', v => { LAUNCH.slow = v; }],
     ['rideBloom', 'Space bloom', 0, 1.5, .05, RIDE_BLOOM.strength, 'Glow round bright things in open space on both rides. Higher grays the black of space round Earth, the sun and the stations.', bloom('strength')],
     ['rideBloomRadius', 'Space bloom spread', 0, 1, .05, RIDE_BLOOM.radius, 'How far the glow spreads. Low keeps it tight round each light.', bloom('radius')],
     ['earthMoonlight', 'Earth moonlight', 0, 1.5, .05, EARTH.moonlight, 'Moonlight on Earth\'s night side, which shows land against sea. Low down it dims to two thirds of this.', earth('moonlight')],
@@ -1465,7 +1466,7 @@ function leaveCity() {
 
 function finish(how = 'back') {
   const { from, keep } = trip, p = camera.position;
-  const inHall = !!trip.board?.low || p.y < G() || p.y < G() + 400 && Math.hypot(p.x - CENTRE.x, p.z - CENTRE.y) < 260;
+  const inHall = !!trip.board?.low || p.y < G() || p.y < G() + CROWN + 54 && Math.hypot(p.x - CENTRE.x, p.z - CENTRE.y) < 260;
   trip.board?.stop();
   trip.leg?.hold?.(false, S.now);
   unpass(S.now);
