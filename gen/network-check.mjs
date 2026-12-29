@@ -3,15 +3,22 @@
 //
 //   node spikes/map/gen/network-check.mjs
 //   node spikes/map/gen/network-check.mjs --only=reverse,decks   runs only checks whose name holds one of these words
+//   node spikes/map/gen/network-check.mjs --query=quality=low    adds to every page's address
 
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { openMap } from './harness.mjs';
+import { openMap as open } from './harness.mjs';
 import { validPlaces } from './places-shape.mjs';
+import { FOOT, MAP, ROOT } from '../settings/new-angeles/map.js';
+import { LEGS, legA, legOf } from '../settings/new-angeles/landmarks/root-shape.js';
+import * as CLOCK from '../settings/new-angeles/landmarks/root/clock.js';
 
 // K turns distances tuned at 3.6 m per map px into the current map scale.
 
 const K = Number(readFileSync(new URL('../settings/new-angeles/map.js', import.meta.url), 'utf8').match(/scale:\s*([\d.]+)/)[1]) / 3.6;
+
+const EXTRA = process.argv.find(a => a.startsWith('--query='))?.slice(8);
+const openMap = (query = '', ...rest) => open(EXTRA ? `${query || '?'}${query ? '&' : ''}${EXTRA}` : query, ...rest);
 
 // Every page the run needs starts loading at once, so the loads overlap. A load for a check that --only leaves out
 // never starts. An early load that fails rejects only when its check awaits it.
@@ -431,6 +438,41 @@ await check('lollipop: stops along the line', () => {
   return !lost.length || `no station on the line for ${lost.join(', ')}`;
 });
 
+// Track above ground stays clear of the Root's legs: 6 m past the widest thing on it, the station house, which reaches
+// 12 m from the line. A leg counts from 4 m under the deck to 12 m over it, as a rectangle in plan at each height.
+
+const [RX, RZ] = [(ROOT[0] - MAP.cx) * MAP.scale, (ROOT[1] - MAP.cy) * MAP.scale];
+await check('root: track clears the legs', () => {
+  const bad = [];
+  for (const R of ROUTES) {
+    let best = { d: Infinity };
+    for (const [px, py, pz] of R.path) {
+      const x = px - RX, z = pz - RZ, y = py - FOOT;
+      if (y < 0 || Math.hypot(x, z) > 300) continue;
+      for (let k = 0; k < LEGS; k++) for (let h = Math.max(0, y - 4); h <= y + 12; h += 4) {
+        const L = legOf(k), a = legA(k), u = x * Math.cos(a) + z * Math.sin(a), v = z * Math.cos(a) - x * Math.sin(a);
+        const d = Math.hypot(Math.max(L.in(h) - u, 0, u - L.face(h)), Math.max(0, Math.abs(v) - L.half(h)));
+        if (d < best.d) best = { d, k, x, z };
+      }
+    }
+    if (best.d < 18) bad.push(`${R.name} ${best.d.toFixed(1)} m from leg ${best.k} at (${best.x.toFixed(0)}, ${best.z.toFixed(0)}) from the tether`);
+  }
+  return !bad.length || bad.join('; ');
+});
+
+// Both ends of the Southwest Line's platforms, 32 m each way from the stop, lie inside the ring that the great
+// legs stand on. No second station stands on the line within 300 m.
+
+await check('root: station inside the leg ring', () => {
+  const st = ST.find(t => t.name === 'The Beanstalk' && t.route === 'Beanstalk Southwest Line');
+  if (!st) return 'no station';
+  const near = ST.find(t => t !== st && t.route === st.route && Math.hypot(t.x - st.x, t.z - st.z) < 300);
+  if (near) return `${near.name} stands on the same line, ${Math.hypot(near.x - st.x, near.z - st.z).toFixed(0)} m away`;
+  const ends = [-32, 32].map(o => Math.hypot(st.x + st.hx * o - RX, st.z + st.hz * o - RZ)), h = st.y - FOOT;
+  const ring = Math.max(...Array.from({ length: LEGS }, (_, k) => legOf(k).out(h)));
+  return Math.max(...ends) <= ring || `platform ends ${ends.map(e => e.toFixed(0)).join(' and ')} m from the tether, the ring at ${ring.toFixed(0)} m`;
+});
+
 // Where the line comes within 6.4 m of the Center Loop in plan, the decks lie 10 m apart (5 cm for rounding).
 
 await check('lollipop: crosses clear', () => {
@@ -503,6 +545,23 @@ await live.page.route(/\/podcasts\/ride\/[\w-]+\.mp3$/, r => {
   return existsSync(f) ? r.fulfill({ path: f, contentType: 'audio/mpeg' }) : r.fulfill({ body: SILENCE, contentType: 'audio/wav' });
 });
 const inPage = fn => () => live.page.evaluate(fn);
+
+// No generated building within 500 m of the tether tops 300 m, so none hides the Root (346.5 m).
+
+await check('root: no tower beside it', () => live.page.evaluate(async ([RX, RZ, FOOT]) => {
+  const { SHAPES, untile } = await import(new URL('engine/instances.js', location.href).href), tall = [];
+  untile();
+  for (const mesh of Object.values(SHAPES)) {
+    const a = mesh.instanceMatrix.array;
+    for (let i = 0; i < mesh.count; i++) {
+      const m = a.subarray(i * 16, i * 16 + 16), top = m[13] + Math.hypot(m[4], m[5], m[6]) / 2 - FOOT, x = m[12] - RX, z = m[14] - RZ;
+      if (Math.hypot(x, z) < 500) tall.push([top, x, z]);
+    }
+  }
+  tall.sort((p, q) => q[0] - p[0]);
+  if (tall.length < 100) return `only ${tall.length} building parts found`;
+  return tall[0][0] <= 300 || `a part tops ${tall[0][0].toFixed(0)} m at (${tall[0][1].toFixed(0)}, ${tall[0][2].toFixed(0)}) from the tether`;
+}, [RX, RZ, FOOT]));
 await check('no tour warnings', () => !live.errors.concat(live.warnings).some(m => m.includes('tour without a path')) || live.warnings.concat(live.errors).filter(m => m.includes('tour without')).join());
 
 // The whole of places.json passes the dev server's shape rules, so a GM edit-mode save of the current file succeeds.
@@ -752,14 +811,13 @@ await check('hall: portals at the ground', inPage(async () => {
   return !bad.length || bad.join('; ');
 }));
 
-// The hall and its tunnels draw only while the camera is below ground, so the default city view sees neither.
+// The Root's interior and the loops' tunnels draw only for a camera inside them, so the default city view sees neither.
 
 await check('hall: hidden above ground', inPage(async () => {
   const { CENTRE_API } = await import(new URL('engine/api.js', location.href).href);
-  const h = CENTRE_API.hall;
-  if (!h) return 'no hall';
+  const { interior, tunnels } = CENTRE_API;
   await window.__pump(1);
-  return !h.group.visible && !h.tunnel.visible || `group ${h.group.visible}, tunnel ${h.tunnel.visible}`;
+  return !interior.group.visible && !tunnels.tunnel.visible || `interior ${interior.group.visible}, tunnel ${tunnels.tunnel.visible}`;
 }));
 
 // ---------- the hall's tunnels ----------
@@ -830,7 +888,7 @@ await check('tunnel: closed from inside', inPage(async () => {
     let s0 = 0, best = Infinity;
     for (let k = 0; k < n; k++) { const q = R.curve.getPointAt(k / n), d = Math.hypot(q.x - m.x, q.z - m.z); if (d < best) { best = d; s0 = k / n * R.len; } }
     const dir = hall(at(s0 + 10)) < hall(at(s0 - 10)) ? 1 : -1, ss = [];
-    for (let s = s0 + 5 * dir; hall(at(s)) > HALL.r && ss.length < 120; s += 5 * dir) ss.push(s);
+    for (let s = s0 + 5 * dir; hall(at(s)) > HALL.wall && ss.length < 120; s += 5 * dir) ss.push(s);
     for (const [way, list, ahead] of [['in', ss, dir], ['out', [...ss].reverse(), -dir]]) {
       const lum = [], where = [];
       for (const s of list) {
@@ -899,87 +957,40 @@ await check('tunnel: see-through towers', inPage(async () => {
   return got.some(Boolean) || `none of ${got.length} mouths shows through`;
 }));
 
-// Climbers ride conveyors in the hall. Each pod is sampled at 60 frames a second for 100 s of hall time, longer
-// than one round of either belt. A pod on a belt sits on that belt's path and moves at one speed. A clamped up
-// climber sits on the +z face, an arriving down climber on the -z face. No drawn pod moves more than 5 m in a
-// frame, a pod only moves on through its belt's states, and a dock light changes by at most .02 a frame.
+// The Root's pods (root/clock.js). A climber is 34 m tall, so two on one face stay 34 m apart. No pod jumps, each
+// stands still at the gate for 4 s or more, and a pod in the hall passes 340 m together with a climber outside.
 
-const podFrames = async () => {
-  const { CENTRE_API } = await import(new URL('engine/api.js', location.href).href);
-  const { camera } = await import(new URL('engine/render.js', location.href).href);
-  const h = CENTRE_API.hall;
-  if (!h?.pods?.length || !h.belts) return null;
-  const frames = [], docks = [];
-  for (let i = 0; i <= 6000; i++) { h.update(i / 60, camera); frames.push(h.pods.map(p => ({ ...p }))); docks.push(h.docks.map(d => d.light)); }
-  await window.__pump(1);
-  return { frames, docks, belts: h.belts };
-};
-await live.page.evaluate(`window.__podFrames = ${podFrames}`);
-const onFace = (state, face) => inPage(`(async () => {
-  const got = await window.__podFrames();
-  if (!got) return 'no belts';
-  const bad = [];
-  let seen = 0;
-  got.frames.forEach((f, i) => f.forEach((p, k) => {
-    if (p.state !== '${state}') return;
-    seen++;
-    if (Math.abs(p.x) > .5 || Math.abs(p.z) > .5 || p.face !== ${face}) bad.push('pod ' + k + ' at frame ' + i + ' sits at (' + p.x.toFixed(2) + ', ' + p.z.toFixed(2) + ') on face ' + p.face);
-  }));
-  return !bad.length && seen > 0 || (seen ? bad.slice(0, 6).join('; ') : 'no pod ${state}');
-})()`);
-await check('pods: up climbers leave from the +z face', onFace('climbing', 1));
-await check('pods: down climbers arrive on the -z face', onFace('arriving', -1));
-
-await check('pods: ride a belt', inPage(async () => {
-  const got = await window.__podFrames();
-  if (!got) return 'no belts';
-  const off = (p, path) => Math.min(...path.slice(1).map((b, j) => {
-    const a = path[j], d = b.map((v, i) => v - a[i]), L2 = d.reduce((s, v) => s + v * v, 0);
-    const t = Math.max(0, Math.min(1, d.reduce((s, v, i) => s + v * ([p.x, p.y, p.z][i] - a[i]), 0) / L2));
-    return Math.hypot(...[p.x, p.y, p.z].map((v, i) => v - a[i] - d[i] * t));
-  }));
-  const bad = [], steps = { up: [], down: [] };
-  got.frames.forEach((f, i) => f.forEach((p, k) => {
-    if (p.state !== 'belt') return;
-    const d = off(p, got.belts[p.belt]);
-    if (d > .5) bad.push(`pod ${k} is ${d.toFixed(2)} m off the ${p.belt} belt at frame ${i}`);
-    const q = got.frames[i - 1]?.[k];
-    if (q?.state === 'belt') steps[p.belt].push(Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z));
-  }));
-  for (const [b, s] of Object.entries(steps)) {
-    if (!s.length) { bad.push(`no pod rides the ${b} belt`); continue; }
-    const lo = Math.min(...s), hi = Math.max(...s);
-    if (hi - lo > .01 * hi) bad.push(`${b} belt speed runs from ${(lo * 60).toFixed(2)} to ${(hi * 60).toFixed(2)} m/s`);
+await check('pods: the timetable', () => {
+  const bad = [], still = { 1: 0, [-1]: 0 };
+  let last = null;
+  for (let i = 0; i < 60 * 60; i++) {
+    const t = i / 60, now = CLOCK.pods(t);
+    for (const f of [1, -1]) {
+      const y = now.filter(p => p[1] === f).map(p => p[0]).sort((a, b) => a - b);
+      y.forEach((v, k) => { if (k && v - y[k - 1] < 34) bad.push(`${(v - y[k - 1]).toFixed(1)} m between two pods at ${t.toFixed(1)} s`); });
+      if (y.some(v => v === CLOCK.GATE)) still[f]++;
+      for (const v of y) if (v > 340 && v < 2000) {
+        const near = Math.min(...Array.from({ length: CLOCK.FLEET }, (_, k) => Math.abs((CLOCK.outside(t, k, f > 0) ?? Infinity) - v)));
+        if (near > .01) bad.push(`no climber outside with the pod at ${v.toFixed(0)} m at ${t.toFixed(1)} s`);
+      }
+      if (last) for (const v of y) if (v < 3000 && v > CLOCK.LOW + 1 && !last.some(p => p[1] === f && Math.abs(p[0] - v) < 12)) bad.push(`a pod jumps to ${v.toFixed(0)} m at ${t.toFixed(1)} s`);
+    }
+    last = now;
   }
-  return !bad.length || bad.slice(0, 6).join('; ');
-}));
+  for (const f of [1, -1]) if (still[f] / 60 / 4 < 3.9) bad.push(`${(still[f] / 240).toFixed(1)} s at the gate`);
+  return !bad.length || `${bad.length}: ${bad.slice(0, 5).join('; ')}`;
+});
 
-await check('pods: no jump', inPage(async () => {
-  const got = await window.__podFrames();
-  if (!got) return 'no belts';
-  const NEXT = { up: { belt: 'clamp', clamp: 'climbing', climbing: 'gone', gone: 'belt' }, down: { arriving: 'unclamp', unclamp: 'belt', belt: 'gone', gone: 'arriving' } };
-  const bad = [];
-  got.frames.forEach((f, i) => f.forEach((p, k) => {
-    const q = got.frames[i - 1]?.[k];
-    if (!q) return;
-    if (q.state !== p.state && NEXT[p.belt][q.state] !== p.state) bad.push(`pod ${k} went ${q.state} to ${p.state} at frame ${i}`);
-    const d = Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z);
-    if (p.scale > 0 && q.scale > 0 && d > 5) bad.push(`pod ${k} moves ${d.toFixed(1)} m at frame ${i}`);
-  }));
-  got.docks.forEach((l, i) => l.forEach((v, k) => { const u = got.docks[i - 1]?.[k]; if (u != null && Math.abs(v - u) > .02) bad.push(`dock ${k} light jumps ${(v - u).toFixed(3)} at frame ${i}`); }));
-  return !bad.length || bad.slice(0, 6).join('; ');
-}));
+// The Root's up climbers leave, and its down climbers arrive, every OUTSIDE seconds (root/clock.js). A climber leaves when
+// it rises 1 cm over BASE and arrives when it sinks to 1 cm over BASE. A jump of 50 m or more is a climber starting its
+// next trip, not a leave or an arrival.
 
-// The Root's up climbers leave, and its down climbers arrive, every 2 · TRIP / 7 seconds, with TRIP from the Root's
-// kick() curve. A climber leaves when it rises 1 cm over BASE and arrives when it sinks
-// to 1 cm over BASE. A jump of 50 m or more is a climber starting its next trip, not a leave or an arrival.
-
-await check('climbers: half as many', inPage(async () => {
+await check('climbers: the timetable', inPage(async () => {
   const { CENTRE_API } = await import(new URL('engine/api.js', location.href).href);
-  const { kick } = await import(new URL('settings/new-angeles/landmarks/beanstalk.js', location.href).href);
-  const ims = CENTRE_API.hall.group.parent.children.filter(o => o.isInstancedMesh && o.userData.climbers);
+  const ims = CENTRE_API.interior.group.parent.children.filter(o => o.isInstancedMesh && o.userData.climbers);
   if (ims.length !== 2) return `${ims.length} climber meshes`;
-  const CROWN = 154 * 2.25, BASE = CROWN - 100, TOP = 9600, TRIP = kick().at(TOP - BASE), m = ims[0], n = m.count - 1;
+  const CROWN = 154 * 2.25, BASE = CROWN - 100, m = ims[0], n = m.count - 1;
+  const { OUTSIDE: GAP } = await import(new URL('settings/new-angeles/landmarks/root/clock.js', location.href).href);
   const ev = { leave: [], arrive: [] };
   let last = null;
   for (let i = 0; i <= 3600; i++) {
@@ -996,7 +1007,7 @@ await check('climbers: half as many', inPage(async () => {
   for (const [k, ts] of Object.entries(ev)) {
     const gaps = ts.sort((a, b) => a - b).slice(1).map((t, i) => t - ts[i]);
     if (gaps.length < 4) { bad.push(`${gaps.length + 1} ${k} events`); continue; }
-    if (gaps.some(g => Math.abs(g - 2 * TRIP / 7) > 1.5 / 60)) bad.push(`${k} gaps ${Math.min(...gaps).toFixed(2)}-${Math.max(...gaps).toFixed(2)} s, not ${(2 * TRIP / 7).toFixed(2)} s`);
+    if (gaps.some(g => Math.abs(g - GAP) > 1.5 / 60)) bad.push(`${k} gaps ${Math.min(...gaps).toFixed(2)}-${Math.max(...gaps).toFixed(2)} s, not ${GAP.toFixed(2)} s`);
   }
   return !bad.length || bad.join('; ');
 }));
@@ -1080,18 +1091,6 @@ await check('tether: far climbers show in front of it', inPage(async () => {
   }
   await window.__pump(1);
   return !bad.length || bad.join('; ');
-}));
-
-// The hall ribbon's edge cables glow from the anchor's floor up to the oculus.
-
-await check('cable: edge cables reach the anchor', inPage(async () => {
-  const { CENTRE_API } = await import(new URL('engine/api.js', location.href).href);
-  const h = CENTRE_API.hall;
-  if (!h?.cables) return 'no cable glow';
-  const g = h.cables.geometry;
-  g.computeBoundingBox();
-  const { min, max } = g.boundingBox;
-  return h.cables.parent === h.group && min.y <= h.floor + 1 && max.y >= h.oculus - .01 || `glow from ${min.y.toFixed(1)} to ${max.y.toFixed(1)} m, floor ${h.floor.toFixed(1)}, oculus ${h.oculus.toFixed(1)}`;
 }));
 
 try {
@@ -1245,7 +1244,8 @@ try {
     return !bad.length || `${bad.length} frames, worst ${worst.toFixed(1)}°: ${bad.slice(0, 6).join('; ')}`;
   }));
   // The cab's interior shows only while riding. The ridden train's hull, interior and other cars are 50% opaque and
-  // the cab floor 85%. The other cars draw in the see-through meshes.
+  // the cab floor 85%. The other cars draw in the see-through meshes. A ride left below ground holds its last view for one
+  // more frame, so these checks wait two.
 
   await check('cab: interior', inPage(async () => {
     const { ride, pump } = window.__ride;
@@ -1257,8 +1257,33 @@ try {
     if (!inside) return 'no interior group';
     const on = seen(inside), parts = inside.children.length;
     stopRide();
-    await pump(1);
+    await pump(2);
     return on && parts >= 2 && !seen(inside) || JSON.stringify({ on, parts, after: seen(inside) });
+  }));
+  // A train that turns back at the Root keeps the rider under the station's roof and the interior on, for the whole stop.
+
+  await check('ride: turns back under the Root\'s roof', inPage(async () => {
+    const { pump } = window.__ride, { CENTRE_API } = await import(new URL('engine/api.js', location.href).href);
+    const { startRide, stopRide, rideInfo } = await import(new URL('engine/ride.js', location.href).href);
+    const { STATIONS } = await import(new URL('engine/transport.js', location.href).href), { TOURS } = await import(new URL('engine/ride.js', location.href).href);
+    const base = STATIONS.find(s => s.house), st = TOURS.flatMap(T => T.stops).find(s => s.line === base) ?? base;
+    if (!st) return 'no station house';
+    const R = st.route, bad = [];
+    startRide(R.stops.find(s => s !== st), 1);
+    await pump(70, 40);
+    R.t = -3;
+    for (const g of R.segs) { if (g.st === st && g.D == null) break; R.t += g.T; }
+    await pump(40, 40);
+    let turned = 0;
+    const first = rideInfo().dir;
+    for (let i = 0; i < 240 && rideInfo().s < st.s + 34; i++) {
+      await pump(1, 40);
+      const { eye, dir } = rideInfo(), up = eye.y - base.f.y0;
+      if (dir !== first) turned++;
+      if (!CENTRE_API.interior.group.visible || up < 1.8 || up > 8) bad.push(`${i}: ${up.toFixed(1)} m up, interior ${CENTRE_API.interior.group.visible}`);
+    }
+    stopRide();
+    return turned > 20 && !bad.length || `${turned} frames after the turn, ${bad.length} bad: ${bad.slice(0, 4).join('; ')}`;
   }));
   await check('cab: see-through', inPage(async () => {
     const { ride, pump } = window.__ride;
@@ -1270,7 +1295,7 @@ try {
     const bad = mats.filter(m => !m.transparent || m.opacity !== (m === floor.material ? .85 : .5)).map(m => m.opacity);
     const cars = GHOSTS.map(([h]) => h.count);
     stopRide();
-    await pump(1);
+    await pump(2);
     const left = GHOSTS.flat().reduce((n, g) => n + g.count, 0);
     return !bad.length && cars[0] === 3 && cars[1] === 1 && !left || JSON.stringify({ bad, cars, left });
   }));
@@ -1517,9 +1542,9 @@ try {
     const R = ROUTES.find(R => R.name === 'Grand Loop'), g = R.segs.filter(g => g.D != null).sort((a, b) => b.D - a.D)[0];
     startRide(g.fromSt);
     await speed(1);
-    await pump(25, FAST);
+    await pump(5, FAST);
     const s0 = rideInfo().s;
-    for (let n = 0; n < 80 && rideInfo().s === s0; n++) await pump(1);
+    for (let n = 0; n < 240 && rideInfo().s === s0; n++) await pump(1);
     if (rideInfo().s === s0) return 'the train never left';
     const first = SOUND.hum, at = [];
     for (const n of [20, 30]) {
@@ -1618,12 +1643,14 @@ try {
     const { CENTRE_API } = await import(new URL('engine/api.js', location.href).href);
     const st = await toStop('Grand Loop', 'The Beanstalk');
     await pump(1);
-    return st && CENTRE_API.hall;
+    return st && CENTRE_API;
   };
   await live.page.evaluate(`window.__ride.hallAt = ${hallAt}`);
   await check('hall: shown below ground', inPage(async () => {
     const h = await window.__ride.hallAt();
-    return h ? h.group.visible && h.tunnel.visible || `group ${h.group.visible}, tunnel ${h.tunnel.visible}` : 'never reached the hall';
+    if (!h) return 'never reached the hall';
+    const room = h.interior.group.visible, tunnel = h.tunnels.tunnel.visible;
+    return room && tunnel || `interior ${room}, tunnel ${tunnel}`;
   }));
   await check('hall: change offers the other loop', inPage(async () => {
     if (!await window.__ride.hallAt()) return 'never reached the hall';
@@ -1634,7 +1661,7 @@ try {
     const h = await window.__ride.hallAt();
     if (!h) return 'never reached the hall';
     const { renderer } = window.spike, draw = renderer.renderBufferDirect, mine = new Set();
-    for (const g of [h.group, h.tunnel]) g.traverse(o => mine.add(o));
+    for (const g of [h.interior.group, h.tunnels.tunnel]) g.traverse(o => mine.add(o));
     let n = 0;
     renderer.renderBufferDirect = function (...a) { if (mine.has(a[4])) n++; return draw.apply(this, a); };
     try { await window.__ride.pump(1); } finally { renderer.renderBufferDirect = draw; }
@@ -1653,22 +1680,24 @@ try {
     // lists only those that are back on after the frame, so the ones the hall's hook hid. Tiles and
     // NEAR.hazed stay out, because those past the fog from the exit pose sit out the frame.
 
-    const { scene } = window.spike, climbers = () => h.group.parent.children.filter(o => o.isInstancedMesh && o.userData.climbers).map(m => m.visible);
+    const { scene } = window.spike, climbers = () => h.interior.group.parent.children.filter(o => o.isInstancedMesh && o.userData.climbers).map(m => m.visible);
+    let drawn;
     const hidden = async keep => {
       const after = scene.onAfterRender;
       let off = [];
-      scene.onAfterRender = function (...a) { if (a[2] === camera) off = scene.children.filter(o => !o.visible); after.apply(this, a); };
+      drawn = null;
+      scene.onAfterRender = function (...a) { if (a[2] === camera) { off = scene.children.filter(o => !o.visible); drawn = climbers(); } after.apply(this, a); };
       try { await pump(1); } finally { scene.onAfterRender = after; }
       const tiles = new Set(window.spike.TILES().map(t => t.mesh));
       return (keep ? off.filter(o => o.visible) : off).filter(o => !tiles.has(o) && (keep || !NEAR.hazed.includes(o)));
     };
-    const city = await hidden(true), down = climbers();
+    const city = await hidden(true), down = drawn;
     stopRide();
     await pump(20, FAST);
-    const off = await hidden(), back = city.filter(o => !off.includes(o)).length, up = climbers(), p = camera.position;
-    const ok = under && p.y > groundAt(p.x, p.z) && !h.group.visible && !h.tunnel.visible && city.length > 0 && back === city.length
+    const off = await hidden(), back = city.filter(o => !off.includes(o)).length, up = drawn, p = camera.position;
+    const ok = under && p.y > groundAt(p.x, p.z) && !h.interior.group.visible && !h.tunnels.tunnel.visible && city.length > 0 && back === city.length
       && down.length === 2 && down.every(v => !v) && up.every(v => v);
-    return ok || JSON.stringify({ under, y: p.y, group: h.group.visible, tunnel: h.tunnel.visible, hid: city.length, back, down, up });
+    return ok || JSON.stringify({ under, y: p.y, group: h.interior.group.visible, tunnel: h.tunnels.tunnel.visible, hid: city.length, back, down, up });
   }));
 } finally {
   if (live.errors.length) console.log(`page errors (rides):\n  ${live.errors.join('\n  ')}`);

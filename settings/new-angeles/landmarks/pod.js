@@ -5,8 +5,9 @@
 //
 //   pieces({ kind, detail })   -> [{ g, key }]          raw geometry by paint key, for a caller with its own paint
 //   beanpod({ kind, detail })  -> { body, lit, r, h }   painted geometry round the pod's middle, +y up
-//   climber({ detail })        -> { body, lit, bare, bareLit, pod, r, h }   a drive frame with a pod below it
+//   climber({ detail })        -> { body, lit, pod, r, h }   a drive frame with a pod below it
 //   hullMaterial(o), litMaterial(o)                     the pod's two materials. Both read the vertex colors
+//   fadePod(mats, k)                                    fades those materials to opacity k
 //   lod([body, lit], near, far)                         swaps two InstancedMeshes' geometry by the camera's distance
 //
 // kind is 'cabin' or 'cargo'. detail is 'near' (about 2,600 triangles), 'far' (750) or 'rows' (250, for pods parked by the
@@ -112,7 +113,6 @@ export function beanpod(o) {
 // axis and its frame on the +z face. The frame scales with the ribbon by CLIMBER_SCALE, so the grips close round the
 // edge cables at x = ±5.88. A hanger holds the pod's top, and a spine runs down its tether side. Lit strips run on
 // the grips and the frame, with a red light to port and a green one to starboard.
-// bare and bareLit leave out the grips and the hall's door, for a pod whose grips and door move (hall.js rider).
 
 export const CLIMBER_SCALE = .7;
 export function climber({ detail = 'near' } = {}) {
@@ -126,15 +126,24 @@ export function climber({ detail = 'near' } = {}) {
   frame.push({ key: 'steel', g: box(2.6, 4, 2.6, 0, PY + H + 1, PZ) }, { key: 'steel', g: box(2.4, 17.4, 2.2, 0, PY + 5.7, PZ - R - .8) });
   for (const s of [-1, 1]) { fit('steel', 5, 9, 6, s * 8.4, 0, .8 * S, grips); fit('warm', .3, 7, 4, s * 10.95, 0, .8 * S, grips); }
   const pod = pieces({ detail }).map(({ g, key }) => ({ key, g: g.rotateY(-Math.PI / 2).translate(0, PY, PZ) }));
-  const copy = list => list.map(({ g, key }) => ({ key, g: g.clone() })), all = [...frame, ...pod], open = all.filter(p => p.key !== 'door');
+  const copy = list => list.map(({ g, key }) => ({ key, g: g.clone() })), all = [...frame, ...pod];
   return {
-    bare: bake(copy(open), false), bareLit: bake(copy(open), true),
     body: bake([...copy(grips), ...copy(all)], false), lit: bake([...grips, ...all], true), pod: HANG, r: R, h: H,
   };
 }
 
 export const hullMaterial = (o = {}) => new THREE.MeshStandardMaterial({ vertexColors: true, metalness: .25, roughness: .45, ...o });
 export const litMaterial = (o = {}) => new THREE.MeshBasicMaterial({ vertexColors: true, ...o });
+
+// Fades a pod's materials to opacity k. three.js builds a solid and a see-through program, and picks one only when the
+// material updates, so a flip without needsUpdate draws the pod solid at any opacity.
+
+export function fadePod(mats, k) {
+  for (const m of mats) {
+    if (m.transparent !== k < 1) { m.transparent = k < 1; m.needsUpdate = true; }
+    m.opacity = k;
+  }
+}
 
 // Both meshes draw near while any pod stands within dist meters of the camera at a 50° view, and far otherwise. The
 // swap shows from the next frame on.

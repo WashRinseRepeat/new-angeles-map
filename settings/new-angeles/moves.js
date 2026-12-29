@@ -48,7 +48,7 @@ export function moves(E) {
       T.set(-9200, 0, mix(-400, -1800, e));
     } }),
 
-    // A beanpod leaves the dock and climbs. The camera circles the tether with it.
+    // A beanpod climbs from just above the crown. The camera circles the tether with it.
 
     ride: c => ({ blend: 2.5, pod: true, pose(e, C, T, P) {
       const y = mix(E.landmark.dock, c.to ?? RIDE_END, e ** 2), s = E.landmark.grown(y), r = c.r ?? 90;

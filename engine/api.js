@@ -220,6 +220,7 @@ if (SETTING.centre.module) {
     centre.traverse(o => { o.userData.place = CENTRE_PLACE; });
     if (api.top && CENTRE_PLACE) Object.assign(CENTRE_PLACE, { top: new THREE.Vector3(CENTRE.x, api.top, CENTRE.y), ground: groundAt(CENTRE.x, CENTRE.y) });
     LANDMARKS.push(CENTRE_API = api);
+    S.covers = api.interior?.covers;
   }
 }
 // Seats saved in GM edit mode (see below). Landmarks, places and maglev stations keep solid ground where the city's

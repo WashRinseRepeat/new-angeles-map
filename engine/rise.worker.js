@@ -405,6 +405,19 @@ const bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 
 const raised = (h, c) => h + Math.max(0, h - 230) * .4 * (c === 255 ? 0 : Math.min(1, c / 90));
 
+// hid(p) walks down the sight line to p from the height of the crown (346 m). The great legs reach 147 m out at the
+// ground and 60 m at their tips, 275 m up.
+
+const HID = `
+float hid(vec3 p) {
+  float top = uRootY + 346., k0 = uEye.y > top ? clamp((uEye.y - top) / max(uEye.y - p.y, 1.), 0., 1.) : 0., cover = 0.;
+  for (int i = 0; i <= 16; i++) {
+    vec3 q = mix(uEye, p, mix(k0, 1., float(i) / 16.)); float h = q.y - uRootY, R = h < 275. ? 147. - 87. * pow(max(h, 0.) / 275., 1.7) : 42.;
+    cover = max(cover, 1. - smoothstep(R - 10., R, distance(q.xz, uRoot)));
+  }
+  return cover;
+}`;
+
 const LAYERS = {
 
   // The slopes of the Andes rise out of the plain as the ring passes, as a mesh with height lines that hides what is behind
@@ -609,7 +622,8 @@ void main() {
   },
 
   // The maglev. Each line draws itself along its route, both ways from its place nearest the Root, and trains run on it. The
-  // stations light up as the line reaches them.
+  // stations light up as the line reaches them. They show faintly through the city, but the Root hides what lies behind or
+  // inside it: hid() is 1 where the sight line to p passes through its column or the reach of its legs.
 
   maglev: {
     hue: [1, .58, .13], rest: .6, city: .42,
@@ -628,20 +642,23 @@ void main() {
   P.xy += (n * c.y + dir * (c.x * 2. - 1.) * .15) * core * 6. / uPx * P.w; gl_Position = P;
 }`, `
 in vec4 vS; in vec3 vW; flat in vec3 vM; uniform float uGhost; out vec4 o;
+${HID}
 void main() {
   float d = distance(vW.xz, uRoot), on = uS - reach(vM.x) - 1.05 * reach(vS.x);
   if (on < 0. || d < uFront) discard;
+  float seen = uGhost < .5 ? 1. - hid(vW) : 1.;
   float x = abs(vS.z), core = 1. - smoothstep(.75, 1.25, x), halo = exp(-x * .95) - .0033;
   float behind = mod(uT * 520. - vS.y, vM.y), train = exp(-behind / 150.), nose = exp(-behind / 34.), head = exp(-on * 6.);
   vec3 c = AMBER * (core * .95 + halo * .34) + mix(AMBER, PALE, .35) * (core * 1.2 + halo * .9) * train + PALE * (core + halo) * (nose * 1.3 + head * 1.6);
-  o = vec4(c * uGhost * mix(uK, 1., max(nose, head) * step(.05, uK)) * (1. - .45 * haze(vW)), 0.);
+  o = vec4(c * uGhost * seen * mix(uK, 1., max(nose, head) * step(.05, uK)) * (1. - .45 * haze(vW)), 0.);
 }`],
       stop: [`
 layout(location = 0) in vec3 a; layout(location = 1) in vec2 s; out vec2 vQ; flat out vec2 vT;
+${HID}
 void main() {
   int i = gl_VertexID % 6; vec2 c = vec2(i == 1 || i == 2 || i == 4 ? 1. : -1., i == 2 || i == 4 || i == 5 ? 1. : -1.);
   float on = uS - reach(s.y) - 1.05 * reach(s.x), d = distance(a.xz, uRoot);
-  if (uS < 0. || on < 0. || d < uFront) { gl_Position = vec4(2.); return; }
+  if (uS < 0. || on < 0. || d < uFront || hid(a) > .5) { gl_Position = vec4(2.); return; }
   float r = clamp(26. / (uPxm * uDpr * distance(a, uEye)), 2.6, 6.5) * uDpr * (1. + 2.2 * exp(-on * 5.)) * 2.4;
   vec4 P = uVP * vec4(a, 1.); P.xy += c * r / uPx * P.w; vQ = c * 2.4; vT = vec2(on, 1. - .5 * haze(a)); gl_Position = P;
 }`, `

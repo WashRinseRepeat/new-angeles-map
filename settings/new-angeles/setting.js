@@ -13,6 +13,7 @@ import { cityGround } from './ground.js';
 // K turns sizes tuned at 3.6 m per map px into the current scale.
 
 const K = MAP.scale / 3.6;
+const ROOT_AT = [(ROOT[0] - MAP.cx) * MAP.scale, (ROOT[1] - MAP.cy) * MAP.scale];
 
 export default {
   id: 'new-angeles',
@@ -135,7 +136,8 @@ export default {
     // Block zones, in the order they pick blocks. Each district zone takes up to 16 K² of its own blocks. Chakana
     // kits reach every corner of the district, and the ring rank fills the Root side first when the slider is
     // low. Industry spreads over Base de Cayambe and the border, and a 120 m gap keeps one patch from taking
-    // every site. Mega-housing fills whole blocks in Base de Cayambe and Chakana, and a maglev may tunnel through one.
+    // every site. Mega-housing fills whole blocks in Base de Cayambe and Chakana, and a maglev may tunnel through one,
+    // but not southwest of the Root within 500 m, where the tower would hide the Root from the Southwest Line.
     // Caps were set at 3.6 m per map px and grow with the area (K²). Zone noise follows the map (K), so patches keep
     // their canon spots.
 
@@ -146,7 +148,8 @@ export default {
         test: (b, blend) => Z.allows(b, 'industry', blend) && Z.vnoise(b.cx / 420 / K + 11, b.cz / 420 / K + 5) > .45,
         rank: b => Z.vnoise(b.cx / 420 / K + 11, b.cz / 420 / K + 5) + .3 * Z.vnoise(b.cx / 90 + 3, b.cz / 90 + 8) },
       { zone: 'housing', cap: () => 10 * K * K * Z.tune.mega, gap: 240, builders: [Z.megaHousing], tunnel: true,
-        test: (b, blend) => Z.allows(b, 'housing', blend), rank: b => Z.vnoise(b.cx / 350 / K + 41, b.cz / 350 / K + 17) },
+        test: (b, blend) => Z.allows(b, 'housing', blend) && !(b.cross.length && b.cx < ROOT_AT[0] && b.cz > ROOT_AT[1] + 100 && Math.hypot(b.cx - ROOT_AT[0], b.cz - ROOT_AT[1]) < 500),
+        rank: b => Z.vnoise(b.cx / 350 / K + 41, b.cz / 350 / K + 17) },
     ],
 
     // Starting values for the engine's city dials in the tuning panel. small 1.25 lifts the default 0.8 small-kit
@@ -192,23 +195,24 @@ export default {
         [.3, .2, .3, 1.6, 0, 0, [.1, 1.6, .3]], [1.2, .15, .08, 0, .05, 2.5, [1.4, 1.4, 1.5]]],
     },
 
-    // The maglev loop's deck runs from height[0] at style weight 0 to height[1] at 1. Spurs run from the plaza
-    // edge at spur[0] down to spur[1]. Lines and rings run at 26 m. A spur is a Beanstalk line. It starts at the
-    // centre station and plays centreMusic. stops are hand-placed stations in map px. Each snaps to a route within
-    // 150 m, and double track gets one on each guideway. A spur takes only the stops spurStops lists for it. A
-    // district without stops gets one station where a route runs deepest inside it, dressed by its kit in stations.js.
-    // A stop's dwell, in seconds, holds trains there longer. hall is the Beanstalk station below the Root. Its at is
-    // the Root centre in map px, y the platform deck in world metres and r the hall's plan radius. The loops ramp
-    // down into it, and a loop stop inside it stands on the hall deck.
+    // The maglev loop's deck runs from height[0] at style weight 0 to height[1] at 1. Spurs run from the centre at
+    // spur[0] down to spur[1]. Lines and rings run at 26 m. A spur is a Beanstalk line. It starts at the centre
+    // station, in metres from its end, and plays centreMusic. house marks a station that its landmark houses. stops
+    // are hand-placed stations in map px. Each snaps to a route within 150 m, and double track gets one on each
+    // guideway. A spur takes only the stops spurStops lists for it. A district without stops gets one station where a
+    // route runs deepest inside it, dressed by its kit in stations.js. A stop's dwell, in seconds, holds trains there
+    // longer. hall is the Beanstalk station below the Root. Its at is the Root centre in map px, y the platform deck
+    // in world metres and r the plan radius of the level deck. The loops ramp down to it, and a loop stop inside it
+    // stands on the deck. wall is the radius of the hall's own wall, where the tunnels end.
 
     maglev: {
       height: [16, 64], spur: [40, 22], line: 26, ring: 26, loopName: 'City Loop',
       spurNames: ['Beanstalk Southwest Line'], spurStops: [['Oldtown', 'Levy University', 'Haas Central', 'Oak Lane']],
-      centreStation: { id: 'chakana', name: 'The Beanstalk' }, centreMusic: 'beanstalk-line', defaultStation: 'chakana',
+      centreStation: { id: 'chakana', name: 'The Beanstalk', in: 38, house: true }, centreMusic: 'beanstalk-line', defaultStation: 'chakana',
       stations: stationKits,
-      hall: { at: ROOT, y: -14, r: 260 },
+      hall: { at: ROOT, y: -14, r: 260, wall: 100 },
       stops: [
-        { id: 'chakana', name: 'The Beanstalk', at: [833.1, 124.8], dwell: 8 },
+        { id: 'chakana', name: 'The Beanstalk', at: [852.9, 122.1], dwell: 8 },
         { id: 'base-de-cayambe', name: 'Base de Cayambe', at: [759.4, 311.1] },
         { id: 'laguna-velasco', name: 'Laguna Velasco', at: [644.7, 859.2] },
         { id: 'guayaquil', name: 'Nuevo Guayaquil', at: [965.3, 1512.8] },

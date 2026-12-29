@@ -9,7 +9,7 @@ import { SETTING, inPack } from './setting.js';
 import { EXTRAS, FOG, FOG_BASE, LOCK, OPT, PICK, QUALITY, QUALITY_LEVELS, SHADOWS, SURFACE, U, STEADY, aoPass, applyQuality, bloom, camera, compileScene, composer, controls, fadeTwin, flatGeo, hemi, label, labelRoot, labels, lockCamera, moon, recheckWarm, redrawShadows, renderer, scene, startCompile, inTurn, oneByOne, warm } from './render.js';
 import { GLOW_U, SHAPES, TILE, TILES, glows, pools, put, showTiles, signs, untile, yawAt } from './instances.js';
 import { ARCHETYPES, ARCH_BASE, ARCH_WEIGHTS, MERGED_MAT, TALLY, decor, insidePoly, merged } from './grammar.js';
-import { rideFocus, rideTick, riding } from './ride.js';
+import { aboard, endCut, rideDrawn, rideFocus, rideTick, riding } from './ride.js';
 import { OFFWORLD } from './offworld.js';
 import { REVIEW } from './paths.js';
 import { mountMusic } from './music.js';
@@ -119,7 +119,8 @@ document.getElementById('close').onclick = () => {
   card.style.display = 'none';
   shownPlace = null;
   rideFocus(null);
-  if (home) { flyCam(home.t, home.c); home = null; }
+  if (home && !riding()) flyCam(home.t, home.c);
+  home = null;
 };
 
 // The maglev panel and the audio tour's player hold the card's corner, so the card docks to the one that shows.
@@ -283,6 +284,10 @@ export function flyTo(target, dist = 150, dir = null, dur = 1.2) {
 
 export const FOCUS = PLACES.find(p => p.slug === QUERY.get('focus'));
 if (FOCUS) { controls.target.set(FOCUS.x, 10, FOCUS.z); camera.position.set(FOCUS.x + 110, 190, FOCUS.z + 150); select(FOCUS); }
+
+// An audio tour sets STEER.tour while one of its moves places the camera.
+
+export const STEER = { tour: false };
 
 // ?view=x,y,z,tx,ty,tz opens the map at a camera pose, as Copy values writes it (pos, then target). The pose
 // holds as given, below ground too, until the user drags or zooms.
@@ -956,10 +961,11 @@ renderer.setAnimationLoop(now => {
     autoQuality(fps);
     fpsN = 0; fpsT = 0;
   }
-  if (OFFWORLD.frame?.(dt, t)) return shoot();
+  if (OFFWORLD.frame?.(dt, t)) { endCut(); return shoot(); }
   S.trafficT += dt * TRAFFIC.speed;
   U.uTime.value = t;
 
+  if (aboard()) fly = null;
   if (fly) {
     fly.t = Math.min(1, fly.t + dt / fly.dur);
     const e = 1 - (1 - fly.t) ** 3;
@@ -992,7 +998,7 @@ renderer.setAnimationLoop(now => {
   // ground at once, so a drag leaves nothing to settle. Any other gap, as after a flight or a layer switch, settles
   // at once on the first frame and eases after that. A ride, a tour or an open card's lock steers the camera itself.
 
-  if (RELIEF && !held && !fly && !riding() && !tourFocus && !locked) {
+  if (RELIEF && !held && !fly && !riding() && !tourFocus && !STEER.tour && !locked) {
     const L = PACK_LAYERS[layer], g = L?.floor == null || L.follow ? softAt(controls.target.x, controls.target.z) : 0;
     const step = landY == null || layer !== landLayer ? 0 : g - landY;
     const dy = step + (g + (L?.floor ?? 0) - controls.target.y - step) * (settled ? Math.min(1, dt * 4) : 1);
@@ -1121,6 +1127,7 @@ renderer.setAnimationLoop(now => {
   S.owed = false;
   globalThis.RISE?.drew?.();
   OFFWORLD.after?.();
+  rideDrawn();
   shoot();
   if (!S.drawn) { S.drawn = true; performance.mark('na:frame1'); requestAnimationFrame(() => { performance.mark('na:painted'); twinsSoon(); }); }
 

@@ -5,7 +5,8 @@
 //   node spikes/map/gen/regress.mjs capture <dir>    capture the working tree only
 //   node spikes/map/gen/regress.mjs compare <a> <b>  compare two captures
 //
-// Options: --page=<file in the map folder> (default index.html), --views=default,ride, --out=<dir>, --tolerance=<pixels>,
+// Options: --page=<file in the map folder> (default index.html), --views=default,ride, --tolerance=<pixels>,
+// --out=<dir> (default <tmp>/map-regress-<page>, so runs on different pages can share a machine),
 // --apart (one tree after the other, for a machine that cannot hold two pages; see capture),
 // MAP_GL picks the renderer as in harness.mjs: the machine's GPU by default, swiftshader for a machine without one.
 //
@@ -30,7 +31,7 @@ const MAP_PATH = relative(ROOT, MAP).split(sep).join('/');
 const args = process.argv.slice(2), opt = Object.fromEntries(args.filter(a => a.startsWith('--')).map(a => a.slice(2).split('=')));
 const pos = args.filter(a => !a.startsWith('--'));
 const PAGE = opt.page ?? 'index.html', TOLERANCE = +(opt.tolerance ?? 0);
-const OUT = resolve(opt.out ?? join(tmpdir(), 'map-regress'));
+const OUT = resolve(opt.out ?? join(tmpdir(), `map-regress-${PAGE.replace(/\.html$/, '')}`));
 
 // ---------- views ----------
 // A view sets the camera in setup, runs steps of 0.1 s, then settles for 7 frames and captures. Views on one query

@@ -92,6 +92,7 @@ The budget is a phone at 30 fps or more. A desktop is held back by pixels, draw 
 - **Time each pass before you optimize one.** Wrap `renderer.render` in timer queries. Three guesses about where the shadows cost time were wrong; the table of passes was right at once. [performance-2026-12-23]
 - **Cut large static meshes into chunks.** The land, woods and country props were single meshes with culling off or bounds as wide as the map, so every street view and every shadow map drew all of them. `engine/chunks.js` cuts them and the picture stays the same. [performance-2026-12-23]
 - **Draw a chunked mesh whole when most of it is in view.** From high over the city the chunks only add draw calls. `showTiles` weighs both for each mesh in `SPLITS`. Check a change like this on the ride up the Beanstalk, not only at street level. [performance-2026-12-24]
+- **Leave out what a cover hides and what spans under a pixel.** The Beanstalk's climb drew the whole city, 13.8 M triangles and 1,475 calls, behind a closed cloud deck. `specks` in `engine/instances.js` now cuts that to about 0.5 M and 170 calls, and 15% of the calls at 14 km. [root rebuild, 2026-12-28]
 - **Skip what the haze hides.** Measure by depth into the picture, as the haze does, not by distance. A material with its own shader joins only with `userData.hazes` or `userData.hook`. [performance-2026-12-24]
 - **Draw a small light as the side the camera sees.** Light balls and rings were 140 to 168 triangles each. A dome and a flat band turned to the camera look the same with 30 and 56. [performance-2026-12-24]
 
@@ -181,7 +182,7 @@ The budget is a phone at 30 fps or more. A desktop is held back by pixels, draw 
 | The ground map fails with "Too many properties to enumerate" | The draped ground grid of a 15 km² town has too many vertices for `mergeVertices` | Coarser `look.groundMap.mesh` (4 m) and `px` (2 m) for a large city [Gareth] |
 | Space reads dark navy, not black, on the ride down from Midway | The city's warm-up render (`wake`) has a colour background, which leaves the GL clear colour at the fog. The next `RenderPass` clears with whatever is set | Give a composer's first `RenderPass` its own clear colour (beanstalk.js) |
 | The tether vanishes or breaks into pieces high on the ride | The city's tether fades out between 12 and 25 km, and the ride's near plane moved out past the ribbon beside the pod. Clamping depth inside the near plane does not help: a long segment that passes the camera is cut at its first corner in front, so the cut jumps a segment at a time | `tether.lift` moves the fade above the rider and makes the fading copy write depth. `reach` caps the near plane at 20 m, closer than any tether in view (beanstalk.js) |
-| The city's ground cuts across the hall or a tunnel | The city draws while the camera is under ground | Draw the city only from 12 m inside a portal's hood, where its walls still hide the city (board.js `EXIT_STEPS`) |
+| The city's ground cuts across the hall or a tunnel | The city draws while the camera is under ground | Draw the interior in place of the city below ground, and swap back only near a tunnel's mouth (`near` in New Angeles's `landmarks/root/tunnels.js`) |
 
 ### Stacking rule against z-fighting
 

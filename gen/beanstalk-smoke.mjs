@@ -2,11 +2,11 @@
 // Checks the tab, its stops on the first tap, its full screen and the window's pictures, "You are here" and a working ride button at each stop, the ride times in it, the Moon deep link, one atlas card each at Midway, the Castle and the Moon,
 // the Moon's light switch both ways, the tube-lev ride, a trip to the Moon started from New Angeles while the colony still builds, page,
 // shader or GL errors, and any console error at the Moon.
-// Usage: node spikes/map/gen/beanstalk-smoke.mjs
+// Usage: node spikes/map/gen/beanstalk-smoke.mjs [--query=quality=low]   (--query adds to every page's address)
 
 import { MAP, LAUNCH, playwright, routeThree, serve } from './harness.mjs';
 
-const t0 = Date.now(), errors = [];
+const t0 = Date.now(), errors = [], EXTRA = process.argv.find(a => a.startsWith('--query='))?.slice(8);
 let failed = 0, invalid = 0;
 const say = (ok, name, why = '') => { if (!ok) failed++; console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${why ? ` - ${why}` : ''}`); };
 
@@ -26,7 +26,7 @@ async function open(query, every = false) {
   if (every) page.on('response', r => { if (r.status() >= 400 && !/(net\.json|build\.json|map-index\.json|fill\.bin|podcasts\/ride\/[\w-]+\.mp3)$/.test(r.url())) errors.push(`console: ${r.status()} ${r.url()}`); });
   await routeThree(page);
   await page.addInitScript(() => { try { localStorage.setItem('na-map-welcomed', '1'); } catch {} });
-  await page.goto(`${url}${query}`);
+  await page.goto(`${url}${EXTRA ? `${query || '?'}${query ? '&' : ''}${EXTRA}` : query}`);
   return page;
 }
 

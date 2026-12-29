@@ -154,16 +154,16 @@ if (!NET && HAS_LOOP) clearHighways(pts, true);
 export const track = NET ? NET.track : HAS_LOOP ? new THREE.CatmullRomCurve3(pts, true) : null;
 if (track && !NET) track.arcLengthDivisions = 4000;
 
-// Maglev spurs run from the centre plaza's edge down to the loop. Lines carry the maglev on outward at a
+// Maglev spurs run from the centre down to the loop. Lines carry the maglev on outward at a
 // fixed height. An end on the loop or on an earlier line or ring takes that track's height, so the joints meet.
 
 if (!NET) pts.closed = true;
 const laid = [pts], G = .08;
 
-// The Beanstalk hall, in world metres, or null in a pack without one. Loops may climb LOOP_G on the ramps down
-// into it.
+// The Beanstalk hall, in world metres, or null in a pack without one. r is the plan radius of its level deck and wall
+// that of its wall. Loops may climb LOOP_G on the ramps down into it.
 
-export const HALL = MAGLEV.hall ? (([x, z]) => ({ x, z, y: MAGLEV.hall.y, r: MAGLEV.hall.r }))(mapToWorld(MAGLEV.hall.at)) : null;
+export const HALL = MAGLEV.hall ? (([x, z]) => ({ x, z, y: MAGLEV.hall.y, r: MAGLEV.hall.r, wall: MAGLEV.hall.wall ?? MAGLEV.hall.r }))(mapToWorld(MAGLEV.hall.at)) : null;
 if (NET && HALL) HALL.y = NET.hallY;
 export const LOOP_G = .1;
 
@@ -861,20 +861,21 @@ if (!NET) STATIONS.push(...[true, false].flatMap(loops => CITY.districts.filter(
   return best?.k > 0 ? [{ id: d.id, name: d.name.replace(/\s+District$/i, ''), route: best.R, u: best.u, s: best.u * best.R.len }] : [];
 })));
 
-// Each centre spur starts at the centre's terminus on the plaza edge, 90 m in from its end.
+// Each centre spur starts at the centre's terminus, centreStation.in metres from its end, 90 by default.
 
-if (!NET) for (const R of ROUTES) if (R.root) STATIONS.push({ ...MAGLEV.centreStation, route: R, u: 90 / R.len, s: 90 });
+if (!NET) for (const R of ROUTES) if (R.root) { const s = MAGLEV.centreStation.in ?? 90; STATIONS.push({ ...MAGLEV.centreStation, route: R, u: s / R.len, s }); }
 
 // A line end that joins another track gets an interchange 90 m in. Where the end merges, it sits at least
 // 150 m in and 30 m clear of the track it merges onto, so the platform stays off the ramp. It takes the name of
 // the nearest station on another track within 500 m, loop routes aside, or its district's name with Junction.
 // Two lines that meet end to end run on as one track, so that end gets no interchange. A lollipop's last sample is
-// its switch back onto the stem, not an end.
+// its switch back onto the stem, not an end. A centre spur whose terminus stands in a landmark joins nothing there, though
+// a loop may pass deep below its end.
 
 const lineEnds = ROUTES.filter(R => !R.closed).flatMap(R => R.balloon ? [R.path[0]] : [R.path[0], R.path.at(-1)]);
 if (!NET) for (const R of ROUTES) if (!R.closed) for (const [k, s0, way] of [[0, 90, 1], [R.path.length - 1, R.len - 90, -1]]) {
   const p = R.path[k];
-  if (k && R.balloon) continue;
+  if (k && R.balloon || !k && R.root && MAGLEV.centreStation.house) continue;
   if (!laid.some(P => P !== R.path && P.some(q => Math.hypot(q.x - p.x, q.z - p.z) < 9))) continue;
   if (lineEnds.some(q => q !== p && Math.hypot(q.x - p.x, q.z - p.z) < 9)) continue;
   let s = s0;
@@ -1503,7 +1504,11 @@ for (const m of [HOOD, HOOD_GLOW]) { m.count = 0; m.frustumCulled = false; m.use
 
 export function buildPylons() {
   S.ABS = true;
-  const lines = [...HAS_LOOP ? [{ curve: track, len: trackLen, from: 0 }] : [], ...SPURS.map(R => ({ ...R, from: .02, sea: true }))];
+
+  // The landmark that houses a centre spur's station carries the track for its first 100 m.
+
+  const centred = i => i < (CITY.spurs ?? []).length && MAGLEV.centreStation.house;
+  const lines = [...HAS_LOOP ? [{ curve: track, len: trackLen, from: 0 }] : [], ...SPURS.map((R, i) => ({ ...R, from: centred(i) ? 100 / R.len : .02, sea: true }))];
   for (const { curve, len, from, sea } of lines) for (let u = from; u < 1; u += 46 / len)
     for (let k = 0; k <= 10 && u < 1 && !pylon(curve, u, sea); k++) u += 4 / len;
 

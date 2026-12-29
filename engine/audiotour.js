@@ -8,7 +8,7 @@ import { CENTRE, STANDALONE } from './core.js';
 import { groundAt } from './relief.js';
 import { SETTING } from './setting.js';
 import { camera, controls } from './render.js';
-import { LOCAL, blocked, flying, flyTo, hideCard, tourFade, viewPlace } from './ui.js';
+import { LOCAL, STEER, blocked, flying, flyTo, hideCard, tourFade, viewPlace } from './ui.js';
 import { fireworks } from './fireworks.js';
 import { clearStoryFx, storyFx, updateStoryFx } from './storyfx.js';
 import { PATHS } from './paths.js';
@@ -246,6 +246,7 @@ function tick(now) {
   }
   heard = t;
   Object.assign(controls, follow && (anim || flying()) ? FREE : LIMITS);
+  STEER.tour = follow && !!anim;
   if (anim) play(t);
   else if (follow && drift && !audio.paused && !flying()) {
 
@@ -318,7 +319,7 @@ export function stopAudioTour() {
   audio.pause();
   cancelAnimationFrame(raf);
   bar.hidden = sub.hidden = true;
-  ep = null; anim = null;
+  ep = null; anim = null; STEER.tour = false;
   clearStoryFx();
   setActive(null);
   tourFade(null);
@@ -329,7 +330,7 @@ export function stopAudioTour() {
 
 // Touching the map hands the camera to the listener. The audio keeps playing until they follow again.
 
-const detach = () => { if (ep && follow) { follow = false; followBtn.hidden = false; tourFade(null); } };
+const detach = () => { if (ep && follow) { follow = STEER.tour = false; followBtn.hidden = false; tourFade(null); } };
 addEventListener('pointerdown', e => { if (e.target.tagName === 'CANVAS') detach(); }, true);
 addEventListener('wheel', e => { if (e.target.tagName === 'CANVAS') detach(); }, { capture: true, passive: true });
 

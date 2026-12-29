@@ -98,14 +98,14 @@ for (const a of TRACE.arterials) {
 
 HIGHWAYS.push({ y: 26, pts: [[810, 1561.33], [810.56, 1584.44], [824.44, 1609.44], [874.44, 1617.78], [943.89, 1616.39], [993.89, 1612.22], [1124.44, 1612.22], [1166.11, 1615], [1221.67, 1617.78], [1263.33, 1615]].map(w) });
 
-// Maglev loop through the first three districts. The spur runs from the Root plaza edge out to the west.
+// Maglev loop through the first three districts. The spur runs from the Root out to the west.
 // The Grand and Center loops (gen/loops.py) carry the maglev west to the coast and south to Guayaquil.
 
 const MAGLEV = [[650, 150], [800, 180], [780, 330], [700, 450], [650.6, 601.1], [529.4, 656.9], [401.7, 621.9], [361.7, 542.2], [374.0, 410.3], [532.8, 343.1], [570, 250]].map(w);
-// The Beanstalk Southwest Line runs out from the Root plaza edge, round a loop and back to its own stem.
+// The Beanstalk Southwest Line runs out from inside the Root, round a loop and back to its own stem.
 
 const SPURS = [
-  [[826.1, 138.1], [760, 210], [690, 280], [509.7, 403.9], [473.1, 489.2], [401.1, 616.4], [523.9, 796.9], [443.9, 959.4], [500, 1093.9], [736.9, 1061.9], [799.4, 975], [782.2, 863.9], [688.1, 703.1], [528.6, 653.6], [472.5, 492.5], [509.7, 403.9], [691.1, 279.4]],
+  [[854.1, 121.5], [843.5, 128.8], [826.1, 138.1], [760, 210], [690, 280], [509.7, 403.9], [473.1, 489.2], [401.1, 616.4], [523.9, 796.9], [443.9, 959.4], [500, 1093.9], [736.9, 1061.9], [799.4, 975], [782.2, 863.9], [688.1, 703.1], [528.6, 653.6], [472.5, 492.5], [509.7, 403.9], [691.1, 279.4]],
 ].map(l => l.map(w));
 const RINGS = [
   [[958.1, 1490], [985, 1555], [1060, 1573.9], [1140, 1566.1], [1191.9, 1538.1], [1220, 1470], [1218.1, 1390], [1233.9, 1151.1], [1185.8, 1120.8], [1089.7, 1148.1], [1006.4, 1151.9], [950.3, 1243.9], [948.9, 1292.8], [928.1, 1361.4], [932.8, 1430.8]],

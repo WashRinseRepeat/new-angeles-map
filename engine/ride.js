@@ -4,15 +4,16 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { S } from './state.js';
 import { SETTING } from './setting.js';
-import { CITY, hash, rng, sdPoly, smooth } from './core.js';
+import { CENTRE, CENTRE_R, CITY, hash, lerp, rng, sdPoly, smooth } from './core.js';
 import { NEAR, camera, controls, labels, renderer, scene } from './render.js';
-import { FOOTPRINTS, HALL, PILLARS, ROUTES, decksNear, onFootprint, STATIONS, STATION_LEN, TRAFFIC, cab, carriage, clearGhosts, ghostCar, routeU, sweep, uploadTrains } from './transport.js';
-import { groundAt } from './relief.js';
+import { FOOTPRINTS, GHOSTS, HALL, PILLARS, ROUTES, decksNear, onFootprint, STATIONS, STATION_LEN, TRAFFIC, cab, carriage, clearGhosts, ghostCar, routeU, sweep, uploadTrains } from './transport.js';
+import { groundAt, softAt } from './relief.js';
 import { TUNNELS } from './generator.js';
 import { GLOWS, beam, glow, glows, prop, puff, put, textSign } from './instances.js';
 import { rideSound, stopSound } from './ridesound.js';
 import { audio, musicOn, tune } from './music.js';
 import { PATHS } from './paths.js';
+import { FADE, dissolver } from './dissolve.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const districtAt = (x, z) => CITY.districts.find(d => sdPoly(x, z, d.poly) > 0);
@@ -228,7 +229,8 @@ function stilts(st, side) {
   }
 }
 
-// A station in the Beanstalk hall stands deep underground. The hall dresses it, so it takes no kit and no stilts.
+// A station in the Beanstalk hall stands deep underground. The hall dresses it, so it takes no kit and no stilts. A
+// station with house stands inside its landmark, which dresses it too.
 
 const deepAt = f => !!HALL && f.y0 < groundAt(f.tx, f.tz) - 6;
 export function buildStations() {
@@ -238,7 +240,7 @@ export function buildStations() {
     begin('station', st.name, [st.route], st.f, [st]);
     st.unit = unit;
     st.sides = SIDES.map(s => !hits(unit.band, strip(s)) && !faces(s));
-    const K = kitOf(st), sides = SIDES.filter((s, k) => st.sides[k]), deep = deepAt(st.f);
+    const K = kitOf(st), sides = SIDES.filter((s, k) => st.sides[k]), deep = st.house || deepAt(st.f);
     for (const s of sides) {
       A.box(s * 6.4, .2, 0, 6, 1.6, STATION_LEN, K.deck);
       A.glw(s * 3.5, 1.03, 0, .12, .05, STATION_LEN, K.edge.map(v => v * .45));
@@ -474,13 +476,14 @@ function buildTour(nodes, def) {
   curve.arcLengthDivisions = pts.length * 2;
   const R = { name: def.name, music: def.music, tour: true, closed: false, curve, path: pts, len: curve.getLength() };
 
-  // A station that repeats within 400 m is a second platform of the same interchange, so the train runs through.
+  // A station that repeats within 400 m is a second platform of the same interchange, so the train runs through. A
+  // tour's stop keeps its line's station, which holds the platforms.
 
   R.stops = [];
   for (const { st, i } of passed.sort((p, q) => p.i - q.i)) {
     const s = cum[i] * R.len / cum.at(-1);
     if (R.stops.some(o => o.name === st.name && s - o.s < 400)) continue;
-    R.stops.push({ id: st.id, name: st.name, route: R, s, u: s / R.len });
+    R.stops.push({ id: st.id, name: st.name, route: R, s, u: s / R.len, line: st });
   }
   timetable(R);
   R.t = 0;
@@ -504,10 +507,38 @@ const trainState = (R, k) => {
 
 // On a tour only the tour's train runs. The other trains drop out of sight when it starts and come back when
 // it ends, and a tour's train drops out when its tour ends. The cab takes the place of the ridden lead car, and
-// the ridden train's other cars draw half see-through.
+// the ridden train's other cars draw half see-through. After a line change the train the rider left does too, with its
+// cab until the camera is clear of it, and turns solid on the way to the new platform. When the train turns back, the cab
+// also stays at the old end until the camera is out.
 
+const placeCar = (R, m, j, c, e) => {
+  const s = c + e * (TL / 2 - CAR / 2 - j * CAR);
+  at(R, s, _a); at(R, s + e * 2, _b);
+  m.position.copy(_a).y += 2.4; _b.y += 2.4; m.lookAt(_b);
+};
 let onTour = null, trainTick = 0;
 const _g = new THREE.Matrix4(), hideCar = m => { m.position.set(0, -1e4, 0); m.lookAt(_b.set(0, -1e4, 1)); };
+
+// driveTrain(R, c, dir) takes the one train of an open line off its timetable and sets its centre c meters along the line,
+// facing dir. A landmark's ride calls it every frame. freeTrain(R) puts the timetable where the train stands and lets it run on.
+
+const driven = new Map();
+export function driveTrain(R, c, dir) {
+  driven.set(R, { c, dir });
+  R.trains[0].forEach((m, j) => placeCar(R, m, j, c, dir));
+  uploadTrains();
+}
+export function freeTrain(R) {
+  const d = driven.get(R);
+  if (!d) return;
+  driven.delete(R);
+  let best = Infinity;
+  for (let t = 0; t < R.P; t += .05) {
+    const o = state(R, t), off = Math.abs(o.c - d.c) + (o.dir === d.dir ? 0 : 1e4);
+    if (off < best) { best = off; R.t = t; }
+  }
+}
+const turning = (e, dir) => ride.dir && ride.dir !== dir && ride.face !== e || ride.blend?.flip && ride.blend.t < ride.blend.dur * .3;
 function moveTrains(dt) {
   const tour = ride?.R.tour ? ride.R : null;
   if (tour !== onTour) {
@@ -515,7 +546,10 @@ function moveTrains(dt) {
     onTour = tour;
   }
   clearGhosts(); trainTick++;
+  const left = ride?.wait && ride.blend ? ride.left : null, gone = left ? ride.blend.t / ride.blend.dur : 0, inCab = left && gone < .4;
+  for (const g of GHOSTS.flat()) g.material.opacity = .5 + .5 * smooth(.5, .95, gone);
   for (const R of tour ? [tour] : RUNS) {
+    if (driven.has(R)) continue;
     R.t += dt * TRAFFIC.speed / .3 * (ride?.R === R ? (ride.boarding || ride.paused ? 0 : ride.mul) : 1) * (cyc(R) ? R.sign ?? 1 : 1);
     R.trains.forEach((cars, k) => {
 
@@ -523,21 +557,20 @@ function moveTrains(dt) {
       // stays under a pixel that way.
 
       const far = cars[0].position.distanceToSquared(camera.position);
-      if (ride?.R !== R && (trainTick + k) % (far > 3500 ** 2 ? 4 : far > 1500 ** 2 ? 2 : 1)) return;
+      if (ride?.R !== R && R !== left && (trainTick + k) % (far > 3500 ** 2 ? 4 : far > 1500 ** 2 ? 2 : 1)) return;
       const { c, dir } = trainState(R, k), e = dir * carEnd(R, R.t + k * R.P / R.trains.length);
+      const lead = ride?.R === R && !ride.wait && !k && turning(e, dir) ? cars.length - 1 : 0;
       cars.forEach((m, j) => {
-        const s = c + e * (TL / 2 - CAR / 2 - j * CAR);
-        at(R, s, _a); at(R, s + e * 2, _b);
-        m.position.copy(_a).y += 2.4; _b.y += 2.4; m.lookAt(_b);
-        if (ride?.R !== R || ride.wait || k) return;
-        if (!j) { cab.position.copy(m.position); cab.quaternion.copy(m.quaternion); }
+        placeCar(R, m, j, c, e);
+        if (k || R !== left && (ride?.R !== R || ride.wait)) return;
+        if (j === lead) { cab.position.copy(m.position); cab.quaternion.copy(m.quaternion); }
         _g.copy(m.matrix);
         hideCar(m);
-        if (j) ghostCar(_g, j === cars.length - 1, m.lamp);
+        if (j !== lead || left && !inCab) ghostCar(_g, !j || j === cars.length - 1, m.lamp);
       });
     });
   }
-  cab.visible = !!ride && !ride.wait;
+  cab.visible = !!ride && (!ride.wait || !!inCab);
   uploadTrains();
 }
 
@@ -546,7 +579,7 @@ function moveTrains(dt) {
 // standing at the station when the camera lands. Only this viewer's city sees the shift.
 
 let ride = null, exit = null, drag = null, shown = '';
-export const riding = () => !!(ride || exit);
+export const riding = () => !!(ride || exit), aboard = () => !!ride;
 const FLOOR = NEAR.floor;
 const setNear = n => { NEAR.floor = n; };
 
@@ -666,11 +699,12 @@ function pose(C, T, dt = 1) {
   ride.head = yawTo(R, s, s + e * AHEAD) ?? near;
   _f.set(Math.sin(ride.head), 0, Math.cos(ride.head));
   const car = yawTo(R, s - e * CAR / 2, s + e * CAR / 2) ?? near;
+  const flip = ride.dir && ride.dir !== dir && ride.face !== e, stays = turning(e, dir);
   if (ride.face !== e) Object.assign(ride, { face: e, hull: car, hs: s });
   const kh = 1 - Math.exp(-Math.abs(s - ride.hs) / HULL);
   ride.hs = s;
   ride.hull += (car - ride.hull - Math.round((car - ride.hull) / (2 * Math.PI)) * 2 * Math.PI) * kh;
-  cab.rotation.set(-pitch, ride.hull, 0, 'YXZ');
+  cab.rotation.set(stays ? pitch : -pitch, ride.hull + (stays ? Math.PI : 0), 0, 'YXZ');
   const Y = ride.head + ride.yaw, P = ride.pitch - .06;
   if (ride.focus) _d.subVectors(ride.focus, C).normalize();
   else _d.set(Math.sin(Y) * Math.cos(P), Math.sin(P), Math.cos(Y) * Math.cos(P));
@@ -678,9 +712,109 @@ function pose(C, T, dt = 1) {
   ride.aim.lerp(_d, k).normalize();
   T.copy(ride.aim).multiplyScalar(40).add(C);
   if (ride.dir !== dir) {
-    if (ride.dir) ride.blend ??= { fromC: camera.position.clone(), fromT: controls.target.clone(), t: 0, dur: 1.2 };
+    if (ride.dir) ride.blend ??= { fromC: ride.eye.clone(), fromT: ride.look.clone(), t: 0, dur: 1.2, flip, ...turnWalk(R) };
     ride.dir = dir;
   }
+}
+
+// Under a roof the camera cannot hop over the train to its other end. In a station with house it steps out onto the
+// platform, turns, walks along the train and steps in again. indoors tells whether a point lies below ground or in such a
+// station. The walk ends before the train leaves, at each speed of the ride.
+
+const indoors = p => p.y < groundAt(p.x, p.z) - 6 || STATIONS.some(({ f, house }) => house && Math.hypot(p.x - f.tx, p.z - f.tz) < 36 && p.y > f.y0 - 2 && p.y < f.y0 + 11);
+function turnWalk(R) {
+  const { st: stop } = trainState(R, 0).g, st = stop?.line ?? stop;
+  if (!st?.house) return null;
+  const side = SIDES.find((s, k) => st.sides[k]) ?? 1;
+  return { dur: Math.min(3.2, 5 / ride.mul), walk: V(st.f.c, 0, -st.f.s).multiplyScalar(side * 5.6) };
+}
+function walkAlong(b, w) {
+  const { walk } = b, yaw = (p, q) => Math.atan2(q.x - p.x, q.z - p.z), pitch = (p, q) => Math.asin(THREE.MathUtils.clamp((q.y - p.y) / (p.distanceTo(q) || 1), -1, 1));
+  const y0 = yaw(b.fromC, b.fromT), y1 = yaw(_e, _T), P = lerp(pitch(b.fromC, b.fromT), pitch(_e, _T), w), TAU = 2 * Math.PI;
+
+  // The view turns past the platform, so the train never fills it.
+
+  const way = Math.sign(Math.sin(Math.atan2(walk.x, walk.z) - y0)) || 1, d = ((y1 - y0) * way % TAU + TAU) % TAU;
+  const y = y0 + way * (d > 5.5 ? d - TAU : d) * smooth(.04, .6, w);
+  _e.lerpVectors(b.fromC, _e, smooth(.12, .9, w)).addScaledVector(walk, smooth(0, .22, w) - smooth(.8, 1, w));
+  _T.set(Math.sin(y) * Math.cos(P), Math.sin(P), Math.cos(y) * Math.cos(P)).multiplyScalar(40).add(_e);
+}
+
+// ---------- the cut ----------
+// A flight between the map and a covered platform would pass through roofs, and the city and the interior would swap in
+// view. Such a flight dissolves instead: the old view holds for one more frame, and its copy fades over the new one.
+//   t      seconds into the fade, null while the old view holds
+//   held   seconds of holding. With no frame drawn for HOLD seconds the view changes at once
+//   under  the opacity of an earlier copy, when a new cut starts before the last one ends
+//   veil   a copy of the map labels, which are HTML over the canvas. It fades out in place while the live labels fade in
+//   w, h   the window size when the cut started. A resized window scales the copied labels as the copied frame scales
+
+const HOLD = .5, NEARBY = 60, { snap, lay } = dissolver();
+let cut = null;
+function startCut() {
+  const live = labels.domElement, old = cut?.veil, veil = document.createElement('div'), copy = live.cloneNode(false);
+  veil.className = 'veil';
+  copy.append(...[...live.children].filter(e => e.style.display !== 'none' && !e.matches('.off, .faded')).map(e => e.cloneNode(true)));
+  if (old) veil.append(old);
+  veil.append(copy);
+  live.after(veil);
+  cut = { t: null, held: 0, under: !cut ? 0 : cut.t == null ? cut.under : 1 - cut.t / FADE, veil, copy, w: innerWidth, h: innerHeight };
+  Object.assign(live.style, { transition: 'none', opacity: 0 });
+}
+export function endCut() {
+  if (!cut) return;
+  cut.veil.remove();
+  Object.assign(labels.domElement.style, { transition: '', opacity: '' });
+  cut = null;
+}
+function tickCut(dt) {
+  if (!cut) return;
+  if (cut.t == null) { if ((cut.held += dt) >= HOLD) endCut(); }
+  else if (cut.shown) cut.t += dt;
+}
+const holds = () => !!cut && cut.t == null, fades = () => !!cut && cut.t < FADE;
+
+// Runs right after each city frame is drawn.
+
+export function rideDrawn() {
+  if (!cut) return;
+  if (cut.t == null) { lay(cut.under); snap(); cut.t = 0; return; }
+  lay(1 - cut.t / FADE);
+  cut.shown = true;
+  labels.domElement.style.opacity = cut.t / FADE;
+  cut.veil.style.opacity = 1 - cut.t / FADE;
+  if (innerWidth !== cut.w || innerHeight !== cut.h) {
+    const k = Math.max(innerWidth / cut.w, innerHeight / cut.h);
+    Object.assign(cut.copy.style, { transformOrigin: '0 0', transform: `translate(${(innerWidth - cut.w * k) / 2}px, ${(innerHeight - cut.h * k) / 2}px) scale(${k})` });
+  }
+  if (cut.t >= FADE) endCut();
+}
+
+// Tells whether a flight needs a cut: an end lies under a roof, or the way between
+// passes a tunnel or the centre's interior.
+
+const _p = V(0, 0, 0), _q = V(0, 0, 0);
+function needsCut(fromC, fromT, C, T, hop) {
+  if (indoors(fromC) || indoors(C)) return true;
+  for (let i = 0; S.covers && i <= 64; i++) {
+    const w = i / 64;
+    _q.lerpVectors(fromT, T, w).sub(_p.lerpVectors(fromC, C, w)).normalize();
+    _p.y += hop(w);
+    if (S.covers(_p, _q)) return true;
+  }
+  return false;
+}
+
+// Where a cut leaves the rider over the map. By the centre landmark the view stands back on the rider's side of it, so no
+// wall fills the screen. The target lies on the smooth ground, where the map holds it (ui.js), so the view stays put.
+
+const off = p => Math.hypot(p.x - CENTRE.x, p.z - CENTRE.y), byCentre = p => !!S.covers && off(p) < CENTRE_R;
+function surface({ fromC: c, toC, toT }, f) {
+  const d = off(c);
+  if (!byCentre(c) && !byCentre(toC)) { const up = softAt(toT.x, toT.z) - toT.y; toT.y += up; toC.y += up; return; }
+  const out = d > 1 ? _d.set(c.x - CENTRE.x, 0, c.z - CENTRE.y).divideScalar(d) : _d.set(-f.x, 0, -f.z);
+  toT.set(CENTRE.x, softAt(CENTRE.x, CENTRE.y), CENTRE.y);
+  toC.copy(toT).addScaledVector(out, 800).y += 450;
 }
 
 // A clicked place holds the view while its card is open. Letting go keeps the view where it points.
@@ -718,7 +852,6 @@ export function startRide(st, way) {
   document.body.classList.add('focus');
   $('ride').hidden = false;
   hint();
-  showLabels();
   music(R);
 }
 
@@ -737,10 +870,12 @@ export const changesAt = st => {
 };
 
 // A change moves the rider to the new platform to wait. Each way the new train can leave is an option, as a
-// clock time t at the platform and, on a loop, a sign. The way closest to the old heading comes first.
+// clock time t at the platform and, on a loop, a sign. The way closest to the old heading comes first. While the
+// camera still flies in to board, the change waits as next, so the view never cuts through a building.
 
 export function changeLine(st) {
   if (!ride) return;
+  if (ride.boarding) { ride.next = st; return; }
   const R = st.route, h = V(Math.sin(ride.head), 0, Math.cos(ride.head)), t = R.curve.getTangentAt(st.u).setY(0).normalize(), opts = [];
   let t0 = 0;
   for (const g of R.segs) {
@@ -753,7 +888,7 @@ export function changeLine(st) {
   for (const o of opts) o.dot = o.way * t.dot(h);
   opts.sort((a, b) => b.dot - a.dot);
   ride.R.sign = 1;
-  ride = { ...ride, R, paused: false, boarding: null, focus: null, wait: { st, opts, i: 0, t, C: V(0, 0, 0), T: V(0, 0, 0), h: V(0, 0, 0) } };
+  ride = { ...ride, R, left: ride.wait ? null : ride.R, paused: false, boarding: null, next: null, focus: null, wait: { st, opts, i: 0, t, C: V(0, 0, 0), T: V(0, 0, 0), h: V(0, 0, 0) } };
   showPause();
   waitFor();
   music(R);
@@ -784,10 +919,15 @@ export const rideInfo = () => {
 };
 export function stopRide() {
   if (!ride) return;
-  ride.R.sign = 1;
+  const { sign } = ride.R;
+
+  // pose reads the train's way and writes the cab's turn state, so it runs before the route's sign resets.
+
   if (ride.wait) { _e.copy(ride.wait.C); _f.copy(ride.wait.h); } else pose(_e, _T);
+  ride.R.sign = 1;
   const f = _f.clone(), toT = V(_e.x + f.x * 60, Math.max(0, _e.y - 20), _e.z + f.z * 60);
   exit = { fromC: camera.position.clone(), fromT: controls.target.clone(), toT, toC: toT.clone().addScaledVector(f, -240).setY(toT.y + 200), t: 0 };
+  if (byCentre(exit.toC) || needsCut(exit.fromC, exit.fromT, exit.toC, toT, () => 0)) { exit.ride = { ...ride, sign }; surface(exit, f); startCut(); }
   ride = null;
   drag = null;
   document.body.classList.remove('focus');
@@ -797,10 +937,29 @@ export function stopRide() {
   stopSound();
 }
 
+const _q4 = new THREE.Quaternion();
+
+// Leaves a covered place under a cut. The held frame shows the trains as the rider saw them. After it the camera stands
+// at the flight's end, and the map has it again while the copy fades.
+
+function leave() {
+  const { ride: r, fromC, fromT, toC, toT } = exit, held = holds();
+  _q4.copy(cab.quaternion);
+  if (held) { ride = r; r.R.sign = r.sign; }
+  moveTrains(0);
+  if (held) { ride = null; r.R.sign = 1; cab.quaternion.copy(_q4); }
+  camera.position.copy(held ? fromC : toC);
+  controls.target.copy(held ? fromT : toT);
+  camera.lookAt(controls.target);
+  if (!held) { exit = null; controls.enabled = true; setNear(FLOOR); }
+}
+
 // Runs after the map controls update, so the ride owns the camera for the frame.
 
 export function rideTick(dt) {
   lineTunnels();
+  tickCut(dt);
+  if (exit?.ride) return leave();
   moveTrains(dt);
   if (exit) {
     exit.t += dt;
@@ -818,20 +977,41 @@ export function rideTick(dt) {
 
   if (ride.wait) {
     const { g } = trainState(ride.R, 0);
-    if (g.D == null && g.st === ride.wait.st) Object.assign(ride, { wait: null, boarding: true, dir: 0, aim: null, face: 0, yaw: 0, pitch: 0, blend: { fromC: camera.position.clone(), fromT: controls.target.clone(), t: 0, dur: 1.2 } });
+    if (g.D == null && g.st === ride.wait.st) Object.assign(ride, { wait: null, boarding: true, dir: 0, aim: null, face: 0, yaw: 0, pitch: 0, blend: { fromC: ride.eye.clone(), fromT: ride.look.clone(), t: 0, dur: 1.2 } });
   }
   if (ride.wait) { _e.copy(ride.wait.C); _T.copy(ride.wait.T); } else pose(_e, _T, dt);
   const b = ride.blend;
   if (b) {
     b.t += dt;
-    const w = smooth(0, b.dur, b.t), hop = Math.sin(w * Math.PI) * Math.min(400, b.fromC.distanceTo(_e) * .25);
-    _e.lerpVectors(b.fromC, _e, w); _T.lerpVectors(b.fromT, _T, w);
-    _e.y += hop; _T.y += hop;
+    let w = b.walk ? Math.min(1, b.t / b.dur) : smooth(0, b.dur, b.t);
+    if (b.walk) walkAlong(b, w);
+    else {
+      // Under a roof the hop is 3 m at most and rises at once, so the camera leaves the train through its top.
+
+      const far = b.fromC.distanceTo(_e) * .25;
+      b.low ??= far * 4 < NEARBY && indoors(b.fromC) && indoors(_e);
+      const hop = w => { const arc = Math.sin(w * Math.PI); return b.low ? Math.sqrt(Math.max(0, arc)) * Math.min(3, far) : arc * Math.min(400, far); };
+      if (b.cut == null && (b.cut = !b.low && needsCut(b.fromC, b.fromT, _e, _T, hop))) startCut();
+      showLabels();
+      if (b.cut) {
+        w = fades() ? 0 : 1;
+        if (holds()) { _e.copy(b.fromC); _T.copy(b.fromT); }
+      } else {
+        _e.lerpVectors(b.fromC, _e, w); _T.lerpVectors(b.fromT, _T, w);
+        const y = hop(w);
+        _e.y += y; _T.y += y;
+      }
+    }
     if (w >= 1) ride.blend = ride.boarding = null;
   }
   camera.position.copy(_e);
   controls.target.copy(_T);
   camera.lookAt(_T);
+
+  // The map controls move the camera before the next frame's ride, so a turn starts from these.
+
+  (ride.eye ??= V(0, 0, 0)).copy(_e); (ride.look ??= V(0, 0, 0)).copy(_T);
+  if (ride.next && !ride.boarding) changeLine(ride.next);
   hud();
 }
 
@@ -890,7 +1070,7 @@ function hud() {
   if (performance.now() - hudAt < 250) return;
   hudAt = performance.now();
   const R = ride.R, w = ride.wait, { g, c } = trainState(R, 0), back = cyc(R) && R.sign < 0, n = R.segs.length;
-  const here = short(districtAt(camera.position.x, camera.position.z)), ch = !w && g.D == null ? changesAt(g.st) : [];
+  const here = short(districtAt(camera.position.x, camera.position.z)), ch = !w && !ride.next && g.D == null ? changesAt(g.st) : [];
   const run = g.D == null ? R.segs[(R.segs.indexOf(g) + (back ? n - 1 : 1)) % n] : g;
   const next = `Next: ${(back ? run.fromSt : run.to.st)?.name ?? 'end of the line'}`;
   const [head, sub] = w ? [`${w.st.name} station`, `Waiting for the ${R.name} train`]

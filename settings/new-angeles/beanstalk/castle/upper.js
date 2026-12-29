@@ -12,7 +12,7 @@
 // its own, so it fades in and out and its massed lights stay under a cap.
 
 import * as THREE from 'three';
-import { beanpod, climber, hullMaterial, litMaterial } from '../../landmarks/pod.js';
+import { beanpod, climber, fadePod, hullMaterial, litMaterial } from '../../landmarks/pod.js';
 import * as SPACE from '../space.js';
 import { AIM, HS, IN, RIDE_BLOOM, marks, ribbon } from '../climb.js';
 import * as MW from '../midway.js';
@@ -598,7 +598,7 @@ export function upper(mw, body, far, fov) {
     const off = Math.hypot(Math.hypot(cam.position.x - PODC.x, cam.position.z - PODC.z), Math.max(0, Math.abs(cam.position.y - PODC.y) - (POD.h - POD.r)));
     const k = smooth(off, 33.8, 47.8);
     shell.visible = k > 0;
-    for (const m of [podBody, podLit]) { m.transparent = k < 1; m.opacity = k; m.depthWrite = k === 1; }
+    fadePod([podBody, podLit], k);
     return cam;
   }
 

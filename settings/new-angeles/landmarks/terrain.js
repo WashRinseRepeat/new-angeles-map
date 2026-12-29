@@ -46,10 +46,6 @@ export function build(H, group) {
     const trees = [...yield* jungle(H, land), ...yield* forest(H, done?.forest ?? (yield* forestCrowns(land)))];
     parts = [ground, water, ...lights, ...trees, ...ships.meshes, ...hidden.meshes];
 
-    // The land shares the landmarks' group with the hall (hall.js), which hides parts marked outside while the eye
-    // is in it, so the land never cuts through the hall.
-
-    for (const m of parts) m.userData.outside = true;
     yield;
     clouds = [];
     for (const o of DECKS) { clouds.push(naLayer(H, hm, land, o)); yield; }

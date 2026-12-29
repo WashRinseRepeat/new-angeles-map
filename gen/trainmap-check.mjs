@@ -58,7 +58,7 @@ await page.evaluate(() => {
 // The harness waits without limit. Here a missing element fails its check after 5 s instead of hanging the run.
 
 page.setDefaultTimeout(5000);
-const BASE_T = 137.13776025504936;
+const BASE_T = 137.07524725274428;
 let failed = 0;
 async function check(name, fn) {
   if (!wanted(name)) return;
@@ -455,18 +455,20 @@ await check('map-keyboard', async () => {
   return s.start === 'Quinde' && s.focus === 'ride' && r === 'Grand Loop' && await page.isHidden('#trainmap') || JSON.stringify([s, r]);
 });
 
-// A reverse start on the Grand Loop followed by a change to another line leaves the Grand Loop running forward.
+// A reverse start on the Grand Loop followed by a change to another line leaves the Grand Loop running forward. The
+// change waits until the camera has boarded.
 
 await check('ride-change-sign', async () => {
   const r = await page.evaluate(async () => {
     const { ROUTES } = await import(new URL('engine/transport.js', location.href).href);
-    const { startRide, stopRide, changesAt, changeLine } = await import(new URL('engine/ride.js', location.href).href);
+    const { startRide, stopRide, changesAt, changeLine, rideInfo } = await import(new URL('engine/ride.js', location.href).href);
     const R = ROUTES.find(R => R.name === 'Grand Loop'), st = R.stops.find(s => s.name === 'Base de Cayambe');
     startRide(st, -1);
     const c = changesAt(st).find(c => c.R.name === 'Center Loop');
     if (!c) { stopRide(); return 'no Center Loop change'; }
     changeLine(c.st);
-    const out = R.sign;
+    for (let i = 0; i < 80 && rideInfo().route !== c.R.name; i++) { window.__t += 50; await window.__pump(1, true); }
+    const out = rideInfo().route === c.R.name ? R.sign : 'the change never came';
     stopRide();
     return out;
   });

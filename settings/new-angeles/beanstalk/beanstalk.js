@@ -1,16 +1,17 @@
 // The Beanstalk tab: the tether's stops in the map's menu, the rides between them, and the explorers at Midway
 // Station and the Castle. A trip runs through these phases:
-//   city: the map draws the frame. This module flies the map's camera to the docked pod, boards it and rides it.
+//   city: the map draws the frame. board.js runs the train, the hall and the gate, then this module rides the pod.
 //   space: the map rests, and this module draws the far scene and a leg's near scene round the climber.
 //   transfer: a chained ride rides on through Midway's core in the same pod (the passage).
 //   midway, castle: the map rests, and this module draws the stop with its own orbit, labels and card.
 // A leg is one ride between two stops: lower from the Root to Midway (climb.js), upper from Midway to the Castle
 // (castle/upper.js once it exists, else a placeholder here). A route chains legs, such as the Root to the Castle.
-// From the Root the ride boards in the maglev hall under it (board.js) and rises up the horn into the climb. Without
-// the hall, boarding the pod dissolves: the last frame outside is copied and fades out over the first frames inside.
+// From the Root the ride comes in on the Southwest Line, boards at the visitor gate in the Root's hall (board.js) and rises
+// out of the crown into the climb. Without the hall, boarding the pod dissolves: the last frame outside is copied and fades
+// out over the first frames inside.
 // The step between city and space happens inside a cloud deck that hides it. The city stays in memory for the trip.
-// The ride down ends in the hall and rises back out of the throat to a view over the top of the Root, where the map
-// takes over; without the hall the camera leaves the pod for that view.
+// The ride down ends at the same gate and leaves with a train to the map's start view, where the map takes over; without
+// the hall the camera leaves the pod for that view.
 // At a stop the map's menu shows two tabs: Atlas lists the stop's places by district, and Beanstalk holds the rides
 // and the way home. Help and settings stay, with help for the stop.
 
@@ -20,11 +21,12 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { OFFWORLD } from '../../../engine/offworld.js';
 import { PATHS, REVIEW } from '../../../engine/paths.js';
 import { EXTRAS, NEAR, QUALITY, camera, composer as cityComposer, controls, labels, renderer, scene } from '../../../engine/render.js';
-import { TILES } from '../../../engine/instances.js';
+import { TILES, specks } from '../../../engine/instances.js';
 import { audio, musicOn, tune } from '../../../engine/music.js';
 import { rideSound, stopSound } from '../../../engine/ridesound.js';
 import { CENTRE } from '../../../engine/core.js';
 import { CENTRE_API } from '../../../engine/api.js';
+import { FADE, compileDissolve, dissolver, flatCam } from '../../../engine/dissolve.js';
 import { groundAt } from '../../../engine/relief.js';
 import { SETTING } from '../../../engine/setting.js';
 import { flyTo, tuneGroup } from '../../../engine/ui.js';
@@ -34,13 +36,13 @@ import { EARTH, space } from './space.js';
 import { midway } from './station.js';
 import { AIM, BEATS, DEPART, DOCKED, END, ENTER, GLIDE, HANDOVER, HC, HS, IN, RIDE_BLOOM, climb } from './climb.js';
 import { explore, homeView, tripBloom, tripOutput } from './midway.js';
-import { TAIL, board } from './board.js';
+import { LAUNCH, TAIL, board } from './board.js';
 import { choose, draw, esc, menu, rideGroup } from './menu.js';
 import { boardRides, fits, schematicOf } from './moon/schematic.js';
 
 const smooth = THREE.MathUtils.smoothstep, smoother = THREE.MathUtils.smootherstep, clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp;
 const $ = id => document.getElementById(id);
-const FADE = .7, FLY = 2.4;
+const FLY = 2.4;
 
 // The flight's last moment before the colony may show (SWITCH in moon/flight.js).
 
@@ -123,6 +125,7 @@ const rideTab = document.querySelector('#nav [data-tab=ride]'), MAGLEV = rideTab
 //   stage()               puts the leg's bodies back into its scene before it runs
 //   hold(on, now)         holds or frees the pod's lane at the stops
 //   bloom(t, out)         sets the bloom's strength, radius and threshold for time t
+//   soft()                optional: how far the bloom's threshold widens, 0 to 1
 //   hud(t, dir, h)        the HUD's second line
 
 function lowerLeg(up, mw) {
@@ -141,6 +144,7 @@ function lowerLeg(up, mw) {
       up.pod.visible = true;
     },
     hold: (on, now) => mw.hold(on, now),
+    soft: up.soft,
     bloom(t, out) {
       const g = up.glare(), m = smooth(t, GLIDE, END);
       for (const k in BLOOM.ride) out[k] = lerp(lerp(BLOOM.ride[k], BLOOM.bay[k], g), BLOOM.midway[k], m);
@@ -310,6 +314,7 @@ async function castleTune() {
 function rideTune() {
   const bloom = k => v => { RIDE_BLOOM[k] = v; }, earth = k => v => { EARTH[k] = v; };
   tuneGroup('Ride', [
+    ['slowStart', 'Slow start', 0, 1, 1, LAUNCH.slow, 'How the pod leaves the Root\'s gate. 1 starts slowly and takes 8.6 seconds to climb out of the tower. 0 is the quicker start, 6.6 seconds.', v => { LAUNCH.slow = v; }],
     ['rideBloom', 'Space bloom', 0, 1.5, .05, RIDE_BLOOM.strength, 'Glow round bright things in open space on both rides. Higher grays the black of space round Earth, the sun and the stations.', bloom('strength')],
     ['rideBloomRadius', 'Space bloom spread', 0, 1, .05, RIDE_BLOOM.radius, 'How far the glow spreads. Low keeps it tight round each light.', bloom('radius')],
     ['earthMoonlight', 'Earth moonlight', 0, 1.5, .05, EARTH.moonlight, 'Moonlight on Earth\'s night side, which shows land against sea. Low down it dims to two thirds of this.', earth('moonlight')],
@@ -407,7 +412,7 @@ async function build() {
   const rides = [false, true].map(on => { mw.group.visible = on; return compile(up.scene, up.cam); });
   mw.group.visible = shows;
   await Promise.all([far.ready, stop, fading, ...rides, compile(scene, camera), compile(far.scene, far.camera),
-    renderer.compileAsync(fadeScene, fadeCam), renderer.compileAsync(cloudScene, fadeCam)]);
+    compileDissolve(), renderer.compileAsync(cloudScene, flatCam)]);
   mark('compile');
   const at = mw.group.position.clone();
   ex.scene.add(mw.group);
@@ -1041,32 +1046,9 @@ export function open(body, hooks) {
 
 // ---------- the dissolve: a copy of the last frame fades over the next ----------
 
-const shot = { tex: null, size: new THREE.Vector2() };
-const fadeMat = new THREE.ShaderMaterial({
-  uniforms: { uTex: { value: null }, uA: { value: 1 } },
-  vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
-  fragmentShader: 'uniform sampler2D uTex; uniform float uA; varying vec2 vUv; void main() { gl_FragColor = vec4(texture2D(uTex, vUv).rgb, uA); }',
-  transparent: true, depthTest: false, depthWrite: false,
-});
-const fadeScene = new THREE.Scene(), fadeCam = new THREE.OrthographicCamera();
-fadeScene.add(Object.assign(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), fadeMat), { frustumCulled: false }));
-function grab() {
-  if (RV.dry) return;
-  renderer.getDrawingBufferSize(shot.size);
-  if (shot.tex?.image.width !== shot.size.x || shot.tex?.image.height !== shot.size.y) { shot.tex?.dispose(); shot.tex = new THREE.FramebufferTexture(shot.size.x, shot.size.y); }
-  renderer.setRenderTarget(null);
-  renderer.copyFramebufferToTexture(new THREE.Vector2(), shot.tex);
-  fadeMat.uniforms.uTex.value = shot.tex;
-}
-function laySnapshot(a) {
-  if (a <= 0 || RV.dry) return;
-  fadeMat.uniforms.uA.value = a;
-  const auto = renderer.autoClear;
-  renderer.autoClear = false;
-  renderer.setRenderTarget(null);
-  renderer.render(fadeScene, fadeCam);
-  renderer.autoClear = auto;
-}
+// A dry run draws nothing, so it copies and lays nothing.
+
+const { snap, lay } = dissolver(), grab = () => { if (!RV.dry) snap(); }, laySnapshot = a => { if (!RV.dry) lay(a); };
 
 // A switch runs right after the next frame is drawn, while the canvas still holds it: the frame is copied, the
 // switch runs, and the copy fades out over the frames after it.
@@ -1092,7 +1074,8 @@ function settle() {
 // the deck draws over it once more at VEIL of its cover for each distance in VEIL_AT it lies past, so it fades into
 // the cloud with distance and is gone within a few hundred meters. The tether marks its pixels in the stencil
 // buffer, and the veils shade only those, so they cost a sliver of the screen. Elsewhere the deck's own draw
-// adds the cover of all the veils at once (uN of them).
+// adds the cover of all the veils at once (uN of them). The veils and the second tether fade in and out by v,
+// because the wisps still cover much of the view at both ends.
 
 const WISP = { stretch: 4, fiber: .2, opacity: .6 }, VEIL = .45, VEIL_AT = [12, 40, 90, 180, 350, 700], TETHER_LAYER = 8;
 const cloudMat = new THREE.ShaderMaterial({
@@ -1169,12 +1152,17 @@ cloudScene.add(Object.assign(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), cloud
 // draws it once fully clear.
 
 let cloudBuilt = false;
+
+// The deck's cover k at time t: 0 is clear and 1 hides all but the tether. Past the swap, in the direction of travel,
+// the deck thins out a second slower than it closed in.
+
+function deckAt(t) {
+  const dt = Math.abs(t - HANDOVER), past = (t - HANDOVER) * trip.dir > 0 ? 1 : 0;
+  return { k: 1 - smooth(dt, .45, 1.45 + past), dt, past };
+}
 function cloud(cam, scn) {
   if (trip.leg !== S.legs.lower || RV.dry) return;
-  // Past the swap, in the direction of travel, the deck thins out a second slower than it closed in.
-
-  const dt = Math.abs(trip.t - HANDOVER), past = (trip.t - HANDOVER) * trip.dir > 0 ? 1 : 0;
-  const k = 1 - smooth(dt, .45, 1.45 + past), w = cloudBuilt ? 1 - smooth(dt, 1.6 + past, 2.45 + past) : 0;
+  const { k, dt, past } = deckAt(trip.t), w = cloudBuilt ? 1 - smooth(dt, 1.6 + past, 2.45 + past) : 0;
   if (w <= 0 && cloudBuilt) return;
   cloudBuilt = true;
   _n.set(0, -1, 0).applyQuaternion(_cq.copy(cam.quaternion).invert());
@@ -1185,27 +1173,31 @@ function cloud(cam, scn) {
   const auto = renderer.autoClear, shadows = renderer.shadowMap.autoUpdate;
   renderer.autoClear = false;
   renderer.setRenderTarget(null);
-  const tether = scn === scene ? CENTRE_API.tether?.meshes : trip.leg.tether, veils = tether && k > .02;
-  u.uMul.value = 1; u.uN.value = veils ? VEIL_AT.length : 0;
-  renderer.render(cloudScene, fadeCam);
+  const tether = scn === scene ? CENTRE_API.tether?.meshes : trip.leg.tether, v = 1 - smooth(dt, 1.1 + past, 1.6 + past), veils = tether && v > 0;
+  u.uMul.value = 1; u.uN.value = veils ? VEIL_AT.length * v : 0;
+  renderer.render(cloudScene, flatCam);
   u.uN.value = 0;
   if (veils) {
     const mats = new Set();
     for (const t of tether) t.traverse(o => { o.layers.enable(TETHER_LAYER); for (const m of [o.material].flat()) if (m) mats.add(m); });
     for (const m of mats) Object.assign(m, { stencilWrite: true, stencilRef: 1, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp });
+    const solid = [...mats].filter(m => m.blending === THREE.NormalBlending);
+    for (const m of solid) Object.assign(m, { blending: THREE.CustomBlending, blendSrc: THREE.ConstantAlphaFactor, blendDst: THREE.OneMinusConstantAlphaFactor, blendAlpha: v });
     const bg = scn.background, layers = cam.layers.mask;
     scn.background = null; cam.layers.set(TETHER_LAYER); renderer.shadowMap.autoUpdate = false;
     renderer.clear(false, true, true);
     renderer.render(scn, cam);
     scn.background = bg; cam.layers.mask = layers; renderer.shadowMap.autoUpdate = shadows;
     for (const m of mats) m.stencilWrite = false;
+    for (const m of solid) Object.assign(m, { blending: THREE.NormalBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendAlpha: 0 });
 
     // Each veil is a screen quad at its distance's depth, so it covers only the tether behind that distance.
+    // A distance before the near plane covers all of it.
 
     const P = cam.projectionMatrix.elements;
     Object.assign(cloudMat, { depthTest: true, stencilWrite: true, stencilRef: 1, stencilFunc: THREE.EqualStencilFunc, stencilZPass: THREE.KeepStencilOp });
-    u.uMul.value = VEIL;
-    for (const d of VEIL_AT) { u.uDepth.value = (P[14] - P[10] * d) / d; renderer.render(cloudScene, fadeCam); }
+    u.uMul.value = VEIL * v;
+    for (const d of VEIL_AT) { u.uDepth.value = Math.max((P[14] - P[10] * d) / d, -1); renderer.render(cloudScene, flatCam); }
     Object.assign(cloudMat, { depthTest: false, stencilWrite: false }); u.uDepth.value = 0;
   }
   renderer.autoClear = auto;
@@ -1242,6 +1234,7 @@ function wake(leg, h, dt) {
   camera.position.copy(w.pos);
   camera.quaternion.copy(w.quat);
   reach(w.h);
+  specks(0);
   camera.near = Math.max(camera.near, NEAR.floor);
   camera.updateProjectionMatrix();
   camera.updateMatrixWorld();
@@ -1255,13 +1248,18 @@ function wake(leg, h, dt) {
 // High over the city the map's camera sees past its usual far plane, and its near plane moves out with the height,
 // so the depth buffer keeps its precision. It stops at 20 m: the tether in view lies 25 m or more from the eye, and
 // a near plane farther out would cut it. The composer's near hook (render.js) starts from NEAR.floor. The tether stays
-// solid past the rider, and its marks fade with the speed v (m/s).
+// solid past the rider, its marks fade with the speed v (m/s), and inside the deck it takes on the look of climb.js's
+// ribbon, which follows at HANDOVER. Above SPECK_H, parts under a pixel stay out. As the cloud deck closes the limit
+// rises, and behind the closed deck the city does not draw.
 
+const SPECK_H = 3000;
 function reach(h, v = 0) {
   const far = trip.keep.far + Math.max(0, h) * 1.5;
   NEAR.floor = THREE.MathUtils.clamp((h - 2000) * .003, .4, 20);
   if (camera.far !== far) { camera.far = far; camera.updateProjectionMatrix(); }
-  CENTRE_API.tether?.lift(h, v);
+  const { k } = deckAt(trip.t);
+  specks(h > SPECK_H ? (k < 1 ? 1 + 8 * k ** 4 : 1e9) : 0);
+  CENTRE_API.tether?.lift(h, v, 1 - smooth(Math.abs(trip.t - HANDOVER), .1, 1.1));
 }
 
 // ---------- trips ----------
@@ -1354,9 +1352,13 @@ const bumps = {
 EXTRAS.push(bumps);
 addEventListener('map-quality', bumps.set);
 
-// The settings panel's glow scales the trip's bloom, and its Off turns bloom off, as on the map.
+// The settings panel's glow scales the trip's bloom, and its Off turns bloom off, as on the map. A leg's soft(), from
+// 0 to 1, widens the step at the bloom's threshold.
 
-const glow = bloom => { bloom.strength *= QUALITY.glow ?? 1; bloom.enabled = QUALITY.bloom !== false; };
+const glow = bloom => {
+  bloom.strength *= QUALITY.glow ?? 1; bloom.enabled = QUALITY.bloom !== false;
+  bloom.highPassUniforms.smoothWidth.value = .01 + .8 * (trip?.phase === 'space' && trip.leg.soft?.() || 0);
+};
 
 // Leaves the map: the trip takes over its frames and camera, and the full-screen tab shuts.
 
@@ -1376,8 +1378,8 @@ function begin(prev = null) {
   labels.domElement.style.display = 'none';
 }
 
-// From the Root: the map's camera flies to the docked pod and boards it. prev carries the first start's camera
-// and settings when review mode starts the route again.
+// From the Root: the map's camera takes the train into the hall and boards a pod (board.js). prev
+// carries the first start's camera and settings when review mode starts the route again.
 
 function start(final, prev = null) {
   begin(prev);
@@ -1472,7 +1474,7 @@ function leaveCity() {
 
 function finish(how = 'back') {
   const { from, keep } = trip, p = camera.position;
-  const inHall = !!trip.board && trip.board.mode !== null || p.y < G() || p.y < G() + 400 && Math.hypot(p.x - CENTRE.x, p.z - CENTRE.y) < 260;
+  const inHall = !!trip.board?.low || p.y < G() || p.y < G() + 400 && Math.hypot(p.x - CENTRE.x, p.z - CENTRE.y) < 260;
   trip.board?.stop();
   trip.leg?.hold?.(false, S.now);
   unpass(S.now);
@@ -1487,6 +1489,7 @@ function finish(how = 'back') {
   camera.far = keep.far;
   camera.updateProjectionMatrix();
   CENTRE_API.tether?.lift(null);
+  specks(0);
   renderer.toneMappingExposure = keep.exposure;
   renderer.localClippingEnabled = keep.local;
   labels.domElement.style.display = '';
@@ -1499,8 +1502,8 @@ function finish(how = 'back') {
   if (how === 'here') return;
   const { C, T } = how === 'land' ? landing() : from;
 
-  // From the hall, or low by the Root where a cancelled run leaves the camera, a flight would cross the ground or the
-  // Root, so the view cuts.
+  // From the Root's hall, or low beside it where a cancelled run leaves the camera, a flight would cross the Root, so the
+  // view cuts.
 
   if (inHall) {
     camera.position.copy(C);
@@ -1510,6 +1513,17 @@ function finish(how = 'back') {
   }
   controls.target.copy(camera.position).add(camera.getWorldDirection(_v).multiplyScalar(300));
   flyTo(T, C.distanceTo(T), C.clone().sub(T).normalize(), 1.8);
+}
+
+// Ends a ride early. The last picture fades over the map, so no light goes out in one frame.
+
+function toMap(how) {
+  dissolve(() => {
+    finish(how);
+    let t = 0;
+    OFFWORLD.tick = dt => { t += dt; };
+    OFFWORLD.after = () => { laySnapshot(1 - t / FADE); if (t >= FADE) OFFWORLD.tick = OFFWORLD.after = null; };
+  });
 }
 
 // Where a ride down ends and a skip lands: the map's start view (setting.js camera). Its target already sits on the
@@ -1529,13 +1543,12 @@ function skip() {
   const r = trip?.route;
   if (!r || trip.sw) return;
   RV.route = null;
-  if (r.final === 'root') return finish('land');
+  if (r.final === 'root') return toMap('land');
   if (r.final === 'moon' && !S.ex.moon) { trip.skipWhenReady = true; trip.status = 'Preparing the Moon…'; return; }
   if (r.final === 'castle' && !S.ex.castle) { trip.skipWhenReady = true; trip.status = 'Preparing the Castle…'; return; }
   const leg = trip.leg;
   if (r.final === 'midway' && leg.name === 'lower' && trip.dir > 0) {
-    leaveCity();
-    Object.assign(trip, { phase: 'space', entered: true, t: END, fade: Infinity });
+    dissolve(() => { leaveCity(); Object.assign(trip, { phase: 'space', entered: true, cut: false, toSpace: false, t: END }); });
     return;
   }
   dissolve(() => { trip.leg?.hold?.(false, S.now); leaveCity(); enterStop(r.final); });
@@ -1547,7 +1560,7 @@ function cancel() {
   const r = trip?.route;
   if (!r || trip.sw) return;
   RV.route = null;
-  if (r.origin === 'root') return finish();
+  if (r.origin === 'root') return toMap();
   dissolve(() => { trip.leg?.hold?.(false, S.now); leaveCity(); enterStop(r.origin, null, r.saved); });
 }
 
@@ -1676,7 +1689,7 @@ function frame(dt, now) {
 
   // On the way down, the city takes over below HANDOVER, inside the cloud deck.
 
-  if (leg.name === 'lower' && trip.dir < 0 && trip.t <= HANDOVER && trip.phase === 'space') trip.phase = 'city';
+  if (leg.name === 'lower' && trip.dir < 0 && trip.t <= HANDOVER && trip.phase === 'space') Object.assign(trip, { phase: 'city', exposure: renderer.toneMappingExposure });
   settle();
   return true;
 }
@@ -1817,10 +1830,9 @@ function unpass(now) {
   trip.pass = null;
 }
 
-// The city phase: the map has done its own camera work, and the trip sets the camera. Before boarding it flies
-// from where the map was to the docked pod. In the pod it takes the climb's pose. On the way down the camera
-// leaves the pod for the start view. The orbit target lies on what the camera looks at, so the map's fog fits the
-// view, and on the way down it moves onto the start view's target over the run's last 4 s.
+// The city phase: the map has done its own camera work, and the trip sets the camera. In the hall board.js
+// gives the pose, and in the pod outside it the climb does. The orbit target lies on what the camera looks at, so
+// the map's fog fits the view, and on the way down it moves onto the start view's target as the camera leaves the Root.
 
 function tick(dt) {
   if (trip?.phase !== 'city') return;
@@ -1828,15 +1840,25 @@ function tick(dt) {
   const { up } = S, t = trip.t, h = up.heightAt(t);
   reach(h, (up.heightAt(t + .01) - up.heightAt(t - .01)) * 50);
 
+  // On the way down the exposure eases from space's to the map's inside the cloud deck.
+
+  const { exposure } = trip.keep;
+  renderer.toneMappingExposure = lerp(exposure, trip.exposure ?? exposure, 1 - smooth(HANDOVER - t, 0, 1.4));
+
   // Through the hall the run owns the camera. Going down it starts TAIL seconds above the join.
 
   if (S.board && trip.dir < 0 && !trip.board && t <= S.board.tJ + TAIL) {
     trip.board = S.board.start(-1, camera, landing());
+    trip.board.s = S.board.tJ + TAIL - t;
   }
   if (trip.board) {
     const b = trip.board, p = b.pose(camera);
     if (trip.dir > 0) controls.target.lerpVectors(trip.from.T, aimGround(), smooth(b.s, 0, 1.6));
-    else controls.target.lerpVectors(aimGround(), b.land.T, smooth(b.s, b.END - 4, b.END));
+    else if (b.s < b.D.TERM) controls.target.copy(aimGround());
+
+    // Out on the train the target is near, so the map draws its street-level range. It moves out as the camera rises.
+
+    else controls.target.copy(camera.position).add(camera.getWorldDirection(_v).multiplyScalar(300)).lerp(b.land.T, smooth(b.s, b.D.CITY + .8, b.END));
     CENTRE_API.pod?.(p.h, 1e-4);
     caption(dt); hud(p.eye);
     return;
@@ -1885,26 +1907,26 @@ function land(t, h) {
 }
 const _a = new THREE.Vector3(), aimGround = () => _a.set(CENTRE.x + AIM.x, groundAt(CENTRE.x + AIM.x, CENTRE.y + AIM.z), CENTRE.y + AIM.z);
 
-// After the map has drawn a city frame. A pending switch runs first. Boarding swaps outside for inside under a
-// dissolve. On the way up past HANDOVER space takes over, inside the cloud deck. A fading snapshot and the deck
-// lie over the frame.
+// After the map has drawn a city frame. A fading snapshot and the cloud deck lie over it, and a pending switch copies
+// the picture with both. Boarding swaps outside for inside under a dissolve. On the way up past HANDOVER space takes
+// over, inside the deck.
 
 function after() {
-  if (trip?.sw) return settle();
-  if (trip?.phase !== 'city') return;
-  if (trip.cut) {
+  if (trip?.phase !== 'city') return settle();
+  if (trip.cut && !trip.sw) {
     trip.cut = false;
     grab();
     trip.entered = !trip.entered; trip.fade = 0;
     return;
   }
-  if (trip.toSpace) {
+  if (trip.toSpace && !trip.sw) {
     trip.toSpace = false;
     leaveCity();
     trip.phase = 'space';
   }
   laySnapshot(1 - trip.fade / FADE);
   cloud(camera, scene);
+  settle();
 }
 
 // ---------- review scrubbing ----------
@@ -1917,7 +1939,7 @@ function after() {
 const RV = { route: null, t: 0, base: null, dt: 0, paused: false, dry: false, busy: false, len: 0, ticks: [] };
 const PLACE = { root: 'the Root', midway: 'Midway', castle: 'the Castle', moon: 'the Moon' }, STEP = 1 / 30;
 const atStop = () => !trip.route && !trip.sw && !!S.ex[trip.phase];
-const segment = () => trip.board ? 'Root hall' : trip.phase === 'transfer' ? 'Midway passage' : trip.phase === 'city' ? 'Over the city'
+const segment = () => trip.board ? 'The Root' : trip.phase === 'transfer' ? 'Midway passage' : trip.phase === 'city' ? 'Over the city'
   : trip.phase === 'space' ? ({ lower: 'Lower climb', upper: 'Upper climb' })[trip.leg.name] ?? trip.leg.chapter(trip.t, trip.dir) : STOPS[trip.phase] ?? '';
 
 // A route starts: keep what restarts it, then measure its length and stops in one dry run.

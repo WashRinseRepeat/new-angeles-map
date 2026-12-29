@@ -3,10 +3,12 @@
 // The city lies west (a = PI) and south (a = PI / 2). Utilities and freight sit on the north and east.
 
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { HALL } from '../../../engine/transport.js';
 import { camera } from '../../../engine/render.js';
-import { hall } from './hall.js';
+import { interior } from './root/interior.js';
+import { tunnels } from './root/tunnels.js';
+import * as clock from './root/clock.js';
 import { beanpod, climber, hullMaterial, litMaterial, lod } from './pod.js';
+import { station } from './root-station.js';
 import { BODY, CROWN, LEGS, columnR, legA, legOf, webHalf } from './root-shape.js';
 
 const TAU = Math.PI * 2;
@@ -36,7 +38,7 @@ export function build(H, group) {
   // Geometry bins, merged into one mesh per material at the end.
 
   const bins = {};
-  const add = (key, g, rgb) => {
+  const into = bins => (key, g, rgb) => {
     g = g.index ? g.toNonIndexed() : g;
     for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv', 'color'].includes(k)) g.deleteAttribute(k);
     if (!g.attributes.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
@@ -48,6 +50,7 @@ export function build(H, group) {
     (bins[key] ??= []).push(g);
     return g;
   };
+  const add = into(bins);
 
   // Radial frame: build with +x pointing outward along angle a, then turn into place.
 
@@ -117,25 +120,6 @@ export function build(H, group) {
   for (let i = 0; i <= 28; i++) { const y = i * BODY / 28; prof.push(new THREE.Vector2(columnR(y), y)); }
   add('body', new THREE.LatheGeometry(prof, 48));
 
-  // From CORE_Y up to the crown the legs, ribs and rings stand inside the hall's horn, so that part belongs to the core
-  // (see the crown). split() sends each triangle to its bin.
-
-  const CORE_Y = 220, split = (key, g) => {
-    g = g.toNonIndexed();
-    const p = g.attributes.position, out = [], mid = [];
-    for (let i = 0; i < p.count; i += 3) { const y = (p.getY(i) + p.getY(i + 1) + p.getY(i + 2)) / 3; (y > CORE_Y && y < CROWN ? mid : out).push(i); }
-    for (const [k, list] of [[key, out], ['core' + key[0].toUpperCase() + key.slice(1), mid]]) {
-      if (!list.length) continue;
-      const part = new THREE.BufferGeometry();
-      for (const name of Object.keys(g.attributes)) {
-        const a = g.attributes[name], arr = new Float32Array(list.length * 3 * a.itemSize);
-        list.forEach((i, j) => arr.set(a.array.subarray(i * a.itemSize, (i + 3) * a.itemSize), j * 3 * a.itemSize));
-        part.setAttribute(name, new THREE.BufferAttribute(arr, a.itemSize));
-      }
-      add(k, part);
-    }
-  };
-
   // loft() stacks n rows of a cross-section between two heights. sec(y) lists convex corners as [radius, sideways],
   // from the inner corner on the -z side round the outside. uv follows the column's window grid.
   // only(i) picks sides, counted from the inner corner; without it the ends close too.
@@ -177,15 +161,15 @@ export function build(H, group) {
   for (let k = 0; k < LEGS; k++) {
     const L = legOf(k), a = legA(k), web = y => webHalf(L, y), col = y => columnR(y) - 2, back = y => L.in(y) + 1;
     const n = L.great ? 44 : 20;
-    split('body', at(loft(0, L.top, n, legSec(L), i => i < 1 || i > 3), a));
-    split('steel', at(loft(0, L.top, n, legSec(L), i => i > 0 && i < 4), a));
+    add('body', at(loft(0, L.top, n, legSec(L), i => i < 1 || i > 3), a));
+    add('steel', at(loft(0, L.top, n, legSec(L), i => i > 0 && i < 4), a));
     if (L.great) {
       const [A, B, C, D] = L.open, gap = y => L.in(y) - columnR(y), mid = y => columnR(y) + gap(y) / 2;
       const low = y => gap(y) / 2 * Math.sqrt(Math.max(0, 1 - ((B - y) / (B - A)) ** 2)), high = y => gap(y) / 2 * Math.sqrt(Math.max(0, 1 - ((y - C) / (D - C)) ** 2));
-      split('body', at(slab(0, A, 14, col, back, web), a));
+      add('body', at(slab(0, A, 14, col, back, web), a));
       for (const [y0, y1, w] of [[A, B, low], [C, D, high]]) {
-        split('body', at(slab(y0, y1, 12, col, y => mid(y) - w(y), web), a));
-        split('body', at(slab(y0, y1, 12, y => mid(y) + w(y), back, web), a));
+        add('body', at(slab(y0, y1, 12, col, y => mid(y) - w(y), web), a));
+        add('body', at(slab(y0, y1, 12, y => mid(y) + w(y), back, web), a));
       }
 
       // Lamps in the opening wash the column's flank and the leg's inner face.
@@ -198,28 +182,28 @@ export function build(H, group) {
         }
         const g = new THREE.BufferGeometry();
         g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(K, 3)); g.computeVertexNormals();
-        split('wash', at(g, a));
+        add('wash', at(g, a));
       }
-      split('body', at(slab(D, D + 20, 6, col, back, web), a));
-      for (const [y, h, g] of [[56, 3, 1.4], [108, 3.4, 1.6], [168, 2.6, 1.3], [226, 3, 1.4]]) split('steel', at(loft(y, y + h, 1, legSec(L, g)), a));
-    } else split('body', at(slab(0, L.top - 3, 20, col, back, web), a));
+      add('body', at(slab(D, D + 20, 6, col, back, web), a));
+      for (const [y, h, g] of [[56, 3, 1.4], [108, 3.4, 1.6], [168, 2.6, 1.3], [226, 3, 1.4]]) add('steel', at(loft(y, y + h, 1, legSec(L, g)), a));
+    } else add('body', at(slab(0, L.top - 3, 20, col, back, web), a));
     for (let y = 6; y < L.top - 2; y += 7) for (const e of L.great ? [-1, 1] : [0]) {
       const c = Math.cos(a), n = Math.sin(a), x = L.face(y) + .5, z = e * L.half(y) * .42;
-      const dot = add(y > CORE_Y ? 'coreChaser' : 'chaser', box(1.6, 1.6, 2.2, 0, 0, 0).rotateY(-a).translate(x * c - z * n, y, x * n + z * c));
+      const dot = add('chaser', box(1.6, 1.6, 2.2, 0, 0, 0).rotateY(-a).translate(x * c - z * n, y, x * n + z * c));
       dot.attributes.uv.array.fill(2);
     }
-    split('red', at(box(1.8, 1.8, 1.8, L.out(L.top) - 1, L.top + 1.4, 0), a));
+    add('red', at(box(1.8, 1.8, 1.8, L.out(L.top) - 1, L.top + 1.4, 0), a));
     add('red', at(box(2, 2, 2, L.face(80) + 1.4, 80, 0), a));
   }
 
   // ---------- column: ribs, belts and rings ----------
 
   for (let k = 0; k < 16; k++)
-    split('steel', at(slab(104, BODY, 24, y => columnR(y) - 1, y => columnR(y) + 2.6 + 2 * Math.max(0, (y - 250) / 90), () => 1.3), (k + .5) * TAU / 16));
+    add('steel', at(slab(104, BODY, 24, y => columnR(y) - 1, y => columnR(y) + 2.6 + 2 * Math.max(0, (y - 250) / 90), () => 1.3), (k + .5) * TAU / 16));
   for (const y of RINGS) {
-    const R0 = columnR(y) + 3.2, up = y > CORE_Y;
-    add(up ? 'coreSteel' : 'steel', cyl(R0, R0, 2.6, 48, 0, y, 0));
-    add(up ? 'coreGlow' : 'glow', cyl(R0 + .5, R0 + .5, .9, 64, 0, y, 0, true), CYAN);
+    const R0 = columnR(y) + 3.2;
+    add('steel', cyl(R0, R0, 2.6, 48, 0, y, 0));
+    add('glow', cyl(R0 + .5, R0 + .5, .9, 64, 0, y, 0, true), CYAN);
   }
 
   // ---------- arches between the legs ----------
@@ -266,17 +250,19 @@ export function build(H, group) {
   }
 
   // ---------- crown: Plaza del Cielo, Earth Station dome, tensioners ----------
-  // The core parts (coreSteel, coreGlow) close the hall's throat from above, or stand where the pod passes. A ride
-  // that rises through the throat hides them (hall.js view).
+  // The core parts (coreSteel, coreGlow) stand over the crown's opening. A ride through it hides them (openCrown).
+  // The deck is a ring round an opening 54 m wide, and a dim cap stands in for the shaft below it.
 
-  add('coreSteel', cyl(54, 28, 22, 48, 0, CROWN - 11, 0));
-  add('coreSteel', cyl(54, 54, 2, 48, 0, CROWN + 1, 0));
+  const ring = [[27, CROWN - 22], [28, CROWN - 22], [54, CROWN], [54, CROWN + 2], [27, CROWN + 2], [27, CROWN - 22]];
+  add('steel', new THREE.LatheGeometry(ring.map(([x, y]) => new THREE.Vector2(x, y)), 48));
+  add('glow', new THREE.TorusGeometry(27, .3, 4, 96).rotateX(Math.PI / 2).translate(0, CROWN + 2.1, 0), CYAN);
+  for (const [r0, r1, y, c] of [[0, 27, -6, [.05, .06, .08]], [18, 24, -5.8, [.3, .24, .17]], [11, 12, -5.8, CYAN.map(v => v * .4)]]) add('coreGlow', new THREE.RingGeometry(r0, r1, 48).rotateX(-Math.PI / 2).translate(0, CROWN + y, 0), c);
   add('glow', new THREE.TorusGeometry(54.2, .35, 4, 96).rotateX(Math.PI / 2).translate(0, CROWN + 2.2, 0), WARM);
   add('glow', cyl(54.1, 50, .6, 96, 0, CROWN - 4, 0, true), CYAN);
   for (let k = 0; k < 20; k++) {
     const a = k / 20 * TAU + .1, h = 4 + r() * 6, rad = 40 + r() * 6;
-    add('coreSteel', at(box(5, h, 9, rad, CROWN + 2 + h / 2, 0), a));
-    add('coreGlow', at(box(.3, 1, 7, rad + 2.6, CROWN + 2 + h * .6, 0), a), WARM);
+    add('steel', at(box(5, h, 9, rad, CROWN + 2 + h / 2, 0), a));
+    add('glow', at(box(.3, 1, 7, rad + 2.6, CROWN + 2 + h * .6, 0), a), WARM);
   }
   for (let k = 0; k < 8; k++) add('red', at(box(1.4, 1.4, 1.4, 54, CROWN + 3.5, 0), gapA(k)));
 
@@ -292,13 +278,13 @@ export function build(H, group) {
   const domeR = 26;
   const glass = new THREE.MeshStandardMaterial({ color: 0x3a6a90, emissive: 0x10283c, roughness: .1, metalness: .4,
     transparent: true, opacity: .32, depthWrite: false, side: THREE.DoubleSide });
-  add('glass', new THREE.SphereGeometry(domeR, 36, 14, 0, TAU, 0, Math.PI / 2).translate(0, CROWN + 2, 0));
+  add('coreGlass', new THREE.SphereGeometry(domeR, 36, 14, 0, TAU, 0, Math.PI / 2).translate(0, CROWN + 2, 0));
   for (let k = 0; k < 12; k++)
-    add('glow', new THREE.TorusGeometry(domeR + .2, .22, 4, 24, Math.PI).rotateY(k / 12 * Math.PI).translate(0, CROWN + 2, 0), k % 3 ? DIM : CYAN);
+    add('coreGlow', new THREE.TorusGeometry(domeR + .2, .22, 4, 24, Math.PI).rotateY(k / 12 * Math.PI).translate(0, CROWN + 2, 0), k % 3 ? DIM : CYAN);
   for (const f of [.35, .65, .88])
-    add('glow', new THREE.TorusGeometry(domeR * Math.cos(f * Math.PI / 2) + .2, .2, 4, 64).rotateX(Math.PI / 2).translate(0, CROWN + 2 + domeR * Math.sin(f * Math.PI / 2), 0), DIM);
+    add('coreGlow', new THREE.TorusGeometry(domeR * Math.cos(f * Math.PI / 2) + .2, .2, 4, 64).rotateX(Math.PI / 2).translate(0, CROWN + 2 + domeR * Math.sin(f * Math.PI / 2), 0), DIM);
 
-  // ---------- ground: passenger halls and freight bays between the fins ----------
+  // ---------- ground: passenger halls and freight bays between the legs ----------
 
   const parked = [];
   for (let k = 0; k < LEGS; k++) {
@@ -375,12 +361,21 @@ export function build(H, group) {
       add('glow', at(box(4.8, .7, 4.8, WALL, 12.2, 0), a), SEA);
       add('glow', at(box(1.4, .9, 1.4, WALL + 2.4, 10.5, 0), a), WHITE);
     }
-    if (i % 18 === 9) {
+
+    // The Southwest Line's house stands over the mast at 27.
+
+    if (i % 18 === 9 && i !== 27) {
       add('dark', at(box(1.2, 34, 1.2, WALL - 3, 17, 0), a));
       add('dark', at(cyl(3.5, 2.5, .8, 12, WALL - 3, 33, 0), a));
       add('red', at(box(1.4, 1.4, 1.4, WALL - 3, 35, 0), a));
     }
   }
+  // ---------- the Southwest Line's station (root-station.js) ----------
+
+  // The house keeps meshes of its own, because they draw with the interior too.
+
+  const house = {}, shown = station(H, group, { add: into(house), bins, rgb: { WARM, CYAN } }) ?? [];
+
   // ---------- materials and meshes ----------
 
   const winTex = H.canvasTexture(512, 1024, (g, w, h) => {
@@ -439,12 +434,12 @@ export function build(H, group) {
 
   // The vertex shader holds the tether's depth just inside the far plane, so the far plane never cuts it.
 
-  const uVel = { value: 0 }, tetherShader = {
-    uniforms: { ...U, uVel },
+  const uVel = { value: 0 }, uDeep = { value: 0 }, tetherShader = {
+    uniforms: { ...U, uVel, uDeep },
     vertexShader: `attribute float aEdge; varying vec3 vW, vN, vL; varying float vE;
       void main(){ vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; vL = position; vN = normalize(mat3(modelMatrix) * normal); vE = aEdge;
         gl_Position = projectionMatrix * viewMatrix * w; gl_Position.z = min(gl_Position.z, gl_Position.w * .99999); }`,
-    fragmentShader: `uniform float uVel; varying vec3 vW, vN, vL; varying float vE; ${H.FOG_GLSL}
+    fragmentShader: `uniform float uVel, uDeep; varying vec3 vW, vN, vL; varying float vE; ${H.FOG_GLSL}
       #ifdef FADE
       uniform vec2 uFade;
       #endif
@@ -477,7 +472,10 @@ export function build(H, group) {
         a = 1. - smoothstep(uFade.x, uFade.y, h);
         if (a <= 0.) discard;
         #endif
-        gl_FragColor = vec4(c + e * (1. - .55 * f), a);
+        vec3 deep = vec3(.011, .013, .017) * lam + step(.75, vE) * vec3(.02, .038, .04);
+        gl_FragColor = vec4(mix(c + e * (1. - .55 * f), deep, uDeep), a);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
       }`,
   };
 
@@ -531,16 +529,17 @@ export function build(H, group) {
 
   // ---------- climbers ----------
   // A climber clamps one face of the ribbon with a beanpod hanging below it. Up climbers ride the +z face, down
-  // climbers the -z face. Each way, a climber leaves every GAP seconds, and FLEET climbers take turns.
+  // climbers the -z face. They keep the timetable of the hall's pods (root/clock.js) and draw above BASE.
 
-  const mats = { body: bodyMat, coreBody: bodyMat, coreRed: redMat, wash: washMat, coreWash: washMat, steel: steelMat, dark: darkMat, glow: glowMat, red: redMat, chaser: chaserMat, glass, coreSteel: steelMat, coreGlow: glowMat, coreChaser: chaserMat };
-  for (const [k, list] of Object.entries(bins)) {
+  const mats = { body: bodyMat, wash: washMat, steel: steelMat, dark: darkMat, glow: glowMat, red: redMat, chaser: chaserMat, coreGlass: glass, coreSteel: steelMat, coreGlow: glowMat };
+  for (const [k, list] of [...Object.entries(bins), ...Object.entries(house)]) {
     const m = new THREE.Mesh(mergeGeometries(list), mats[k]);
+    if (house[k] === list) shown.push(m);
     if (k.startsWith('core')) m.userData.core = true;
     group.add(m);
   }
   const CLIMB = climber(), CLIMB_FAR = climber({ detail: 'far' }), podMat = hullMaterial(), podLitMat = litMaterial({ fog: false });
-  const FLEET = 4, MOVING = 2 * FLEET, TOUR = MOVING, N = TOUR + 1;
+  const MOVING = 2 * clock.FLEET, TOUR = MOVING, N = TOUR + 1;
   const climBody = new THREE.InstancedMesh(CLIMB.body, podMat, N);
   const climLit = new THREE.InstancedMesh(CLIMB.lit, podLitMat, N);
   lod([climBody, climLit], CLIMB, CLIMB_FAR);
@@ -552,8 +551,7 @@ export function build(H, group) {
   lod(cargo, beanpod({ kind: 'cargo' }), beanpod({ kind: 'cargo', detail: 'far' }), 200);
   for (const m of cargo) { m.frustumCulled = false; parked.forEach((p, i) => m.setMatrixAt(i, p)); group.add(m); }
 
-  const BASE = CROWN - 100, TOP = 9600, CLIMB_UP = kick(), TRIP = CLIMB_UP.at(TOP - BASE), GAP = 2 * TRIP / 7;
-  const climbers = Array.from({ length: MOVING }, (_, k) => ({ up: k % 2 === 0, t0: (k >> 1) * GAP + (k % 2) * .037 * TRIP }));
+  const BASE = CROWN - 100;
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = V3(0, 0, 0), SC = V3(1, 1, 1), Y = V3(0, 1, 0);
   const place = (i, y, up, s) => {
     Q.setFromAxisAngle(Y, up ? 0 : Math.PI); P.set(0, y, 0); SC.setScalar(s);
@@ -568,32 +566,35 @@ export function build(H, group) {
   let solo = false;
   const grown = y => 1 + Math.max(0, y - 400) / 1400;
 
-  // ---------- the hall below the Root ----------
-  // The rider underground sees the hall in place of the Root. The tether and its halo stay. The climbers give
-  // way to the hall's beanpods, so the shaft opens on clear sky.
+  // ---------- the interior and the loops' tunnels (root/) ----------
+  // The interior draws while the camera stands inside the column or near the loops' terminal, in place of the city and the
+  // Root's outside. The tether and its halo stay. The tunnels sit at world heights, so they undo the group's lift.
 
-  const keep = new Set([tether, tetherTop, halo]), root = group.children.filter(o => !keep.has(o));
-  const below = HALL && hall(H, { steel: steelMat, dark: darkMat, body: bodyMat, glow: glowMat, chaser: chaserMat, deck: deckMat,
-    tether: tetherMat, ribbon, root, top: CROWN, kick, climber: CLIMB, climberFar: CLIMB_FAR, podHull: podMat, podLit: podLitMat, rgb: { WARM, WHITE, CYAN, SEA, GREEN, DIM } });
-  // The hall's parts sit at world heights, so they undo the lift of the centre group on a relief.
-
-  if (below) for (const o of [below.group, below.tunnel, below.mouths]) { o.position.y = -group.position.y; group.add(o); }
+  const keep = new Set([tether, tetherTop, halo]), crown = group.children.filter(o => o.userData.core);
+  const under = tunnels(H, { glow: glowMat, CYAN });
+  for (const o of [under.tunnel, under.mouths]) { o.position.y = -group.position.y; group.add(o); }
+  const inside = interior(H, group, { keep, shown, beams, tunnels: under, climber: CLIMB, climberFar: CLIMB_FAR });
 
   // ---------- animation ----------
 
   return {
-    hall: below,
+    interior: inside, tunnels: under,
+
+    // A ride through the crown's opening hides the dome over it and the cap.
+
+    openCrown(on) { for (const m of crown) m.visible = !on; },
     tether: {
       top: T1, fade: FADE, meshes: [tether, tetherTop],
 
       // A rider h meters over the Root's ground at v m/s keeps the ribbon solid to 3 km above it, and its marks fade
-      // with the speed. The fading copy then writes depth, so its own faces hide each other beside the pod. null
-      // puts all three back.
+      // with the speed. deep takes it to the dark ribbon of the climb in space (climb.js) by 1. The fading copy then
+      // writes depth, so its own faces hide each other beside the pod. null puts all of it back.
 
-      lift(h, v = 0) {
+      lift(h, v = 0, deep = 0) {
         const y = h == null ? -Infinity : group.position.y + h;
         uFade.value.set(Math.max(FADE, y + 3000), Math.max(T1, y + 20000));
         uVel.value = h == null ? 0 : v;
+        uDeep.value = deep;
         fadeMat.depthWrite = h != null;
       },
     },
@@ -606,17 +607,12 @@ export function build(H, group) {
     pod(y, s) { solo = y != null; place(TOUR, y ?? 0, true, solo ? s ?? grown(y) : 0); },
     update(t) {
       for (const m of cargo) m.count = camera.position.distanceTo(group.position) < 1500 ? parked.length : 0;
-      below?.update(t, camera);
-      climbers.forEach((c, i) => {
-        const u = ((t - c.t0) % (FLEET * GAP) + FLEET * GAP) % (FLEET * GAP) / TRIP, e = c.up ? u : 1 - u;
-
-        // Climbers start and end inside the Root's body, out of sight. They kick off the dock on the kick()
-        // curve, and a trip takes TRIP seconds (about 18 s). Down climbers run the same curve backwards, so they
-        // brake hard into the dock. Between trips a climber waits unseen at BASE.
-
-        if (u >= 1) place(i, BASE, c.up, 0);
-        else place(i, BASE + CLIMB_UP.y(e * TRIP), c.up, solo && c.up ? 0 : 1);
-      });
+      under.update(camera);
+      inside.update(t);
+      for (let i = 0; i < MOVING; i++) {
+        const up = i % 2 === 0, y = clock.outside(t, i >> 1, up);
+        place(i, y ?? BASE, up, y == null || y < BASE || (solo && up) ? 0 : 1);
+      }
       climBody.instanceMatrix.needsUpdate = climLit.instanceMatrix.needsUpdate = true;
       const blink = (Math.sin(t * 2.6) > .55) ? 1 : .06;
       redMat.color.setRGB(3 * blink, .15 * blink, .1 * blink);

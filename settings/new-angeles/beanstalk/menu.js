@@ -11,8 +11,8 @@
 // Moon starts with the ferry down in its shut hangar, as after a stay of 20 s or more.
 
 export const RIDE = {
-  root: { midway: 50, castle: 104, moon: 182 }, midway: { root: 54, castle: 65, moon: 143 },
-  castle: { root: 104, midway: 46, moon: 90 }, moon: { root: 206, castle: 109, midway: 147 },
+  root: { midway: 58, castle: 112, moon: 190 }, midway: { root: 58, castle: 65, moon: 143 },
+  castle: { root: 108, midway: 46, moon: 90 }, moon: { root: 210, castle: 109, midway: 147 },
 };
 
 export const esc = t => String(t ?? '').replace(/[&<>"]/g, c => `&${{ '&': 'amp', '<': 'lt', '>': 'gt', '"': 'quot' }[c]};`);

@@ -57,6 +57,11 @@ for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
     s.renderer.setPixelRatio(1); s.composer.setPixelRatio(1);
     s.renderer.setSize(n, n, false); s.composer.setSize(n, n);
     for (const t of s.TILES()) t.mesh.visible = true;
+
+    // The lamp halos size themselves by perspective depth, so here each would cover the whole picture.
+
+    s.scene.traverse(o => { if (o.geometry?.attributes.aLamp) o.visible = false; });
+
     for (const pass of s.composer.passes) if (pass === R.aoPass) pass.enabled = false;
     else if (pass.constructor.name === 'CloudPass') {
       pass.enabled = false;

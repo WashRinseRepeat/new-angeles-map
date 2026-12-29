@@ -1,5 +1,5 @@
-// The ride from the Root's dock to Midway Station Down. The camera flies to the docked pod, boards it, and rides
-// inside it, facing the middle of New Angeles. Near the top it turns to the tether and looks up it as the pod
+// The ride from the Root to Midway Station Down. board.js runs the start: the train, the hall and the pod's way out
+// of the crown. From there the rider faces the middle of New Angeles. Near the top it turns to the tether and looks up it as the pod
 // rises into Station Down's dock bay, then backs out of the pod to Midway's home view. The first stretch, to about
 // 75 km, runs in the city itself: beanstalk.js puts the map's camera on this pose. Above it this module's near
 // scene takes over: the tether, the pod, satellites and Midway in meters round the climber, drawn over space.js's
@@ -7,7 +7,7 @@
 // origin is the climber on the tether.
 
 import * as THREE from 'three';
-import { SEAT, climber, hullMaterial, litMaterial } from '../landmarks/pod.js';
+import { SEAT, climber, fadePod, hullMaterial, litMaterial } from '../landmarks/pod.js';
 import { GEO, SUN } from './space.js';
 import { homeView } from './midway.js';
 
@@ -34,8 +34,7 @@ export const RIDE_BLOOM = { strength: .55, radius: .3, threshold: .68 };
 const POD = climber();
 
 // The rider sits inside the pod, on the side facing AIM, the middle of the city in meters east and south of the
-// Root. At the dock the rider looks due south, through the wide gap between the Root's fins, and turns to AIM
-// as the pod clears them. IN is the eye, at a window of the lower deck, and PODC the pod's centre (pod.js SEAT, HANG).
+// Root. The rider looks due south at first and turns to AIM as the pod gains height. IN is the eye, at a window of the lower deck, and PODC the pod's centre (pod.js SEAT, HANG).
 
 export const AIM = new THREE.Vector3(-1300, 0, 2700);
 const PODC = new THREE.Vector3(...POD.pod);
@@ -86,10 +85,12 @@ const VERT = `
 // Seen along its length from the pod it reads as a ribbon, not a flat sheet. The ribbon carries collars every 60 m
 // and node rings every 480 m, both in the collars' cyan. The collars fade as the marks speed up, before they would
 // strobe. The node rings stay and smear over the distance they cover in half a frame, at twice the light the smear
-// would keep, so they rush past as thin dashes. The cables glow steadily, as in New
+// would keep, so they rush past as thin dashes. A ring is dark within four frames' travel of the eye and full from
+// ten, because up close one frame's smear would fill the view and be gone in the next. The cables glow steadily, as in New
 // Angeles, brighter with distance so they still read as lines where they narrow. ring() antialiases each ring by
 // the meters a pixel spans and fades it where the rings crowd. set(y0, y1, phase, vel) spans it from y0 to y1 in
-// its layer's meters; phase is the marks' height at y = 0 (marks()), and vel their signed speed in m/s.
+// its layer's meters; phase is the marks' height at y = 0 (marks()), vel their signed speed in m/s, and step
+// the seconds a frame takes.
 
 const RING = `
   float ring(float h, float P, float w) {
@@ -115,7 +116,7 @@ const RIBBON = {
       gl_Position = projectionMatrix * viewMatrix * w;
     }`,
   fragmentShader: `
-    uniform float uPhase, uVel;
+    uniform float uPhase, uVel, uStep;
     varying vec3 vW, vN;
     varying float vX;
     ${RING}
@@ -126,8 +127,11 @@ const RIBBON = {
       float q = vX * .8, fq = fwidth(q), tape = mix(.75 + .5 * smoothstep(.5 - fq, .5 + fq, fract(q)), 1., smoothstep(.2, .45, fq));
       float h = vW.y + uPhase;
       vec3 e = vec3(.35, .75, 1.2) * ring(h, 60., .6) * .9 * (1. - smoothstep(150., 900., abs(uVel)));
-      e += vec3(.35, .75, 1.2) * dash(h, 480., 1., uVel) * 2.5;
+      float frames = abs(vW.y - cameraPosition.y) / max(abs(uVel) * uStep, .017);
+      e += vec3(.35, .75, 1.2) * dash(h, 480., 1., uVel) * 2.5 * smoothstep(4., 10., frames);
       gl_FragColor = vec4(vec3(.011, .013, .017) * lam * tape + e, 1.);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
     }`,
 };
 const CABLE = {
@@ -136,23 +140,25 @@ const CABLE = {
     varying vec3 vW;
     void main() {
       gl_FragColor = vec4(vec3(.5, .95, 1.) * mix(.04, .2, smoothstep(30., 400., distance(vW, cameraPosition))), 1.);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
     }`,
 };
 const RIBBON_GEO = new THREE.BoxGeometry(10.5, 1, 2.6), CABLE_GEO = new THREE.BoxGeometry(1, 1, 1);
 
 export function ribbon() {
-  const rib = new THREE.ShaderMaterial({ uniforms: { uPhase: { value: 0 }, uVel: { value: 0 } }, ...RIBBON });
+  const rib = new THREE.ShaderMaterial({ uniforms: { uPhase: { value: 0 }, uVel: { value: 0 }, uStep: { value: 1 / 60 } }, ...RIBBON });
   const cable = new THREE.ShaderMaterial(CABLE);
   const group = new THREE.Group();
   group.add(new THREE.Mesh(RIBBON_GEO, rib));
   for (const x of [-5.88, 5.88]) { const s = new THREE.Mesh(CABLE_GEO, cable); s.position.x = x; group.add(s); }
   return {
     group,
-    set(y0, y1, phase, vel) {
+    set(y0, y1, phase, vel, step = 1 / 60) {
       group.visible = y1 > y0 + 1;
       if (!group.visible) return;
       for (const m of group.children) { m.position.y = (y0 + y1) / 2; m.scale.y = y1 - y0; }
-      rib.uniforms.uPhase.value = phase % 9600; rib.uniforms.uVel.value = vel;
+      rib.uniforms.uPhase.value = phase % 9600; rib.uniforms.uVel.value = vel; rib.uniforms.uStep.value = step;
     },
   };
 }
@@ -160,18 +166,22 @@ export function ribbon() {
 // Where the ribbon's marks sit on a ride from height hb to ht. Within X0 of a stop they sit on the true heights.
 // Farther out they slow on a log scale of the distance, so in the fast stretch the node rings stream past at 1 to
 // 3 km/s and never strobe. The bottom half takes up the rest of a ring's spacing on its way out, so both halves meet
-// in step at the middle. marks(hb, ht) returns (h, dt) => [phase, vel] for ribbon().set.
+// in step at the middle. marks(hb, ht) returns (h, dt, before) => [phase, vel, step] for ribbon().set. before is the
+// height one frame earlier, for a first frame or a jump.
 
 const X0 = 2000;
 const logDist = x => (x <= X0 ? x : X0 * (1 + Math.log(x / X0)));
 export function marks(hb, ht) {
   const L = ht - hb, mid = (hb + ht) / 2, gap = L - 2 * logDist(L / 2), K = -480 * Math.round(gap / 480), D = gap + K;
   const at = h => (h < mid ? hb + logDist(h - hb) + D * smooth(h - hb, 4 * X0, L / 4) : ht - logDist(ht - h) + K);
-  let last = null;
-  return (h, dt) => {
-    const p = at(h), vel = last == null || !(dt > 0) ? 0 : (p - last) / dt;
+  let last = null, step = 1 / 60;
+  return (h, dt, before = h) => {
+    const p = at(h);
+    if (last == null || Math.abs(p - last) >= 2e4 * dt) last = at(before);
+    const vel = dt > 0 ? (p - last) / dt : 0;
     last = p;
-    return [p, Math.abs(vel) < 2e4 ? vel : 0];
+    if (dt > 0) step += (THREE.MathUtils.clamp(dt, 1 / 60, .1) - step) * .1;
+    return [p, Math.abs(vel) < 2e4 ? vel : 0, step];
   };
 }
 
@@ -261,6 +271,7 @@ export function climb(mw, far, dock, fov) {
   const euler = new THREE.Euler(0, YAW, 0, 'YXZ');
   function pose(t, h) {
     if (t > GLIDE) return glide(t, h);
+    soft = 0;
     let pitch = cityPitch(h), yaw = lerp(GAP, YAW, ease((t - DEPART - .6) / 3));
     if (t > TURN0) {
       const dock = ease((t - 31.2) / (DOCKED - 31.2 + .6));
@@ -310,8 +321,10 @@ export function climb(mw, far, dock, fov) {
     aims.points = [eye.clone().addScaledVector(ahead, 20), podc, podc, new THREE.Vector3(0, dock + 40, 0), look.clone().lerp(new THREE.Vector3(0, dock + 40, 0), .35), look];
   }
 
-  // The shell fades in once the camera is 7 m outside the pod, so the glass never fills the view.
+  // The shell fades in once the camera is 7 m outside the pod, so the glass never fills the view. Its lights come up
+  // more slowly, and soft widens the bloom's threshold from 0 to 1 while they do, so their glow never jumps.
 
+  let lamps = 1, soft = 0;
   function glide(t, h) {
     if (!goalAspect || (!goal && goalAspect !== cam.aspect)) build();
     const u = ease((t - GLIDE) / (END - GLIDE));
@@ -322,7 +335,9 @@ export function climb(mw, far, dock, fov) {
     const off = Math.hypot(Math.hypot(cam.position.x - PODC.x, cam.position.z - PODC.z), Math.max(0, Math.abs(cam.position.y - PODC.y) - (POD.h - POD.r)));
     const k = smooth(off, 11.8, 17.8);
     shell.visible = k > 0;
-    for (const m of [podBody, podLit]) { m.transparent = k < 1; m.opacity = k; }
+    fadePod([podBody, podLit], k);
+    lamps = lerp(.25, 1, smooth(off, 11.8, 32));
+    soft = smooth(t, GLIDE, GLIDE + .6) * (1 - smooth(off, 22, 60));
     return cam;
   }
 
@@ -344,7 +359,7 @@ export function climb(mw, far, dock, fov) {
   function update(t, now, h, dt) {
     const view = far.update(cam, h + cam.position.y, cam.position.x, cam.position.z);
     const r0 = Math.max(-2e4, -h), r1 = Math.min(2e4, HC - h), d = HS - h;
-    rib.set(r0, r1, ...runMarks(h, dt));
+    rib.set(r0, r1, ...runMarks(h, dt, heightAt(t - dt)));
 
     // The thread runs where the ribbon and Midway are not, so it never fights the ribbon's face for depth.
 
@@ -364,7 +379,7 @@ export function climb(mw, far, dock, fov) {
     satPts.material.opacity = smooth(h, 2e5, 6e5);
 
     mw.group.position.set(0, d, 0);
-    podLit.color.setScalar(1 + 1.6 * smooth(cam.position.distanceTo(PODC), 30, 200));
+    podLit.color.setScalar(lamps * (1 + 1.6 * smooth(cam.position.distanceTo(PODC), 30, 200)));
     glare = 1 - smooth(Math.hypot(cam.position.x, cam.position.z, cam.position.y - (HD - h - 10)), 50, 220);
     mw.group.visible = MW_R / Math.abs(d) / Math.tan(cam.fov * Math.PI / 360) * innerHeight > 1;
     mw.update(now);
@@ -379,5 +394,5 @@ export function climb(mw, far, dock, fov) {
     return lerp(lerp(1.1, 1.45, smooth(h, 2e4, 2e5)), .95, view.sun);
   }
 
-  return { scene, cam, pod, shell, heightAt, pose, glideTo, outside, update, glare: () => glare, HD, tether: [rib.group] };
+  return { scene, cam, pod, shell, heightAt, pose, glideTo, outside, update, glare: () => glare, soft: () => soft, HD, tether: [rib.group] };
 }

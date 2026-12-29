@@ -785,6 +785,28 @@ function wholeOrParts({ mesh, all, parts }, eye, end) {
   all.visible = calls * CALL > spare;
   for (const p of parts) p.visible = !all.visible;
 }
+
+// specks(px) leaves out meshes whose radius, and tiles whose largest part, spans less than px pixels. The climb up the
+// Beanstalk uses it, where the whole city is in view. A layer hides the meshes, so their own visible stays as it is.
+// Shader-moved meshes (frustumCulled off) always draw. 1e9 hides all tiles, and 0 brings everything back.
+// Each frame measures tiles of at most about 30,000 parts, because all at once take 50 ms.
+
+let speck = 0, small = null;
+const _mid = new THREE.Vector3();
+export function specks(px) {
+  speck = px;
+  if (px && !small) { small = []; const tiles = new Set(TILES.map(t => t.mesh)); scene.traverse(o => { if (o.isMesh && o.frustumCulled && !tiles.has(o) && o.layers.isEnabled(0)) small.push(o); }); }
+  if (!px && small) { for (const o of small) o.layers.enable(0); small = null; }
+}
+function showSmall(eye, angle) {
+  for (const o of small) {
+    if (o.isInstancedMesh && !o.boundingSphere) continue;
+    if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+    const s = o.boundingSphere ?? o.geometry.boundingSphere, far = _mid.copy(s.center).applyMatrix4(o.matrixWorld).distanceTo(eye);
+    if (s.radius * o.matrixWorld.getMaxScaleOnAxis() < angle * far) o.layers.disable(0); else o.layers.enable(0);
+  }
+}
+
 export function showTiles() {
   const eye = camera.position, end = scene.fog.far;
   camera.updateMatrixWorld();
@@ -792,10 +814,18 @@ export function showTiles() {
   for (const s of SPLITS.values()) wholeOrParts(s, eye, end);
   for (const p of NEARBY) p.mesh.visible = Math.hypot(eye.x - p.x, eye.y - p.y, eye.z - p.z) < QUALITY.detail + p.radius;
   PROP_U.uPropRange.value = QUALITY.detail;
+  const angle = speck * 2 * Math.tan(camera.fov * Math.PI / 360) * GLOW_U.uPx.value;
+  if (small) showSmall(eye, angle);
+  let room = 3e4;
   for (const t of TILES) {
     const d = Math.hypot(eye.x - t.x, eye.y, eye.z - t.z);
     t.mesh.visible = d < end + t.half * 1.5 && (t.sizes ? showProps(t, eye) : !t.detail || d < QUALITY.detail + t.half * 1.4);
     if (!SHADOWS && t.mesh.visible && t.mesh.boundingBox && outside(t.mesh.boundingBox)) t.mesh.visible = false;
+    if (speck && t.mesh.visible) {
+      const s = t.mesh.boundingSphere;
+      if (t.largest === undefined && room > 0) { room -= t.mesh.count; t.largest = largest(t.mesh); }
+      if (speck >= 1e9 || t.largest < angle * (eye.distanceTo(s.center) - s.radius)) t.mesh.visible = false;
+    }
     const far = COARSE.get(t.src);
     if (!far || !t.mesh.visible) continue;
     const s = t.mesh.boundingSphere;
