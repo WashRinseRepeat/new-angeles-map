@@ -16,23 +16,23 @@ export function dome(THREE) {
         float a = atan(vP.z, vP.x) / ${TAU.toFixed(6)} * 24., m = floor(a + .5), arc = r * ${(TAU / 24).toFixed(5)};
         float near = smoothstep(420., 40., vD);
 
-        // The panes glow from the plaza's light at their foot and stay clear overhead.
+        // The panes glow warm from the plaza's light at their foot and stay a deep amber overhead.
 
-        vec3 pane = mix(vec3(.5, .36, .2), vec3(.07, .2, .32), smoothstep(0., .4, f));
+        vec3 pane = mix(vec3(.55, .38, .2), vec3(.26, .15, .06), smoothstep(0., .4, f));
         float hash = fract(sin(floor(a) * 12.9 + floor(f * 12.) * 78.2) * 43758.5);
         vec4 c = vec4(pane * (.8 + .5 * hash), .42);
 
         // The ribs and hoops of the frame.
 
         float main = step(mod(abs(m), 3.), .5), rib = bar((a - m) * arc, mix(.34, .6, main), px);
-        c = mix(c, vec4(mix(vec3(.8, .66, .48), vec3(.35, 1.4, 2.2), main), 1.), rib);
+        c = mix(c, vec4(mix(vec3(.8, .66, .48), vec3(1.7, 1.25, .8), main), 1.), rib);
         for (int i = 0; i < 3; i++) { float h = i == 0 ? .35 : i == 1 ? .65 : .88; c = mix(c, vec4(.8, .66, .48, 1.), bar((f - h) * ${(DOME.r * Math.PI / 2).toFixed(2)}, .4, px)); }
 
         // The iris: eight leaves of darker glass that slide back behind the port's hoop.
 
         float leaf = step(r, ${DOME.port.toFixed(1)}), turn = a / 3. + (r - port) * .07;
-        c = mix(c, vec4(.05, .13, .2, .6), leaf * .6);
-        c = mix(c, vec4(.3, .9, 1.4, 1.), leaf * bar((fract(turn) - .5) * r * ${(TAU / 8).toFixed(4)}, .25, px));
+        c = mix(c, vec4(.16, .1, .05, .6), leaf * .6);
+        c = mix(c, vec4(1.1, .8, .5, 1.), leaf * bar((fract(turn) - .5) * r * ${(TAU / 8).toFixed(4)}, .25, px));
         c = mix(c, vec4(1.5, 1.25, .95, 1.), bar(r - ${DOME.port.toFixed(1)}, .7, px));
         c = mix(c, vec4(.5, 1.7, 2.5, 1.), bar(r - port - .4, .7, px));
         c.rgb *= mix(1.25, .5, near);

@@ -152,7 +152,7 @@ export function shell(K, glass, r, { house, glint }) {
 
   const y0 = THROAT, R0 = wallR(y0), R1 = OPEN - .04;
   K.ring(0, TAU, OPEN, R0 + 2.6, y0, 64, DARK, { down: true }); K.wall(0, TAU, R0 + 2.5, R0 + 2.5, y0 - 3, y0, 64, DARK); K.wall(0, TAU, R1, R1, y0, DOME.y, 64, [.12, .13, .16]);
-  K.ring(0, TAU, DOME.r - .2, OPEN + 1.9, DOME.y - .02, 64, DARK, { down: true });
+  K.ring(0, TAU, OPEN - .2, DOME.r + .2, DOME.y - .02, 64, DARK, { down: true });
   for (let k = 0; k < 24; k++) {
     const a = k / 24 * TAU;
     K.arc(a - .022, a + .022, OPEN - .5, R1, y0, TOP, 1, STEEL);

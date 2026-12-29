@@ -24,7 +24,7 @@ export const LOBBY = { y0: 302.5, y1: 332.5, r: RING.r - 3, wall: coreR(RING.y1)
 // The Earth Station's glass dome stands over the crown's opening (dome.js). Pods pass through an iris round the tether,
 // which opens from DOME.shut to DOME.port.
 
-export const DOME = { r: 26, y: CROWN + 2, shut: 7.8, port: 17.5 };
+export const DOME = { r: 32.5, y: CROWN + 2, shut: 7.8, port: 17.5 };
 
 // The pods come and go through a slot in the well's floor, SLOT meters either way from the tether along x and z. Below it a
 // shaft runs down to DEEP, where the tether is anchored.

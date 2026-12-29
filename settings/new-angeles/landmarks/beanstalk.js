@@ -4,6 +4,7 @@
 
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { camera } from '../../../engine/render.js';
+import { DOME } from './root/frame.js';
 import { interior } from './root/interior.js';
 import { tunnels } from './root/tunnels.js';
 import * as clock from './root/clock.js';
@@ -367,7 +368,7 @@ export function build(H, group) {
 
   const ring = [[27, CROWN - 22], [28, CROWN - 22], [54, CROWN], [54, CROWN + 2], [27, CROWN + 2], [27, CROWN - 22]];
   add('steel', new THREE.LatheGeometry(ring.map(([x, y]) => new THREE.Vector2(x, y)), 48));
-  add('glow', new THREE.TorusGeometry(27, .3, 4, 96).rotateX(Math.PI / 2).translate(0, CROWN + 2.1, 0), CYAN);
+  add('glow', new THREE.TorusGeometry(27, .3, 4, 96).rotateX(Math.PI / 2).translate(0, CROWN + 2.1, 0), WARM);
   for (const [r0, r1, y, c] of [[0, 27, -6, [.05, .06, .08]], [18, 24, -5.8, [.3, .24, .17]], [11, 12, -5.8, CYAN.map(v => v * .4)]]) add('coreGlow', new THREE.RingGeometry(r0, r1, 48).rotateX(-Math.PI / 2).translate(0, CROWN + y, 0), c);
   add('glow', new THREE.TorusGeometry(54.2, .35, 4, 96).rotateX(Math.PI / 2).translate(0, CROWN + 2.2, 0), WARM);
   add('glow', cyl(54.1, 50, .6, 96, 0, CROWN - 4, 0, true), CYAN);
@@ -378,10 +379,10 @@ export function build(H, group) {
   }
 
   // The wide plaza round the ring: a deck under glass, INVENTED in its size. A leaning wall of transplas closes its rim
-  // and a glass roof runs in to the dome. Shops stand between eight avenues that end in round overlooks. on(v) is the
+  // and a glass roof runs in to the dome, where IN is its inner edge. Shops stand between eight avenues that end in round overlooks. on(v) is the
   // radius at the share v of the way from the ring to the rim, and wide is 1 for a deck 44 m wide.
 
-  const wide = (RIM - 54) / 44, on = v => 54 + (RIM - 54) * v, FLOOR = PLAZA.y, [WR, WY] = PLAZA.wall, turnedBy = pts => new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), 96);
+  const wide = (RIM - 54) / 44, on = v => 54 + (RIM - 54) * v, IN = Math.sqrt(DOME.r ** 2 - (CROWN + 14 - DOME.y) ** 2) + .6, FLOOR = PLAZA.y, [WR, WY] = PLAZA.wall, turnedBy = pts => new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), 96);
   add('steel', turnedBy([[coreR(BODY) - 1, BODY - 2], [RIM - 1, CROWN - 3], [RIM + .8, CROWN - 2.2], [RIM + .8, FLOOR], [53, FLOOR]]));
   add('glow', cyl(RIM + 1, RIM + 1, .8, 96, 0, CROWN - .6, 0, true), CYAN);
   const tiles = (r0, r1, n, rgb) => {
@@ -411,16 +412,16 @@ export function build(H, group) {
   lit.setAttribute('color', new THREE.Float32BufferAttribute(lc, 3));
   add('wash', lit);
   add('glass', cyl(WR, RIM, WY - FLOOR, 96, 0, (WY + FLOOR) / 2, 0, true));
-  const ROOF = [[WR, WY], [on(.77), WY + 2.4 * wide], [on(.23), Math.max(WY + 2 * wide, CROWN + 14)], [44, CROWN + 14.6], [28, CROWN + 14]];
+  const ROOF = [[WR, WY], [on(.77), WY + 2.4 * wide], [on(.23), Math.max(WY + 2 * wide, CROWN + 14)], [44, CROWN + 14.6], [IN, CROWN + 14]];
   add('glass', turnedBy(ROOF));
   for (let k = 0; k < 48; k++) {
     const a = (k + .5) / 48 * TAU;
     add('steel', strut(polar(RIM, a, FLOOR), polar(WR, a, WY), .5, .7));
     if (k % 2) for (let j = 1; j < ROOF.length; j++) add('steel', strut(polar(ROOF[j - 1][0], a, ROOF[j - 1][1]), polar(ROOF[j][0], a, ROOF[j][1]), .5, .7));
   }
-  for (const [x, y, w] of [[WR, WY, .8], [...ROOF[2], .5], [28, CROWN + 14, .8]]) add('steel', new THREE.TorusGeometry(x, w, 3, 64).rotateX(Math.PI / 2).translate(0, y, 0));
+  for (const [x, y, w] of [[WR, WY, .8], [...ROOF[2], .5], [IN, CROWN + 14, .8]]) add('steel', new THREE.TorusGeometry(x, w, 3, 64).rotateX(Math.PI / 2).translate(0, y, 0));
   add('glow', new THREE.TorusGeometry(WR + .7, .35, 3, 64).rotateX(Math.PI / 2).translate(0, WY + .5, 0), WARM);
-  add('glow', new THREE.TorusGeometry(28, .3, 3, 64).rotateX(Math.PI / 2).translate(0, CROWN + 15, 0), CYAN);
+  add('glow', new THREE.TorusGeometry(IN, .3, 3, 64).rotateX(Math.PI / 2).translate(0, CROWN + 15, 0), WARM);
 
   // The overlooks: round glass bays that stand out from the wall.
 
@@ -446,14 +447,18 @@ export function build(H, group) {
     add('coreSteel', at(cyl(3.2, 3.2, 7, 16, 0, 0, 0).rotateX(Math.PI / 2).translate(17, CROWN + 6, 0), a));
     add('coreGlow', at(cyl(3.3, 3.3, .6, 16, 0, 0, 0, true).rotateX(Math.PI / 2).translate(17, CROWN + 6, 0), a), CYAN);
   }
-  const domeR = 26;
+  // The Earth Station's dome is warm glass on warm ribs. The plaza's glass stays clear.
+
+  const domeR = DOME.r;
   const glass = new THREE.MeshStandardMaterial({ color: 0x3a6a90, emissive: 0x10283c, roughness: .1, metalness: .4,
     transparent: true, opacity: .32, depthWrite: false, side: THREE.DoubleSide });
-  add('coreGlass', new THREE.SphereGeometry(domeR, 36, 14, 0, TAU, 0, Math.PI / 2).translate(0, CROWN + 2, 0));
+  const domeGlass = new THREE.MeshStandardMaterial({ color: 0xa07a50, emissive: 0x3a2410, roughness: .1, metalness: .4,
+    transparent: true, opacity: .34, depthWrite: false, side: THREE.DoubleSide });
+  add('coreGlass', new THREE.SphereGeometry(domeR, 40, 14, 0, TAU, 0, Math.PI / 2).translate(0, DOME.y, 0));
   for (let k = 0; k < 12; k++)
-    add('coreGlow', new THREE.TorusGeometry(domeR + .2, .22, 4, 24, Math.PI).rotateY(k / 12 * Math.PI).translate(0, CROWN + 2, 0), k % 3 ? DIM : CYAN);
+    add('coreGlow', new THREE.TorusGeometry(domeR + .2, .22, 4, 24, Math.PI).rotateY(k / 12 * Math.PI).translate(0, DOME.y, 0), k % 3 ? DIM : WARM);
   for (const f of [.35, .65, .88])
-    add('coreGlow', new THREE.TorusGeometry(domeR * Math.cos(f * Math.PI / 2) + .2, .2, 4, 64).rotateX(Math.PI / 2).translate(0, CROWN + 2 + domeR * Math.sin(f * Math.PI / 2), 0), DIM);
+    add('coreGlow', new THREE.TorusGeometry(domeR * Math.cos(f * Math.PI / 2) + .2, .2, 4, 64).rotateX(Math.PI / 2).translate(0, DOME.y + domeR * Math.sin(f * Math.PI / 2), 0), DIM);
 
   // ---------- ground: passenger halls and freight bays between the legs ----------
 
@@ -690,7 +695,7 @@ export function build(H, group) {
   // A climber clamps one face of the ribbon with a beanpod hanging below it. Up climbers ride the +z face, down
   // climbers the -z face. They keep the timetable of the hall's pods (root/clock.js) and draw above BASE.
 
-  const mats = { body: bodyMat, wash: washMat, glass, steel: steelMat, dark: darkMat, glow: glowMat, red: redMat, chaser: chaserMat, coreGlass: glass, coreSteel: steelMat, coreGlow: glowMat };
+  const mats = { body: bodyMat, wash: washMat, glass, steel: steelMat, dark: darkMat, glow: glowMat, red: redMat, chaser: chaserMat, coreGlass: domeGlass, coreSteel: steelMat, coreGlow: glowMat };
   for (const [k, list] of [...Object.entries(bins), ...Object.entries(house)]) {
     const m = new THREE.Mesh(mergeGeometries(list), mats[k]);
     if (house[k] === list) shown.push(m);
