@@ -373,7 +373,7 @@ export function build(H, group) {
   add('glow', new THREE.TorusGeometry(54.2, .35, 4, 96).rotateX(Math.PI / 2).translate(0, CROWN + 2.2, 0), WARM);
   add('glow', cyl(54.1, 50, .6, 96, 0, CROWN - 4, 0, true), CYAN);
   for (let k = 0; k < 20; k++) {
-    const a = k / 20 * TAU + .1, h = 4 + r() * 6, rad = 40 + r() * 6;
+    const a = k / 20 * TAU + .1, h = 4 + r() * 6, rad = DOME.r + 6 + r() * 4;
     add('steel', at(box(5, h, 9, rad, CROWN + 2 + h / 2, 0), a));
     add('glow', at(box(.3, 1, 7, rad + 2.6, CROWN + 2 + h * .6, 0), a), WARM);
   }

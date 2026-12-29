@@ -278,7 +278,7 @@ const vec4 LEG[33] = vec4[33](
   vec4(334., 60., 10., 3.4), vec4(370., 53., 8.5, 3.), vec4(410., 46.5, 6., 2.3), vec4(436., 41.5, 2.5, 1.1),
   vec4(466.7, 36., 5., 1.8), vec4(513.2, 41.3, 9., 3.), vec4(548.8, 50.5, 12., 3.8), vec4(575.7, 62.4, 14., 4.4), vec4(594.6, 75., 14., 4.4), vec4(612., 87., 2., 1.));
 const vec2 RINGWALL[11] = vec2[11](vec2(39., 266.), vec2(58., 285.), vec2(95., 296.), vec2(101., 301.), vec2(102.2, 313.), vec2(104., 313.), vec2(104., 314.8), vec2(94., 314.8), vec2(94., 332.), vec2(97., 332.), vec2(97., 334.));
-const vec2 TOP[6] = vec2[6](vec2(74., 596.6), vec2(75.8, 597.4), vec2(75.8, 600.8), vec2(79.5, 611.5), vec2(58.8, 613.6), vec2(30.8, 613.6));
+const vec2 TOP[6] = vec2[6](vec2(74., 596.6), vec2(75.8, 597.4), vec2(75.8, 600.8), vec2(79.5, 611.5), vec2(58.8, 613.6), vec2(36.0, 613.6));
 float column(float y) {
   if (y > 300.) return max(32. + 11. * pow(clamp(1. - (y - 334.) / 235., 0., 1.), 1.6), 33.9 + 31.1 * pow(clamp((y - 494.7) / 95.9, 0., 1.), 2.3));
   float a = max(0., 1. - y / 110.); return max(32., .6 * (26. + 70. * pow(max(0., 1. - y / 337.5), 1.5)) + .4 * (32. + 18. * max(0., 1. - y / 337.) + 44. * a * a));
@@ -295,7 +295,7 @@ vec2 shape(int k) {
   if (k < 34) return RINGWALL[k - 23];
   if (k < 57) { float y = mix(334., 590.6, float(k - 34) / 22.); return vec2(column(y), y); }
   if (k < 63) return TOP[k - 57];
-  float a = mix(.378, 1.5708, float(k - 63) / 5.); return vec2(32.5 * cos(a), 601.6 + 32.5 * sin(a));
+  float a = mix(0.327, 1.5708, float(k - 63) / 5.); return vec2(37.4 * cos(a), 601.6 + 37.4 * sin(a));
 }
 float band(int k) { return k == 26 || k == 59 ? 2. : k > 59 ? 3. : k < 3 || k > 21 && k != 30 && k < 34 || k > 55 ? 1. : 0.; }
 void main() {
@@ -354,16 +354,11 @@ void main() {
   c += front * (CYAN * .10 + across * dot7 * CYAN * (.7 + 2.4 * beat) * max(1., px * .6));
   float hoop = min(min(min(abs(y - 117.), abs(y - 171.)), min(abs(y - 225.), abs(y - 388.))), min(min(abs(y - 442.), abs(y - 496.)), min(abs(y - 550.), min(abs(y - 314.), abs(y - 599.))))); c += wall * CYAN * .6 * (1. - smoothstep(px * .5, px * 1.4 + .5, hoop));
   float dots = step(.45, fract(vA.x * .2333)) * wall;
-  c += mix(PALE, WARM, step(500., y) * .7) * step(1.5, band) * step(band, 2.5) * mix(.35, 1., dots) * (y > 500. ? 1.25 - .07 * (y - 601.) : .9) + wall * CYAN * (1. - smoothstep(1.2, 2.2, abs(y - 1.8))) * .9 + step(2.5, band) * (far < 30.5 ? WARM * .36 : CYAN * .08);
-
-  // Floodlight washes the cup warm from its rim down, as on the map (landmarks/beanstalk.js).
-
-  float cup = clamp((y - 514.7) / 74.9, 0., 1.);
-  c += wall * step(band, 1.5) * WARM * pow(cup, 1.6) * .8;
+  c += PALE * step(1.5, band) * step(band, 2.5) * mix(.35, 1., dots) * (y > 500. ? 1. - .06 * (y - 601.) : .9) + wall * CYAN * (1. - smoothstep(1.2, 2.2, abs(y - 1.8))) * .9 + CYAN * step(2.5, band) * (far < 35.7 ? .32 : .08);
 
   // Lines of light on the roofs: the promenade on the sky ring, and the rim of the dome.
 
-  c += PALE * step(333., y) * step(y, 335.) * wall * .5 * (1. - smoothstep(fx * .5, fx * 1.4 + 1., abs(far - 91.7))) + WARM * step(2.5, band) * .7 * (1. - smoothstep(fx * .5, fx * 1.4 + .4, abs(far - 30.8)));
+  c += PALE * step(333., y) * step(y, 335.) * wall * .5 * (1. - smoothstep(fx * .5, fx * 1.4 + 1., abs(far - 91.7))) + CYAN * step(2.5, band) * .7 * (1. - smoothstep(fx * .5, fx * 1.4 + .4, abs(far - 36.0)));
   c += mix(uPulse, PALE, .3) * wave * (y > 600. ? .55 : 1.2) + lit(0., 0.) * .30;
   c *= mix(.7, 1., dimmed(0.));
   o = vec4(c + CYAN * exp(-(y - open) / 7.) * step(0., open) * 1.3, 1.);
