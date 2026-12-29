@@ -355,6 +355,11 @@
         {"name": "Shuttle Pad 2", "at": [2278, 3180]}
       ],
       "hints": [
+        {"kind": "crossbore", "at": [3007, 202], "side": -1},
+        {"kind": "docks", "at": [2989, 4628], "side": 1},
+        {"kind": "tanks", "at": [4296, 6059], "side": -1},
+        {"kind": "smelter", "at": [5586, 7445], "side": 1},
+        {"kind": "sealed", "at": [4120, 8692], "side": -1},
         {"kind": "cinch", "at": [3213, 8952], "side": -1}
       ]
     }

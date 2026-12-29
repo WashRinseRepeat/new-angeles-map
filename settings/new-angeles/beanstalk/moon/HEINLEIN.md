@@ -214,7 +214,7 @@ The cab shows place labels as New Angeles does, and hides them in a tunnel. The 
 | `train.js` | The cars of every train, the rides' and the city lines', one model at all distances: New Angeles' maglev car (`engine/carshape.js`) at 0.85 of its width, so every clearance holds. Five cars 11.8 m apart meet the gates (`GATES` in `station.js`) |
 | `ride-path.js`, `ride-time.js` | The paths and the timetable, plain JS |
 | `schematic.js` | The train map's stations, lines and label sides, from the built rides. `PINS` places stations by hand |
-| `under/<kind>.js` | One hint each: `service`, `station`, `harriman`, `sealed`, `foundations`, `vault`, `cinch`, `cistern`, `lavatube`, `crossbore`, `seam` |
+| `under/<kind>.js` | One hint each: `service`, `station`, `harriman`, `sealed`, `foundations`, `vault`, `cinch`, `cistern`, `lavatube`, `crossbore`, `seam`, `docks`, `tanks`, `smelter` |
 
 ### Stops
 
@@ -279,6 +279,7 @@ A tunnel must lie 7.6 m deep within 700 m of each portal (`COVER` in `ride-path.
 - The hint draws its own frame and glass, and hides itself when the camera is far away or above ground.
 - `harriman` needs a pass within 40 m of its shaft's axis, and `vault` one 58 to 80 m from Haas-Bioroid's axis, which stands 60 m north of the site's center. If these limits change, change `shaftOf()` and `warnings()` in the planner too.
 - `cistern` takes a grade up to 3.5 %. `crossbore` needs 125 m of rock to each side.
+- `docks`, `tanks` and `smelter` stand on the Starport Line between Starport Kaguya and Melange Subsidiary Station. Their caverns reach 106 to 150 m to their side and 24 to 30 m over the track, so keep other rides and the surface that far away.
 - `cinch` stands where the ride passes nearest to the Cinch's center, 150 m or more from it and 25 to 300 m under its rim. The planner checks this. More than one ride may have it, and a line may end in the bowl.
 - A stop inside the bowl, 55 m or more from a terrace wall, hangs there on an open deck (`under/cinch-deck.js`): a balcony with a glass floor toward the center, the platform on the other side, and a footbridge from the outermost stop to the street. The view turns to the center there (`DECK` in `ride.js`). Keep two rides' stops side by side at about one height, so neither hides the garden from the other.
 - Behind closed doors only the bore, the hints and places with an `under(on)` hook draw. A place needs that hook only if a part of it shows from the tunnel.

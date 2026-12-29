@@ -228,7 +228,7 @@ export function room(K, a, { side = a.side, slope = 1, lights, amb, haze, thick 
   const PACKED = { position: 3, normal: 4, color: 3, aLook: 4 };
   const show = m => { m.frustumCulled = false; m.userData.noShadow = true; g.add(m); return m; };
   const R = {
-    uniforms, show, way,
+    uniforms, show, way, still, airy,
     stands: [stand(still, PACKED), stand(mover, { ...PACKED, iA: 4, iB: 4, iC: 4, iD: 4 }), stand(airy, { position: 3, uv: 2, aCol: 3, aLook: 4 })],
     open(kit) {
       K = kit;

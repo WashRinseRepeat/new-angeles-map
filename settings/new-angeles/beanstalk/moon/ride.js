@@ -68,6 +68,8 @@ const GLANCE = {
   foundations: { a: 75, in: [-150, -66], out: [40, 125], aside: 57, on: 10 }, vault: { a: 68, in: [-70, -8], out: [18, 70] },
   cistern: { a: 62, in: [-150, -65], out: [45, 130] }, lavatube: { a: 75, in: [-115, -45], out: [20, 90], aside: 94, on: 9 },
   crossbore: { a: 75, in: [-150, -70], out: [25, 100], aside: 63, on: 0 }, seam: { a: 50, in: [-125, -45], out: [40, 120] },
+  docks: { a: 60, in: [-150, -60], out: [40, 125] }, tanks: { a: 96, in: [-150, -80], out: [14, 90], aside: 80, on: 0 },
+  smelter: { a: 120, in: [-150, -70], out: [25, 95], aside: 50, on: 0 },
 };
 
 // Through the Cinch the view follows the town's middle and dips to the garden, both in degrees. At a stop in the bowl it
@@ -95,6 +97,7 @@ const HINTS = {
   service: 'Harriman service levels', station: 'Lower Columbiad, an underground stop', harriman: 'Lower levels of Harriman Dome',
   sealed: 'Sealed side tunnel', foundations: 'Old mining foundations', vault: 'Haas-Bioroid vault hall', cinch: 'The Cinch, a terraced crater town',
   cistern: 'Water cistern', lavatube: 'Natural lava tube', crossbore: 'Freight bore', seam: 'Ilmenite seam',
+  docks: 'Kaguya freight docks', tanks: 'Helium-3 tank farm', smelter: 'Melange smelter',
 };
 const SPEEDS = [.5, 1, 3, 8], BOARD = 2.4, LEAVE = 2, TURN = 2.2, WALK = 1.6;
 
