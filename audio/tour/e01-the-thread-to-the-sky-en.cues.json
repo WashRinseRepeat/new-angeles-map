@@ -458,7 +458,7 @@
   },
   {
    "t": 364.56,
-   "cue": "view \"Old City Hall\" az=-76 el=.55"
+   "cue": "view \"Old City Hall\" az=-50 el=.55 spin=0"
   },
   {
    "t": 389.67,

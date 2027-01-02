@@ -187,5 +187,8 @@ export const pickStyle = (st, roll) => {
 export const PLACE_MODULES = await Promise.all((CITY.places ??= []).map(q => import(inPack(`places/${q.slug}.js`))));
 export const PLACES = CITY.places.map((q, k) => ({ slug: q.slug, x: q.at[0], z: q.at[1], ...PLACE_MODULES[k].meta, build: PLACE_MODULES[k].build }));
 export const CENTRE_PLACE = SETTING.centre.place && { ...SETTING.centre.place };
+// A name as it stands in links and file names, such as quinde-plaza.
+
+export const slugOf = t => t.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 export const centroidOf = poly => poly.reduce((a, q) => [a[0] + q[0] / poly.length, a[1] + q[1] / poly.length], [0, 0]);
 

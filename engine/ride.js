@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { S } from './state.js';
 import { SETTING } from './setting.js';
-import { CENTRE, CENTRE_R, CITY, hash, lerp, rng, sdPoly, smooth } from './core.js';
+import { CENTRE, CENTRE_R, CITY, hash, lerp, rng, sdPoly, slugOf, smooth } from './core.js';
 import { NEAR, camera, controls, labels, renderer, scene } from './render.js';
 import { FOOTPRINTS, GHOSTS, HALL, PILLARS, ROUTES, decksNear, onFootprint, STATIONS, STATION_LEN, TRAFFIC, cab, carriage, clearGhosts, ghostCar, routeU, sweep, uploadTrains } from './transport.js';
 import { groundAt, softAt } from './relief.js';
@@ -12,7 +12,7 @@ import { TUNNELS } from './generator.js';
 import { GLOWS, beam, glow, glows, prop, puff, put, textSign } from './instances.js';
 import { rideSound, stopSound } from './ridesound.js';
 import { audio, musicOn, tune } from './music.js';
-import { PATHS } from './paths.js';
+import { PATHS, REVIEW } from './paths.js';
 import { FADE, dissolver } from './dissolve.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -308,9 +308,10 @@ function timetable(R) {
     });
   } else {
 
-    // A station within 120 m of a line's end is its terminus. Otherwise the train turns at the bare end.
+    // A station within 120 m of a line's end is its terminus. Otherwise the train turns at the bare end. At a platform
+    // closer to the end than half a train, the train stands as far out as the track lets it.
 
-    const e0 = 8 + TL / 2, e1 = L - 8 - TL / 2, way = R.stops.filter(st => st.s >= e0 && st.s <= e1).map(st => ({ s: st.s, st }));
+    const e0 = 8 + TL / 2, e1 = L - 8 - TL / 2, way = R.stops.map(st => ({ s: THREE.MathUtils.clamp(st.s, e0, e1), st }));
     if (!way.length || way[0].s - e0 > 120) way.unshift({ s: e0 });
     if (e1 - way.at(-1).s > 120) way.push({ s: e1 });
     way[0].end = way.at(-1).end = true;
@@ -495,6 +496,10 @@ export const TOURS = (() => {
   const nodes = network();
   return TOURS_DEF.map(d => buildTour(nodes, d) ?? console.warn('tour without a path', d.name)).filter(Boolean);
 })();
+// The lines a visitor can board. A tour that takes a route's name stands in for it.
+
+export const LINES = [...ROUTES.filter(R => R.stops.length && !TOURS.some(T => T.name === R.name)), ...TOURS];
+
 // A closed route runs backwards when R.sign is -1. The heading flips with it.
 
 const trainState = (R, k) => {
@@ -509,14 +514,15 @@ const trainState = (R, k) => {
 // it ends, and a tour's train drops out when its tour ends. The cab takes the place of the ridden lead car, and
 // the ridden train's other cars draw half see-through. After a line change the train the rider left does too, with its
 // cab until the camera is clear of it, and turns solid on the way to the new platform. When the train turns back, the cab
-// also stays at the old end until the camera is out.
+// also stays at the old end until the camera is out. On a change from or to a tour, the train the rider left stays in
+// sight the same way.
 
 const placeCar = (R, m, j, c, e) => {
   const s = c + e * (TL / 2 - CAR / 2 - j * CAR);
   at(R, s, _a); at(R, s + e * 2, _b);
   m.position.copy(_a).y += 2.4; _b.y += 2.4; m.lookAt(_b);
 };
-let onTour = null, trainTick = 0;
+let shownRuns = [], trainTick = 0;
 const _g = new THREE.Matrix4(), hideCar = m => { m.position.set(0, -1e4, 0); m.lookAt(_b.set(0, -1e4, 1)); };
 
 // driveTrain(R, c, dir) takes the one train of an open line off its timetable and sets its centre c meters along the line,
@@ -540,15 +546,14 @@ export function freeTrain(R) {
 }
 const turning = (e, dir) => ride.dir && ride.dir !== dir && ride.face !== e || ride.blend?.flip && ride.blend.t < ride.blend.dur * .3;
 function moveTrains(dt) {
-  const tour = ride?.R.tour ? ride.R : null;
-  if (tour !== onTour) {
-    for (const R of onTour ? [onTour] : RUNS) for (const cars of R.trains) cars.forEach(hideCar);
-    onTour = tour;
-  }
-  clearGhosts(); trainTick++;
   const left = ride?.wait && ride.blend ? ride.left : null, gone = left ? ride.blend.t / ride.blend.dur : 0, inCab = left && gone < .4;
+  const runs = ride?.R.tour ? [ride.R] : [...RUNS];
+  if (left && !runs.includes(left)) runs.push(left);
+  for (const R of shownRuns) if (!runs.includes(R)) for (const cars of R.trains) cars.forEach(hideCar);
+  shownRuns = runs;
+  clearGhosts(); trainTick++;
   for (const g of GHOSTS.flat()) g.material.opacity = .5 + .5 * smooth(.5, .95, gone);
-  for (const R of tour ? [tour] : RUNS) {
+  for (const R of runs) {
     if (driven.has(R)) continue;
     R.t += dt * TRAFFIC.speed / .3 * (ride?.R === R ? (ride.boarding || ride.paused ? 0 : ride.mul) : 1) * (cyc(R) ? R.sign ?? 1 : 1);
     R.trains.forEach((cars, k) => {
@@ -856,17 +861,13 @@ export function startRide(st, way) {
 }
 
 // ---------- line changes ----------
-// An interchange is a station of another route with the same name within 60 m. Spur stations never count.
+// An interchange is a station of another line with the same name within 70 m. At the Beanstalk the Southwest Line stops
+// 61 m from the loops.
 
 export const changesAt = st => {
-  if (!st?.route || st.route.root || st.route.tour) return [];
-  const p = st.route.curve.getPointAt(st.u), out = [];
-  for (const o of STATIONS) {
-    const R = o.route;
-    if (R === st.route || R.root || o.name !== st.name || out.some(c => c.R === R) || !R.segs?.some(g => g.st === o)) continue;
-    if (R.curve.getPointAt(o.u).distanceTo(p) < 60) out.push({ st: o, R });
-  }
-  return out;
+  if (!st?.route) return [];
+  const p = st.route.curve.getPointAt(st.u), near = R => R.stops.find(o => o.name === st.name && R.curve.getPointAt(o.u).distanceTo(p) < 70);
+  return LINES.filter(R => R.name !== st.route.name).map(R => ({ st: near(R), R })).filter(c => c.st);
 };
 
 // A change moves the rider to the new platform to wait. Each way the new train can leave is an option, as a
@@ -881,7 +882,7 @@ export function changeLine(st) {
   for (const g of R.segs) {
     if (g.st === st && g.D == null) {
       if (R.closed) opts.push({ sign: 1, t: t0, way: 1 }, { sign: -1, t: t0 + g.T, way: -1 });
-      else opts.push({ sign: 1, t: t0, way: g.dir });
+      else opts.push({ sign: 1, t: t0, way: g.dir, end: g.end });
     }
     t0 += g.T;
   }
@@ -895,7 +896,8 @@ export function changeLine(st) {
 }
 
 // Times the chosen train to reach the platform in about 6 s, but before the train ahead could still stand there.
-// The rider stands on the platform side nearest the camera and looks back down the track at the train coming in.
+// The rider stands on the platform side nearest the camera and looks back down the track at the train coming in. At the
+// end of a line the train comes in from the side it leaves to. A tour's stop takes the platforms of its line's station.
 
 function waitFor() {
   const { R } = ride, w = ride.wait, o = w.opts[w.i], st = w.st, p = R.curve.getPointAt(st.u), g = R.segs.find(g => g.st === st && g.D == null);
@@ -903,10 +905,10 @@ function waitFor() {
   R.sign = o.sign;
   R.t = o.t - o.sign * lead;
   w.h.copy(w.t).multiplyScalar(o.way);
-  const a = Math.atan2(w.t.x, w.t.z), c = Math.cos(a), sn = Math.sin(a), sides = SIDES.filter((s, k) => st.sides[k]);
+  const a = Math.atan2(w.t.x, w.t.z), c = Math.cos(a), sn = Math.sin(a), sides = SIDES.filter((s, k) => (st.line ?? st).sides[k]);
   const side = (sides.length ? sides : SIDES).map(s => [s, Math.hypot(p.x + s * 5.5 * c - camera.position.x, p.z - s * 5.5 * sn - camera.position.z)]).sort((x, y) => x[1] - y[1])[0][0];
   w.C.set(p.x + side * 5.5 * c, p.y + 2.7, p.z - side * 5.5 * sn);
-  w.T.copy(p).addScaledVector(w.h, -60).y += 2.7;
+  w.T.copy(p).addScaledVector(w.h, o.end ? 60 : -60).y += 2.7;
   ride.blend = { fromC: camera.position.clone(), fromT: controls.target.clone(), t: 0, dur: 1.6 };
 }
 
@@ -1168,7 +1170,10 @@ addEventListener('keydown', e => {
   if (!ride || e.target.matches?.('input, textarea, select')) return;
   const turn = { ArrowLeft: [.12, 0], ArrowRight: [-.12, 0], ArrowUp: [0, .08], ArrowDown: [0, -.08] }[e.key];
   if (turn) { e.preventDefault(); release(); ride.yaw += turn[0]; ride.pitch = THREE.MathUtils.clamp(ride.pitch + turn[1], -1.2, 1.2); }
-  if (e.key === 'Escape') stopRide();
+
+  // With a card open, Escape closes the card alone (nav.js).
+
+  if (e.key === 'Escape' && document.getElementById('card').style.display !== 'block') stopRide();
 });
 
 // ---------- review scrubbing ----------
@@ -1201,10 +1206,11 @@ PATHS.ride = {
   stop: () => stopRide(),
   link: () => ({ ride: ride.R.name, at: +PATHS.ride.at().toFixed(2), dir: ride.R.sign ?? 1 }),
   async start(q) {
-    const R = [...TOURS, ...ROUTES].find(R => R.name === q.get('ride') && R.stops?.length);
+    const R = LINES.find(R => slugOf(R.name) === slugOf(q.get('ride')));
     if (!R) throw new Error(`no ride named ${q.get('ride')}`);
     startRide(R.stops[0]);
     if (cyc(R)) R.sign = +q.get('dir') < 0 ? -1 : 1;
-    PATHS.ride.seek(+q.get('at') || 0);
+    if (REVIEW.on || q.has('at')) PATHS.ride.seek(+q.get('at') || 0);
+    PATHS.ride.pause(REVIEW.on);
   },
 };

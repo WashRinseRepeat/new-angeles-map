@@ -1053,7 +1053,7 @@ export function landmarks(H) {
     // Al-Ghym: a sky-blue hotel with white trim. Its floors turn slowly, and lit rooms slide up and down the core.
 
     alghym: {
-      at: [345, 880], reach: 400, minSide: 40, label: 'Al-Ghym', labelY: 190,
+      at: [345, 880], reach: 400, minSide: 40, label: 'Al-Ghym', slug: 'al-ghym', labelY: 190,
       build(x, z, w, d, st, r) {
         const S = look(st, { base: [.15, .3, .42], win: [.85, .95, 1], lit: .6 });
         bld(0, 0, Math.min(w, 56), Math.min(d, 44), 9, S, r, { skin: SKINS.curtain, glow: 1, roof: false });

@@ -99,6 +99,10 @@ export function endOnboard() {
 
 export const onboarding = () => i >= 0;
 
+// True while a step waits for a drag or a zoom. A tap on the map then opens no card.
+
+export const practicing = () => !!steps[i]?.done;
+
 export function startOnboard() {
   steps = STEPS.filter(shown);
   i = 0;

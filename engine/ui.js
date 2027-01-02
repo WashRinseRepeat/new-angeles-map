@@ -6,7 +6,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { S, H } from './state.js';
 import { CENTRE, CENTRE_PLACE, CENTRE_R, CITY, CORES, DENSITY, PLACES, SITE, STANDALONE, STYLES, centroidOf, density, lerp, styleAt } from './core.js';
 import { SETTING, inPack } from './setting.js';
-import { EXTRAS, FOG, FOG_BASE, LOCK, OPT, PICK, QUALITY, QUALITY_LEVELS, SHADOWS, SURFACE, U, STEADY, aoPass, applyQuality, bloom, camera, compileScene, composer, controls, fadeTwin, flatGeo, hemi, label, labelRoot, labels, lockCamera, moon, recheckWarm, redrawShadows, renderer, scene, startCompile, inTurn, oneByOne, warm } from './render.js';
+import { EXTRAS, FOG, FOG_BASE, LOCK, OPT, PICK, QUALITY, QUALITY_LEVELS, SHADOWS, SURFACE, U, STEADY, aoPass, applyQuality, bloom, camera, compileScene, composer, controls, fadeTwin, flatGeo, hemi, label, labelRoot, labels, lockCamera, moon, recheckWarm, redrawShadows, renderer, scene, startCompile, inTurn, oneByOne, twinOf, warm } from './render.js';
 import { GLOW_U, SHAPES, TILE, TILES, glows, pools, put, showTiles, signs, untile, yawAt } from './instances.js';
 import { ARCHETYPES, ARCH_BASE, ARCH_WEIGHTS, MERGED_MAT, TALLY, decor, insidePoly, merged } from './grammar.js';
 import { aboard, endCut, rideDrawn, rideFocus, rideTick, riding } from './ride.js';
@@ -16,8 +16,10 @@ import { mountMusic } from './music.js';
 import { TRAFFIC, centre, hwCars, hwTraffic, moveCars, nearHighway, track, uploadUsed } from './transport.js';
 import { BLOCK_MAX, CITYTUNE, FRAMES, QUERY, SC, SITES, buildState, fillBytes, frontOf, generate } from './generator.js';
 import { packed } from './citycache.js';
-import { LANDMARKS, LANDMARK_LABELS } from './api.js';
+import { FOCUS, LANDMARKS, LANDMARK_LABELS } from './api.js';
 import { initNav, layerCards } from './nav.js';
+import { practicing } from './onboard.js';
+import { clicked } from './pick.js';
 import { DAY, FOG_HOLD, tick } from './daylight.js';
 import { movePeople } from './people.js';
 import { moveBoats } from './boats.js';
@@ -282,8 +284,9 @@ export function flyTo(target, dist = 150, dir = null, dur = 1.2) {
   flyCam(target.clone(), target.clone().addScaledVector(dir, dist), dur);
 }
 
-export const FOCUS = PLACES.find(p => p.slug === QUERY.get('focus'));
-if (FOCUS) { controls.target.set(FOCUS.x, 10, FOCUS.z); camera.position.set(FOCUS.x + 110, 190, FOCUS.z + 150); select(FOCUS); }
+// A ?focus= link starts near its subject (api.js), and nav.js opens the card once the texts are in.
+
+if (FOCUS) { controls.target.set(...FOCUS.look); camera.position.set(...FOCUS.eye); camera.lookAt(controls.target); }
 
 // An audio tour sets STEER.tour while one of its moves places the camera.
 
@@ -336,6 +339,7 @@ function declutter() {
   // On a ride only labels near the line show, and district names hide.
 
   const R = riding() ? RIDE_RANGE : null;
+  if (spotTimer) add(spot, -1, Infinity);
   for (const el of DISTRICT_LABELS.values()) add(el, 0, R ? -1 : Infinity);
   for (const el of QUARTER_LABELS) add(el, 1, R?.quarter ?? LABEL.quarter);
   for (const pin of pins) add(pin.userData.label, 2, R?.place ?? PLACE_RANGE);
@@ -352,20 +356,55 @@ function declutter() {
   }
 }
 
-// Labels let pointers and wheel through to the map, so they never block a gesture. A tap selects the label under it.
+// Labels let pointers and wheel through to the map, so they never block a gesture. A tap selects the label under it, or
+// the nearest one within REACH pixels.
 
-const labelAt = (x, y) => document.body.classList.contains('editing') ? null : [...labels.domElement.querySelectorAll('.place, .link')].find(el => {
-  const r = el.getBoundingClientRect();
-  return el.place && !el.classList.contains('faded') && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
-});
-renderer.domElement.addEventListener('pointerup', e => {
-  if (!down || OFFWORLD.active || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5) return;
-  const el = labelAt(e.clientX, e.clientY);
+const REACH = 10;
+const labelAt = (x, y) => {
+  if (document.body.classList.contains('editing')) return null;
+  let best = null, least = REACH;
+  for (const el of labels.domElement.querySelectorAll('.place, .link')) {
+    if (el.classList.contains('faded') || !el.place) continue;
+    const r = el.getBoundingClientRect(), d = Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom));
+    if (r.width && d < least) { best = el; least = d; }
+  }
+  return best;
+};
+
+// A click on the city itself answers too. A landmark or a campaign place opens its card, and any other building or
+// street shows its neighborhood's name for two seconds, 20 px over the pointer and clear of the screen's sides.
+
+const spot = label('', 'district quarter spot faded', new THREE.Vector3());
+let spotTimer = 0;
+function showName(text, at) {
+  const px = 2 * Math.tan(camera.fov * Math.PI / 360) * at.distanceTo(camera.position) / innerHeight;
+  spot.textContent = text; spot.__w = 0; spot.style.display = '';
+  const half = spot.offsetWidth / 2 + 8, x = (at.clone().project(camera).x + 1) / 2 * innerWidth;
+  const shift = Math.max(half - x, Math.min(0, innerWidth - half - x));
+  spot.obj.position.set(shift * px, 20 * px, 0).applyQuaternion(camera.quaternion).add(at);
+  spot.classList.remove('faded');
+  clearTimeout(spotTimer);
+  spotTimer = setTimeout(() => { spotTimer = 0; spot.classList.add('faded'); }, 2000);
+}
+renderer.domElement.addEventListener('pointerup', async e => {
+  if (!down || OFFWORLD.active || practicing() || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5) return;
+  const x = e.clientX, y = e.clientY, el = labelAt(x, y);
   if (el) return select(el.place);
-  ptr.set(e.clientX / innerWidth * 2 - 1, -e.clientY / innerHeight * 2 + 1);
+  ptr.set(x / innerWidth * 2 - 1, -y / innerHeight * 2 + 1);
   ray.setFromCamera(ptr, camera);
-  const hit = ray.intersectObjects([centre, decor], true).find(h => h.object.userData.place);
-  if (hit) select(hit.object.userData.place);
+  if (riding() || layer !== 'all' || document.body.classList.contains('editing')) {
+    const hit = ray.intersectObjects([centre, decor], true).find(h => h.object.userData.place);
+    return hit && select(hit.object.userData.place);
+  }
+  if (e.button) return;
+
+  // A new press drops the answer still on its way. The building of the open card stays as the visitor turned it, and a
+  // minimized card opens again.
+
+  const press = down, { place, name, at } = await clicked(ray, x, y);
+  if (down !== press) return;
+  if (!place) { if (name) showName(name, at); } else if (place.title !== shownPlace?.title) select(place);
+  else if (card.classList.contains('min')) cMin.click();
 });
 
 export const blendInput = document.getElementById('blend');
@@ -607,12 +646,17 @@ document.getElementById('tcopy').onclick = () => {
   navigator.clipboard.writeText(JSON.stringify({ ...tuned, fog: '#' + FOG.getHexString(), view }));
 };
 
-addEventListener('resize', () => {
+const fit = () => {
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight); labels.setSize(innerWidth, innerHeight);
   labelCam.identity(); S.owed = true;
   if (OPT.budget || QUALITY.ss > 1) applyQuality(QUALITY.level);
-});
+};
+addEventListener('resize', fit);
+
+// A phone turned while the map loads has another size by now.
+
+if (renderer.domElement.clientWidth !== innerWidth || renderer.domElement.clientHeight !== innerHeight) fit();
 
 // ---------- loop ----------
 
@@ -675,20 +719,21 @@ for (const [m, os] of users) {
 }
 
 // While a card thins the view, opaque built-in meshes off the ground draw with their fadeTwin. The list is taken
-// fresh each time, so tiles from a city rebuild join. Twins compile after the first frame, so the first card does not stall.
+// fresh each time, and tiles a city rebuild brings under an open card join it. Twins compile after the first frame, so
+// the first card does not stall.
 
-let swapped = null;
+let swapped = null, joined = null;
+const thins = ({ material: m }) => m && !Array.isArray(m) && m.visible && !m.transparent && !m.isShaderMaterial && twinOf(m) === m;
+const swapIn = o => { swapped.push([o, o.material]); o.material = fadeTwin(o.material); };
 function thin(on) {
+  if (on && swapped && joined !== TILES) { joined = TILES; for (const { mesh } of TILES) if (thins(mesh)) swapIn(mesh); }
   if (on === !!swapped) return;
   if (!on) { for (const [o, m] of swapped) o.material = m; swapped = null; return; }
-  const ground = new Set();
+  const ground = new Set(), list = [];
   for (const s of SURFACE) s.traverse(o => ground.add(o));
-  swapped = [];
-  scene.traverse(o => {
-    const m = o.material;
-    if (o.isMesh && !ground.has(o) && m && !Array.isArray(m) && m.visible && !m.transparent && !m.isShaderMaterial) swapped.push([o, m]);
-  });
-  for (const [o, m] of swapped) o.material = fadeTwin(m);
+  scene.traverse(o => { if (o.isMesh && !ground.has(o) && thins(o)) list.push(o); });
+  swapped = []; joined = TILES;
+  list.forEach(swapIn);
 }
 await Promise.all(READY);
 performance.mark('na:compile0');

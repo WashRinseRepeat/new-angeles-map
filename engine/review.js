@@ -5,7 +5,7 @@
 // into spikes/map/feedback/, on the live site into the VPS's map-feedback service behind Nic's login. A Claude
 // session reads both (feedback/README.md). Every entry keeps a link that opens the map at the same spot, paused.
 
-import { PATHS, activePath } from './paths.js';
+import { PATHS, activePath, startPath } from './paths.js';
 import { SHOTS, TUNE_KEY, setLayer, layer, viewText } from './ui.js';
 import { OPT, QUALITY, camera, controls, renderer } from './render.js';
 import { DAY } from './daylight.js';
@@ -236,23 +236,6 @@ function setView(v) {
   camera.lookAt(controls.target);
   controls.update();
 }
-const tripTab = () => document.querySelector('#nav [data-tab=offworld]');
-// A ride link with beanstalk=moon is a tube-lev ride. Its path exists once the Moon has built, which can take minutes,
-// and it runs at the Moon's stop, so the Beanstalk trip that brought the visitor there keeps going.
-
-const kindOf = q => q.has('ride') ? (q.get('beanstalk') === 'moon' ? 'tubelev' : 'ride') : q.has('listen') ? 'tour' : q.has('trip') ? 'trip' : null;
-async function startPath(q) {
-  const kind = kindOf(q);
-  if (!kind) return;
-  if (kind === 'trip' && !PATHS.trip) {
-    tripTab()?.click();
-    for (let i = 0; i < 300 && !PATHS.trip; i++) await new Promise(done => setTimeout(done, 100));
-  }
-  for (let i = 0; i < 3000 && kind === 'tubelev' && !PATHS.tubelev; i++) await new Promise(done => setTimeout(done, 100));
-  if (!PATHS[kind]) throw new Error(`${KIND[kind]} is not available on this page`);
-  for (const p of Object.values(PATHS)) if (p !== PATHS[kind] && p.live() && !(kind === 'tubelev' && p === PATHS.trip)) p.stop();
-  await PATHS[kind].start(q);
-}
 async function goTo(ent) {
   const c = ent.context;
   if (c.layer !== layer) setLayer(c.layer);
@@ -267,7 +250,7 @@ async function goTo(ent) {
 }
 
 // A replay link (?review=1&ride=…&at=…, &trip=…, or ?listen=…&at=…, which audiotour.js opens itself) starts its
-// path once the map runs. Only review links replay, because a public ride link boards its ride itself.
+// path once the map runs and holds it at its second. nav.js starts the same link without review=1.
 
 const Q = new URLSearchParams(location.search);
 if (!$('welcome')?.hidden) $('wSkip')?.click();

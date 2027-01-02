@@ -1,0 +1,27 @@
+{
+ "midway": {
+  "Docks": ["Midway Station Down", "Midway Station Up", "Spaceport"],
+  "Core": ["Operations Center", "Transfer Concourse"],
+  "Upper deck": ["The Orbital Luxury Hotel and Resort", "Casino Grande", "NBN Branch Office", "Derek Carlisle Residential Complex", "T. M. Gonzalez Mercantile Spire", "NBN broadcast arrays"],
+  "Underside": ["Exosphere Luxury Condominiums", "Vista Hotel", "Freefall"],
+  "Satellites": ["Honeymoon Hilton", "Sheer Heaven", "NBN platform", "Spin habitat"]
+ },
+ "castle": {
+  "Terminal": ["Challenger Beanstalk Terminal", "Beanstalk Maintenance Bay", "Traffic control tower", "Cargo yard and heavy track"],
+  "Castle Club": ["Castle Club", "Cloudtop", "Earthview", "Ballet theater", "Honeymoon hotel", "Carousel Boardrooms", "Tourist spacewalk"],
+  "Nearside": ["High Frontier", "Casino Club", "Medical facility", "Station Resident Habs A", "Station Resident Habs B", "Construction site", "Solar farm"],
+  "Farside": ["Farside Docking Ports", "Helium-3 pier", "Beanpod Launching Facility", "Dormitories", "Reactor"],
+  "Mines": ["Challenger Mines", "Lights Out", "Alpha Prospecting Processing Facility", "Humanity Labor", "Old carbon quarry", "Mass-driver trench"],
+  "Port McNair": ["Port McNair", "Strikers", "Counter-missile bank"],
+  "Shuttle Port": ["Challenger Memorial Shuttle Port", "Lunar Club", "Shipyard", "Memorial lights"],
+  "Around the rock": ["Construction platform", "Spaxi pad", "Escape pods", "Stabilizing rockets", "The core"]
+ },
+ "moon": {
+  "Lunacent": ["Lunacent", "Harriman Dome", "Angel Arena", "Haas-Bioroid R&D Laboratories", "Sunwoods Golf Course", "Fra Mauro", "Columbiad Arcology", "New Angeles Plaza", "Prosperity Memorial Park", "Earthrise Hotel", "Wyldside", "Eliza's Toolbox"],
+  "Starport Kaguya": ["Starport Kaguya", "Blue Sun Primary Fusion Plant", "The Gyre", "The First Ferry", "StarScape Shopping", "Treaty of Heinlein", "Heinlein Authority", "Clone Hanamachi", "Flying Saucer Diner", "Tycho Hilton", "Lunar Madre", "IFT Estelar", "Shuttle Pad 4", "Shuttle Pad 2"],
+  "Tranquility Home": ["Tranquility Home", "Tsuki-no-Miyako", "Jinteki Development Complex", "Armstrong Base", "Abandoned Subsidiary Station", "The Battleground", "Tranquility Home Museum", "Grave of the First Lunar Death"],
+  "The Docklands": ["The Docklands", "Docklands Surface Sprawl", "Starshield Complex", "Voronin Brothers' Dome", "Weyland Freeport", "Argus Security", "The Quiet Field", "Stormriders"],
+  "Melange Fields": ["Melange Mining", "Canister Launch Track", "Prosperity Mining Depot", "Melange Subsidiary Station", "Mirrorworks", "Melange Boneyard"],
+  "Beyond Heinlein": ["Lovell Overlook", "Mons Wolff Observatory", "Promontorium Agarum", "L'Hôtel Tycho", "Club Luna", "Clarke Tower", "Xiangong City Ruins", "Leonovsk Station Ruins", "Serenity Beachhead", "The Cinch", "Peakworks", "Skylight", "Dandelion Crater", "Wolff Slide", "Wolff Relay Line"]
+ }
+}

@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { S, H } from './state.js';
 import { AXIS_HI, AXIS_LO, lerp } from './core.js';
 import { SETTING } from './setting.js';
-import { FOCUS_GLSL, FOG_GLSL, PROP_FADE, PROP_MAX, PROP_U, QUALITY, SHADOWS, SHADOW_GLSL, U, camera, scene, shadowUniforms, shrinkProps } from './render.js';
+import { FOCUS_GLSL, FOG_GLSL, PROP_FADE, PROP_MAX, PROP_U, QUALITY, SHADOWS, SHADOW_GLSL, U, camera, scene, shadowUniforms, shrinkProps, twinOf } from './render.js';
 import { RELIEF, surfaceAt } from './relief.js';
 import { NEARBY, SPLITS } from './chunks.js';
 
@@ -892,7 +892,7 @@ export function* tiling(free = true) {
         idx.forEach((i, j) => { for (let c = 0; c < k; c++) out[j * k + c] = at.array[i * k + c]; });
         g.setAttribute(name, new THREE.InstancedBufferAttribute(out, k));
       }
-      const m = new THREE.InstancedMesh(g, src.material, idx.length);
+      const m = new THREE.InstancedMesh(g, twinOf(src.material), idx.length);
       idx.forEach((i, j) => {
         for (let c = 0; c < 16; c++) m.instanceMatrix.array[j * 16 + c] = a[i * 16 + c];
         if (spot) { spot[i * 2] = next.length; spot[i * 2 + 1] = j; }
@@ -978,7 +978,7 @@ export function* restoreTiles({ sources, tiles, flicker, texts, full }) {
     const src = INSTANCED[t.src], g = new THREE.BufferGeometry(), n = t.idx.length;
     g.index = src.geometry.index;
     for (const [name, at] of Object.entries(src.geometry.attributes)) g.setAttribute(name, at.isInstancedBufferAttribute ? new THREE.InstancedBufferAttribute(t.arrays[name], at.itemSize) : at);
-    const m = new THREE.InstancedMesh(g, src.material, 0);
+    const m = new THREE.InstancedMesh(g, twinOf(src.material), 0);
     m.instanceMatrix = new THREE.InstancedBufferAttribute(t.arrays.instanceMatrix, 16);
     m.count = n;
     if (t.arrays.instanceColor) m.instanceColor = new THREE.InstancedBufferAttribute(t.arrays.instanceColor, 3);

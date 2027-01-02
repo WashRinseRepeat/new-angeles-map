@@ -1,19 +1,19 @@
 // Player navigation: search, atlas, session tours, minimap and filter chips.
 
 import * as THREE from 'three';
-import { CENTRE_PLACE, CITY, PLACES, SITE, centroidOf } from './core.js';
+import { CENTRE_PLACE, CITY, PLACES, SITE, centroidOf, slugOf } from './core.js';
 import { SETTING, atRoot, inPack } from './setting.js';
 import { camera, controls, scene } from './render.js';
 import { insidePoly } from './grammar.js';
 import { groundAt } from './relief.js';
-import { FIND_FAMILIES, LANDMARK_SITES } from './api.js';
+import { FIND_FAMILIES, FOCUS, LANDMARK_SITES } from './api.js';
 import { DISTRICT_LABELS, LOCAL, card, flyTo, hideCard, loadLayer, pins, refreshPicture, select, viewPlace } from './ui.js';
 import { fireworks } from './fireworks.js';
 import { EPISODES, initAudioTour, resumeAt, startAudioTour, stopAudioTour } from './audiotour.js';
-import { ROUTES } from './transport.js';
-import { TOURS, startRide, stopRide } from './ride.js';
+import { LINES, startRide, stopRide } from './ride.js';
 import { closeTrainMap, openTrainMap } from './trainmap.js';
 import { OFFWORLD } from './offworld.js';
+import { REVIEW, kindOf, startPath } from './paths.js';
 import { endOnboard, guideAt, initOnboard, onboarding, startOnboard } from './onboard.js';
 
 const $ = id => document.getElementById(id);
@@ -143,8 +143,8 @@ const pageOf = d => INDEX.locations.find(l => l.slug === d.id || l.slug === `${d
 // ---------- search ----------
 
 const q = $('q'), results = $('results');
-const KIND = ['Location', 'Landmark', 'District', 'Underground', 'Place', 'View'], HINT = q.placeholder;
-let ROWS = [], own = null, hits = [], sel = 0;
+const KIND = ['Location', 'Landmark', 'District', 'Underground', 'Place', 'View', 'Neighborhood', 'Off-world'], HINT = q.placeholder;
+let ROWS = [], HOODS = [], FAR = [], own = null, hits = [], sel = 0;
 function buildRows() {
   ROWS = [
     ...CARDS.filter(p => !LANDMARK_SITES.some(l => l.place === p)).map(p => ({ kind: 'Location', name: p.title, alt: locOf(p.slug)?.title, sub: p.district || districtAt(p.top.x, p.top.z)?.name, go: () => select(p) })),
@@ -154,6 +154,43 @@ function buildRows() {
     ]),
     ...[...UNDER.values()].flatMap(u => Object.entries(u.lore ?? {}).map(([key, lore]) => ({ kind: 'Underground', name: key, sub: lore.kicker, go: () => openUnder(u, key) }))),
   ];
+  HOODS = hoodRows();
+}
+
+// A neighborhood of several circles flies to its largest.
+
+function hoodRows() {
+  const largest = new Map();
+  for (const a of CITY.subareas ?? []) if (!(largest.get(a.name)?.r >= a.r)) largest.set(a.name, a);
+  return [...largest.values()].map(({ name, district, at: [x, z], r }) => {
+    const d = DISTRICTS.find(d => d.id === district);
+    return { kind: 'Neighborhood', name, sub: d ? nameOf(d) : 'New Angeles', go: () => { hideCard(); if (phone()) tab(''); flyTo(V(x, z, groundAt(x, z)), Math.max(600, r * 3.5)); } };
+  });
+}
+
+// Places up the Beanstalk load on the first use of the search box, from a list beside the tab's menu. A hit opens the
+// tab with its stop chosen. sought holds the place until the ride there arrives and brings the stop's own rows.
+
+const STOPS = { midway: ['Midway Station', 'Up the Beanstalk'], castle: ['The Castle', 'Top of the Beanstalk'], moon: ['Heinlein', 'The Moon'] };
+let far = null, sought = null;
+function toStop(stop, name) {
+  const b = rail.querySelector('[data-tab=offworld]');
+  hideCard();
+  if (rail.dataset.tab !== 'offworld') b.click();
+  const radio = rail.querySelector(`input[name=bsStop][value=${stop}]`);
+  if (radio) { radio.checked = true; radio.dispatchEvent(new Event('change', { bubbles: true })); }
+  sought = name ? { stop, name } : null;
+}
+function loadFar() {
+  const menu = SETTING.offworld?.menu;
+  if (far || !menu || !rail.querySelector('[data-tab=offworld]')) return;
+  far = fetch(inPack(menu.replace(/[^/]+$/, 'places.json'))).then(r => (r.ok ? r.json() : Promise.reject())).then(list => {
+    FAR = Object.entries(STOPS).flatMap(([stop, [title, where]]) => [
+      { kind: 'Off-world', name: title, sub: where, go: () => toStop(stop) },
+      ...Object.entries(list[stop] ?? {}).flatMap(([part, names]) => names.map(name => ({ kind: 'Off-world', name, sub: `${title} · ${part}`, go: () => toStop(stop, name) }))),
+    ]);
+    if (q.value) search();
+  }).catch(() => { far = null; });
 }
 
 // Search ignores case and accents, and takes a straight apostrophe for a curly one.
@@ -183,25 +220,39 @@ function score(name, t) {
 }
 function search() {
   const t = plain(q.value.trim());
-  hits = !t ? [] : (own ?? ROWS).map(r => ({ r, s: Math.min(...[r.name, r.alt].filter(Boolean).map(n => score(n, t)).map(s => s < 0 ? 99 : s)) }))
-    .filter(h => h.s < 99).sort((a, b) => a.s - b.s).slice(0, 10);
+  const rank = (rows, max, n) => rows.map(r => ({ r, s: Math.min(...[r.name, r.alt].filter(Boolean).map(x => score(x, t)).map(s => s < 0 ? 99 : s)) }))
+    .filter(h => h.s < max).sort((a, b) => a.s - b.s).slice(0, n);
 
-  // Groups follow their best hit, so an exact district name leads over a location that merely contains it.
+  // Neighborhoods and off-world places rank apart, so they take no room from the city's rows. They skip loose matches.
+
+  hits = !t ? [] : [...rank(own ?? ROWS, 99, 10), ...(own ? [] : rank([...HOODS, ...FAR], 3, 6))];
+
+  // Groups follow their best hit, so an exact district name leads over a location that merely contains it. Off-world
+  // places lead only with an exact name or where the city has a looser match.
 
   const best = {};
-  for (const h of hits) best[h.r.kind] = Math.min(best[h.r.kind] ?? 99, h.s);
+  for (const h of hits) best[h.r.kind] = Math.min(best[h.r.kind] ?? 99, h.s + (h.s && h.r.kind === 'Off-world' ? .6 : 0));
   hits = hits.sort((a, b) => best[a.r.kind] - best[b.r.kind] || KIND.indexOf(a.r.kind) - KIND.indexOf(b.r.kind) || a.s - b.s).map(h => h.r);
   sel = 0;
   let last = '';
   results.innerHTML = hits.map((r, i) => `${r.kind !== last ? `<div class="grp">${(last = r.kind)}</div>` : ''}<button class="r${i ? '' : ' sel'}" data-i="${i}"><span>${marked(r.name, t)}</span><small>${esc(r.sub)}</small></button>`).join('')
     || (t ? '<div class="none">No match</div>' : '');
 }
-function pick(r) { r.go(); q.value = ''; search(); q.blur(); }
+function pick(r) { sought = null; r.go(); q.value = ''; search(); q.blur(); }
 
 // An offworld stop searches its own rows under its own hint. null gives the city's back.
 
-function searchIn(rows, hint) { own = rows; q.placeholder = rows ? hint : HINT; q.value = ''; search(); }
-q.oninput = search;
+function searchIn(rows, hint) {
+  own = rows; q.placeholder = rows ? hint : HINT; q.value = ''; search();
+  const hit = sought && rows?.find(r => r.name === sought.name);
+  if (hit) { sought = null; setTimeout(hit.go); }
+}
+q.onfocus = loadFar;
+q.oninput = () => { loadFar(); search(); };
+
+// A touch on the city outside a ride drops the place a search was heading for. So does another tab.
+
+addEventListener('pointerdown', e => { if (e.target.tagName === 'CANVAS' && !document.body.classList.contains('focus')) sought = null; }, true);
 q.onkeydown = e => {
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
     sel = (sel + (e.key === 'ArrowDown' ? 1 : hits.length - 1)) % Math.max(hits.length, 1);
@@ -253,6 +304,7 @@ function openDistrict(d) {
 const rail = $('nav');
 function tab(name, force) {
   const open = force || (name && rail.dataset.tab !== name);
+  if (open && name !== 'offworld') sought = null;
   rail.dataset.tab = open ? name : '';
   for (const b of rail.querySelectorAll('[data-tab]')) b.classList.toggle('on', open && b.dataset.tab === name);
 }
@@ -266,7 +318,6 @@ let tour = null, route = null;
 // A stop is a place card, a map landmark (by its label, slugged like the importer slugs file names) or a district.
 // Repeated links to the same stop in a row merge.
 
-const slugOf = t => t.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 function stopsOf(recap) {
   const out = [];
   for (const s of recap.stops) {
@@ -285,7 +336,8 @@ function stopsOf(recap) {
 let RECAPS = [];
 const WALKS = (SETTING.walks ?? []).map(w => ({ ...w, walk: true }));
 function buildSessions() {
-  RECAPS = [...INDEX.recaps].sort((a, b) => b.session - a.session).slice(0, 1);
+  const recaps = [...INDEX.recaps].sort((a, b) => b.session - a.session);
+  RECAPS = recaps.slice(0, 1);
   const guide = EPISODES.filter(e => !e.session);
   const audioTours = guide.map(e => `<div class="ses audio"><div class="kicker">Episode ${e.n} · ${Math.round(e.min)} min</div><b>${esc(e.title)}</b>
     <p>${esc(e.route)}</p><div class="listen" data-ep="${EPISODES.indexOf(e)}"></div></div>`).join('');
@@ -298,6 +350,13 @@ function buildSessions() {
     return `<div class="ses"><div class="kicker">S-${String(r.session).padStart(2, '0')}</div><b>${esc(r.title.replace(/^S-\d+\s*/, '').replace(/ Recap$/, ''))}</b>
       <p>${esc(r.summary)}</p>${pod}<button data-r="${i}" ${n ? '' : 'disabled'}>▶ Play tour · ${n} stop${n === 1 ? '' : 's'}</button></div>`;
   }).join('');
+  // An older session with a podcast keeps it here, without the stop-by-stop tour.
+
+  const past = recaps.slice(1).flatMap(r => {
+    const k = EPISODES.findIndex(e => e.session === +r.session), e = EPISODES[k];
+    return e ? [`<div class="ses audio"><div class="kicker">${esc(e.show)} · Episode ${e.n} · ${Math.round(e.min)} min</div><b>${esc(e.title)}</b>
+      <div class="listen" data-ep="${k}"></div></div>`] : [];
+  });
   const walkTours = WALKS.map((w, i) => {
     const n = stopsOf(w).length;
     return `<div class="ses"><div class="kicker">Walking tour</div><b>${esc(w.title)}</b><p>${esc(w.summary ?? '')}</p>
@@ -305,7 +364,7 @@ function buildSessions() {
   }).join('');
   sessions.innerHTML = (guide.length ? `<details class="d" open><summary><span>Audio guide</span><b>${guide.length}</b></summary>${audioTours}</details>` : '')
     + (WALKS.length ? `<details class="d"${guide.length ? '' : ' open'}><summary><span>Walking tours</span><b>${WALKS.length}</b></summary>${walkTours}</details>` : '')
-    + (RECAPS.length ? `<details class="d"><summary><span>Session tours</span><b>${RECAPS.length}</b></summary>${sessionTours}</details>` : '');
+    + (RECAPS.length ? `<details class="d"><summary><span>Session tours</span><b>${RECAPS.length + past.length}</b></summary>${sessionTours}${past.join('')}</details>` : '');
   listenButtons();
 }
 
@@ -350,7 +409,7 @@ function startTour(recap) {
 }
 function showStop() {
   const { recap, stops, i } = tour, s = stops[i];
-  card.style.display = 'none';
+  hideCard();
   $('tKick').textContent = `${recap.walk ? recap.title : `S-${String(recap.session).padStart(2, '0')}`} · Stop ${i + 1} / ${stops.length}`;
   $('tName').textContent = s.name;
   $('tHead').textContent = s.h;
@@ -389,11 +448,9 @@ function endTour() {
 // ---------- maglev ride: pick a station, then ride the train from there ----------
 
 const ridePick = $('ridePick');
-// The picker offers every route with stops, then the tours. A tour that takes a route's name stands in for it.
-// The Grand Loop leads the list.
+// The picker offers every line. The Grand Loop leads the list.
 
-const RIDES = [...ROUTES.filter(R => R.stops?.length && !TOURS.some(T => T.name === R.name)), ...TOURS]
-  .sort((a, b) => (b.name === 'Grand Loop') - (a.name === 'Grand Loop'));
+const RIDES = [...LINES].sort((a, b) => (b.name === 'Grand Loop') - (a.name === 'Grand Loop'));
 rail.querySelector('[data-tab=ride]').hidden = !RIDES.length;
 ridePick.innerHTML = RIDES.map((R, i) => `<details class="d"${i ? '' : ' open'}><summary><span>${esc(R.name)}</span><b>${R.stops.length}</b></summary>
   <div class="stns">${R.stops.map(st => `<button data-r="${i}" data-s="${R.stops.indexOf(st)}">${esc(st.name)}</button>`).join('')}</div></details>`).join('');
@@ -474,14 +531,15 @@ initAudioTour({
 });
 
 // The first visit opens a welcome card. "Show me around" starts the guided tour (onboard.js), and a card with a
-// tour button can start the audio guide instead. A deep link to a place or a Beanstalk stop skips the card, and ?new=1 shows it again.
+// tour button can start the audio guide instead. A link to a place, a ride, a trip or a Beanstalk stop skips the card, and
+// ?new=1 shows it again.
 
 const WELCOME_KEY = `${SETTING.storage}-map-welcomed`, welcome = $('welcome');
 const closeWelcome = () => { welcome.hidden = true; try { localStorage.setItem(WELCOME_KEY, '1'); } catch {} };
 let welcomed = true;
 try { welcomed = !!localStorage.getItem(WELCOME_KEY); } catch {}
 const params = new URLSearchParams(location.search);
-welcome.hidden = params.get('new') !== '1' && (welcomed || ['focus', 'listen', 'beanstalk', 'stop'].some(k => params.has(k)));
+welcome.hidden = params.get('new') !== '1' && (welcomed || ['focus', 'listen', 'ride', 'trip', 'beanstalk', 'stop'].some(k => params.has(k)));
 
 // A setting without an audio guide offers only the way in on foot.
 
@@ -673,4 +731,13 @@ export async function initNav() {
   rail.querySelector('[data-tab=sessions]').hidden = !EPISODES.length && !RECAPS.length && !WALKS.length;
   buildRows();
   buildAtlas();
+  openLink();
+}
+
+// A link opens its card, or starts its maglev ride or Beanstalk trip. review.js starts the path of a review link, and
+// beanstalk.js a ride on the Moon. A link whose ride or trip does not exist gives the start view with its welcome card.
+
+function openLink() {
+  if (FOCUS) select(FOCUS.place ?? (FOCUS.mark ? markCard(FOCUS.mark) : districtCard(DISTRICTS.find(d => d.id === FOCUS.district.id))));
+  if (!REVIEW.on && ['ride', 'trip'].includes(kindOf(params))) startPath(params).catch(() => { tab(''); welcome.hidden = welcomed; });
 }

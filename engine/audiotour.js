@@ -8,6 +8,8 @@ import { CENTRE, STANDALONE } from './core.js';
 import { groundAt } from './relief.js';
 import { SETTING } from './setting.js';
 import { camera, controls } from './render.js';
+import { SHAPES, TILES } from './instances.js';
+import { merged } from './grammar.js';
 import { LOCAL, STEER, blocked, flying, flyTo, hideCard, tourFade, viewPlace } from './ui.js';
 import { fireworks } from './fireworks.js';
 import { clearStoryFx, storyFx, updateStoryFx } from './storyfx.js';
@@ -81,7 +83,7 @@ const MOVES = {
 
   sky: c => {
     const O = V(c.x ?? WIDE_T.x, c.y ?? WIDE_T.y, c.z ?? WIDE_T.z), r0 = c.r ?? 3000;
-    return { blend: c.blend ?? 3, pose(e, C, T) {
+    return { O, blend: c.blend ?? 3, pose(e, C, T) {
       const k = ease(e), a = ((c.az ?? 0) + (c.turn ?? 30) * k) * Math.PI / 180, el = mix(c.el ?? .6, c.el2 ?? c.el ?? .6, k);
       C.copy(V(Math.cos(a), el, Math.sin(a)).normalize().multiplyScalar(mix(r0, c.r2 ?? r0, k)).add(O));
       T.copy(O);
@@ -95,7 +97,7 @@ const MOVES = {
     const p = hooks.find(c.name);
     if (!p) return null;
     const h = p.top.y, O = V(p.frame?.cx ?? p.top.x, (p.ground ?? 0) + h * .35, p.frame?.cz ?? p.top.z), r = c.r ?? THREE.MathUtils.clamp(h * 2.2, 220, 1400);
-    return { blend: c.blend ?? 3, pose(e, C, T) {
+    return { O, blend: c.blend ?? 3, pose(e, C, T) {
       const k = ease(e), a = (c.az ?? 0) + (c.turn ?? 40) * k, el = mix(c.el ?? .5, c.el2 ?? c.el ?? .5, k);
       C.copy(V(Math.cos(a * Math.PI / 180), el, Math.sin(a * Math.PI / 180)).normalize().multiplyScalar(r).add(O));
       T.copy(O);
@@ -111,7 +113,7 @@ const MOVES = {
     const h = p.top.y, O = V(p.frame?.cx ?? p.top.x, (p.ground ?? 0) + h * .35, p.frame?.cz ?? p.top.z), r = c.r ?? THREE.MathUtils.clamp(h * 2.2, 220, 1400);
     const a = (c.az ?? 0) * Math.PI / 180, C0 = V(Math.cos(a), c.el ?? .5, Math.sin(a)).normalize().multiplyScalar(r).add(O);
     const look = O.clone().sub(C0), yaw0 = Math.atan2(look.z, look.x), pitch0 = Math.atan2(look.y, Math.hypot(look.x, look.z));
-    return { blend: c.blend ?? 3, pose(e, C, T) {
+    return { O, blend: c.blend ?? 3, pose(e, C, T) {
       const k = ease(e), yaw = yaw0 + (c.turn ?? 0) * k * Math.PI / 180, pitch = pitch0 + (c.tilt ?? 0) * k * Math.PI / 180;
       C.copy(C0);
       T.set(Math.cos(yaw) * Math.cos(pitch), Math.sin(pitch), Math.sin(yaw) * Math.cos(pitch)).multiplyScalar(r).add(C0);
@@ -128,7 +130,7 @@ const MOVES = {
     const a = (c.az ?? 0) * Math.PI / 180, C0 = V(Math.cos(a), c.el ?? .5, Math.sin(a)).normalize().multiplyScalar(r).add(O);
     const fwd = O.clone().sub(C0).setY(0).normalize(), right = V(-fwd.z, 0, fwd.x);
     const move = fwd.multiplyScalar(c.push ?? 0).add(right.multiplyScalar(c.side ?? 0)).add(V(0, c.rise ?? 0, 0));
-    return { blend: c.blend ?? 3, pose(e, C, T) {
+    return { O, blend: c.blend ?? 3, pose(e, C, T) {
       const k = ease(e);
       C.copy(C0).addScaledVector(move, k - .5);
       T.copy(O).addScaledVector(move, k - .5);
@@ -165,13 +167,84 @@ const _C = V(0, 0, 0), _T = V(0, 0, 0), _P = { y: null };
 
 const walled = (C, T) => { const d = C.distanceTo(T); return d > 1 && blocked(T, C.clone().sub(T).normalize(), d, d * .4); };
 
-// Cues were framed for one city plan. A move whose camera would pass behind a tower rises by the least lift
-// that clears its whole path, and keeps that lift for the whole move.
+// Cues were framed for one city plan. A move whose camera would pass behind a tower takes the first change that
+// clears its whole path and keeps it: a small lift, then a turn round its place O with or without one, then a big
+// lift. A move without a place is only lifted.
 
-function liftFor(m) {
-  const C = V(0, 0, 0), T = V(0, 0, 0), P = { y: null };
-  const clear = lift => [0, .2, .4, .6, .8, 1].every(e => { m.pose(e, C, T, P); C.y += lift; return !walled(C, T); });
-  return [0, 25, 50, 100, 150, 200, 300].find(clear) ?? 300;
+const LOW = 8, change = (turn, lift) => ({ turn: THREE.MathUtils.degToRad(turn), lift });
+const SMALL = [[0], [15, -15], [30, -30], [45, -45], [60, -60]].flatMap(turns => [0, 25, 50].flatMap(lift => turns.map(a => change(a, lift))));
+const BIG = [100, 150, 200, 300].map(lift => change(0, lift));
+const shift = ({ O, turn, lift }, C, T) => {
+  if (turn) for (const v of [C, T]) v.sub(O).applyAxisAngle(UP, turn).add(O);
+  C.y += lift;
+};
+
+// The first search also keeps the space left and right of a changed view clear half way to the target, so no wall
+// beside the camera fills the shot. The camera itself never crosses a wall on its path. Of the small changes, one whose
+// ease from the spot before crosses none comes first. A jump (ease false) skips that test, and so does a long flight.
+
+function reframe(m, ease) {
+  const at = s => { const C = V(0, 0, 0), T = V(0, 0, 0); m.pose(Math.min(1, s / m.dur), C, T, {}); return [C, T, s]; };
+  const steps = (a, b, n) => Array.from({ length: n + 1 }, (_, i) => at(a + (b - a) * i / n));
+  const path = steps(0, m.dur, 5), O = m.O ?? path[0][1], near = ease && m.fromC.distanceTo(O) < 400;
+  const along = steps(m.blend, Math.max(m.blend, m.dur), 40), into = near ? steps(0, m.blend, 16) : [];
+  const hit = wallsNear(O, [...path.flatMap(([C, T]) => [C, T.clone().lerp(C, .4)]), ...near ? [m.fromC] : []]), c = V(0, 0, 0), t = V(0, 0, 0), side = V(0, 0, 0);
+  const free = (o, way) => way.every(([C, T, s], i) => {
+    side.copy(c);
+    shift({ O: m.O, ...o }, c.copy(C), t.copy(T));
+    if (s < m.blend) c.lerpVectors(m.fromC, c, smooth(0, m.blend, s));
+    return !i || c.distanceTo(side) < .05 || !hit(side, c);
+  });
+  const clear = (o, wide) => path.every(([C, T]) => {
+    shift({ O: m.O, ...o }, c.copy(C), t.copy(T));
+    if (c.y - groundAt(c.x, c.z) < LOW || hit(c, side.lerpVectors(t, c, .4))) return false;
+    return !wide || [-.125, .125].every(k => !hit(c, side.set(t.z - c.z, 0, c.x - t.x).multiplyScalar(k).addScaledVector(c, .5).addScaledVector(t, .5)));
+  });
+  const small = SMALL.filter(o => m.O || !o.turn);
+  let spare;
+  for (const o of small) if (clear(o, o !== small[0]) && free(o, along)) {
+    if (o === small[0] || free(o, into)) return o;
+    spare ??= o;
+  }
+  return spare ?? [...small, ...BIG].find(o => clear(o) && free(o, along)) ?? BIG.at(-1);
+}
+
+// Gathers the walls in the space a move can turn through: no farther from O than its spots and no lower. It returns
+// a test for the line from a to b. Each building part fills a unit box under its matrix. The lot-shaped towers are
+// triangles in one mesh.
+
+const WALLS = new Set(Object.values(SHAPES).map(s => s.material));
+function wallsNear(O, spots) {
+  const far = Math.max(...spots.map(p => Math.hypot(p.x - O.x, p.z - O.z))), low = Math.min(...spots.map(p => p.y)), parts = [], tris = [];
+  for (const { mesh, detail } of TILES) {
+    if (detail || !WALLS.has(mesh.material)) continue;
+    if (!mesh.boundingSphere) mesh.computeBoundingSphere();
+    const { center, radius } = mesh.boundingSphere, a = mesh.instanceMatrix.array;
+    if (Math.hypot(center.x - O.x, center.z - O.z) > radius + far) continue;
+    for (let k = 0; k < mesh.count * 16; k += 16) {
+      const top = a[k + 13] + (Math.abs(a[k + 1]) + Math.abs(a[k + 5]) + Math.abs(a[k + 9])) / 2, reach = (Math.hypot(a[k], a[k + 2]) + Math.hypot(a[k + 8], a[k + 10])) / 2;
+      if (top > low && Math.hypot(a[k + 12] - O.x, a[k + 14] - O.z) < far + reach) parts.push(new THREE.Matrix4().fromArray(a, k).invert());
+    }
+  }
+  const P = merged?.geometry.attributes.position.array ?? [], box = new THREE.Box3(V(O.x - far, low, O.z - far), V(O.x + far, 1e5, O.z + far));
+  for (let k = 0; k < P.length; k += 9) {
+    const t = new THREE.Triangle(V(P[k], P[k + 1], P[k + 2]), V(P[k + 3], P[k + 4], P[k + 5]), V(P[k + 6], P[k + 7], P[k + 8]));
+    if (box.intersectsTriangle(t)) tris.push(t);
+  }
+  const p = V(0, 0, 0), q = V(0, 0, 0), ray = new THREE.Ray();
+  const through = () => {
+    let from = 0, to = 1;
+    for (const k of ['x', 'y', 'z']) {
+      const d = q[k] - p[k] || 1e-9, u = (-.5 - p[k]) / d, v = (.5 - p[k]) / d;
+      from = Math.max(from, Math.min(u, v)); to = Math.min(to, Math.max(u, v));
+    }
+    return from < to;
+  };
+  return (a, b) => {
+    if (parts.some(m => (p.copy(a).applyMatrix4(m), q.copy(b).applyMatrix4(m), through()))) return true;
+    ray.set(a, q.subVectors(b, a).normalize());
+    return tris.some(t => ray.intersectTriangle(t.a, t.b, t.c, false, p) && p.distanceTo(a) < a.distanceTo(b));
+  };
 }
 
 function apply(c) {
@@ -182,7 +255,7 @@ function apply(c) {
   const move = MOVES[c.verb]?.(c);
   if (move) {
     anim = { ...move, t0: c.t, dur: c.dur, fromC: camera.position.clone(), fromT: controls.target.clone() };
-    anim.lift = liftFor(anim);
+    Object.assign(anim, reframe(anim, !quick));
     if (quick) anim.blend = Math.min(anim.blend, .6);
     drift = false;
   }
@@ -208,7 +281,7 @@ function play(t) {
   const since = t - anim.t0, e = THREE.MathUtils.clamp(since / anim.dur, 0, 1);
   _P.y = null;
   anim.pose(e, _C, _T, _P);
-  _C.y += anim.lift;
+  shift(anim, _C, _T);
   if (anim.pod) CENTRE_API.pod?.(_P.y);
   if (!follow) return;
   const w = anim.blend ? smooth(0, anim.blend, since) : 1;
@@ -302,6 +375,7 @@ export async function startAudioTour(e, resume = false, autoplay = true) {
   $('atKick').textContent = `${e.show ?? 'Audio guide'} · Episode ${e.n}`;
   $('atTitle').textContent = e.title;
   bar.hidden = false;
+  startCC();
   follow = true; followBtn.hidden = true; label = ''; fired = -1; heard = 0;
   const data = await fetch(`${src(e)}.cues.json?v=2`, { cache: 'no-cache' }).then(r => r.json());
   cams = data.cams.map(parse);
@@ -347,12 +421,26 @@ $('atBack').onclick = () => jump(audio.currentTime - 15);
 $('atFwd').onclick = () => jump(Math.min(audio.currentTime + 15, (audio.duration || 1e9) - .5));
 seek.oninput = () => jump(+seek.value);
 
-// Subtitles start off. The choice is remembered.
+// Subtitles start on where the voice may go unheard: on a phone, or with the sound muted. A visitor's choice is
+// remembered and wins.
 
-const CC_KEY = `${SETTING.storage}-tour-cc`;
+const CC_KEY = `${SETTING.storage}-tour-cc`, PHONE = matchMedia('(pointer: coarse) and (max-width: 600px), (pointer: coarse) and (max-height: 500px)');
 const setCC = on => { cc.setAttribute('aria-pressed', on); try { localStorage.setItem(CC_KEY, on ? '1' : '0'); } catch {} };
-try { cc.setAttribute('aria-pressed', localStorage.getItem(CC_KEY) === '1'); } catch {}
+function startCC() {
+  let chosen = null;
+  try { chosen = localStorage.getItem(CC_KEY); } catch {}
+  cc.setAttribute('aria-pressed', chosen ? chosen === '1' : PHONE.matches || audio.muted || !audio.volume);
+}
 cc.onclick = () => setCC(cc.getAttribute('aria-pressed') !== 'true');
+
+// In a small window the subtitles stand on top of the player, which grows with a long title and the follow button, or on
+// top of the card docked over it.
+
+const stack = new ResizeObserver(() => requestAnimationFrame(() => {
+  const top = Math.min(...[bar, $('card')].filter(el => el.offsetHeight).map(el => el.getBoundingClientRect().top));
+  if (isFinite(top)) sub.style.setProperty('--player', `${innerHeight - top}px`);
+}));
+for (const el of [bar, $('card')]) stack.observe(el);
 addEventListener('keydown', e => {
   if (!ep || e.key !== ' ' || e.target.matches?.('input, textarea, select, button')) return;
   e.preventDefault();

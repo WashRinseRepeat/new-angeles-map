@@ -2071,8 +2071,15 @@ PATHS.trip = {
     await building;
     if (origin === 'castle' || final === 'castle') await S.castleReady;
     if (origin === 'moon' || final === 'moon') await S.moonReady;
+
+    // A visitor who set off while the stations loaded keeps that trip. Only review mode's clock can set a trip to a second,
+    // so a link with &at= turns that clock on.
+
+    const held = REVIEW.on;
+    if (trip && !held) return;
+    REVIEW.on ||= q.has('at');
     if (origin === 'root') start(final);
     else { if (!trip) begin(); enterStop(origin); depart(final); }
-    PATHS.trip.seek(+q.get('at') || 0);
+    if (REVIEW.on) { PATHS.trip.seek(+q.get('at') || 0); RV.paused = held; }
   },
 };

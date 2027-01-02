@@ -473,7 +473,7 @@ output.material.fragmentShader = output.material.fragmentShader
     }`)
   .replace('gl_FragColor = texture2D( tDiffuse, vUv );', `vec4 c = clouds(), b = texture2D(tBloom, vUv);
     gl_FragColor = texture2D( tDiffuse, vUv );
-    gl_FragColor.rgb = (gl_FragColor.rgb * shade() + uBloom * b.rgb * b.a) * (1. - c.a) + c.rgb;`);
+    gl_FragColor.rgb = gl_FragColor.rgb * shade() * (1. - c.a) + c.rgb + uBloom * b.rgb * b.a;`);
 const outputRender = output.render.bind(output);
 output.render = (r, writeBuffer, readBuffer, ...rest) => {
   output.uniforms.tDepth.value = readBuffer.depthTexture;

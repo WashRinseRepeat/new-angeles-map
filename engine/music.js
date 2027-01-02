@@ -157,7 +157,7 @@ function paint() {
   $('mNow').textContent = nameOf(key);
   for (const b of panel.querySelectorAll('.seg button')) b.setAttribute('aria-checked', (b.dataset.auto === '1') === state.auto);
   panel.querySelector('.tracks').hidden = state.auto;
-  $('mHint').textContent = state.auto ? 'Auto follows the map. Each place and ride plays its own track.' : 'Your track plays everywhere, on repeat.';
+  $('mHint').textContent = state.auto ? 'Auto plays the city theme, and changes tracks for train rides and the Beanstalk.' : 'Your track plays everywhere, on repeat.';
   for (const b of panel.querySelectorAll('.tracks button')) {
     b.classList.toggle('on', b.dataset.file === key);
     b.classList.toggle('playing', on && b.dataset.file === now?.key);

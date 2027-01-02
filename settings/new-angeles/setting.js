@@ -57,7 +57,8 @@ export default {
   terrain: 'landmarks/terrain.js',
 
   // ---------- scale ----------
-  // The start view looks south-west over Chakana from about 1.3 km up. The audio tours' wide shot uses it too.
+  // The start view looks south-west over Chakana from about 1.3 km up, and on an upright screen at the Beanstalk (map.js).
+  // The audio tours' wide shot uses it too.
   // maxPolar is a share of pi. tourDistance is the zoom limit while an audio-tour move plays. edit is the first
   // top-down view in GM edit mode, over the crew's haunts in Base de Cayambe. The start target sits on the smoothed
   // ground, where the map's orbit keeps it.

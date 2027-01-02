@@ -7,4 +7,10 @@ export const MAP = { cx: 680, cy: 390, scale: 7.2 };
 // loading screen (engine/rise.js) read them here. After a change run gen/bake-rise.mjs, which also checks ROOT and FOOT.
 
 export const ROOT = [860, 115], FOOT = 234.9;
-export const START = { fov: 45, position: [1786.1, 1323.5, -3137.9], target: [478.4, 250.9, -1369.8] };
+const WIDE = { fov: 45, position: [1786.1, 1323.5, -3137.9], target: [478.4, 250.9, -1369.8] };
+
+// An upright screen is too narrow for the Beanstalk in the wide view, so it opens on the Beanstalk itself. The bake has the
+// wide view only. It also holds what this one shows, because it looks over the same part of the city.
+
+const TALL = { fov: 45, position: [2681.6, 850, -2780], target: [55.9, 255.2, -1264] };
+export const START = globalThis.innerWidth < globalThis.innerHeight * .8 ? TALL : WIDE;

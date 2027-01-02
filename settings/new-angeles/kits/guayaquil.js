@@ -1272,6 +1272,7 @@ export function landmarks(H) {
         fire(x, .8, z, r, 1.1);
         flag(x + w * .3, 0, z - d * .3);
 
+        const mids = [];
         ['truss', 'arch', 'hang', 'arch'].forEach((kind, bi) => {
           const Zw = (3430 + bi * 64) * K, cr = crossings(Zw);
           if (!cr) return;
@@ -1279,6 +1280,7 @@ export function landmarks(H) {
           const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz), ux = dx / L, uz = dz / L, px = -uz, pz = ux, ry = Math.atan2(dx, dz);
           const P = (t, side = 0, y = DY) => [a[0] + ux * t + px * side, y, a[1] + uz * t + pz * side];
           const mid = P(L / 2);
+          mids.push(mid);
           prop('box', mid[0], DY, mid[2], 15, 1.4, L, [.09, .085, .08], ry);
           for (const t of [0, L]) { const e = P(t); prop('box', e[0], DY / 2, e[2], 16, DY, 8, CONC, ry); }
           const piers = [];
@@ -1350,6 +1352,11 @@ export function landmarks(H) {
           }
           if (made > 1) { const [ax, az] = toLocal(X0 + dirX * 18 + 6, Z0), [bx, bz] = toLocal(X0 + dirX * 18 + 6, Z0 + 9 * 6); stringLights([ax, 7, az], [bx, 7, bz], 1, 10, [1.3, .65, .28]); }
         }
+
+        // The card looks across the river at all four bridges, from the west bank.
+
+        const [ax, az] = toLocal(0, 0), [bx, bz] = toLocal(-1, .4), mean = k => mids.reduce((a, m) => a + m[k], 0) / mids.length;
+        if (mids.length) return { focus: [mean(0), mean(2)], span: 170, face: [bx - ax, bz - az] };
       },
     },
 

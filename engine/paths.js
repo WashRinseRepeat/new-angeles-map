@@ -21,3 +21,22 @@
 export const REVIEW = { on: new URLSearchParams(location.search).get('review') === '1' };
 export const PATHS = {};
 export const activePath = () => Object.values(PATHS).find(p => p.live()) ?? null;
+
+// A link's parameters name its path: ?ride=Grand%20Loop, ?trip=root>midway or ?listen=s07, with &at= for the second along
+// it. A ride link with beanstalk=moon is a tube-lev ride. Its path exists once the Moon has built, which can take minutes,
+// and it runs at the Moon's stop, so the Beanstalk trip that brought the visitor there keeps going. In review mode a path
+// holds at its second, and otherwise it runs on.
+
+export const kindOf = q => q.has('ride') ? (q.get('beanstalk') === 'moon' || q.get('stop') === 'moon' ? 'tubelev' : 'ride') : q.has('listen') ? 'tour' : q.has('trip') ? 'trip' : null;
+export async function startPath(q) {
+  const kind = kindOf(q);
+  if (!kind) return;
+  if (kind === 'trip' && !PATHS.trip) {
+    document.querySelector('#nav [data-tab=offworld]')?.click();
+    for (let i = 0; i < 300 && !PATHS.trip; i++) await new Promise(done => setTimeout(done, 100));
+  }
+  for (let i = 0; i < 3000 && kind === 'tubelev' && !PATHS.tubelev; i++) await new Promise(done => setTimeout(done, 100));
+  if (!PATHS[kind]) throw new Error('this path is not available on this page');
+  for (const p of Object.values(PATHS)) if (p !== PATHS[kind] && p.live() && !(kind === 'tubelev' && p === PATHS.trip)) p.stop();
+  await PATHS[kind].start(q);
+}

@@ -1179,9 +1179,9 @@ export function landmarks(H) {
         }
         { const [tx, tz] = at2(q + 259.5, pb - 12); textSign('BLOC E69', tx, 12, tz, 14, 3.5, ang + Math.PI, [.5, .7, .8]); }
 
-        // The camera looks in from the sea, at the cranes and the shed sign.
+        // The camera looks in from the sea, at the cranes, the shed sign and the pier beside them.
 
-        return { face: [S.ux, S.uz] };
+        return { focus: at2(q + 40, -130), span: 380, face: [S.ux, S.uz] };
       },
     },
 

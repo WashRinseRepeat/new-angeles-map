@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { S, H } from './state.js';
-import { AXIS_HI, AXIS_LO, BLOCK, CENTRE, CENTRE_PLACE, CENTRE_R, CITY, PLACES, STANDALONE, STYLES, hash, lerp, loadMsg, mapToWorld, mixStyle, rng, sdPoly, skip, smooth, styleAt } from './core.js';
+import { AXIS_HI, AXIS_LO, BLOCK, CENTRE, CENTRE_PLACE, CENTRE_R, CITY, PLACES, STANDALONE, STYLES, centroidOf, hash, lerp, loadMsg, mapToWorld, mixStyle, rng, sdPoly, skip, slugOf, smooth, styleAt } from './core.js';
 import { SETTING, atRoot, inPack } from './setting.js';
 import { FOG_GLSL, SURFACE, U, WATER_GLSL, WATER_MAT, camera, compileScene, oneByOne, warm, controls, renderer, scene, addHole, holed, label, outerGround, relevelSlabs, slab, surface, warmScene, water } from './render.js';
 import { clearWalls, groundAt, levelUnder, terrainAt } from './relief.js';
@@ -523,6 +523,19 @@ for (const lm of LANDMARKS_KITS) {
   });
   FOOTPRINTS.push({ ...foot, n1: INSTANCED.map(m => m.count) });
 
+  // Parts that reach past the block, such as a bridge or a tower at sea, file their boxes, so a click finds them
+  // (pick.js). Light beams stay out.
+
+  const out = [], file = (geo, m) => {
+    if (!geo.boundingBox) geo.computeBoundingBox();
+    const { min, max } = geo.boundingBox;
+    if (![min.x, max.x].some(x => [min.y, max.y].some(y => [min.z, max.z].some(z => !onFootprint(_c.set(x, y, z).applyMatrix4(m).x, _c.z, [foot]))))) return;
+    out.push({ box: geo.boundingBox.clone(), m: m.clone(), inv: m.clone().invert() });
+  };
+  INSTANCED.forEach((m, j) => { if (solid(m)) for (let i = foot.n0[j]; i < m.count; i++) { m.getMatrixAt(i, _local); file(m.geometry, _local); } });
+  g.updateMatrixWorld(true);
+  g.traverse(o => { if (o.isMesh && !o.isInstancedMesh && o.visible && o.material.blending !== THREE.AdditiveBlending) file(o.geometry, o.matrixWorld); });
+
   // A build that puts its showpiece away from the block (a club offshore) returns that spot in local metres,
   // as [lx, lz] or { focus: [lx, lz] }. The label, the click box and the card's camera then go there.
   // An optional span (metres, default 90) sets how much ground round the focus the card's camera frames.
@@ -555,7 +568,7 @@ for (const lm of LANDMARKS_KITS) {
     pick.userData.place = place;
     g.add(pick);
   }
-  LANDMARK_SITES.push({ name: lm.label ?? lm.name, key: lm.name, area: lm.area, x: fx, z: fz, y: ly, frame: view, el, place, block: lm.free ? null : site, at: [x, z], minSide: lm.minSide ?? SC.siteMin });
+  LANDMARK_SITES.push({ name: lm.label ?? lm.name, key: lm.name, area: lm.area, x: fx, z: fz, y: ly, frame: view, foot, out, el, place, block: lm.free ? null : site, at: [x, z], minSide: lm.minSide ?? SC.siteMin });
 }
 
 // A landmark that claims its ground closes the streets inside it, as a place does: no car or lamp crosses it.
@@ -585,6 +598,27 @@ for (const c of traffic) if (!c.hover && c.st.block[Math.floor(c.u)]) c.rank = 2
 
 relevelSlabs();
 performance.mark('na:landmarks');
+
+// ?focus= opens the map at a place, the centre, a labeled landmark or a district, by the slug of its name. A name with a
+// ' · ' also answers to each of its parts, and the first match wins. The view starts close by, and nav.js opens the card,
+// which flies the camera to the building. An unknown name loads the page again without it, as a plain visit.
+
+const Q = new URLSearchParams(location.search), ASKED = slugOf(Q.get('focus') ?? '');
+const isAsked = (t = '') => [t, ...t.split(' · ')].some(n => slugOf(n) === ASKED);
+export const FOCUS = ASKED && !SHOWCASE ? (() => {
+  const from = (x, z, top, o) => { const g = groundAt(x, z), k = Math.max(1, top / 200); return { ...o, eye: [x + 110 * k, g + 190 * k, z + 150 * k], look: [x, g + 10, z] }; };
+  const place = [...PLACES, CENTRE_PLACE].find(p => p?.top && (p.slug === ASKED || isAsked(p.title)));
+  if (place) return from(place.top.x, place.top.z, place.top.y, { place });
+  const mark = LANDMARK_SITES.find(l => l.el && (l.place?.slug === ASKED || isAsked(l.name)));
+  if (mark) return from(mark.x, mark.z, mark.y, { mark });
+  const district = CITY.districts.find(d => d.id === ASKED || isAsked(d.name));
+  return district && from(...centroidOf(district.poly), 1000, { district });
+})() : null;
+if (Q.has('focus') && !FOCUS && !SHOWCASE) {
+  Q.delete('focus');
+  location.replace([location.pathname, `${Q}`].filter(Boolean).join('?'));
+  await new Promise(() => {});
+}
 warmScene();
 buildPylons();
 buildStations();
@@ -613,8 +647,8 @@ await new Promise(r => setTimeout(r, 40));
 // each whole build.
 
 performance.mark('na:gen0');
-const Q = new URLSearchParams(location.search), FOCUS = PLACES.find(p => p.slug === Q.get('focus')), VIEW = Q.get('view')?.split(',').map(Number);
-const [eye, look] = FOCUS ? [[FOCUS.x + 110, 190, FOCUS.z + 150], [FOCUS.x, 10, FOCUS.z]]
+const VIEW = Q.get('view')?.split(',').map(Number);
+const [eye, look] = FOCUS ? [FOCUS.eye, FOCUS.look]
   : VIEW?.length === 6 && VIEW.every(Number.isFinite) ? [VIEW.slice(0, 3), VIEW.slice(3)] : [camera.position.toArray(), controls.target.toArray()];
 const reach = 1.3 * Math.hypot(eye[0] - look[0], eye[1] - look[1], eye[2] - look[2]);
 const view = [...eye, ...look].map(v => Math.round(v * 100) / 100).join(','), stored = await STORED;

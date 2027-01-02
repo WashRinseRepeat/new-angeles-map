@@ -1634,9 +1634,9 @@ try {
     return r.on > 0 && r.hum === 0 || JSON.stringify(r);
   }));
 
-  // A rider at the hall platform sees the hall and tunnels. The change buttons offer the other loop only. The hall
-  // and tunnels add at most 40 draw calls in a frame. Leaving the ride there flies the camera back above ground,
-  // the hall hides again, and the city and the Root's climbers draw again.
+  // A rider at the hall platform sees the hall and tunnels. The change buttons offer the other loop and the
+  // Southwest Line. The hall and tunnels add at most 40 draw calls in a frame. Leaving the ride there flies the camera
+  // back above ground, the hall hides again, and the city and the Root's climbers draw again.
 
   const hallAt = async () => {
     const { toStop, pump } = window.__ride;
@@ -1652,10 +1652,10 @@ try {
     const room = h.interior.group.visible, tunnel = h.tunnels.tunnel.visible;
     return room && tunnel || `interior ${room}, tunnel ${tunnel}`;
   }));
-  await check('hall: change offers the other loop', inPage(async () => {
+  await check('hall: change offers the other lines', inPage(async () => {
     if (!await window.__ride.hallAt()) return 'never reached the hall';
     const got = [...document.querySelectorAll('#rChange button')].map(b => b.textContent);
-    return got.length === 1 && got[0] === 'Change to Center Loop' || `buttons: ${JSON.stringify(got)}`;
+    return got.join() === 'Change to Center Loop,Change to Beanstalk Southwest Line' || `buttons: ${JSON.stringify(got)}`;
   }));
   await check('hall: draw budget', inPage(async () => {
     const h = await window.__ride.hallAt();

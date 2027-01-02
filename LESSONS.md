@@ -355,6 +355,8 @@ The author called Gareth's first skyline landmarks plain, and the second pass ha
 - **Slider defaults come from the pack.** Store only changed values. Make the panel searchable. [524b96e, d75863d]
 - **A style for the interface belongs to the pack.** A neon interface over a medieval town looks wrong. [deb06c0]
 - **Test touch gestures with the first 15 px held back.** A phone reports them at once, one finger after the other. The two-finger tilt read that as one moving finger and never started, while a test with smooth moves passed.
+- **Read a depth texture with `highp`.** A plain `sampler2D` is low precision by default, and some cards then put a clicked point up to 160 m off at 1 km. `engine/pick.js` reads one pixel this way for each click.
+- **Test a tour camera's whole way, with the ease into the shot.** Six clear sight lines still let a turned shot fly through a tower between them. `reframe()` in `engine/audiotour.js` steps along the path.
 
 ## 11. Checklist for a new pack
 
@@ -446,6 +448,6 @@ Parallel agents built most of Gareth's landmarks. These rules came from what wen
 - **Take `fwidth()` before any `discard`.** Firefox drew a stray line along the cut otherwise.
 - **Cut a layer to what every camera of its time sees.** The land comes during the flight, so the opening view alone left holes.
 - **Take colors from the finished map.** Its window colors go through the map's tone curve, so a warm window shows as pale cream, not as the orange of its raw value. `bake-rise.mjs` bakes each building's color as it shows. Lit windows cover the wall, because added light turned them white.
-- **Change the opening view in `settings/new-angeles/map.js`** (`START`), then bake. The map, the animation and the plots in the bake read it there, and so do the Beanstalk's place and height (`ROOT`, `FOOT`). The bake warns when those two do not match the city. The animation's land ends about 9 by 13 km round the city and its slopes stand 40 percent higher, so check a view that looks into the Andes.
+- **Change the opening view in `settings/new-angeles/map.js`** (`WIDE`, and `TALL` for upright screens; `START` picks one), then bake. The bake covers the wide view only. The map, the animation and the plots in the bake read it there, and so do the Beanstalk's place and height (`ROOT`, `FOOT`). The bake warns when those two do not match the city. The animation's land ends about 9 by 13 km round the city and its slopes stand 40 percent higher, so check a view that looks into the Andes.
 - **Cancel the worker's error event.** Otherwise it reaches the page's own error notice, and a refused shader stops the whole map.
 - **Put a `modulepreload` after the import map.** Firefox ignores an import map that comes later, and the map never starts.

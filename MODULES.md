@@ -6,7 +6,8 @@ The engine (`engine/`) is generic. Everything that belongs to New Angeles lives 
 
 - Server: `http://localhost:8766` serves the repo root. Start it with `node spikes/map/gen/serve.mjs` (no-cache, binds 127.0.0.1, takes edit-mode saves; optional port argument). `python3 -m http.server 8766` from the repo root also works, without saves.
 - Whole city: `http://localhost:8766/spikes/map/`
-- One location: `?focus=<slug>`
+- One place, labeled landmark or district: `?focus=<slug>`, the slug of its name, such as `?focus=quinde-plaza`. A name with a ` · ` answers to each part, as in `?focus=haas-arcology`.
+- A maglev ride: `?ride=<line>`, such as `?ride=grand-loop`. A Beanstalk trip: `?trip=<from>><to>` with `root`, `midway`, `castle` or `moon`, such as `?trip=root>midway`. `&at=<seconds>` starts either one further along.
 - One kit family on an empty grid, at style weights 0 / 0.5 / 1: `?showcase=<family>`
 - GM edit mode: `?edit=1` on localhost or 127.0.0.1. See "Edit mode" below.
 - Review mode: the tuning panel's Feedback button or `?review=1` opens the feedback drawer and the path scrubber (`engine/review.js`). The dev server saves notes into `feedback/`; the live site saves them to the VPS notes service (`gen/feedback-server.mjs`). `feedback/README.md` says how a session reads and works them (`node spikes/map/gen/feedback.mjs`).
@@ -65,6 +66,7 @@ The engine (`engine/`) is generic. Everything that belongs to New Angeles lives 
 | `engine/nav.js` | search, atlas, session tours, minimap, category chips (Gareth) |
 | `engine/review.js`, `review.css` | review mode: feedback drawer, path scrubber, replay links (loaded by the tuning panel's Feedback button or `?review=1`) |
 | `gen/feedback-store.mjs`, `feedback-server.mjs` | the notes API, used by `serve.mjs` and by the live notes service on the VPS, which `deploy.sh` updates |
+| `engine/pick.js` | what stands under a click: reads one pixel of the last frame's depth and gives the landmark, place or neighborhood there |
 | `engine/paths.js` | the scripted paths review mode scrubs: rides (ride.js), audio tours (audiotour.js), the Beanstalk trip (beanstalk.js) |
 | `feedback/` | dev review notes, one JSON and its pictures each, and `live/`, the mirror of the live notes. Gitignored except `README.md`. `gen/feedback.mjs` prints and closes both |
 | `engine/edit.js` | GM edit mode: place footprints, change requests (loaded only with `?edit=1` on localhost) |
